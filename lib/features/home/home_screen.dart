@@ -716,9 +716,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                           : Offset(posOf(i) - current, 0),
                       child: Padding(
                         padding: EdgeInsets.only(
+                          // 横丁は、下のチップの帯の裏まで広げる。帯との境目で、背景が
+                          // 切り替わって見えないようにする為。内容が帯に隠れないよう、
+                          // 下の余白は横丁の中（`main`の下の余白）で取る。
                           bottom:
                               isWide ||
-                                  (i == kTalksTabIndex && extendTalksToBottom)
+                                  (i == kTalksTabIndex &&
+                                      extendTalksToBottom) ||
+                                  i == HomeTabId.yokocho.index
                               ? 0
                               : bottomInset,
                         ),

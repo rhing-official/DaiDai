@@ -24,16 +24,22 @@ Uri yokochoUri({String? packId, String? platform}) {
       : uri.replace(queryParameters: {'platform': platform});
 }
 
-/// アプリ内の横丁タブ（メニューチップ）を出すか（2026-11-28）。Android・iOS・Webだけ。
-/// デスクトップは、ブラウザの横丁で足りるので出さない。
+/// アプリ内の横丁タブ（メニューチップ）を出すか（2026-11-28）。Android・iOSのアプリだけ。
+/// 横丁のWebをWebViewで開くので、WebViewの使えないWeb版のアプリには出さない
+/// （2026-11-29、Dart版の画面を削除。ブラウザからは横丁のサイトを直接開く）。
+/// デスクトップも、ブラウザの横丁で足りるので出さない。
 bool yokochoTabAvailable() =>
-    kIsWeb ||
-    defaultTargetPlatform == TargetPlatform.android ||
-    defaultTargetPlatform == TargetPlatform.iOS;
-
-/// アプリ内の横丁を、WebViewで開けるか（2026-11-28）。Android・iOSのアプリだけ。
-/// Web版のアプリはWebViewが使えないので、Dart版の画面を使う。
-bool yokochoWebViewAvailable() =>
     !kIsWeb &&
     (defaultTargetPlatform == TargetPlatform.android ||
         defaultTargetPlatform == TargetPlatform.iOS);
+
+/// 横丁のトップの一覧か（2026-11-29）。道筋が横丁のトップと一致し、検索語などの絞り込みが
+/// 無い時だけ真。アプリが付ける`embed`・`platform`・`theme`と、ぺったん・意匠の切り替え`kind`は、絞り込みに数えない。
+/// 横丁のタブの横スワイプは、ここが真の時だけタブの移動になり、それ以外は戻る・進む。
+/// 差し込みのJS（`yokocho_webview_tab.dart`）の判定と、同じ内容にする。
+bool isYokochoTopUri(Uri uri) {
+  final path = uri.path.replaceAll(RegExp(r'/+$'), '');
+  if (path != Uri.parse(kYokochoUrl).path) return false;
+  const appParams = {'embed', 'platform', 'theme', 'kind'};
+  return uri.queryParameters.keys.every(appParams.contains);
+}

@@ -14,12 +14,22 @@ import '../../providers/slide_transition_style_provider.dart';
 import '../../router/back_stack.dart';
 import '../../services/app_functions.dart';
 import '../../utils/yokocho.dart';
-import 'yokocho_palette.dart';
-import 'yokocho_tab.dart';
+import '../../widgets/nav_chip.dart';
+import 'yokocho_skeleton.dart';
+
+/// 横丁に写す、アプリの背景色（2026-11-29）。チョークと、背景画像を持つ意匠は、画面の塗り
+/// （`scaffoldBackgroundColor`）を透明にして、本当の背景を、最下層に`colorScheme.surface`の
+/// 塗りとして敷く（`main.dart`）。透明のRGBは黒なので、そのまま写すと横丁が黒くなる。
+/// 透明な時は`surface`を使う。
+@visibleForTesting
+Color yokochoBackgroundColor(ThemeData theme) {
+  final c = theme.scaffoldBackgroundColor;
+  return c.a < 1 ? theme.colorScheme.surface : c;
+}
 
 /// ホームの「横丁」タブ（2026-11-28）。Android・iOSでは、横丁のWeb（HomePage）を
 /// WebViewでそのまま開く。見た目・機能は横丁と同じで、横丁を直せばアプリの更新無しで反映される。
-/// Web版のアプリはWebViewが使えないので、Dart版の[YokochoNativeTab]を出す。
+/// Web版のアプリはWebViewが使えないので、このタブは出さない。
 ///
 /// 横丁とアプリはログイン状態を共有しない。開く時にCloud Functions `createWebSignInToken`で
 /// 使い捨てのカスタムトークンを受け取り、URLのハッシュで渡して、横丁側が同じアカウントで入る。
@@ -31,9 +41,6 @@ class YokochoTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!yokochoWebViewAvailable()) {
-      return YokochoNativeTab(currentUser: currentUser);
-    }
     return _YokochoWebViewTab(currentUser: currentUser);
   }
 }
@@ -53,6 +60,8 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
   late final WebViewController _controller;
   bool _activated = false;
   bool _failed = false;
+  // 横丁のページを最初に読み終えるまで、骨組みを出す。
+  bool _loaded = false;
   bool _canGoBack = false;
   Brightness? _loadedBrightness;
 
@@ -72,15 +81,19 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
       // トップページでの横スワイプを、タブの移動として受け取る（差し込みの`DaidaiTab.postMessage`）。
       ..addJavaScriptChannel(
         'DaidaiTab',
-        onMessageReceived: (message) {
+        onMessageReceived: (message) async {
           final delta = switch (message.message) {
             'prev' => -1,
             'next' => 1,
             _ => 0,
           };
-          if (delta != 0) {
-            ref.read(homeTabStepProvider.notifier).step(delta);
-          }
+          if (delta == 0) return;
+          // 差し込みのJSの判定がずれても、トップの一覧以外ではタブを動かさない。
+          final url = await _controller.currentUrl();
+          final uri = url == null ? null : Uri.tryParse(url);
+          if (uri == null || !isYokochoTopUri(uri)) return;
+          if (!mounted) return;
+          ref.read(homeTabStepProvider.notifier).step(delta);
         },
       )
       ..setNavigationDelegate(
@@ -96,6 +109,7 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
           },
           onPageStarted: (_) => _injectStyle(),
           onPageFinished: (_) {
+            if (mounted && !_loaded) setState(() => _loaded = true);
             _injectStyle();
             _refreshBack();
           },
@@ -139,7 +153,7 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
   /// アプリの背景色（設定>背景、UIスタイル、ダークの種類を全て反映した、今の画面の背景）を、
   /// `RRGGBB`で返す。横丁の背景だけを、これに合わせる（2026-11-29）。
   String _backgroundHex() {
-    final c = Theme.of(context).scaffoldBackgroundColor;
+    final c = yokochoBackgroundColor(Theme.of(context));
     int ch(double v) => (v * 255).round().clamp(0, 255);
     String two(double v) => ch(v).toRadixString(16).padLeft(2, '0');
     return '${two(c.r)}${two(c.g)}${two(c.b)}';
@@ -274,12 +288,16 @@ nav[aria-label="お気に入り・カート・アカウント"] a,nav[aria-label
   /// 読み込みの始め・終わり・ページの移動のたびに呼ぶ（ページが作り直されても、差し込みが残るように）。
   String _injectionScript() {
     final hex = _backgroundHex();
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final transition = ref.read(slideTransitionStyleProvider);
     return '''
 (function(){
   var e=document.documentElement;
   if(!e)return;
   e.style.setProperty("--color-surface","#$hex");
+  // サイト側の明るさの設定（保存値・OSの設定）に関わらず、アプリの明るさに揃える。
+  e.classList.toggle("dark",$dark);
+  e.style.colorScheme=${dark ? '"dark"' : '"light"'};
   var id="daidai-app-style";
   var st=document.getElementById(id);
   if(!st){st=document.createElement("style");st.id=id;(document.head||e).appendChild(st);}
@@ -333,7 +351,10 @@ nav[aria-label="お気に入り・カート・アカウント"] a,nav[aria-label
     if(Math.abs(dx)<80||Math.abs(dy)>Math.abs(dx)*0.5||dt>600)return;
     // トップページ（一覧）を開いている間は、タブの移動にする。右へ引けば前のタブ、左へ引けば、
     // 進めるときは進み、進めなければ次のタブ。それ以外のページは、戻る・進む。
-    var top=location.pathname.replace(/\\/+\$/,"")==="/daidai-yokocho";
+    // 道筋だけでは、トップの一覧と決められない（実機で、詳細の内容が出ている間に、道筋が一覧へ戻って
+    // いた）。画面に、一覧の検索欄が有り、何も入力していない時だけ、トップとする。
+    var q=document.querySelector('input[aria-label="検索"]');
+    var top=location.pathname.replace(/\\/+\$/,"")==="/daidai-yokocho"&&!!q&&q.value===""&&Array.from(new URLSearchParams(location.search).keys()).every(function(k){return k==="embed"||k==="platform"||k==="theme"||k==="kind";});
     var tab=function(d){if(window.DaidaiTab)DaidaiTab.postMessage(d);};
     if(top){
       if(dx>0)tab("prev");
@@ -380,9 +401,14 @@ $_transitionJs
     final platform = Theme.of(context).platform == TargetPlatform.iOS
         ? 'ios'
         : 'android';
-    if (mounted) setState(() => _failed = false);
+    if (mounted) {
+      setState(() {
+        _failed = false;
+        _loaded = false;
+      });
+    }
     await _controller.setBackgroundColor(
-      Theme.of(context).scaffoldBackgroundColor,
+      yokochoBackgroundColor(Theme.of(context)),
     );
     String? token;
     try {
@@ -425,7 +451,6 @@ $_transitionJs
         });
       }
     }
-    final palette = YokochoPalette.of(context);
     // アプリの明るさが変わったら、横丁もその明るさで読み込み直す。
     if (_activated &&
         _loadedBrightness != null &&
@@ -443,6 +468,11 @@ $_transitionJs
       });
     }
 
+    // 下のチップの帯（縦画面だけ）の高さ。横表示の広い画面では、帯が左にある。
+    final bottomInset =
+        MediaQuery.sizeOf(context).width >= kNavChipWideBreakpoint
+        ? 0.0
+        : kNavChipSize + kNavChipMargin * 2;
     return BackEntry(
       // 画面の戻る・Androidの戻るも、横丁の中のページを戻す。
       active: _activated && _canGoBack,
@@ -450,17 +480,44 @@ $_transitionJs
       onBack: () => _controller.goBack(),
       onForward: () => _controller.goForward(),
       child: ColoredBox(
-        color: Theme.of(context).scaffoldBackgroundColor,
+        color: yokochoBackgroundColor(Theme.of(context)),
         child: SafeArea(
           bottom: false,
           child: Stack(
             children: [
-              if (_activated) WebViewWidget(controller: _controller),
+              // 横丁の面（背景色）は、下のチップの帯の裏まで広げる（帯との境目で背景が切り替わって
+              // 見えないように）。WebView本体は、帯に内容が潜らないよう、帯の上までにする。
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                bottom: bottomInset,
+                child: Stack(
+                  children: [
+                    if (_activated) WebViewWidget(controller: _controller),
+                    // 読み込みが終わるまで骨組みを出し、終わると薄れて消える。
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 220),
+                          child: _activated && !_loaded && !_failed
+                              ? const YokochoSkeleton(key: ValueKey('skeleton'))
+                              : const SizedBox.shrink(key: ValueKey('none')),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               if (_failed)
                 Center(
                   child: GestureDetector(
                     onTap: _start,
-                    child: Icon(Icons.refresh, size: 32, color: palette.subtle),
+                    child: Icon(
+                      Icons.refresh,
+                      size: 32,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
             ],
