@@ -127,6 +127,7 @@ import '../../widgets/linkified_editing_controller.dart';
 import '../../widgets/linkified_text.dart';
 import '../../widgets/media_viewer_screen.dart';
 import '../../widgets/video_thumbnail.dart';
+import '../../utils/download_url.dart';
 import '../../widgets/confirm_download_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../theme/glass/glass_theme_extras.dart';
@@ -10126,9 +10127,9 @@ class _FileAttachmentBlockState extends ConsumerState<_FileAttachmentBlock>
     )) {
       return;
     }
-    await launchUrl(
-      Uri.parse(widget.metadata.url),
-      mode: LaunchMode.externalApplication,
+    await downloadUrlToDevice(
+      widget.metadata.url,
+      fileName: widget.metadata.fileName,
     );
   }
 

@@ -21,6 +21,7 @@ import 'video_thumbnail.dart';
 import '../l10n/strings.dart';
 import 'blurred_viewer_route.dart';
 import 'share_progress.dart';
+import '../utils/download_url.dart';
 import 'confirm_download_dialog.dart';
 import 'viewer_nav_arrows.dart';
 
@@ -204,7 +205,7 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
     )) {
       return;
     }
-    await launchUrl(Uri.parse(item.url), mode: LaunchMode.externalApplication);
+    await downloadUrlToDevice(item.url, fileName: mediaDownloadFileName(item));
   }
 
   /// 表示中の1件を、選んだ一対・広場の寄合へ転送する（2026-11-05）。送信前のトレイの
