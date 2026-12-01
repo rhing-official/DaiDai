@@ -203,6 +203,7 @@ import {
   withSenderName,
   withSentTime,
 } from "./notificationFormat";
+import { resolveEmojiInText } from "./notificationEmoji";
 
 if (ffmpegPath) ffmpeg.setFfmpegPath(ffmpegPath);
 
@@ -4571,12 +4572,44 @@ function resolveSenderIdentity(
   return { name: nickname ?? (sender.rhingSeed as string) ?? "", iconUrl };
 }
 
+/** StorageのパスをダウンロードURLへ（保存はせず、通知の画像にだけ使う）。
+ * トークンが無ければ作る。失敗したらnull（画像なしで通知を続ける）。 */
+async function resolveStoragePathToUrl(path: string): Promise<string | null> {
+  try {
+    const bucket = getStorage().bucket();
+    const file = bucket.file(path);
+    const [metadata] = await file.getMetadata();
+    let token = String(
+      (metadata.metadata as Record<string, unknown> | undefined)
+        ?.firebaseStorageDownloadTokens ?? "",
+    ).split(",")[0];
+    if (!token) {
+      token = randomUUID();
+      await file.setMetadata({
+        metadata: { firebaseStorageDownloadTokens: token },
+      });
+    }
+    return (
+      `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/` +
+      `${encodeURIComponent(path)}?alt=media&token=${token}`
+    );
+  } catch (e) {
+    logger.warn(`通知の絵文字画像のURL解決に失敗: ${path}`, e);
+    return null;
+  }
+}
+
 /** [lib/features/chat/chat_screen.dart]の`_replySnippetLabel`と同等の
  * contentType別プレビュー文言。スタンプ・動画のみプレビュー画像を返す。 */
-function buildMessagePreview(
+async function buildMessagePreview(
   message: FirebaseFirestore.DocumentData,
-): { body: string; previewUrl: string | null } {
+): Promise<{ body: string; previewUrl: string | null }> {
   const base = buildBaseMessagePreview(message);
+  // 本文の絵文字（2026-12-01）: 標準は文字に置換済み。広場のカスタム絵文字は、
+  // 他に添える画像が無い時だけ、最初の1つを画像として添える。
+  if (base.customEmojiPath && !base.previewUrl) {
+    base.previewUrl = await resolveStoragePathToUrl(base.customEmojiPath);
+  }
   // 添付と一緒に送った文字（`caption`、2026-11-01）があれば、通知本文の先頭に付ける。
   const caption =
     typeof message.caption === "string" ? message.caption.trim() : "";
@@ -4586,13 +4619,22 @@ function buildMessagePreview(
 
 function buildBaseMessagePreview(
   message: FirebaseFirestore.DocumentData,
-): { body: string; previewUrl: string | null } {
+): { body: string; previewUrl: string | null; customEmojiPath?: string | null } {
   switch (message.contentType) {
-    case "text":
-      return { body: String(message.content ?? "").slice(0, 80), previewUrl: null };
+    case "text": {
+      const emoji = resolveEmojiInText(
+        String(message.content ?? ""),
+        message.customEmojis,
+      );
+      return {
+        body: emoji.text.slice(0, 80),
+        previewUrl: null,
+        customEmojiPath: emoji.firstCustomPath,
+      };
+    }
     case "sticker":
       return {
-        body: "ぺったん",
+        body: "[ぺったん]",
         previewUrl: (message.stickerData?.stickerUrl as string) ?? null,
       };
     case "image":
@@ -4798,7 +4840,7 @@ async function sendMessageNotification(params: {
   if (mentionRecipients !== null) recipientIds = mentionRecipients;
   if (recipientIds.length === 0) return;
 
-  const preview = buildMessagePreview(message);
+  const preview = await buildMessagePreview(message);
   // AI連携（bot API）の投稿は「持ち主のその語らいでの呼び名 [AI]」にする
   // （AIの名前は出さない。呼び名が無ければ`@Rhing Seed`、2026-11-09）。
   let botLabel = botName;
