@@ -58,7 +58,6 @@ class Strings {
     required this.settingsNotificationsPermissionDeniedError,
     required this.settingsNotificationsDeviceTitle,
     required this.settingsNotificationsDeviceSubtitle,
-    required this.switchAccountsNotificationsOffLabel,
     required this.settingsFolderTalk,
     required this.settingsNavChipsTitle,
     required this.settingsNavChipsDescription,
@@ -1457,13 +1456,12 @@ class Strings {
   final String settingsNotificationsEnableSubtitle;
   final String settingsNotificationsPermissionDeniedError;
 
-  /// 「この端末で、このアカウントの通知を受け取る」トグル（2026-11-27）。複数アカウントを
-  /// 保存した端末で、使っていないアカウント宛ての通知を止める為。
+  /// 「他のアカウントの通知も受け取る」トグル（2026-12-01、2026-11-27の
+  /// 「このアカウントの通知を受け取る」から作り直した）。複数アカウントを保存した端末で、
+  /// 使っていないアカウント宛ての通知を止める為。
   final String settingsNotificationsDeviceTitle;
   final String settingsNotificationsDeviceSubtitle;
 
-  /// アカウントの切り替え一覧で、通知を止めているアカウントの印の説明。
-  final String switchAccountsNotificationsOffLabel;
   final String settingsFolderTalk;
   final String settingsNavChipsTitle;
   final String settingsNavChipsDescription;
@@ -3233,10 +3231,9 @@ class Strings {
         'アプリを閉じていても新着メッセージを通知します（対応: Web・Android）',
     settingsNotificationsPermissionDeniedError:
         '通知の許可が得られませんでした。ブラウザ/OSの設定をご確認ください。',
-    settingsNotificationsDeviceTitle: 'この端末で、このアカウントの通知を受け取る',
+    settingsNotificationsDeviceTitle: '他のアカウントの通知も受け取る',
     settingsNotificationsDeviceSubtitle:
-        '複数のアカウントを保存している端末で、使っていないアカウント宛ての通知を止めたい時に、オフにします。オフにすると、この端末には、このアカウント宛ての通知が全て届きません。メンションや絶縁の提案、お便り、通話の着信も届かなくなります。他の端末には影響しません。',
-    switchAccountsNotificationsOffLabel: 'この端末では、通知を止めています',
+        'オンの間は、この端末に保存しているアカウント全ての通知が届きます。オフにすると、今使っているアカウントの通知だけが届きます。別のアカウントに切り替えると、届くのも、そのアカウントの通知に切り替わります。他の端末には影響しません。',
     settingsFolderTalk: '語らい',
     settingsNavChipsTitle: 'メニューチップ',
     settingsNavChipsDescription:
@@ -4731,11 +4728,9 @@ class Strings {
     settingsNotificationsPermissionDeniedError:
         "Notification permission wasn't granted. Please check your browser/OS settings.",
     settingsNotificationsDeviceTitle:
-        'Receive this account’s notifications on this device',
+        'Receive other accounts’ notifications too',
     settingsNotificationsDeviceSubtitle:
-        'Turn this off on a device with several saved accounts if you don’t want notifications for an account you aren’t using. While it is off, this device receives no notifications for this account at all, including mentions, severance proposals, announcements and incoming calls. Your other devices are not affected.',
-    switchAccountsNotificationsOffLabel:
-        'Notifications are turned off on this device',
+        'While this is on, this device receives notifications for every account saved on it. Turn it off to receive notifications only for the account you are using. When you switch to another account, the notifications you receive switch to that account too. Your other devices are not affected.',
     settingsFolderTalk: 'Talk',
     settingsNavChipsTitle: 'Menu chips',
     settingsNavChipsDescription:

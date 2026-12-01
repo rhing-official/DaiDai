@@ -166,7 +166,13 @@ import { checkRequest, checkRespond, ISSUED_QR_TTL_MS } from "./qrLoginIssued";
 import { parseAllowedUrl, resolveReferer, resolveUserAgent } from "./urlFetchRelay";
 import { resolveMentionRecipients } from "./mentions";
 import { excludeBlockers } from "./block";
-import { type FcmTokenEntry, mergeFcmTokenEntries } from "./fcmTokens";
+import {
+  type DeviceNotificationState,
+  type FcmTokenEntry,
+  deviceIdOf,
+  filterTokensForUser,
+  mergeFcmTokenEntries,
+} from "./fcmTokens";
 import {
   SCHEDULED_BATCH_LIMIT,
   isFailedScheduledExpired,
@@ -4500,7 +4506,31 @@ async function loadFcmTokens(
   legacy?: unknown
 ): Promise<FcmTokenEntry[]> {
   const snap = await db.doc(`users/${userId}/private/fcm`).get();
-  return mergeFcmTokenEntries(legacy, snap.data()?.tokens);
+  const entries = mergeFcmTokenEntries(legacy, snap.data()?.tokens);
+  if (entries.length === 0) return entries;
+  // 「他のアカウントの通知も、この端末で受け取る」をオフにした端末へは、今使っている
+  // アカウント宛ての通知だけを届ける（2026-12-01）。端末ごとの状態を、トークンの
+  // ハッシュで引く。
+  const refs = entries.map((e) =>
+    db.doc(`deviceNotifications/${deviceIdOf(e.token)}`),
+  );
+  const states = new Map<string, DeviceNotificationState>();
+  try {
+    const docs = await db.getAll(...refs);
+    for (const doc of docs) {
+      const data = doc.data();
+      if (data && typeof data.activeUid === "string") {
+        states.set(doc.id, {
+          activeUid: data.activeUid,
+          onlyActive: data.onlyActive === true,
+        });
+      }
+    }
+  } catch (e) {
+    // 状態が読めなくても、通知は届ける（止める機能の失敗で、通知を失わない）。
+    logger.warn("deviceNotificationsの読み取りに失敗しました", e);
+  }
+  return filterTokensForUser(entries, userId, states);
 }
 
 /** [lib/models/app_user.dart]の`effectiveIconFor`/`effectiveNicknameFor`と

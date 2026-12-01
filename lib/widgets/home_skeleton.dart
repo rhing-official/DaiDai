@@ -1,10 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 /// ホーム画面の形をした読み込み中のスケルトン（2026-11-12）。アカウントの追加・切り替えの
 /// 直後に、住人データを読み込む間、読み込みが進んでいることが分かるように出す。
 /// 色は文字色の薄い塗りで、UIスタイル・ライト/ダークに依らず使える。ゆっくり明滅する。
 class HomeSkeleton extends StatefulWidget {
-  const HomeSkeleton({super.key});
+  const HomeSkeleton({super.key, this.delay = Duration.zero});
+
+  /// 出すまでの待ち時間（2026-12-01）。一瞬で終わる読み込みでは、ちらつかないよう、この間は
+  /// 背景だけを出す。ログイン中の読み込みでは、語らいの一覧の形のこれを、スピナーの代わりに出す。
+  final Duration delay;
 
   @override
   State<HomeSkeleton> createState() => _HomeSkeletonState();
@@ -16,15 +22,29 @@ class _HomeSkeletonState extends State<HomeSkeleton>
     vsync: this,
     duration: const Duration(milliseconds: 1100),
   )..repeat(reverse: true);
+  Timer? _timer;
+  late bool _visible = widget.delay == Duration.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_visible) {
+      _timer = Timer(widget.delay, () {
+        if (mounted) setState(() => _visible = true);
+      });
+    }
+  }
 
   @override
   void dispose() {
+    _timer?.cancel();
     _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    if (!_visible) return const Scaffold(body: SizedBox.expand());
     final base = Theme.of(context).colorScheme.onSurface;
     return Scaffold(
       body: SafeArea(

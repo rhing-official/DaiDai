@@ -13,6 +13,9 @@ const _keepKeys = {
   // 残す必要が有り、今のアカウントのidはネイティブも読む（2026-11-24）。
   'pendingNotificationTarget',
   'currentAccountId',
+  // 「他のアカウントの通知も、この端末で受け取る」。端末単位の設定で、アカウントを切り替えても
+  // 変わらない（2026-12-01）。
+  'notifyOtherAccountsOnDevice',
 };
 
 const _ownerKey = 'localStateOwnerUid';

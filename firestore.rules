@@ -67,6 +67,22 @@ service cloud.firestore {
     // へ移したため、旧`official-tayori`向けの管理者の例外は無い。運営・システムを
     // 連想させるRhing Seed（なりすまし防止）は作成できない（lib/utils/
     // reserved_rhing_seeds.dartと同じ一覧にすること）。
+    // deviceNotifications/{deviceId}: 端末ごとの通知の宛先（2026-12-01）。`deviceId`は端末の
+    // FCMトークンのSHA-256。`activeUid`は今この端末を使っているアカウント、`onlyActive`は
+    // 「他のアカウントの通知も、この端末で受け取る」をオフにしたか。サーバー（Admin SDK）が
+    // 通知の送信前に読む。書けるのは、今使っている本人が、自分を`activeUid`にする時だけ
+    // （別のアカウントのドキュメントへ書く必要を無くす為、端末に1つの印にした）。
+    match /deviceNotifications/{deviceId} {
+      allow read: if request.auth != null
+        && resource.data.activeUid == request.auth.uid;
+      allow create, update: if request.auth != null
+        && request.resource.data.keys().hasOnly(['activeUid', 'onlyActive', 'updatedAt'])
+        && request.resource.data.activeUid == request.auth.uid
+        && request.resource.data.onlyActive is bool;
+      allow delete: if request.auth != null
+        && resource.data.activeUid == request.auth.uid;
+    }
+
     match /users/{userId} {
       allow read: if request.auth != null;
       allow create: if request.auth != null

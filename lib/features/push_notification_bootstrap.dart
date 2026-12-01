@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show debugPrint, kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../providers/account_switcher_providers.dart';
 import '../providers/call_answer_providers.dart';
@@ -290,6 +291,15 @@ class _PushNotificationBootstrapState
   /// リクエストし直さない（2026-09-01追加。null＝未設定の既存/新規ユーザーは
   /// 従来通り自動リクエストする、オンボーディング体験は変えない）。
   Future<void> _maybeAutoRequest() async {
+    try {
+      await _registerIfAllowed();
+    } finally {
+      // 登録の有無に関わらず、この端末の通知の宛先を、今のアカウントにする。
+      await _claimDevice();
+    }
+  }
+
+  Future<void> _registerIfAllowed() async {
     final user = await ref
         .read(userRepositoryProvider)
         .getUser(widget.currentUserId);
@@ -308,29 +318,31 @@ class _PushNotificationBootstrapState
         .requestPermissionAndRegister(widget.currentUserId);
   }
 
-  Future<void> _carryOverMuted() async {
+  /// この端末の通知の宛先を、今使っているアカウントにする（2026-12-01）。「他のアカウントの
+  /// 通知も、この端末で受け取る」をオフにしている時、サーバーは、ここで宛先にしたアカウント
+  /// 以外の通知を、この端末へ送らない。ログイン・切り替えの度と、トークンの更新の度に呼ぶ。
+  Future<void> _claimDevice() async {
     try {
-      final muted = await ref
-          .read(accountSwitcherProvider)
-          .isNotificationsMuted(widget.currentUserId);
-      if (!muted || !mounted) return;
+      final prefs = await SharedPreferences.getInstance();
+      final receiveOthers =
+          prefs.getBool(NotifyOtherAccountsNotifier.prefsKey) ?? true;
+      if (!mounted) return;
       await ref
           .read(pushNotificationRepositoryProvider)
-          .setCurrentDeviceMuted(widget.currentUserId, true);
+          .claimDevice(widget.currentUserId, onlyActive: !receiveOthers);
     } on Object catch (e) {
-      if (kDebugMode) debugPrint('[DIAG-PUSH] carry over muted failed: $e');
+      if (kDebugMode) debugPrint('[DIAG-PUSH] claim device failed: $e');
     }
   }
 
   @override
   Widget build(BuildContext context) {
     // トークン更新の追従（購読を開始するだけで良く、値自体は使わない）。
-    // トークンが新しくなったら、この端末で通知を止めている印（`muted`）を新しいトークンへ
-    // 引き継ぐ（2026-11-27）。印は端末のトークンに付くので、そのままだと止めていたのに
-    // 再び届いてしまう。写し（保存したアカウント）が止めている時だけ付け直す。
+    // トークンが新しくなったら、新しいトークンの端末の宛先を、今のアカウントにし直す
+    // （端末の識別子はトークンのハッシュの為、新しいトークンには印が無い）。
     ref.listen(_fcmTokenRefreshProvider(widget.currentUserId), (_, next) {
       if (next.asData?.value == null) return;
-      _carryOverMuted();
+      _claimDevice();
     });
     // フォアグラウンド受信時はOSが自動表示しない為、Android向けに
     // 自前でローカル通知を出す（Webはshow側でno-op、push_notifications.dart参照）。

@@ -15,10 +15,7 @@ void main() {
         child: MaterialApp(
           home: Builder(
             builder: (context) {
-              span = c.buildTextSpan(
-                context: context,
-                withComposing: false,
-              );
+              span = c.buildTextSpan(context: context, withComposing: false);
               return const SizedBox();
             },
           ),

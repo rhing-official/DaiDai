@@ -6341,24 +6341,19 @@ class _NotificationsPage extends ConsumerWidget {
         .setPushNotificationsEnabled(currentUser.userId, value);
   }
 
-  /// 「この端末で、このアカウントの通知を受け取る」（2026-11-27）。サーバー側の印（トークンの
-  /// `muted`）を書き、切り替え一覧の印の為に、保存済みアカウントへも写す。
-  Future<void> _setDeviceReceiving(WidgetRef ref, bool receiving) async {
-    final userId = currentUser.userId;
+  /// 「他のアカウントの通知も、この端末で受け取る」（2026-12-01）。端末ごとの設定を保存し、
+  /// 端末の通知の宛先（`deviceNotifications`）へ写す。オフなら、サーバーは、今使っている
+  /// アカウント以外の通知を、この端末へ送らない。
+  Future<void> _setDeviceReceiving(WidgetRef ref, bool receiveOthers) async {
+    await ref.read(notifyOtherAccountsProvider.notifier).set(receiveOthers);
     try {
       await ref
           .read(pushNotificationRepositoryProvider)
-          .setCurrentDeviceMuted(userId, !receiving);
-      await ref
-          .read(accountSwitcherProvider)
-          .setNotificationsMuted(userId, !receiving);
+          .claimDevice(currentUser.userId, onlyActive: !receiveOthers);
     } on Object catch (e) {
       if (kDebugMode) {
-        debugPrint('[DIAG-PUSH] setCurrentDeviceMuted failed: $e');
+        debugPrint('[DIAG-PUSH] claimDevice failed: $e');
       }
-    } finally {
-      ref.invalidate(currentDeviceMutedProvider(userId));
-      ref.invalidate(savedAccountsProvider);
     }
   }
 
@@ -6367,10 +6362,10 @@ class _NotificationsPage extends ConsumerWidget {
     WidgetRef ref,
     bool isGekiga,
   ) {
-    final muted =
-        ref.watch(currentDeviceMutedProvider(currentUser.userId)).value ??
-        false;
-    final receiving = !muted;
+    // アカウントを複数保存している端末だけに出す（1つなら、止める相手がいない）。
+    final saved = ref.watch(savedAccountsProvider).value ?? const [];
+    if (saved.length < 2) return const SizedBox.shrink();
+    final receiving = ref.watch(notifyOtherAccountsProvider);
     final title = Text(strings.settingsNotificationsDeviceTitle);
     final subtitle = Text(strings.settingsNotificationsDeviceSubtitle);
     void set(bool value) => _setDeviceReceiving(ref, value);
@@ -6452,7 +6447,7 @@ class _NotificationsPage extends ConsumerWidget {
             subtitle: subtitle,
             onChanged: setEnabled,
           ),
-        // この端末で、このアカウント宛ての通知を受け取るか（端末ごと、2026-11-27）。通知に
+        // 他のアカウントの通知も、この端末で受け取るか（端末ごと、2026-12-01）。通知に
         // 対応するのはWeb・Androidだけ（上のトグルと同じ）。
         if (kIsWeb || defaultTargetPlatform == TargetPlatform.android)
           _buildDeviceReceivingTile(context, ref, isGekiga),

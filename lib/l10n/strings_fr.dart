@@ -53,11 +53,9 @@ final Strings _stringsFr = Strings._(
   settingsNotificationsPermissionDeniedError:
       'L’autorisation de notification n’a pas été accordée. Vérifiez les réglages de votre navigateur ou de votre système.',
   settingsNotificationsDeviceTitle:
-      'Recevoir les notifications de ce compte sur cet appareil',
+      'Recevoir aussi les notifications des autres comptes',
   settingsNotificationsDeviceSubtitle:
-      'Désactivez cette option sur un appareil qui garde plusieurs comptes si vous ne voulez pas de notifications pour un compte que vous n’utilisez pas. Tant qu’elle est désactivée, cet appareil ne reçoit aucune notification pour ce compte, y compris les mentions, les propositions de rupture, les annonces et les appels entrants. Vos autres appareils ne sont pas concernés.',
-  switchAccountsNotificationsOffLabel:
-      'Les notifications sont désactivées sur cet appareil',
+      'Tant que cette option est activée, cet appareil reçoit les notifications de tous les comptes qui y sont enregistrés. Désactivez-la pour ne recevoir que les notifications du compte que vous utilisez. Quand vous passez à un autre compte, les notifications reçues passent aussi à ce compte. Vos autres appareils ne sont pas concernés.',
   settingsFolderTalk: 'Discussion',
   settingsNavChipsTitle: "Puces de menu",
   settingsNavChipsDescription:

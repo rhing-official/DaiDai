@@ -1,6 +1,8 @@
+import 'dart:convert' show utf8;
 import 'dart:io' show Platform;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart' show debugPrint, kDebugMode, kIsWeb;
 
@@ -33,14 +35,12 @@ abstract class PushNotificationRepository {
   /// ログアウト時等に、この端末のトークンを[userId]から削除する。
   Future<void> unregisterCurrentToken(String userId);
 
-  /// この端末で、[userId]宛ての通知を止めているか（2026-11-27）。トークンが無い、
-  /// 対応外のプラットフォーム、取得できない場合は`false`（止めていない）。
-  Future<bool> isCurrentDeviceMuted(String userId);
-
-  /// この端末で、[userId]宛ての通知を止める・止めない。サーバーが、止めているトークンへは
-  /// 送らない。トークンが無い時に止める場合は、止めた状態のトークンを作る（後で許可を
-  /// 取って登録し直しても、止めたまま）。対応外のプラットフォームでは何もしない。
-  Future<void> setCurrentDeviceMuted(String userId, bool muted);
+  /// この端末の通知の宛先を、今使っているアカウント[userId]にして、「他のアカウントの通知も、
+  /// この端末で受け取る」の設定を写す（2026-12-01）。端末ごとの1つの印
+  /// （`deviceNotifications/{トークンのSHA-256}`）で、[onlyActive]が真なら、サーバーは
+  /// [userId]以外のアカウント宛ての通知を、この端末へ送らない。ログイン・切り替えの度と、
+  /// 設定を変えた時に呼ぶ。トークンが無い・対応外のプラットフォームでは何もしない。
+  Future<void> claimDevice(String userId, {required bool onlyActive});
 }
 
 class FirebaseMessagingPushNotificationRepository
@@ -192,51 +192,15 @@ class FirebaseMessagingPushNotificationRepository
   }
 
   @override
-  Future<bool> isCurrentDeviceMuted(String userId) async {
-    if (!_supportedPlatform) return false;
-    try {
-      final token = await _currentToken();
-      if (token == null) return false;
-      final snap = await _tokenDoc(userId).get();
-      for (final e in (snap.data()?['tokens'] as List?) ?? const []) {
-        if (e is Map && e['token'] == token) return e['muted'] == true;
-      }
-      return false;
-    } catch (e) {
-      if (kDebugMode) debugPrint('[DIAG-PUSH] isCurrentDeviceMuted failed: $e');
-      return false;
-    }
-  }
-
-  @override
-  Future<void> setCurrentDeviceMuted(String userId, bool muted) async {
+  Future<void> claimDevice(String userId, {required bool onlyActive}) async {
     if (!_supportedPlatform) return;
     final token = await _currentToken();
     if (token == null) return;
-    await _updateTokens(userId, (current) {
-      final index = current.indexWhere((e) => e['token'] == token);
-      if (index < 0) {
-        // 登録が無い時に止めないなら、作らない。止めるなら、止めた状態で作る。
-        if (!muted) return null;
-        return [
-          ...current,
-          FcmTokenEntry(
-            token: token,
-            platform: _platformName,
-            muted: true,
-          ).toJson(),
-        ];
-      }
-      if ((current[index]['muted'] == true) == muted) return null;
-      final next = [...current];
-      final entry = Map<String, dynamic>.from(next[index]);
-      if (muted) {
-        entry['muted'] = true;
-      } else {
-        entry.remove('muted');
-      }
-      next[index] = entry;
-      return next;
+    final deviceId = sha256.convert(utf8.encode(token)).toString();
+    await _firestore.collection('deviceNotifications').doc(deviceId).set({
+      'activeUid': userId,
+      'onlyActive': onlyActive,
+      'updatedAt': FieldValue.serverTimestamp(),
     });
   }
 }

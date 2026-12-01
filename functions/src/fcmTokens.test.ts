@@ -1,50 +1,25 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { mergeFcmTokenEntries } from "./fcmTokens";
+import {
+  deviceIdOf,
+  filterTokensForUser,
+  mergeFcmTokenEntries,
+  type DeviceNotificationState,
+} from "./fcmTokens";
 
-test("mutedが無い古い登録は、止めていない扱い", () => {
-  const result = mergeFcmTokenEntries(undefined, [
-    { token: "a", platform: "android" },
-    { token: "b", platform: "web" },
-  ]);
+test("旧保存先と重複するトークンは1件にまとめる", () => {
+  const result = mergeFcmTokenEntries(
+    [{ token: "a", platform: "android" }],
+    [
+      { token: "a", platform: "android" },
+      { token: "b", platform: "web" },
+    ],
+  );
   assert.deepEqual(result, [
     { token: "a", platform: "android" },
     { token: "b", platform: "web" },
   ]);
-});
-
-test("muted: trueのトークンだけ除く", () => {
-  const result = mergeFcmTokenEntries(undefined, [
-    { token: "a", platform: "android", muted: true },
-    { token: "b", platform: "web" },
-    { token: "c", platform: "android", muted: false },
-  ]);
-  assert.deepEqual(result, [
-    { token: "b", platform: "web" },
-    { token: "c", platform: "android" },
-  ]);
-});
-
-test("全てのトークンが止まっていれば、送信先は0件", () => {
-  const result = mergeFcmTokenEntries(undefined, [
-    { token: "a", platform: "android", muted: true },
-    { token: "b", platform: "web", muted: true },
-  ]);
-  assert.deepEqual(result, []);
-});
-
-test("旧保存先と重複しても1件にまとめ、新しい保存先の止めた印を優先する", () => {
-  const mutedResult = mergeFcmTokenEntries(
-    [{ token: "a", platform: "android" }],
-    [{ token: "a", platform: "android", muted: true }],
-  );
-  assert.deepEqual(mutedResult, []);
-  const unmutedResult = mergeFcmTokenEntries(
-    [{ token: "a", platform: "android", muted: true }],
-    [{ token: "a", platform: "android" }],
-  );
-  assert.deepEqual(unmutedResult, [{ token: "a", platform: "android" }]);
 });
 
 test("配列でない・壊れた要素は無視する", () => {
@@ -53,4 +28,41 @@ test("配列でない・壊れた要素は無視する", () => {
     mergeFcmTokenEntries(undefined, [null, { token: 1 }, { token: "a" }]),
     [],
   );
+});
+
+test("端末の識別子は、トークンのSHA-256（16進）", () => {
+  assert.equal(
+    deviceIdOf("abc"),
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  );
+});
+
+const tokens = [
+  { token: "a", platform: "android" },
+  { token: "b", platform: "web" },
+];
+
+function states(
+  entries: Record<string, DeviceNotificationState>,
+): Map<string, DeviceNotificationState> {
+  return new Map(Object.entries(entries).map(([t, s]) => [deviceIdOf(t), s]));
+}
+
+test("状態が無い端末は、今までどおり届ける", () => {
+  assert.deepEqual(filterTokensForUser(tokens, "u1", new Map()), tokens);
+});
+
+test("onlyActiveが偽の端末は、他のアカウント宛てでも届ける", () => {
+  const result = filterTokensForUser(
+    tokens,
+    "u1",
+    states({ a: { activeUid: "u2", onlyActive: false } }),
+  );
+  assert.deepEqual(result, tokens);
+});
+
+test("onlyActiveの端末は、今使っているアカウント宛てだけ届ける", () => {
+  const s = states({ a: { activeUid: "u2", onlyActive: true } });
+  assert.deepEqual(filterTokensForUser(tokens, "u1", s), [tokens[1]]);
+  assert.deepEqual(filterTokensForUser(tokens, "u2", s), tokens);
 });

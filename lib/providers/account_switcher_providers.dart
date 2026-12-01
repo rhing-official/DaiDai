@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/saved_account.dart';
 import '../repositories/saved_accounts_store.dart';
@@ -33,13 +34,33 @@ final savedAccountsProvider = FutureProvider.autoDispose<List<SavedAccount>>(
   (ref) => ref.watch(accountSwitcherProvider).accounts(),
 );
 
-/// この端末で、[userId]宛ての通知を止めているか（2026-11-27）。本物は、そのアカウントの
-/// `private/fcm`のこの端末のトークンの`muted`。変えた後は`ref.invalidate`で読み直す。
-final currentDeviceMutedProvider = FutureProvider.autoDispose
-    .family<bool, String>(
-      (ref, userId) => ref
-          .watch(pushNotificationRepositoryProvider)
-          .isCurrentDeviceMuted(userId),
+/// 「他のアカウントの通知も、この端末で受け取る」（2026-12-01）。端末ごとの設定で、既定は
+/// オン（保存した全アカウントの通知が届く）。オフなら、今使っているアカウントだけが受け取る。
+/// 読み込みは非同期で、読み込み前はオン。サーバーへの反映は[PushNotificationRepository.claimDevice]。
+class NotifyOtherAccountsNotifier extends Notifier<bool> {
+  static const prefsKey = 'notifyOtherAccountsOnDevice';
+
+  @override
+  bool build() {
+    _load();
+    return true;
+  }
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    state = prefs.getBool(prefsKey) ?? true;
+  }
+
+  Future<void> set(bool value) async {
+    state = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(prefsKey, value);
+  }
+}
+
+final notifyOtherAccountsProvider =
+    NotifierProvider<NotifyOtherAccountsNotifier, bool>(
+      NotifyOtherAccountsNotifier.new,
     );
 
 /// このセッション（起動してから）でアカウントの追加を始めたか（2026-11-14）。再起動・

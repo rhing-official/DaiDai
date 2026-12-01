@@ -23,10 +23,12 @@ import 'residence_survey_screen.dart';
 import 'rhing_seed_setup_screen.dart';
 import 'sign_in_screen.dart';
 import 'terms_consent_screen.dart';
-import '../../widgets/delayed_spinner.dart';
 import '../../widgets/home_skeleton.dart';
 
 /// 認証状態・Rhing Seed登録状態に応じて表示を切り替える汎用ゲート。
+/// ログイン中の読み込みで、語らいの一覧の形のスケルトンを出すまでの待ち時間（2026-12-01）。
+const _kLoginSkeletonDelay = Duration(milliseconds: 300);
+
 /// ログイン済み・Rhing Seed登録済みになった時点で[builder]を呼ぶ。
 /// [AppGate]（アプリのルート画面）と、招待リンク（`/invite/:rhingSeed`）など
 /// 未ログインでも開かれうる入り口の両方から使う。
@@ -40,7 +42,7 @@ class AuthGate extends ConsumerWidget {
     final authState = ref.watch(authStateProvider);
 
     return authState.when(
-      loading: () => const Scaffold(body: DelayedSpinner()),
+      loading: () => const HomeSkeleton(delay: _kLoginSkeletonDelay),
       error: (error, _) => Scaffold(
         body: Center(
           child: Text(
@@ -168,7 +170,7 @@ class _AuthenticatedUserGateState
           // 別アカウント宛ての着信・通知から切り替えた直後も、同じスケルトンを出す（2026-11-25）。
           return adding || accountSwitchBusy.value
               ? const HomeSkeleton()
-              : const Scaffold(body: DelayedSpinner());
+              : const HomeSkeleton(delay: _kLoginSkeletonDelay);
         }
         // 住人データの取得・パースに失敗した場合（例: 2026-09-23の
         // rhingId→rhingSeedリネーム移行漏れで`AppUser.fromJson`が例外を
@@ -333,7 +335,7 @@ class _SignInGateState extends ConsumerState<_SignInGate> {
 
   @override
   Widget build(BuildContext context) {
-    if (_restoring) return const Scaffold(body: DelayedSpinner());
+    if (_restoring) return const HomeSkeleton(delay: _kLoginSkeletonDelay);
     final adding = ref.watch(hasPendingAccountAddProvider).value ?? false;
     // アカウント追加の途中のポップアップは縦画面だけ。横画面は、普段のログイン画面の
     // デザインのまま出す（追加中の案内とやめる操作は`SavedAccountsSignIn`が出す、2026-11-15）。

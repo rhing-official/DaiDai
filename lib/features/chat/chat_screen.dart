@@ -110,6 +110,7 @@ import '../../utils/sticker_suggestion.dart';
 import 'sticker_picker_popup.dart';
 import '../../widgets/pdf_preview_card.dart';
 import '../../widgets/pdf_viewer_screen.dart';
+import 'message_entrance.dart';
 import 'sticker_picker_dock.dart';
 import 'sticker_suggestion_strip.dart';
 import 'talks_tab.dart' show kTalksSplitBreakpoint;
@@ -1630,6 +1631,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   /// 「最新へジャンプ」ボタンの表示可否（[_cacheLatestItemPosition]が更新）。
   final _showJumpToLatest = ValueNotifier<bool>(false);
+
+  /// 新着の行の動き（[MessageEntrance]、2026-12-01）。画面を開いた後に現れたメッセージの検出
+  /// （最初の表示は、全て既知にして動かさない）と、これから動かす行のid。
+  Set<String>? _knownMessageIds;
+  DateTime? _newestMessageAt;
+  final Set<String> _entranceIds = {};
 
   /// [_messageIndexById]の逆引き（indexが指す行のメッセージID、日付区切り等
   /// メッセージでない行はnull）。dispose時に表示位置をメッセージIDの
@@ -4092,6 +4099,30 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                               }));
                       _cachedMessages = combined;
 
+                      // 新着の行を見つける（画面を開いた後に現れたもの）。自分のは常に動かし、
+                      // 他人のは、最新付近を見ている時だけ動かす（過去を見ている間の
+                      // スクロール位置を驚かせない）。
+                      final scan = detectNewMessages(
+                        known: _knownMessageIds,
+                        newest: _newestMessageAt,
+                        messages: [
+                          for (final m in combined)
+                            (id: m.messageId, sentAt: m.sentAt?.toDate()),
+                        ],
+                      );
+                      _knownMessageIds = scan.known;
+                      _newestMessageAt = scan.newest;
+                      if (scan.fresh.isNotEmpty) {
+                        final latestVisible = !_showJumpToLatest.value;
+                        final byId = {for (final m in combined) m.messageId: m};
+                        for (final id in scan.fresh) {
+                          final m = byId[id];
+                          if (m != null && (_isMine(m) || latestVisible)) {
+                            _entranceIds.add(id);
+                          }
+                        }
+                      }
+
                       // 返信元メッセージの引用プレビュー・返信先ジャンプに使う。
                       // 現在ロード済み（直近50件＋ジャンプで追加取得した分）の
                       // 範囲に返信元があれば、こちらを優先して表示する（編集済み
@@ -4235,115 +4266,128 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           uiStyle: uiStyle,
                         ),
                         _ChatMessageEntry(:final message, :final sentAt) =>
-                          _MessageRow(
-                            key: ValueKey(message.messageId),
-                            message: message,
-                            isMe: _isMine(message),
-                            currentUserId: widget.currentUserId,
-                            timeLabel: sentAt != null
-                                ? formatMessageTime(sentAt, timeFormat)
-                                : null,
-                            colorScheme: colorScheme,
-                            floatingShadow: floatingShadow,
-                            uiStyle: uiStyle,
-                            readReceiptsEnabled: widget.readReceiptsEnabled,
-                            readReceiptsCountOnly: widget.readReceiptsCountOnly,
-                            layoutStyle: layoutStyle,
-                            isDm: widget.isDm,
-                            forceShowSenderInfo: widget.forceShowSenderInfo,
-                            conversationId: widget.conversationId,
-                            roomId: widget.roomId,
-                            onSenderTap: (_selecting || _screenshotSelecting)
-                                ? null
-                                : widget.onSenderTap,
-                            senderNameColorResolver:
-                                widget.senderNameColorResolver,
-                            mentionRoleColors: widget.mentionRoleColors,
-                            mentionCandidates: widget.mentionCandidates,
-                            selecting: _selecting || _screenshotSelecting,
-                            selected: _selecting
-                                ? _selectedMessageIds.contains(
-                                    message.messageId,
-                                  )
-                                : screenshotEffectiveIds.contains(
-                                    message.messageId,
+                          MessageEntrance(
+                            key: ValueKey('enter-${message.messageId}'),
+                            play: _entranceIds.contains(message.messageId),
+                            fromRight:
+                                _isMine(message) &&
+                                layoutStyle == ChatLayoutStyle.sideBySide,
+                            onDone: () =>
+                                _entranceIds.remove(message.messageId),
+                            child: _MessageRow(
+                              key: ValueKey(message.messageId),
+                              message: message,
+                              isMe: _isMine(message),
+                              currentUserId: widget.currentUserId,
+                              timeLabel: sentAt != null
+                                  ? formatMessageTime(sentAt, timeFormat)
+                                  : null,
+                              colorScheme: colorScheme,
+                              floatingShadow: floatingShadow,
+                              uiStyle: uiStyle,
+                              readReceiptsEnabled: widget.readReceiptsEnabled,
+                              readReceiptsCountOnly:
+                                  widget.readReceiptsCountOnly,
+                              layoutStyle: layoutStyle,
+                              isDm: widget.isDm,
+                              forceShowSenderInfo: widget.forceShowSenderInfo,
+                              conversationId: widget.conversationId,
+                              roomId: widget.roomId,
+                              onSenderTap: (_selecting || _screenshotSelecting)
+                                  ? null
+                                  : widget.onSenderTap,
+                              senderNameColorResolver:
+                                  widget.senderNameColorResolver,
+                              mentionRoleColors: widget.mentionRoleColors,
+                              mentionCandidates: widget.mentionCandidates,
+                              selecting: _selecting || _screenshotSelecting,
+                              selected: _selecting
+                                  ? _selectedMessageIds.contains(
+                                      message.messageId,
+                                    )
+                                  : screenshotEffectiveIds.contains(
+                                      message.messageId,
+                                    ),
+                              canSelect: widget.onHideMessages != null,
+                              onEnterSelection: _enterSelectionMode,
+                              onEnterScreenshotSelection:
+                                  _enterScreenshotSelection,
+                              textCopySelecting:
+                                  _textCopyMessageId == message.messageId,
+                              onEnterTextCopy: _enterTextCopyMode,
+                              partialCopyController: _partialCopyController,
+                              onCopyPartialSelection:
+                                  _copyPartialSelectionAndExit,
+                              onCopyMessage: _copyMessageText,
+                              onToggleSelected: _selecting
+                                  ? _toggleSelected
+                                  : (_screenshotSelecting
+                                        ? _toggleScreenshotSelected
+                                        : null),
+                              messagesById: messagesById,
+                              mediaMessages: mediaMessages,
+                              onReply: widget.onSend != null
+                                  ? _startReply
+                                  : null,
+                              onEdit: widget.onEditMessage != null
+                                  ? _startEdit
+                                  : null,
+                              onUnsend: widget.onUnsendMessage,
+                              onSetReaction: widget.onSetReaction,
+                              onAddToAlbum:
+                                  widget.conversationId != null &&
+                                      widget.roomId != null
+                                  ? _addToAlbum
+                                  : null,
+                              onReportMessage:
+                                  widget.conversationId != null &&
+                                      widget.roomId != null
+                                  ? _reportMessage
+                                  : null,
+                              onOpenCalendarEvent:
+                                  widget.conversationId != null &&
+                                      widget.roomId != null
+                                  ? _openCalendarEvent
+                                  : null,
+                              onOpenScheduleCoordination:
+                                  widget.conversationId != null &&
+                                      widget.roomId != null
+                                  ? _openScheduleCoordination
+                                  : null,
+                              onOpenPoll:
+                                  widget.conversationId != null &&
+                                      widget.roomId != null
+                                  ? _openPoll
+                                  : null,
+                              pollConversationId: widget.conversationId,
+                              pollRoomId: widget.roomId,
+                              onOpenNote:
+                                  widget.conversationId != null &&
+                                      widget.roomId != null
+                                  ? _openNote
+                                  : null,
+                              pinnedMessageIds: widget.pinnedMessageIds,
+                              onPinMessage: widget.onPinMessage,
+                              onUnpinMessage: widget.onUnpinMessage,
+                              onJumpToReply: _jumpToReplyTarget,
+                              onSendSticker: widget.onSendSticker != null
+                                  ? _handleStickerPicked
+                                  : null,
+                              stickerButtonKey: _stickerButtonKey,
+                              onOpenStickerDock: (packId) =>
+                                  _setStickerDockStage(
+                                    StickerDockStage.half,
+                                    packId: packId,
                                   ),
-                            canSelect: widget.onHideMessages != null,
-                            onEnterSelection: _enterSelectionMode,
-                            onEnterScreenshotSelection:
-                                _enterScreenshotSelection,
-                            textCopySelecting:
-                                _textCopyMessageId == message.messageId,
-                            onEnterTextCopy: _enterTextCopyMode,
-                            partialCopyController: _partialCopyController,
-                            onCopyPartialSelection:
-                                _copyPartialSelectionAndExit,
-                            onCopyMessage: _copyMessageText,
-                            onToggleSelected: _selecting
-                                ? _toggleSelected
-                                : (_screenshotSelecting
-                                      ? _toggleScreenshotSelected
-                                      : null),
-                            messagesById: messagesById,
-                            mediaMessages: mediaMessages,
-                            onReply: widget.onSend != null ? _startReply : null,
-                            onEdit: widget.onEditMessage != null
-                                ? _startEdit
-                                : null,
-                            onUnsend: widget.onUnsendMessage,
-                            onSetReaction: widget.onSetReaction,
-                            onAddToAlbum:
-                                widget.conversationId != null &&
-                                    widget.roomId != null
-                                ? _addToAlbum
-                                : null,
-                            onReportMessage:
-                                widget.conversationId != null &&
-                                    widget.roomId != null
-                                ? _reportMessage
-                                : null,
-                            onOpenCalendarEvent:
-                                widget.conversationId != null &&
-                                    widget.roomId != null
-                                ? _openCalendarEvent
-                                : null,
-                            onOpenScheduleCoordination:
-                                widget.conversationId != null &&
-                                    widget.roomId != null
-                                ? _openScheduleCoordination
-                                : null,
-                            onOpenPoll:
-                                widget.conversationId != null &&
-                                    widget.roomId != null
-                                ? _openPoll
-                                : null,
-                            pollConversationId: widget.conversationId,
-                            pollRoomId: widget.roomId,
-                            onOpenNote:
-                                widget.conversationId != null &&
-                                    widget.roomId != null
-                                ? _openNote
-                                : null,
-                            pinnedMessageIds: widget.pinnedMessageIds,
-                            onPinMessage: widget.onPinMessage,
-                            onUnpinMessage: widget.onUnpinMessage,
-                            onJumpToReply: _jumpToReplyTarget,
-                            onSendSticker: widget.onSendSticker != null
-                                ? _handleStickerPicked
-                                : null,
-                            stickerButtonKey: _stickerButtonKey,
-                            onOpenStickerDock: (packId) => _setStickerDockStage(
-                              StickerDockStage.half,
-                              packId: packId,
+                              highlighted:
+                                  _highlightedMessageId == message.messageId,
+                              timeFormat: timeFormat,
+                              onDeclineAccountDeletionNotice:
+                                  widget.onDeclineAccountDeletionNotice,
+                              onDeleteAfterAccountDeletion:
+                                  widget.onDeleteAfterAccountDeletion,
+                              vocabulary: vocabulary,
                             ),
-                            highlighted:
-                                _highlightedMessageId == message.messageId,
-                            timeFormat: timeFormat,
-                            onDeclineAccountDeletionNotice:
-                                widget.onDeclineAccountDeletionNotice,
-                            onDeleteAfterAccountDeletion:
-                                widget.onDeleteAfterAccountDeletion,
-                            vocabulary: vocabulary,
                           ),
                       };
 
