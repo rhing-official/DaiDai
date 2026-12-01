@@ -3651,6 +3651,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         unawaited(_releaseDraftFiles([removed]));
         _refocusComposerForTray();
       },
+      onRemoveMany: (items) {
+        setState(() {
+          _pendingAttachments.removeWhere(
+            (a) => items.any((r) => identical(r, a)),
+          );
+        });
+        unawaited(_releaseDraftFiles(items));
+        _refocusComposerForTray();
+      },
       onViewerClosed: _refocusComposerForTray,
     );
     if (!isGekiga) return tray;

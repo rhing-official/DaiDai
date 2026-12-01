@@ -660,6 +660,10 @@ final Strings _stringsFr = Strings._(
   chatPendingTrayLimitMessage: (max) =>
       'Vous pouvez joindre $max éléments à la fois.',
   chatPendingTrayRemoveTooltip: 'Retirer',
+  chatPendingTraySelectedCount: (count) => '$count sélectionné(s)',
+  chatPendingTrayDeleteSelected: 'Supprimer',
+  chatPendingTrayClearSelection: 'Désélectionner',
+  chatPendingTraySelectLabel: 'Sélectionner',
   chatAttachmentBlockedExtensionMessage:
       'Ce type de fichier ne peut pas être envoyé.',
   chatAttachmentSendFailedMessage: 'Échec de l’envoi.',

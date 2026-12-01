@@ -551,6 +551,10 @@ class Strings {
     required this.chatAttachmentTooManyMessage,
     required this.chatPendingTrayLimitMessage,
     required this.chatPendingTrayRemoveTooltip,
+    required this.chatPendingTraySelectedCount,
+    required this.chatPendingTrayDeleteSelected,
+    required this.chatPendingTrayClearSelection,
+    required this.chatPendingTraySelectLabel,
     required this.chatAttachmentBlockedExtensionMessage,
     required this.chatAttachmentSendFailedMessage,
     required this.chatResendAction,
@@ -2055,6 +2059,10 @@ class Strings {
   final String Function(int max) chatAttachmentTooManyMessage;
   final String Function(int max) chatPendingTrayLimitMessage;
   final String chatPendingTrayRemoveTooltip;
+  final String Function(int count) chatPendingTraySelectedCount;
+  final String chatPendingTrayDeleteSelected;
+  final String chatPendingTrayClearSelection;
+  final String chatPendingTraySelectLabel;
   final String chatAttachmentBlockedExtensionMessage;
   final String chatAttachmentSendFailedMessage;
   final String chatResendAction;
@@ -3772,6 +3780,10 @@ class Strings {
     chatAttachmentTooManyMessage: (max) => '一度に送れるのは$max件までです。先頭の$max件を送ります',
     chatPendingTrayLimitMessage: (max) => '一度に添付出来るのは$max件までです',
     chatPendingTrayRemoveTooltip: '外す',
+    chatPendingTraySelectedCount: (count) => '$count件を選択中',
+    chatPendingTrayDeleteSelected: '削除',
+    chatPendingTrayClearSelection: '選択を解除',
+    chatPendingTraySelectLabel: '選択',
     chatAttachmentBlockedExtensionMessage: 'この拡張子のファイルは送信出来ません',
     chatAttachmentSendFailedMessage: '送信に失敗しました',
     chatResendAction: '再送',
@@ -5344,6 +5356,10 @@ class Strings {
     chatPendingTrayLimitMessage: (max) =>
         'You can attach up to $max at a time.',
     chatPendingTrayRemoveTooltip: 'Remove',
+    chatPendingTraySelectedCount: (count) => '$count selected',
+    chatPendingTrayDeleteSelected: 'Delete',
+    chatPendingTrayClearSelection: 'Clear selection',
+    chatPendingTraySelectLabel: 'Select',
     chatAttachmentBlockedExtensionMessage: "This file type can't be sent.",
     chatAttachmentSendFailedMessage: 'Failed to send.',
     chatResendAction: 'Resend',
