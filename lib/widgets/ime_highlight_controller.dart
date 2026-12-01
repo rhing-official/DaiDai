@@ -2,6 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../models/group_emoji.dart';
+import 'custom_emoji_image.dart';
+
 /// 変換中の文字の、キーボードが付けた背景色（2026-11-26）。Androidのキーボード（Gboard）は、
 /// 変換中の文字の中のカーソルを内部に持ち、アプリへは「末尾にある」と伝える。代わりに、
 /// カーソルより前の範囲を濃い背景色にして見せる（標準の入力欄はこれを描く）。Flutterの
@@ -30,6 +33,79 @@ class ImeHighlightController extends TextEditingController {
   List<ImeHighlight> _highlights = const [];
 
   List<ImeHighlight> get highlights => _highlights;
+
+  /// この広場の絵文字（名前→パス）。本文の`:名前:`は、入力欄でも絵文字の画像で表示する
+  /// （2026-12-01）。文字列は変えない（送信・下書きはそのまま`:名前:`）。
+  Map<String, String> _customEmojis = const {};
+
+  Map<String, String> get customEmojis => _customEmojis;
+
+  set customEmojis(Map<String, String> value) {
+    if (mapEquals(value, _customEmojis)) return;
+    _customEmojis = value;
+    notifyListeners();
+  }
+
+  /// [span]の各文字列の中の、登録済みの`:名前:`を、画像に置き換える。画像は文字1つ分
+  /// （`:`の位置）に置き、残りの文字は幅の無い文字にして、文字数と位置を本文と揃える
+  /// （カーソル・選択の位置がずれない）。
+  TextSpan _withEmojis(TextSpan span, TextStyle? base) {
+    if (_customEmojis.isEmpty) return span;
+    final children = <InlineSpan>[];
+    var changed = false;
+    void visit(TextSpan s, TextStyle? inherited) {
+      final style = inherited?.merge(s.style) ?? s.style;
+      final text = s.text;
+      if (text != null && text.isNotEmpty) {
+        var last = 0;
+        for (final m in kEmojiTokenPattern.allMatches(text)) {
+          final path = _customEmojis[m.group(1)];
+          if (path == null) continue;
+          changed = true;
+          if (m.start > last) {
+            children.add(
+              TextSpan(text: text.substring(last, m.start), style: style),
+            );
+          }
+          final size = (style?.fontSize ?? 16) * 1.5;
+          children
+            ..add(
+              WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: CustomEmojiImage(path: path, size: size),
+              ),
+            )
+            ..add(
+              TextSpan(
+                text: text.substring(m.start + 1, m.end),
+                style: (style ?? const TextStyle()).copyWith(
+                  fontSize: 0.01,
+                  letterSpacing: 0,
+                  wordSpacing: 0,
+                  decoration: TextDecoration.none,
+                  backgroundColor: Colors.transparent,
+                ),
+              ),
+            );
+          last = m.end;
+        }
+        if (last < text.length) {
+          children.add(TextSpan(text: text.substring(last), style: style));
+        }
+      }
+      for (final c in s.children ?? const <InlineSpan>[]) {
+        if (c is TextSpan) {
+          visit(c, style);
+        } else {
+          children.add(c);
+        }
+      }
+    }
+
+    visit(span, null);
+    if (!changed) return span;
+    return TextSpan(style: base, children: children);
+  }
 
   void setHighlights(List<ImeHighlight> next) {
     if (listEquals(next, _highlights)) return;
@@ -64,11 +140,12 @@ class ImeHighlightController extends TextEditingController {
   }) {
     final composing = value.composing;
     if (!withComposing || !composing.isValid || composing.isCollapsed) {
-      return super.buildTextSpan(
+      final plain = super.buildTextSpan(
         context: context,
         style: style,
         withComposing: withComposing,
       );
+      return _withEmojis(plain, style);
     }
     final accent = Theme.of(context).colorScheme.primary;
     final text = value.text;
@@ -108,7 +185,7 @@ class ImeHighlightController extends TextEditingController {
       }
       children.add(TextSpan(text: text.substring(a, b), style: segmentStyle));
     }
-    return TextSpan(style: style, children: children);
+    return _withEmojis(TextSpan(style: style, children: children), style);
   }
 }
 

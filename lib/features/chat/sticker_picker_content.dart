@@ -17,6 +17,7 @@ import '../../models/sticker_send_mode.dart';
 import '../../providers/last_sticker_tab_provider.dart';
 import '../../providers/owned_sticker_packs_provider.dart';
 import '../../providers/recent_stickers_provider.dart';
+import '../../providers/sticker_picker_mode_provider.dart';
 import '../../widgets/custom_emoji_image.dart';
 import '../../providers/repository_providers.dart';
 import '../../providers/sticker_send_mode_provider.dart';
@@ -87,8 +88,17 @@ class StickerPickerContent extends ConsumerStatefulWidget {
 
 class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
   String _query = '';
+  final _searchController = TextEditingController();
   // trueなら、ぺったんではなく、この広場の絵文字を一覧する（2026-12-01）。
-  bool _emojiMode = false;
+  // 利用者が切り替えるまでは、前回開いていた側（全語らい共通の記憶）。記憶の読み込みは
+  // 非同期の為、都度読む。
+  bool _emojiModeChosen = false;
+  bool _emojiModeValue = false;
+  bool get _emojiMode =>
+      widget.onEmojiSelected != null &&
+      (_emojiModeChosen
+          ? _emojiModeValue
+          : ref.read(stickerPickerEmojiModeProvider));
   // nullは「全て」タブを表す。[_kRecentTab]は「最近使った」タブ。
   String? _chosenPackId;
   // 利用者がタブを選んだか。選ぶまでは[_selectedPackId]が既定（指定ぺったん、
@@ -215,6 +225,7 @@ class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
 
   @override
   void dispose() {
+    _searchController.dispose();
     widget.dismissing?.removeListener(_onDismissing);
     // ピッカー自体が閉じられた（ボトムシートのスワイプ・ポップアップ外
     // タップ等）際に、挿入済みのOverlayEntryがルートOverlayに残り続ける
@@ -371,6 +382,8 @@ class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
     // 最近の読み込み完了で、既定のタブを見直すため購読する。
     ref.watch(recentStickersProvider);
     ref.watch(lastStickerTabProvider);
+    // 記憶の読み込み完了で、開く側を見直すため購読する。
+    ref.watch(stickerPickerEmojiModeProvider);
 
     return Listener(
       // ポップアップのぺったん以外（検索欄・レール・余白）を押したら、拡大表示を閉じる。
@@ -387,10 +400,13 @@ class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
               child: ClearableTextField(
+                controller: _searchController,
                 decoration: InputDecoration(
                   isDense: true,
                   prefixIcon: const Icon(Icons.search, size: 20),
-                  hintText: strings.stickerSearchHint,
+                  hintText: _emojiMode && widget.onEmojiSelected != null
+                      ? strings.emojiSearchHint
+                      : strings.stickerSearchHint,
                   border: ref.watch(appUiStyleProvider) == AppUiStyle.chalk
                       ? ChalkInputBorder(
                           borderRadius: BorderRadius.circular(20),
@@ -472,7 +488,14 @@ class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
   void _setEmojiMode(bool value) {
     if (_emojiMode == value) return;
     _removePreview();
-    setState(() => _emojiMode = value);
+    // 検索語は、ぺったんと絵文字で別物なので、切り替えで空に戻す。
+    _searchController.clear();
+    ref.read(stickerPickerEmojiModeProvider.notifier).set(value);
+    setState(() {
+      _emojiModeChosen = true;
+      _emojiModeValue = value;
+      _query = '';
+    });
   }
 
   /// 最近使ったタブの手前に置く、ぺったん／絵文字の切り替え（[_ModeToggle]）。
@@ -493,7 +516,7 @@ class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Text(
-              strings.chatNoStickersMessage,
+              strings.emojiPickerEmpty,
               style: Theme.of(context).textTheme.bodyMedium,
               textAlign: TextAlign.center,
             ),
@@ -836,9 +859,10 @@ class _RailIcon extends StatelessWidget {
   }
 }
 
-/// ぺったん／絵文字の切り替え。1つのボタンで、どこを押してももう一方へ切り替わる。2つの
-/// アイコンを横に重ね、選択中は前面でアクセントカラーの線、非選択は背面で灰色。切り替えの時は、
-/// 2つが回るように位置を入れ替え、前面と背面が入れ替わる。重なる部分は背面の側を隠す。
+/// ぺったん／絵文字の切り替え。1つのボタンで、どこを押してももう一方へ切り替わる。
+/// 1枚の紙を裏返すように、縦の軸で立体的に半回転し、表がぺったん、裏が絵文字になる。
+/// 見えるのは常に選択中の側だけ（色は他のレールのアイコンと同じ中立色）。大きさと位置は、他のレールの
+/// アイコン（40の箱）と揃える。
 class _ModeToggle extends StatefulWidget {
   const _ModeToggle({required this.emojiMode, required this.onTap});
 
@@ -851,14 +875,9 @@ class _ModeToggle extends StatefulWidget {
 
 class _ModeToggleState extends State<_ModeToggle>
     with SingleTickerProviderStateMixin {
-  static const _iconSize = 28.0;
-  static const _shift = 16.0; // 左右の中心のずれ（片側の振れ幅は半分）
-  static const _lift = 5.0; // 回る時の上下の振れ
-  static const _gap = 1.5;
-
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 300),
+    duration: const Duration(milliseconds: 360),
     value: widget.emojiMode ? 1 : 0,
   );
 
@@ -881,121 +900,41 @@ class _ModeToggleState extends State<_ModeToggle>
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final grey = colorScheme.onSurface.withValues(alpha: 0.3);
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
     return Padding(
       padding: const EdgeInsets.all(4),
       child: InkWell(
         onTap: widget.onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.all(6),
-          child: SizedBox(
-            width: _iconSize + _shift,
-            height: _iconSize + _lift * 2,
-            child: AnimatedBuilder(
-              animation: _controller,
-              builder: (context, _) {
-                final t = _controller.value;
-                final c = math.cos(math.pi * t);
-                final sn = math.sin(math.pi * t);
-                // 奥行きz: 1が手前、-1が奥。ぺったんはt=0で手前、絵文字はその逆。
-                final stickerZ = c;
-                final emojiZ = -c;
-                final stickerLeft = _shift / 2 - c * _shift / 2;
-                final emojiLeft = _shift / 2 + c * _shift / 2;
-                // 回る間は、軌道を縦に膨らませ、手前ほど大きく・奥ほど小さくする。
-                final stickerTop = _lift - sn * _lift * stickerZ.sign;
-                final emojiTop = _lift - sn * _lift * emojiZ.sign;
-                final stickerColor = Color.lerp(colorScheme.primary, grey, t)!;
-                final emojiColor = Color.lerp(grey, colorScheme.primary, t)!;
-                final stickerRect = Rect.fromLTWH(
-                  stickerLeft,
-                  stickerTop,
-                  _iconSize,
-                  _iconSize,
-                );
-                final emojiRect = Rect.fromLTWH(
-                  emojiLeft,
-                  emojiTop,
-                  _iconSize,
-                  _iconSize,
-                );
-                final stickerInFront = stickerZ >= emojiZ;
-                Widget item(
-                  IconData icon,
-                  Color color,
-                  Rect rect,
-                  double z,
-                  double side,
-                  Rect? hide,
-                ) {
-                  Widget child = Icon(icon, size: _iconSize, color: color);
-                  if (hide != null) {
-                    child = ClipPath(
-                      clipper: _HideClipper(hide.shift(-rect.topLeft)),
-                      child: child,
-                    );
-                  }
-                  // 立体的に回る見た目: 遠近法＋Y軸まわりの傾き。
-                  final matrix = Matrix4.identity()
-                    ..setEntry(3, 2, 0.012)
-                    ..rotateY(side * sn * 0.9)
-                    ..scale(1 + 0.18 * z * sn.abs() + 0.0);
-                  return Positioned(
-                    left: rect.left,
-                    top: rect.top,
-                    child: Transform(
-                      alignment: Alignment.center,
-                      transform: matrix,
-                      child: child,
-                    ),
-                  );
-                }
-
-                final sticker = item(
-                  Icons.sticky_note_2_outlined,
-                  stickerColor,
-                  stickerRect,
-                  stickerZ,
-                  1,
-                  stickerInFront ? null : emojiRect.inflate(_gap),
-                );
-                final emoji = item(
-                  Icons.emoji_emotions_outlined,
-                  emojiColor,
-                  emojiRect,
-                  emojiZ,
-                  -1,
-                  stickerInFront ? stickerRect.inflate(_gap) : null,
-                );
-                return Stack(
-                  children: stickerInFront
-                      ? [emoji, sticker]
-                      : [sticker, emoji],
-                );
-              },
-            ),
+        borderRadius: BorderRadius.circular(10),
+        child: SizedBox(
+          width: 40,
+          height: 40,
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) {
+              final angle = math.pi * _controller.value;
+              final showEmoji = angle > math.pi / 2;
+              // 裏側は、鏡文字にならないよう、さらに半回転して描く。
+              final turn = showEmoji ? angle - math.pi : angle;
+              return Center(
+                child: Transform(
+                  alignment: Alignment.center,
+                  transform: Matrix4.identity()
+                    ..setEntry(3, 2, 0.01)
+                    ..rotateY(turn),
+                  child: Icon(
+                    showEmoji
+                        ? Icons.emoji_emotions_outlined
+                        : Icons.sticky_note_2_outlined,
+                    size: 28,
+                    color: color,
+                  ),
+                ),
+              );
+            },
           ),
         ),
       ),
     );
   }
-}
-
-/// 背面のアイコンから、前面のアイコンの範囲を切り抜く。
-class _HideClipper extends CustomClipper<Path> {
-  _HideClipper(this.hide);
-
-  final Rect hide;
-
-  @override
-  Path getClip(Size size) => Path.combine(
-    PathOperation.difference,
-    Path()..addRect(Offset.zero & size),
-    Path()..addRect(hide),
-  );
-
-  @override
-  bool shouldReclip(_HideClipper old) => old.hide != hide;
 }

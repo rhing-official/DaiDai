@@ -10,6 +10,7 @@ import '../../theme/chalk/chalk_paint.dart';
 import '../../theme/gekiga/gekiga_colors.dart';
 import '../../utils/platform_info.dart';
 import '../../widgets/glass/glass_surface.dart';
+import '../../widgets/custom_emoji_image.dart';
 import '../../widgets/sticker_image.dart';
 import 'sticker_carousel.dart';
 
@@ -30,6 +31,9 @@ class StickerSuggestionStrip extends ConsumerWidget {
   const StickerSuggestionStrip({
     required this.stickers,
     required this.onStickerTap,
+    this.emojiNames = const [],
+    this.emojiPaths = const {},
+    this.onEmojiTap,
     this.previewIndex,
     this.onPreviewIndexChanged,
     this.onPreviewSend,
@@ -43,6 +47,12 @@ class StickerSuggestionStrip extends ConsumerWidget {
 
   final List<Sticker> stickers;
   final void Function(Sticker sticker) onStickerTap;
+
+  /// 入力中の語に合う、広場のカスタム絵文字の名前と、名前→パス、タップの処理（2026-12-01）。
+  /// 空でなければ、ぺったんの候補の下（ぺったんが無ければ単独）に、同じパネルで並べる。
+  final List<String> emojiNames;
+  final Map<String, String> emojiPaths;
+  final void Function(String name)? onEmojiTap;
 
   /// 拡大表示中の候補の添字（[stickers]の中）。nullなら一覧を見せる（2026-11-21）。
   /// LINEの「おすすめスタンプ」と同じく、パネルはその場で拡大表示に切り替わる。
@@ -116,6 +126,39 @@ class StickerSuggestionStrip extends ConsumerWidget {
             ),
           );
 
+    // ぺったんと同じ大きさにそろえる。
+    final emojiSize = stickerSize;
+    final hasEmojis = emojiNames.isNotEmpty && onEmojiTap != null;
+    final Widget? emojiRow = hasEmojis
+        ? SizedBox(
+            height: emojiSize + _padding * 2,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.all(_padding),
+              itemCount: emojiNames.length,
+              separatorBuilder: (_, _) => const SizedBox(width: _gap),
+              itemBuilder: (context, index) {
+                final name = emojiNames[index];
+                return InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => onEmojiTap!(name),
+                  child: SizedBox(
+                    width: emojiSize,
+                    height: emojiSize,
+                    child: CustomEmojiImage(
+                      path: emojiPaths[name] ?? '',
+                      size: emojiSize,
+                    ),
+                  ),
+                );
+              },
+            ),
+          )
+        : null;
+    final emojiWidth =
+        emojiNames.length * (emojiSize + _gap) - _gap + _padding * 2;
+    final hasStickers = stickers.isNotEmpty;
+
     final previewing = previewIndex != null && previewIndex! < stickers.length;
     // 一覧は拡大中も透明で残す。パネルの大きさが一覧で決まるので、拡大表示に
     // 切り替わっても位置・幅・高さが変わらない（LINEと同じクロスフェード）。
@@ -148,7 +191,7 @@ class StickerSuggestionStrip extends ConsumerWidget {
     );
 
     // 拡大表示の間は、パネルを最低の高さまで広げる（スマホは上へ伸びる）。
-    final Widget content = AnimatedSize(
+    final Widget stickerContent = AnimatedSize(
       duration: const Duration(milliseconds: 150),
       alignment: Alignment.bottomCenter,
       child: ConstrainedBox(
@@ -160,12 +203,24 @@ class StickerSuggestionStrip extends ConsumerWidget {
         child: stack,
       ),
     );
+    final Widget content = !hasEmojis
+        ? stickerContent
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [if (hasStickers) stickerContent, ?emojiRow],
+          );
 
     return LayoutBuilder(
       builder: (context, constraints) {
         // 候補の数に合わせた内容幅（左寄せ）。入り切らない分は横スクロール。
-        final contentWidth =
-            shown.length * (stickerSize + _gap) - _gap + _padding * 2;
+        final stickerWidth = hasStickers
+            ? shown.length * (stickerSize + _gap) - _gap + _padding * 2
+            : 0.0;
+        final contentWidth = math.max(
+          stickerWidth,
+          hasEmojis ? emojiWidth : 0.0,
+        );
         // 拡大表示の間は、隣のぺったんが左右に見えるよう、パネルを広げる（隣の中心が0.85倍、隣の半幅が約0.275倍で、片側に約1.13倍要る）。
         final previewHeight = isPhone
             ? _phonePreviewMinHeight

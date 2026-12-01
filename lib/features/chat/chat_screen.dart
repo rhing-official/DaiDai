@@ -573,13 +573,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   EmojiQuery? _emojiQuery;
   List<String> _emojiMatches = const [];
 
+  /// 入力中の語（カーソル直前の、空白までの文字）が名前の先頭に合うカスタム絵文字（2026-12-01）。
+  /// ぺったんの提案パネルに並べる。[_emojiWordRange]は、選んだ時に置き換える範囲。
+  List<String> _emojiWordMatches = const [];
+  TextRange _emojiWordRange = TextRange.empty;
+
   /// 提案パネルの外側をクリックして閉じた時の入力文字（2026-11-21）。入力欄の文字が
   /// これと同じ間は、提案パネルを出さない。文字を打ち直すと、再び出る。提案そのもの
   /// （[_stickerSuggestions]）と入力欄の文字は消さない。
   String? _suggestionsDismissedForText;
 
   bool get _suggestionPanelVisible =>
-      _stickerSuggestions.isNotEmpty &&
+      (_stickerSuggestions.isNotEmpty || _emojiWordMatches.isNotEmpty) &&
       _suggestionsDismissedForText != _textController.text;
 
   /// 画面のどこかを押した時、提案パネルの外側なら閉じる。パネルの中は閉じない。
@@ -621,6 +626,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    _textController.customEmojis = widget.customEmojis;
     // 別のアプリ・ウィンドウから戻った時に、入力欄へカーソルを戻す（2026-11-01、
     // Discordと同じ。コンピューターのみ、[_restoreComposerFocus]参照）。
     _lifecycleListener = AppLifecycleListener(onResume: _restoreComposerFocus);
@@ -895,6 +901,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     ComposerDraftTracker.set(this, current.text.trim().isNotEmpty);
     _updateMentionSuggestions();
     _updateEmojiSuggestions();
+    _updateEmojiWordSuggestions();
     _updateStickerSuggestions();
     if (_suppressDraftSync || _editingMessage != null) return;
     if (textChanged) _lastLocalEditAt = DateTime.now();
@@ -982,6 +989,72 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       _emojiQuery = query;
       _emojiMatches = matches;
     });
+  }
+
+  /// カーソル直前の語が、絵文字の名前の先頭に合う時、提案パネルに出す。`:`で始まる語は
+  /// 別の候補（[_updateEmojiSuggestions]）が担う。
+  void _updateEmojiWordSuggestions() {
+    void clear() {
+      if (_emojiWordMatches.isNotEmpty) {
+        setState(() => _emojiWordMatches = const []);
+      }
+    }
+
+    if (widget.customEmojis.isEmpty ||
+        _editingMessage != null ||
+        _emojiMatches.isNotEmpty) {
+      clear();
+      return;
+    }
+    final selection = _textController.selection;
+    final text = _textController.text;
+    final cursor = selection.isValid && selection.isCollapsed
+        ? selection.baseOffset
+        : -1;
+    if (cursor <= 0 || cursor > text.length) {
+      clear();
+      return;
+    }
+    final before = text.substring(0, cursor);
+    final start = before.lastIndexOf(RegExp(r'\s')) + 1;
+    final word = before.substring(start);
+    if (word.isEmpty ||
+        word.length > kEmojiNameMaxLength ||
+        word.startsWith(':')) {
+      clear();
+      return;
+    }
+    final lower = word.toLowerCase();
+    final matches = [
+      for (final name in filterEmojiNames(
+        widget.customEmojis.keys,
+        word,
+        limit: 24,
+      ))
+        if (name.toLowerCase().startsWith(lower)) name,
+    ];
+    if (matches.isEmpty) {
+      clear();
+      return;
+    }
+    setState(() {
+      _emojiWordMatches = matches;
+      _emojiWordRange = TextRange(start: start, end: cursor);
+    });
+  }
+
+  /// 提案パネルの絵文字を選び、入力中の語を`:名前: `へ置き換える。
+  void _pickEmojiWord(String name) {
+    final range = _emojiWordRange;
+    final text = _textController.text;
+    if (!range.isValid || range.end > text.length) return;
+    final insert = ':$name: ';
+    _textController.value = TextEditingValue(
+      text: text.replaceRange(range.start, range.end, insert),
+      selection: TextSelection.collapsed(offset: range.start + insert.length),
+    );
+    _composerFocusNode.requestFocus();
+    setState(() => _emojiWordMatches = const []);
   }
 
   /// 候補を選び、入力中の`:クエリ`を`:名前: `へ置き換える。
@@ -2638,6 +2711,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   @override
   void didUpdateWidget(covariant ChatScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _textController.customEmojis = widget.customEmojis;
     // ChatScreenは会話単位のKey（dm-$dmId/group-$groupId）でのみ区別されて
     // おり、currentUserId自体はKeyに含まれない。万一同一Widgetインスタンスが
     // 別ユーザーに使い回された場合に既読の取りこぼしが起きないよう、
@@ -4894,6 +4968,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         panelKey: _stickerPanelKey,
                         stickers: _stickerSuggestions,
                         onStickerTap: _handleSuggestionTap,
+                        emojiNames: _emojiWordMatches,
+                        emojiPaths: widget.customEmojis,
+                        onEmojiTap: _pickEmojiWord,
                         previewIndex: _suggestionPreviewIndex,
                         onPreviewIndexChanged: (i) =>
                             setState(() => _suggestionPreviewIndex = i),
@@ -6775,7 +6852,11 @@ class _MessageRow extends ConsumerWidget {
           // 他の添付と同じく余白無し、上下は文字のメッセージと同じ間隔。
           _stickerContent(context, ref, onBubbleColor)
         else if (isEmojiOnly)
-          _bigEmojiContent(onBubbleColor, customPath: singleCustomEmoji)
+          _bigEmojiContent(
+            context,
+            onBubbleColor,
+            customPath: singleCustomEmoji,
+          )
         else
           Row(
             mainAxisSize: MainAxisSize.min,
@@ -8197,13 +8278,21 @@ class _MessageRow extends ConsumerWidget {
 
   /// 絵文字1個だけのメッセージ（2026-12-01）。枠なしで大きく出す。絵文字のフォントは
   /// [emojiSpans]に任せる（日本語フォントの白黒の字形にならないように）。
-  Widget _bigEmojiContent(Color onBubbleColor, {String? customPath}) {
-    if (customPath != null) return CustomEmojiImage(path: customPath, size: 72);
+  Widget _bigEmojiContent(
+    BuildContext context,
+    Color onBubbleColor, {
+    String? customPath,
+  }) {
+    // ぺったんと同じ大きさ（[_stickerContent]）。画面幅の6割を、160〜260に収める。
+    final size = (MediaQuery.sizeOf(context).width * 0.6).clamp(160.0, 260.0);
+    if (customPath != null) {
+      return CustomEmojiImage(path: customPath, size: size);
+    }
     return Text.rich(
       TextSpan(
         children: emojiSpans(
           message.content.trim(),
-          TextStyle(color: onBubbleColor, fontSize: 64, height: 1.15),
+          TextStyle(color: onBubbleColor, fontSize: size * 0.7, height: 1.1),
         ),
       ),
     );

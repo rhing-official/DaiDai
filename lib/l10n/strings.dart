@@ -674,6 +674,8 @@ class Strings {
     required this.emojiAddButton,
     required this.emojiPickImageButton,
     required this.emojiNameLabel,
+    required this.emojiSearchHint,
+    required this.emojiPickerEmpty,
     required this.emojiNameHelp,
     required this.emojiRenameTitle,
     required this.emojiDeleteConfirm,
@@ -2216,6 +2218,8 @@ class Strings {
   final String emojiAddButton;
   final String emojiPickImageButton;
   final String emojiNameLabel;
+  final String emojiSearchHint;
+  final String emojiPickerEmpty;
   final String emojiNameHelp;
   final String emojiRenameTitle;
   final String Function(String name) emojiDeleteConfirm;
@@ -3904,6 +3908,8 @@ class Strings {
     emojiAddButton: '絵文字を追加',
     emojiPickImageButton: '画像を選ぶ',
     emojiNameLabel: '名前',
+    emojiSearchHint: '絵文字を検索',
+    emojiPickerEmpty: '該当する絵文字が有りません',
     emojiNameHelp: '2〜32文字。本文では:名前:と書きます',
     emojiRenameTitle: '名前を変更',
     emojiDeleteConfirm: (name) => ':$name:を削除しますか？ 過去のメッセージの表示には影響しません',
@@ -5482,6 +5488,8 @@ class Strings {
     emojiAddButton: 'Add emoji',
     emojiPickImageButton: 'Choose an image',
     emojiNameLabel: 'Name',
+    emojiSearchHint: 'Search emoji',
+    emojiPickerEmpty: 'No matching emoji',
     emojiNameHelp: '2–32 characters. Write :name: in a message',
     emojiRenameTitle: 'Rename',
     emojiDeleteConfirm: (name) =>

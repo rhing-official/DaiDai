@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:firebase_core/firebase_core.dart' show FirebaseException;
@@ -16,6 +17,7 @@ import '../../providers/repository_providers.dart';
 import '../../repositories/group_emoji_repository.dart';
 import '../../services/app_functions.dart';
 import '../../utils/auto_dismiss_banner.dart';
+import '../../theme/motion.dart';
 import '../../widgets/app_dialog.dart';
 import '../admin/icon_crop_dialog.dart';
 import '../../widgets/custom_emoji_image.dart';
@@ -38,6 +40,9 @@ class GroupEmojiManagePopup extends ConsumerStatefulWidget {
 
 class _GroupEmojiManagePopupState extends ConsumerState<GroupEmojiManagePopup> {
   bool _busy = false;
+
+  /// 保存中の絵文字のid。追加中は空文字、無ければnull。その行を骨組みで見せる。
+  String? _pendingId;
 
   String get _groupId => widget.group.groupId;
 
@@ -124,7 +129,10 @@ class _GroupEmojiManagePopupState extends ConsumerState<GroupEmojiManagePopup> {
       preview: bytes,
     );
     if (name == null || !mounted) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _pendingId = '';
+    });
     try {
       await ref
           .read(groupEmojiRepositoryProvider)
@@ -134,7 +142,12 @@ class _GroupEmojiManagePopupState extends ConsumerState<GroupEmojiManagePopup> {
         showAutoDismissBanner(context, message: _errorMessage(strings, e));
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _pendingId = null;
+        });
+      }
     }
   }
 
@@ -145,7 +158,10 @@ class _GroupEmojiManagePopupState extends ConsumerState<GroupEmojiManagePopup> {
       title: strings.emojiRenameTitle,
     );
     if (name == null || name == emoji.name || !mounted) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _pendingId = emoji.emojiId;
+    });
     try {
       await ref
           .read(groupEmojiRepositoryProvider)
@@ -155,7 +171,12 @@ class _GroupEmojiManagePopupState extends ConsumerState<GroupEmojiManagePopup> {
         showAutoDismissBanner(context, message: _errorMessage(strings, e));
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _pendingId = null;
+        });
+      }
     }
   }
 
@@ -191,7 +212,10 @@ class _GroupEmojiManagePopupState extends ConsumerState<GroupEmojiManagePopup> {
       },
     );
     if (confirmed != true || !mounted) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _pendingId = emoji.emojiId;
+    });
     try {
       await ref.read(groupEmojiRepositoryProvider).deleteEmoji(emoji);
     } catch (e) {
@@ -199,7 +223,12 @@ class _GroupEmojiManagePopupState extends ConsumerState<GroupEmojiManagePopup> {
         showAutoDismissBanner(context, message: _errorMessage(strings, e));
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _pendingId = null;
+        });
+      }
     }
   }
 
@@ -255,25 +284,36 @@ class _GroupEmojiManagePopupState extends ConsumerState<GroupEmojiManagePopup> {
                   child: Center(child: Text(strings.emojiEmpty)),
                 ),
               for (final emoji in emojis)
-                ListTile(
-                  leading: CustomEmojiImage(path: emoji.storagePath, size: 32),
-                  title: Text(':${emoji.name}:'),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: '',
-                        icon: const Icon(Icons.edit_outlined),
-                        onPressed: _busy ? null : () => _rename(strings, emoji),
-                      ),
-                      IconButton(
-                        tooltip: '',
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: _busy ? null : () => _delete(strings, emoji),
-                      ),
-                    ],
+                if (_pendingId == emoji.emojiId)
+                  const _EmojiSkeletonRow()
+                else
+                  ListTile(
+                    leading: CustomEmojiImage(
+                      path: emoji.storagePath,
+                      size: 32,
+                    ),
+                    title: Text(':${emoji.name}:'),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: '',
+                          icon: const Icon(Icons.edit_outlined),
+                          onPressed: _busy
+                              ? null
+                              : () => _rename(strings, emoji),
+                        ),
+                        IconButton(
+                          tooltip: '',
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: _busy
+                              ? null
+                              : () => _delete(strings, emoji),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+              if (_pendingId == '') const _EmojiSkeletonRow(),
             ],
           ),
         ),
@@ -399,6 +439,87 @@ class _EmojiNameDialogState extends State<EmojiNameDialog> {
                 content: content,
                 actions: actions,
               );
+      },
+    );
+  }
+}
+
+/// 絵文字の保存中に、その行の代わりに出す骨組み（2026-12-01）。絵文字の画像の四角と、名前の
+/// 帯が、文字を打つように左から右へ1コマずつ伸びて現れる（横丁の骨組みと同じ動き）。
+class _EmojiSkeletonRow extends StatefulWidget {
+  const _EmojiSkeletonRow();
+
+  @override
+  State<_EmojiSkeletonRow> createState() => _EmojiSkeletonRowState();
+}
+
+class _EmojiSkeletonRowState extends State<_EmojiSkeletonRow>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  );
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (!reduceMotion(context)) _controller.repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.onSurface;
+    final still = reduceMotion(context);
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        Widget block(double width, double height, double start, double radius) {
+          final p = still
+              ? 1.0
+              : ((_controller.value - start) / 0.5).clamp(0.0, 1.0);
+          // 幅に応じたコマ数で区切り、1文字ずつ増えるように見せる。
+          final steps = math.max(4, (width / 9).round());
+          final w = p >= 1 ? width : width * ((p * steps).floor() / steps);
+          return SizedBox(
+            width: width,
+            height: height,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                width: w,
+                height: height,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.09),
+                  borderRadius: BorderRadius.circular(radius),
+                ),
+              ),
+            ),
+          );
+        }
+
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            children: [
+              block(32, 32, 0, 8),
+              const SizedBox(width: 16),
+              block(140, 16, 0.12, 6),
+              const Spacer(),
+              block(24, 24, 0.24, 12),
+              const SizedBox(width: 16),
+              block(24, 24, 0.3, 12),
+            ],
+          ),
+        );
       },
     );
   }
