@@ -8,8 +8,10 @@ import 'package:appflowy_editor/appflowy_editor.dart'
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show kDebugMode, kIsWeb, LicenseRegistry, LicenseEntryWithLineBreaks;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'widgets/back_debug_overlay.dart';
 import 'widgets/always_animated_image.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -253,6 +255,17 @@ Future<void> _launchApp({required bool firstLaunch}) async {
     unawaited(ensureCustomNotificationChannelReady(initialNotificationSound));
   }
   startPerfProbe();
+  // 標準の絵文字（Twemoji、CC-BY 4.0）のクレジットを、ライセンス一覧に出す（2026-12-01）。
+  LicenseRegistry.addLicense(() async* {
+    final text = await rootBundle.loadString(
+      'assets/twemoji/LICENSE-GRAPHICS.txt',
+    );
+    yield LicenseEntryWithLineBreaks(
+      ['Twemoji'],
+      'Twemoji graphics © Twitter, Inc and other contributors '
+      '(jdecked/twemoji), licensed under CC-BY 4.0.\n\n$text',
+    );
+  });
   runApp(
     ProviderScope(
       key: UniqueKey(),

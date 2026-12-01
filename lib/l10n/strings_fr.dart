@@ -813,6 +813,8 @@ final Strings _stringsFr = Strings._(
   emojiAddButton: 'Ajouter un émoji',
   emojiPickImageButton: 'Choisir une image',
   emojiNameLabel: 'Nom',
+  emojiSectionGroup: 'Cette place',
+  emojiSectionStandard: 'Standard',
   emojiSearchHint: 'Rechercher des émojis',
   emojiPickerEmpty: 'Aucun émoji correspondant',
   emojiNameHelp: '2 à 32 caractères. Écrivez :nom: dans un message',

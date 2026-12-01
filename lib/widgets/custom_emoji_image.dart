@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
+import '../models/standard_emoji.dart';
 import '../providers/group_emoji_providers.dart';
 import 'sticker_image.dart';
 
@@ -14,8 +16,22 @@ class CustomEmojiImage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final url = ref.watch(emojiUrlProvider(path));
     final dpr = MediaQuery.devicePixelRatioOf(context);
+    // 同梱の標準の絵文字は、アプリのアセットから描く。
+    if (isBuiltinEmojiPath(path)) {
+      return SizedBox(
+        width: size,
+        height: size,
+        // SVGなので、単独表示の大きさまで拡大しても、荒れない。
+        child: SvgPicture.asset(
+          builtinEmojiAsset(path),
+          width: size,
+          height: size,
+          fit: BoxFit.contain,
+        ),
+      );
+    }
+    final url = ref.watch(emojiUrlProvider(path));
     return SizedBox(
       width: size,
       height: size,

@@ -18,6 +18,7 @@ import '../../providers/last_sticker_tab_provider.dart';
 import '../../providers/owned_sticker_packs_provider.dart';
 import '../../providers/recent_stickers_provider.dart';
 import '../../providers/sticker_picker_mode_provider.dart';
+import '../../models/standard_emoji.dart';
 import '../../widgets/custom_emoji_image.dart';
 import '../../providers/repository_providers.dart';
 import '../../providers/sticker_send_mode_provider.dart';
@@ -506,11 +507,14 @@ class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
 
   Widget _buildEmojiGrid(Strings strings) {
     final query = _query.trim().toLowerCase();
-    final entries = [
-      for (final e in widget.customEmojis.entries)
-        if (query.isEmpty || e.key.toLowerCase().contains(query)) e,
-    ];
-    if (entries.isEmpty) {
+    // 広場の絵文字（Storage）を先頭、続けて同梱の標準。同名は、広場が標準を上書き済み。
+    final own = <MapEntry<String, String>>[];
+    final standard = <MapEntry<String, String>>[];
+    for (final e in widget.customEmojis.entries) {
+      if (query.isNotEmpty && !e.key.toLowerCase().contains(query)) continue;
+      (isBuiltinEmojiPath(e.value) ? standard : own).add(e);
+    }
+    if (own.isEmpty && standard.isEmpty) {
       return _withDockDrag(
         Center(
           child: Padding(
@@ -524,34 +528,57 @@ class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
         ),
       );
     }
+    final headerStyle = TextStyle(
+      fontSize: 12,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    List<Widget> section(String title, List<MapEntry<String, String>> list) {
+      if (list.isEmpty) return const [];
+      return [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(title, style: headerStyle),
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          sliver: SliverGrid(
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 6,
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+            ),
+            delegate: SliverChildBuilderDelegate((context, index) {
+              final entry = list[index];
+              return InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => widget.onEmojiSelected?.call(entry.key),
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: LayoutBuilder(
+                    builder: (context, c) =>
+                        CustomEmojiImage(path: entry.value, size: c.maxWidth),
+                  ),
+                ),
+              );
+            }, childCount: list.length),
+          ),
+        ),
+      ];
+    }
+
     return _withDockDrag(
-      GridView.builder(
+      CustomScrollView(
         physics: widget.onGridVerticalDragUpdate == null
             ? null
             : widget.scrollLocked
             ? const NeverScrollableScrollPhysics()
             : const ClampingScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 6,
-          mainAxisSpacing: 8,
-          crossAxisSpacing: 8,
-        ),
-        itemCount: entries.length,
-        itemBuilder: (context, index) {
-          final entry = entries[index];
-          return InkWell(
-            borderRadius: BorderRadius.circular(8),
-            onTap: () => widget.onEmojiSelected?.call(entry.key),
-            child: Padding(
-              padding: const EdgeInsets.all(4),
-              child: LayoutBuilder(
-                builder: (context, c) =>
-                    CustomEmojiImage(path: entry.value, size: c.maxWidth),
-              ),
-            ),
-          );
-        },
+        slivers: [
+          ...section(strings.emojiSectionGroup, own),
+          ...section(strings.emojiSectionStandard, standard),
+        ],
       ),
     );
   }

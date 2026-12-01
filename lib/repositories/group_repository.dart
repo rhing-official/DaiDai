@@ -14,6 +14,7 @@ import '../utils/resilient_rooms_stream.dart';
 import '../models/app_user.dart';
 import '../models/group.dart';
 import '../models/group_emoji.dart';
+import '../models/standard_emoji.dart';
 import '../models/group_invite_preview.dart';
 import '../models/group_join_request.dart';
 import '../models/group_profile_card.dart';
@@ -1007,13 +1008,16 @@ class FirestoreGroupRepository implements GroupRepository {
       try {
         final snapshot = await _groups.doc(groupId).collection('emojis').get();
         customEmojis = collectCustomEmojis(content, {
+          // 同梱の標準の絵文字（広場の絵文字が同じ名前なら、そちらが勝つ）。
+          ...kStandardEmojiPaths,
           for (final doc in snapshot.docs)
             if (doc.data()['name'] is String &&
                 doc.data()['storagePath'] is String)
               doc.data()['name'] as String: doc.data()['storagePath'] as String,
         });
       } catch (_) {
-        // 絵文字が引けなくても、本文は送る（`:名前:`のまま出る）。
+        // 広場の絵文字が引けなくても、本文は送る。標準の絵文字だけは写しを持たせる。
+        customEmojis = collectCustomEmojis(content, kStandardEmojiPaths);
       }
     }
 

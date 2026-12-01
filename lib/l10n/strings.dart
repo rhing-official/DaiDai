@@ -674,6 +674,8 @@ class Strings {
     required this.emojiAddButton,
     required this.emojiPickImageButton,
     required this.emojiNameLabel,
+    required this.emojiSectionGroup,
+    required this.emojiSectionStandard,
     required this.emojiSearchHint,
     required this.emojiPickerEmpty,
     required this.emojiNameHelp,
@@ -2218,6 +2220,8 @@ class Strings {
   final String emojiAddButton;
   final String emojiPickImageButton;
   final String emojiNameLabel;
+  final String emojiSectionGroup;
+  final String emojiSectionStandard;
   final String emojiSearchHint;
   final String emojiPickerEmpty;
   final String emojiNameHelp;
@@ -3908,6 +3912,8 @@ class Strings {
     emojiAddButton: '絵文字を追加',
     emojiPickImageButton: '画像を選ぶ',
     emojiNameLabel: '名前',
+    emojiSectionGroup: 'この広場',
+    emojiSectionStandard: '標準',
     emojiSearchHint: '絵文字を検索',
     emojiPickerEmpty: '該当する絵文字が有りません',
     emojiNameHelp: '2〜32文字。本文では:名前:と書きます',
@@ -5488,6 +5494,8 @@ class Strings {
     emojiAddButton: 'Add emoji',
     emojiPickImageButton: 'Choose an image',
     emojiNameLabel: 'Name',
+    emojiSectionGroup: 'This plaza',
+    emojiSectionStandard: 'Standard',
     emojiSearchHint: 'Search emoji',
     emojiPickerEmpty: 'No matching emoji',
     emojiNameHelp: '2–32 characters. Write :name: in a message',

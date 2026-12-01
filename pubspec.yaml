@@ -186,6 +186,7 @@ flutter:
 
   assets:
     - assets/sounds/
+    - assets/twemoji/
     # 同梱の公式の素材パック（2026-11-26、`lib/theme_pack/`）。サブフォルダは再帰されない為、
     # パックごとに足す。
     # 404ページ（「404 美術館」、`lib/features/not_found/`）の展示画像・イラスト
