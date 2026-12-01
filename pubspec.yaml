@@ -144,10 +144,17 @@ dev_dependencies:
 #   app_icon_source.png     : 完成版（白背景・橙は幅約70%、iOS/Web/Windows用）
 #   app_icon_foreground.png : Androidアダプティブの前景（透過、橙は元の大きさ）
 #   app_icon_monochrome.png : Android 13のテーマアイコン用（透過の単色）
+#   app_icon_ios_dark.png   : iOS 18の「ダーク」用（背景が透明の果実だけ。2026-12-01）
+#   app_icon_ios_tinted.png : iOS 18の「クリア」「色合い調整」用（グレースケール、黒地。同上）
+# iOS 18のダーク・クリア・色合い調整は、通常版1枚だけだと白い角丸のまま浮いて、
+# 他のアプリと統一感が無くなるため、別の画像を持たせた。
 flutter_launcher_icons:
   image_path: "assets/branding/app_icon_source.png"
   android: true
   ios: true
+  image_path_ios_dark_transparent: "assets/branding/app_icon_ios_dark.png"
+  image_path_ios_tinted_grayscale: "assets/branding/app_icon_ios_tinted.png"
+  desaturate_tinted_to_grayscale_ios: true
   adaptive_icon_background: "#FFFFFF"
   adaptive_icon_foreground: "assets/branding/app_icon_foreground.png"
   adaptive_icon_monochrome: "assets/branding/app_icon_monochrome.png"
