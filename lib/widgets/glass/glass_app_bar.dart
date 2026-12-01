@@ -1,7 +1,10 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../utils/system_overlay.dart';
 
 import '../../providers/accent_color_provider.dart';
 import '../../theme/glass/glass_theme_extras.dart';
@@ -17,6 +20,7 @@ class GlassAppBar extends ConsumerWidget implements PreferredSizeWidget {
     this.actions,
     this.automaticallyImplyLeading = true,
     this.bottom,
+    this.systemOverlayStyle,
     super.key,
   });
 
@@ -25,6 +29,9 @@ class GlassAppBar extends ConsumerWidget implements PreferredSizeWidget {
   final List<Widget>? actions;
   final bool automaticallyImplyLeading;
   final PreferredSizeWidget? bottom;
+
+  /// 上部のOSの表示の色（未指定なら、背景の明るさから`systemOverlayStyleOf`で決める）。
+  final SystemUiOverlayStyle? systemOverlayStyle;
 
   @override
   Size get preferredSize =>
@@ -48,6 +55,7 @@ class GlassAppBar extends ConsumerWidget implements PreferredSizeWidget {
     final colorScheme = Theme.of(context).colorScheme;
 
     return AppBar(
+      systemOverlayStyle: systemOverlayStyle ?? systemOverlayStyleOf(context),
       title: title,
       leading: leading,
       actions: actions,

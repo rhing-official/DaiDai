@@ -11,7 +11,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart'
     show kDebugMode, kIsWeb, LicenseRegistry, LicenseEntryWithLineBreaks;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show SystemUiOverlayStyle, rootBundle;
 import 'widgets/back_debug_overlay.dart';
 import 'widgets/always_animated_image.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -92,6 +92,7 @@ import 'theme/kinari/kinari_theme.dart';
 import 'theme/gekiga/gekiga_theme.dart';
 import 'theme/glass/glass_theme.dart';
 import 'utils/no_vertical_overscroll_behavior.dart';
+import 'utils/system_overlay.dart';
 import 'utils/web_redirect_sign_in.dart';
 
 Future<void> main() async {
@@ -596,89 +597,95 @@ class DaiDaiApp extends ConsumerWidget {
       // いた）。`PipHost`はAndroidのPiP（アプリを離れた時の小窓）用。
       // フォントサイズ（設定>使い心地）を、OS側のフォントサイズ設定に掛けて全画面へ
       // 適用する（2026-11-05）。小でも常に包み、木の形を変えない（再マウント防止）。
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          textScaler: TextScaler.linear(
-            MediaQuery.textScalerOf(context).scale(1) *
-                ref.watch(appTextSizeProvider).scale,
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        // 上部のOSの表示（電池・時刻・通知）の色を、背景の明るさで常に指定する
+        // （2026-12-01）。メッセージ画面の透明なAppBarが白い文字を送り、閉じても
+        // 残っていた。
+        value: systemOverlayStyleOf(context),
+        child: MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(
+              MediaQuery.textScalerOf(context).scale(1) *
+                  ref.watch(appTextSizeProvider).scale,
+            ),
           ),
-        ),
-        child: AlwaysAnimations(
-          child: PipHost(
-            child: Stack(
-              children: [
-                // 意匠の背景画像の層。意匠の有無で子の数が変わると、Stackは子を位置で
-                // 対応付ける為、下の本体の木（設定画面の「今のカテゴリ」等の状態）が作り直されて
-                // 設定>アカウントへ戻ってしまう。常に同じ位置に1つの層を置き、中身だけ替える。
-                Positioned.fill(
-                  child: packImage == null
-                      // チョーク: 黒板に残った粉は、画面の中身の下に敷く。上に重ねると、白いアイコンや
-                      // 文字が粉で灰色になる（2026-11-27）。画面の塗りは透明にしてある。
-                      ? (uiStyle == AppUiStyle.chalk
-                            ? Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  ColoredBox(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.surface,
-                                  ),
-                                  ChalkBoardDust(
-                                    color: ChalkTheme.inkFor(
-                                      custom.enabled
-                                          ? custom.color
-                                          : ChalkColors.board,
+          child: AlwaysAnimations(
+            child: PipHost(
+              child: Stack(
+                children: [
+                  // 意匠の背景画像の層。意匠の有無で子の数が変わると、Stackは子を位置で
+                  // 対応付ける為、下の本体の木（設定画面の「今のカテゴリ」等の状態）が作り直されて
+                  // 設定>アカウントへ戻ってしまう。常に同じ位置に1つの層を置き、中身だけ替える。
+                  Positioned.fill(
+                    child: packImage == null
+                        // チョーク: 黒板に残った粉は、画面の中身の下に敷く。上に重ねると、白いアイコンや
+                        // 文字が粉で灰色になる（2026-11-27）。画面の塗りは透明にしてある。
+                        ? (uiStyle == AppUiStyle.chalk
+                              ? Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    ColoredBox(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.surface,
                                     ),
-                                  ),
-                                ],
-                              )
-                            : const SizedBox.shrink())
-                      : Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            ColoredBox(
-                              color: Theme.of(context).colorScheme.surface,
-                            ),
-                            IgnorePointer(
-                              child: Image(
-                                image: packImage,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) =>
-                                    const SizedBox.shrink(),
+                                    ChalkBoardDust(
+                                      color: ChalkTheme.inkFor(
+                                        custom.enabled
+                                            ? custom.color
+                                            : ChalkColors.board,
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : const SizedBox.shrink())
+                        : Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              ColoredBox(
+                                color: Theme.of(context).colorScheme.surface,
                               ),
-                            ),
-                          ],
-                        ),
-                ),
-                Positioned.fill(
-                  child: MouseBackForwardListener(
-                    child: CallOverlayFocusGuard(
-                      child: child ?? const SizedBox.shrink(),
+                              IgnorePointer(
+                                child: Image(
+                                  image: packImage,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) =>
+                                      const SizedBox.shrink(),
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
+                  Positioned.fill(
+                    child: MouseBackForwardListener(
+                      child: CallOverlayFocusGuard(
+                        child: child ?? const SizedBox.shrink(),
+                      ),
                     ),
                   ),
-                ),
-                const PinnedCallOverlay(),
-                // PC・Webの通話画面は、今の画面の上に重ねる（2026-10-23）。
-                const CallOverlay(),
-                // 一対の着信（PC・Web）はバナーで知らせる（2026-10-23）。
-                const IncomingCallBannerOverlay(),
-                // 着信の全画面インテントで開かれた時、セッションの開始を待たずに全画面で出す
-                // （2026-11-18）。
-                const RingLaunchOverlay(),
-                // 別アカウントへの切り替え中のスケルトン（2026-11-25）。
-                const AccountSwitchOverlay(),
-                // ロック画面の上の通話・着信の安全（終了後の認証・通話中の操作制限、2026-11-18）。
-                const LockScreenCallGuard(),
-                // 通話が終わったら、その語らいの寄合へ飛ぶ（2026-11-26）。
-                const CallEndJump(),
-                // 広場の通話開始バナーは全ルート・ボタン・ミニ表示より最前面に出す。
-                const GroupCallBannerOverlay(),
-                // 操作を促すガイドの案内の層（2026-10-17追加）。実行中だけ全ルートの
-                // 前面に出る。
-                const TutorialOverlay(),
-                const BackDebugOverlay(),
-                const PerfProbeOverlay(),
-              ],
+                  const PinnedCallOverlay(),
+                  // PC・Webの通話画面は、今の画面の上に重ねる（2026-10-23）。
+                  const CallOverlay(),
+                  // 一対の着信（PC・Web）はバナーで知らせる（2026-10-23）。
+                  const IncomingCallBannerOverlay(),
+                  // 着信の全画面インテントで開かれた時、セッションの開始を待たずに全画面で出す
+                  // （2026-11-18）。
+                  const RingLaunchOverlay(),
+                  // 別アカウントへの切り替え中のスケルトン（2026-11-25）。
+                  const AccountSwitchOverlay(),
+                  // ロック画面の上の通話・着信の安全（終了後の認証・通話中の操作制限、2026-11-18）。
+                  const LockScreenCallGuard(),
+                  // 通話が終わったら、その語らいの寄合へ飛ぶ（2026-11-26）。
+                  const CallEndJump(),
+                  // 広場の通話開始バナーは全ルート・ボタン・ミニ表示より最前面に出す。
+                  const GroupCallBannerOverlay(),
+                  // 操作を促すガイドの案内の層（2026-10-17追加）。実行中だけ全ルートの
+                  // 前面に出る。
+                  const TutorialOverlay(),
+                  const BackDebugOverlay(),
+                  const PerfProbeOverlay(),
+                ],
+              ),
             ),
           ),
         ),

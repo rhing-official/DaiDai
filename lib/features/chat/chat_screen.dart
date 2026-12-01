@@ -146,6 +146,7 @@ import '../../widgets/delayed_spinner.dart';
 import '../../widgets/chat_edge_fade.dart';
 import '../../widgets/keyboard_stable_body.dart';
 import '../../widgets/transitioned_overlay.dart';
+import '../../utils/system_overlay.dart';
 
 /// 劇画UIの吹き出し・入力欄の枠取りの太さ（[MonochromeBoxPainter]の
 /// thicknessBase）。以前は`size.shortestSide`（箱の短辺）に比例させて
@@ -3737,6 +3738,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
     AppBar buildToolbar() {
       return AppBar(
+        systemOverlayStyle: systemOverlayStyleOf(context),
         foregroundColor: isGekiga ? Colors.white : null,
         // 上部バーの背景を消し、アイコンだけが浮いているように見せる
         // （2026-08-30追加、ガラスUIは元々`wrapToolbar`でGlassAppBarに
@@ -3935,6 +3937,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     PreferredSizeWidget wrapToolbar(AppBar bar) {
       if (!isGlass) return bar;
       return GlassAppBar(
+        systemOverlayStyle: bar.systemOverlayStyle,
         title: bar.title,
         leading: bar.leading,
         actions: bar.actions,
