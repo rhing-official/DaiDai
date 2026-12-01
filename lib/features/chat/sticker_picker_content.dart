@@ -17,8 +17,10 @@ import '../../models/sticker_send_mode.dart';
 import '../../providers/last_sticker_tab_provider.dart';
 import '../../providers/owned_sticker_packs_provider.dart';
 import '../../providers/recent_stickers_provider.dart';
+import '../../widgets/custom_emoji_image.dart';
 import '../../providers/repository_providers.dart';
 import '../../providers/sticker_send_mode_provider.dart';
+import '../../widgets/clearable_text_field.dart';
 
 /// ぺったんピッカーの本体（検索バー＋ぺったん別レール＋グリッド、2026-08-11
 /// 追加）。モバイル用ボトムシート（`StickerPickerSheet`）とデスクトップ用
@@ -39,10 +41,17 @@ class StickerPickerContent extends ConsumerStatefulWidget {
     this.onGridVerticalDragEnd,
     this.onGridOverscrollTop,
     this.dismissing,
+    this.customEmojis = const {},
+    this.onEmojiSelected,
     super.key,
   });
 
   final Axis railAxis;
+
+  /// この広場のカスタム絵文字（名前→Storageのパス）。[onEmojiSelected]と共に渡された時だけ、
+  /// ぺったんと絵文字を切り替えるトグルを出す（2026-12-01）。
+  final Map<String, String> customEmojis;
+  final void Function(String name)? onEmojiSelected;
 
   /// 語らい（寄合）毎に、直前に開いたタブを記憶・復元するキー
   /// （`stickerTabKey`）。nullなら記憶しない（2026-10-30）。
@@ -78,6 +87,8 @@ class StickerPickerContent extends ConsumerStatefulWidget {
 
 class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
   String _query = '';
+  // trueなら、ぺったんではなく、この広場の絵文字を一覧する（2026-12-01）。
+  bool _emojiMode = false;
   // nullは「全て」タブを表す。[_kRecentTab]は「最近使った」タブ。
   String? _chosenPackId;
   // 利用者がタブを選んだか。選ぶまでは[_selectedPackId]が既定（指定ぺったん、
@@ -375,7 +386,7 @@ class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
           _withDockDragAlways(
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-              child: TextField(
+              child: ClearableTextField(
                 decoration: InputDecoration(
                   isDense: true,
                   prefixIcon: const Icon(Icons.search, size: 20),
@@ -405,8 +416,18 @@ class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
                               .value ??
                           const <StickerPack>[];
                       _ownedPackIds = {for (final pack in packs) pack.packId};
+                      final hasToggle = widget.onEmojiSelected != null;
+                      if (_emojiMode && hasToggle) {
+                        return _wrapRail(
+                          _buildEmojiGrid(strings),
+                          _buildRail(packs),
+                        );
+                      }
                       if (packs.isEmpty) {
-                        return _buildGrid(strings, packs, sendMode, null);
+                        final grid = _buildGrid(strings, packs, sendMode, null);
+                        return hasToggle
+                            ? _wrapRail(grid, _buildRail(packs))
+                            : grid;
                       }
                       final Widget content;
                       if (widget._swipeTabs) {
@@ -419,24 +440,7 @@ class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
                           _selectedPackId,
                         );
                       }
-                      final rail = _buildRail(packs);
-                      return widget.railAxis == Axis.vertical
-                          ? Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                rail,
-                                const VerticalDivider(width: 1),
-                                Expanded(child: content),
-                              ],
-                            )
-                          : Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Expanded(child: content),
-                                const Divider(height: 1),
-                                rail,
-                              ],
-                            );
+                      return _wrapRail(content, _buildRail(packs));
                     },
                   ),
           ),
@@ -445,15 +449,114 @@ class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
     );
   }
 
+  Widget _wrapRail(Widget content, Widget rail) {
+    return widget.railAxis == Axis.vertical
+        ? Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              rail,
+              const VerticalDivider(width: 1),
+              Expanded(child: content),
+            ],
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: content),
+              const Divider(height: 1),
+              rail,
+            ],
+          );
+  }
+
+  void _setEmojiMode(bool value) {
+    if (_emojiMode == value) return;
+    _removePreview();
+    setState(() => _emojiMode = value);
+  }
+
+  /// 最近使ったタブの手前に置く、ぺったん／絵文字の切り替え（[_ModeToggle]）。
+  Widget _buildModeToggle() => _ModeToggle(
+    emojiMode: _emojiMode,
+    onTap: () => _setEmojiMode(!_emojiMode),
+  );
+
+  Widget _buildEmojiGrid(Strings strings) {
+    final query = _query.trim().toLowerCase();
+    final entries = [
+      for (final e in widget.customEmojis.entries)
+        if (query.isEmpty || e.key.toLowerCase().contains(query)) e,
+    ];
+    if (entries.isEmpty) {
+      return _withDockDrag(
+        Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              strings.chatNoStickersMessage,
+              style: Theme.of(context).textTheme.bodyMedium,
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      );
+    }
+    return _withDockDrag(
+      GridView.builder(
+        physics: widget.onGridVerticalDragUpdate == null
+            ? null
+            : widget.scrollLocked
+            ? const NeverScrollableScrollPhysics()
+            : const ClampingScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 6,
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+        ),
+        itemCount: entries.length,
+        itemBuilder: (context, index) {
+          final entry = entries[index];
+          return InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => widget.onEmojiSelected?.call(entry.key),
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: LayoutBuilder(
+                builder: (context, c) =>
+                    CustomEmojiImage(path: entry.value, size: c.maxWidth),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildRail(List<StickerPack> packs) {
     final items = <({String? packId, String imageUrl})>[
-      (packId: null, imageUrl: packs.first.stickers.first.imageUrl),
+      if (packs.isNotEmpty)
+        (packId: null, imageUrl: packs.first.stickers.first.imageUrl),
       for (final pack in packs)
         if (pack.stickers.isNotEmpty)
           (packId: pack.packId, imageUrl: pack.stickers.first.imageUrl),
     ];
     final tabs = _tabIds(packs);
+    final toggle = widget.onEmojiSelected != null ? _buildModeToggle() : null;
     final railChildren = [
+      ?toggle,
+      if (!_emojiMode || toggle == null) ..._packRailIcons(packs, tabs, items),
+    ];
+    return _railScroll(railChildren);
+  }
+
+  List<Widget> _packRailIcons(
+    List<StickerPack> packs,
+    List<String?> tabs,
+    List<({String? packId, String imageUrl})> items,
+  ) {
+    if (packs.isEmpty) return const [];
+    return [
       _RailIcon(
         imageUrl: '',
         selected: _selectedPackId == _kRecentTab,
@@ -472,6 +575,9 @@ class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
               : _selectTab(item.packId),
         ),
     ];
+  }
+
+  Widget _railScroll(List<Widget> railChildren) {
     if (widget.railAxis == Axis.vertical) {
       return SizedBox(
         width: 56,
@@ -698,36 +804,198 @@ class _RailIcon extends StatelessWidget {
       padding: const EdgeInsets.all(4),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(10),
         child: Container(
           width: 40,
           height: 40,
           decoration: BoxDecoration(
-            shape: BoxShape.circle,
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: selected ? colorScheme.primary : Colors.transparent,
               width: 2,
             ),
           ),
-          padding: const EdgeInsets.all(4),
-          child: ClipOval(
-            child: (isAllTab || icon != null)
-                ? Icon(
-                    icon ?? Icons.apps,
-                    size: 20,
-                    color: colorScheme.onSurfaceVariant,
-                  )
-                : StickerImage(
-                    imageUrl,
-                    cacheWidth: 96,
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, _, _) =>
-                        const Icon(Icons.broken_image_outlined, size: 20),
-                  ),
-          ),
+          padding: const EdgeInsets.all(3),
+          child: (isAllTab || icon != null)
+              ? Icon(
+                  icon ?? Icons.apps,
+                  size: 20,
+                  color: colorScheme.onSurfaceVariant,
+                )
+              : StickerImage(
+                  imageUrl,
+                  cacheWidth: 96,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) =>
+                      const Icon(Icons.broken_image_outlined, size: 20),
+                ),
         ),
       ),
     );
     return tooltip == null ? item : Tooltip(message: tooltip!, child: item);
   }
+}
+
+/// ぺったん／絵文字の切り替え。1つのボタンで、どこを押してももう一方へ切り替わる。2つの
+/// アイコンを横に重ね、選択中は前面でアクセントカラーの線、非選択は背面で灰色。切り替えの時は、
+/// 2つが回るように位置を入れ替え、前面と背面が入れ替わる。重なる部分は背面の側を隠す。
+class _ModeToggle extends StatefulWidget {
+  const _ModeToggle({required this.emojiMode, required this.onTap});
+
+  final bool emojiMode;
+  final VoidCallback onTap;
+
+  @override
+  State<_ModeToggle> createState() => _ModeToggleState();
+}
+
+class _ModeToggleState extends State<_ModeToggle>
+    with SingleTickerProviderStateMixin {
+  static const _iconSize = 28.0;
+  static const _shift = 16.0; // 左右の中心のずれ（片側の振れ幅は半分）
+  static const _lift = 5.0; // 回る時の上下の振れ
+  static const _gap = 1.5;
+
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 300),
+    value: widget.emojiMode ? 1 : 0,
+  );
+
+  @override
+  void didUpdateWidget(_ModeToggle old) {
+    super.didUpdateWidget(old);
+    if (old.emojiMode != widget.emojiMode) {
+      _controller.animateTo(
+        widget.emojiMode ? 1 : 0,
+        curve: Curves.easeInOutCubic,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final grey = colorScheme.onSurface.withValues(alpha: 0.3);
+    return Padding(
+      padding: const EdgeInsets.all(4),
+      child: InkWell(
+        onTap: widget.onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: SizedBox(
+            width: _iconSize + _shift,
+            height: _iconSize + _lift * 2,
+            child: AnimatedBuilder(
+              animation: _controller,
+              builder: (context, _) {
+                final t = _controller.value;
+                final c = math.cos(math.pi * t);
+                final sn = math.sin(math.pi * t);
+                // 奥行きz: 1が手前、-1が奥。ぺったんはt=0で手前、絵文字はその逆。
+                final stickerZ = c;
+                final emojiZ = -c;
+                final stickerLeft = _shift / 2 - c * _shift / 2;
+                final emojiLeft = _shift / 2 + c * _shift / 2;
+                // 回る間は、軌道を縦に膨らませ、手前ほど大きく・奥ほど小さくする。
+                final stickerTop = _lift - sn * _lift * stickerZ.sign;
+                final emojiTop = _lift - sn * _lift * emojiZ.sign;
+                final stickerColor = Color.lerp(colorScheme.primary, grey, t)!;
+                final emojiColor = Color.lerp(grey, colorScheme.primary, t)!;
+                final stickerRect = Rect.fromLTWH(
+                  stickerLeft,
+                  stickerTop,
+                  _iconSize,
+                  _iconSize,
+                );
+                final emojiRect = Rect.fromLTWH(
+                  emojiLeft,
+                  emojiTop,
+                  _iconSize,
+                  _iconSize,
+                );
+                final stickerInFront = stickerZ >= emojiZ;
+                Widget item(
+                  IconData icon,
+                  Color color,
+                  Rect rect,
+                  double z,
+                  double side,
+                  Rect? hide,
+                ) {
+                  Widget child = Icon(icon, size: _iconSize, color: color);
+                  if (hide != null) {
+                    child = ClipPath(
+                      clipper: _HideClipper(hide.shift(-rect.topLeft)),
+                      child: child,
+                    );
+                  }
+                  // 立体的に回る見た目: 遠近法＋Y軸まわりの傾き。
+                  final matrix = Matrix4.identity()
+                    ..setEntry(3, 2, 0.012)
+                    ..rotateY(side * sn * 0.9)
+                    ..scale(1 + 0.18 * z * sn.abs() + 0.0);
+                  return Positioned(
+                    left: rect.left,
+                    top: rect.top,
+                    child: Transform(
+                      alignment: Alignment.center,
+                      transform: matrix,
+                      child: child,
+                    ),
+                  );
+                }
+
+                final sticker = item(
+                  Icons.sticky_note_2_outlined,
+                  stickerColor,
+                  stickerRect,
+                  stickerZ,
+                  1,
+                  stickerInFront ? null : emojiRect.inflate(_gap),
+                );
+                final emoji = item(
+                  Icons.emoji_emotions_outlined,
+                  emojiColor,
+                  emojiRect,
+                  emojiZ,
+                  -1,
+                  stickerInFront ? stickerRect.inflate(_gap) : null,
+                );
+                return Stack(
+                  children: stickerInFront
+                      ? [emoji, sticker]
+                      : [sticker, emoji],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 背面のアイコンから、前面のアイコンの範囲を切り抜く。
+class _HideClipper extends CustomClipper<Path> {
+  _HideClipper(this.hide);
+
+  final Rect hide;
+
+  @override
+  Path getClip(Size size) => Path.combine(
+    PathOperation.difference,
+    Path()..addRect(Offset.zero & size),
+    Path()..addRect(hide),
+  );
+
+  @override
+  bool shouldReclip(_HideClipper old) => old.hide != hide;
 }

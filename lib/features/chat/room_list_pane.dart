@@ -23,6 +23,7 @@ import '../../widgets/unread_badge.dart';
 import 'talks_header_metrics.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
+import '../../widgets/clearable_text_field.dart';
 
 /// 寄合（テキストチャンネル）1件分の一覧表示用の軽量データ。
 /// 広場の`Room`・一対の`DmRoom`どちらもこの形にマッピングして渡す。
@@ -692,7 +693,7 @@ Future<String?> promptForRoomName(
           hintText: vocab.textChannel,
           onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
         )
-      : TextField(
+      : ClearableTextField(
           controller: controller,
           autofocus: true,
           decoration: InputDecoration(hintText: vocab.textChannel),

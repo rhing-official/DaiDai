@@ -35,6 +35,7 @@ import '../../providers/talks_resume_provider.dart';
 import '../../providers/chat_room_message_cache.dart';
 import '../../providers/conversation_prefs_providers.dart';
 import '../../providers/last_opened_room_provider.dart';
+import '../../providers/group_emoji_providers.dart';
 import '../../providers/repository_providers.dart';
 import '../../providers/user_providers.dart';
 import '../../repositories/group_repository.dart';
@@ -81,6 +82,7 @@ import 'user_profile_card_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/toggles/app_switch.dart';
+import '../../widgets/clearable_text_field.dart';
 
 enum _GroupMenuAction {
   openGroupSettings,
@@ -155,7 +157,7 @@ Future<String?> _showRenameRoomDialog(
     context: context,
     builder: (context) => KeyboardAlertDialog(
       title: Text(strings.roomRenameLabel(vocab.textChannel)),
-      content: TextField(
+      content: ClearableTextField(
         controller: controller,
         autofocus: true,
         onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
@@ -2753,6 +2755,7 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
       conversationId: group.groupId,
       roomId: roomId,
       senderNameColorResolver: senderNameColorFor,
+      customEmojis: ref.watch(groupEmojiPathsProvider(group.groupId)),
       mentionCandidates: buildGroupMentionCandidates(
         group: group,
         currentUserId: currentUser.userId,

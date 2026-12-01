@@ -13,6 +13,7 @@ import '../../utils/auto_dismiss_banner.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/glass/glass_dialog.dart';
+import '../../widgets/clearable_text_field.dart';
 
 /// AIエージェント連携（bot API、2026-11-09）の管理ダイアログ（設定>セキュリティ）。
 /// 自分のAI（Claude Codeなど）が、自分の参加している全ての広場・一対を読み、返信する
@@ -261,7 +262,7 @@ class _NameDialogState extends State<_NameDialog> {
     return _Dialog(
       isGlass: widget.isGlass,
       title: Text(strings.assistantCreate),
-      content: TextField(
+      content: ClearableTextField(
         controller: _controller,
         maxLength: 40,
         autofocus: true,

@@ -18,6 +18,7 @@ import '../../widgets/interactive_swipe_back.dart';
 import '../../widgets/profile_card_picker.dart';
 import '../../widgets/qr_scan_screen.dart';
 import '../profile/enmusubi_page.dart' show parseInviteRhingSeed;
+import '../../widgets/clearable_text_field.dart';
 
 /// 友達申請の送信ポップアップ（2026-07-29、画面遷移からポップアップ化）。
 /// 相手のRhing Seedを検索し、まだ友達でなければ申請を送る。既に友達の場合は
@@ -284,7 +285,7 @@ class _AddChatDialogContentState extends ConsumerState<AddChatDialogContent> {
               prefixText: '@',
               onSubmitted: (_) => _search(),
             )
-          : TextField(
+          : ClearableTextField(
               controller: _controller,
               autofocus: true,
               decoration: InputDecoration(
@@ -400,7 +401,7 @@ class _AddChatDialogContentState extends ConsumerState<AddChatDialogContent> {
         onSelected: (id) => setState(() => _selectedProfileCardId = id),
       ),
       const SizedBox(height: 16),
-      TextField(
+      ClearableTextField(
         controller: _messageController,
         enabled: !_isSearching,
         maxLength: 100,

@@ -13,6 +13,7 @@ import '../../utils/rhing_seed_format.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/glass/glass_dialog.dart';
+import '../../widgets/clearable_text_field.dart';
 
 /// Rhing Seedを変更するダイアログ（設定＞アカウント、2026-11-07）。
 /// 変更は100日に1回までで、変更前のSeedは60日間予約され旧招待リンクは新Seedへ
@@ -155,7 +156,7 @@ class _RhingSeedChangeDialogState extends ConsumerState<RhingSeedChangeDialog> {
               ),
             )
           else
-            TextField(
+            ClearableTextField(
               controller: _controller,
               autofocus: true,
               maxLength: 20,

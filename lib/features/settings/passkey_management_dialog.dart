@@ -13,6 +13,7 @@ import '../../repositories/auth_repository.dart';
 import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
+import '../../widgets/clearable_text_field.dart';
 
 /// パスキーの名前の最大文字数。サーバー側（`normalizePasskeyName`、
 /// `functions/src/index.ts`）の`PASSKEY_NAME_MAX_LENGTH`と揃える
@@ -321,7 +322,7 @@ class _PasskeyNameDialogState extends ConsumerState<_PasskeyNameDialog> {
     final strings = ref.watch(appStringsProvider);
     final isGlass = ref.watch(appUiStyleProvider) == AppUiStyle.glass;
     final title = Text(widget.title);
-    final content = TextField(
+    final content = ClearableTextField(
       controller: _controller,
       autofocus: true,
       maxLength: _kPasskeyNameMaxLength,

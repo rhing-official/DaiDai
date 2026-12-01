@@ -12,6 +12,7 @@ import '../../repositories/auth_repository.dart';
 import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
+import '../../widgets/clearable_text_field.dart';
 
 /// Rhing Seed＋パスキー（WebAuthn）でのログイン（2026-09-16追加）。
 /// `qr_login_dialog.dart`と同系統の見た目。Rhing Seedを入力して確定すると
@@ -154,7 +155,7 @@ class _PasskeySignInDialogState extends ConsumerState<PasskeySignInDialog> {
       children: [
         Text(strings.passkeySignInDialogDescription),
         const SizedBox(height: 16),
-        TextField(
+        ClearableTextField(
           controller: _rhingSeedController,
           autofocus: true,
           // 'webauthn'は、対応ブラウザ（Web版）でこの欄にパスキー候補の

@@ -180,6 +180,12 @@ import {
 } from "./groupCallNotify";
 import { decideJoin, newMemberPermissions } from "./joinGroup";
 import {
+  canManageEmojis,
+  checkEmojiCreate,
+  emojiNameKey,
+  isValidEmojiName,
+} from "./groupEmoji";
+import {
   isNewPendingRequest,
   resolveJoinRequestRecipients,
 } from "./joinRequestNotify";
@@ -4873,6 +4879,113 @@ async function sendMessageNotification(params: {
  * 実効権限キャッシュ（基準ロールの権限）。保留中の参加リクエストがあれば
  * 承認済みにして整合させる。
  */
+/** 広場のメンバーに、極みの人が1人でもいるか（絵文字の枠の判定、2026-12-01）。 */
+async function groupHasKiwamiMember(memberIds: string[]): Promise<boolean> {
+  const ids = memberIds.slice(0, 500);
+  for (let i = 0; i < ids.length; i += 100) {
+    const refs = ids.slice(i, i + 100).map((id) => db.doc(`users/${id}`));
+    const docs = await db.getAll(...refs);
+    if (docs.some((d) => d.exists && d.data()?.subscriptionPlan === "kiwami")) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const EMOJI_CREATE_ERRORS: Record<string, [string, string]> = {
+  "no-permission": ["permission-denied", "絵文字を作る権限が有りません"],
+  "bad-name": ["invalid-argument", "名前は2〜32文字の文字・数字・_にして下さい"],
+  "bad-path": ["invalid-argument", "画像の保存先が正しくありません"],
+  duplicate: ["already-exists", "同じ名前の絵文字が既に有ります"],
+  full: ["resource-exhausted", "絵文字の枠がいっぱいです"],
+};
+
+/**
+ * 広場のカスタム絵文字を作る（2026-12-01）。画像は先にクライアントが
+ * `groupEmojis/{groupId}/`へ上げ、ここでは権限・名前・重複・枠を確かめて文書を作る。
+ * 枠は無料20、広場に極みのメンバーが1人でもいれば50。
+ */
+export const createGroupEmoji = onCall(
+  { region: "asia-northeast1" },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError("unauthenticated", "ログインが必要です");
+    const { groupId, name, storagePath } = request.data ?? {};
+    if (typeof groupId !== "string" || groupId.length === 0) {
+      throw new HttpsError("invalid-argument", "groupIdが必要です");
+    }
+    const groupRef = db.doc(`groups/${groupId}`);
+    const groupDoc = await groupRef.get();
+    if (!groupDoc.exists) throw new HttpsError("not-found", "広場が見つかりません");
+    const group = groupDoc.data()!;
+    if (!((group.memberIds ?? []) as string[]).includes(uid)) {
+      throw new HttpsError("permission-denied", "この広場のメンバーではありません");
+    }
+    const anyKiwami = await groupHasKiwamiMember(group.memberIds ?? []);
+    return await db.runTransaction(async (tx) => {
+      const emojis = await tx.get(groupRef.collection("emojis"));
+      const result = checkEmojiCreate({
+        group,
+        uid,
+        groupId,
+        name,
+        storagePath,
+        existingNameKeys: emojis.docs.map((d) => String(d.data().nameKey ?? "")),
+        anyMemberKiwami: anyKiwami,
+      });
+      if (result !== "ok") {
+        const [code, message] = EMOJI_CREATE_ERRORS[result];
+        throw new HttpsError(code as "invalid-argument", message);
+      }
+      const [exists] = await getStorage().bucket().file(storagePath).exists();
+      if (!exists) throw new HttpsError("failed-precondition", "画像が見つかりません");
+      const ref = groupRef.collection("emojis").doc();
+      tx.set(ref, {
+        name,
+        nameKey: emojiNameKey(name),
+        storagePath,
+        createdBy: uid,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+      return { emojiId: ref.id };
+    });
+  },
+);
+
+/** 広場のカスタム絵文字の名前を変える（2026-12-01）。画像は変えない。 */
+export const renameGroupEmoji = onCall(
+  { region: "asia-northeast1" },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError("unauthenticated", "ログインが必要です");
+    const { groupId, emojiId, name } = request.data ?? {};
+    if (
+      typeof groupId !== "string" ||
+      typeof emojiId !== "string" ||
+      !isValidEmojiName(name)
+    ) {
+      throw new HttpsError("invalid-argument", "名前は2〜32文字の文字・数字・_にして下さい");
+    }
+    const groupRef = db.doc(`groups/${groupId}`);
+    const groupDoc = await groupRef.get();
+    if (!groupDoc.exists) throw new HttpsError("not-found", "広場が見つかりません");
+    if (!canManageEmojis(groupDoc.data()!, uid)) {
+      throw new HttpsError("permission-denied", "絵文字を管理する権限が有りません");
+    }
+    await db.runTransaction(async (tx) => {
+      const emojis = await tx.get(groupRef.collection("emojis"));
+      const target = emojis.docs.find((d) => d.id === emojiId);
+      if (!target) throw new HttpsError("not-found", "絵文字が見つかりません");
+      const key = emojiNameKey(name);
+      if (emojis.docs.some((d) => d.id !== emojiId && d.data().nameKey === key)) {
+        throw new HttpsError("already-exists", "同じ名前の絵文字が既に有ります");
+      }
+      tx.update(target.ref, { name, nameKey: key });
+    });
+    return { ok: true };
+  },
+);
+
 export const joinGroup = onCall(
   { region: "asia-northeast1" },
   async (request) => {

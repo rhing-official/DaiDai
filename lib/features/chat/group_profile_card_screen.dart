@@ -18,6 +18,7 @@ import '../../widgets/focal_circle_avatar.dart';
 import '../../widgets/focal_image.dart';
 import '../profile/focal_edit_overlay.dart';
 import '../../widgets/app_dialog.dart';
+import '../../widgets/clearable_text_field.dart';
 
 /// 広場のプロフィールカード（1枚のみ）を作成・編集するポップアップの中身。
 /// メンバー全員が編集出来る（個人の工房カードと異なり、蔵の素材を参照せず
@@ -208,7 +209,7 @@ class _GroupProfileCardPopupState extends ConsumerState<GroupProfileCardPopup> {
       context: context,
       builder: (context) {
         final title = Text(label);
-        final content = TextField(
+        final content = ClearableTextField(
           controller: _editController,
           autofocus: true,
           maxLength: maxLength,

@@ -43,6 +43,7 @@ import '../poll/poll_message_card.dart';
 import '../../models/chat_layout_style.dart';
 import '../../models/conversation_prefs.dart';
 import '../../models/draft_file.dart';
+import '../../models/group_emoji.dart';
 import '../../models/message.dart';
 import '../../models/message_time_format.dart';
 import '../../models/note.dart';
@@ -124,6 +125,7 @@ import '../../widgets/glass/glass_surface.dart';
 import '../../widgets/interactive_swipe_back.dart';
 import '../../widgets/link_preview_card.dart';
 import '../../widgets/linkified_editing_controller.dart';
+import '../../widgets/custom_emoji_image.dart';
 import '../../widgets/linkified_text.dart';
 import '../../widgets/media_viewer_screen.dart';
 import '../../widgets/video_thumbnail.dart';
@@ -190,6 +192,7 @@ class ChatScreen extends ConsumerStatefulWidget {
     this.onSenderTap,
     this.senderNameColorResolver,
     this.mentionCandidates = const [],
+    this.customEmojis = const {},
     this.mentionRoleColors = const {},
     this.onHideMessages,
     this.onEditMessage,
@@ -250,6 +253,10 @@ class ChatScreen extends ConsumerStatefulWidget {
   /// （2026-10-11追加）。空なら`@`を打ってもサジェストは出ない。
   /// `@everyone`・ロールも広場なら誰でも含める（権限は不要）。
   final List<MentionCandidate> mentionCandidates;
+
+  /// 入力欄の`:`で候補に出す、この広場のカスタム絵文字（名前→Storageのパス、2026-12-01）。
+  /// 空なら`:`を打っても候補は出ない（一対など）。
+  final Map<String, String> customEmojis;
 
   /// ロール宛メンションの表示用。キーは本文中の`@ロール名`（`@`込み）、値は
   /// そのロールの色（色が無いロールはnull）。ここに含まれる`@…`はハイライトを
@@ -561,6 +568,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   final List<MentionCandidate> _selectedMentions = [];
 
   List<Sticker> _stickerSuggestions = const [];
+
+  /// 入力中の`:クエリ`に合うカスタム絵文字の名前（2026-12-01）。空なら候補は非表示。
+  EmojiQuery? _emojiQuery;
+  List<String> _emojiMatches = const [];
 
   /// 提案パネルの外側をクリックして閉じた時の入力文字（2026-11-21）。入力欄の文字が
   /// これと同じ間は、提案パネルを出さない。文字を打ち直すと、再び出る。提案そのもの
@@ -883,6 +894,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     _lastComposerValue = current;
     ComposerDraftTracker.set(this, current.text.trim().isNotEmpty);
     _updateMentionSuggestions();
+    _updateEmojiSuggestions();
     _updateStickerSuggestions();
     if (_suppressDraftSync || _editingMessage != null) return;
     if (textChanged) _lastLocalEditAt = DateTime.now();
@@ -935,6 +947,72 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       _mentionMatches = matches;
       _mentionIndex = _mentionIndex.clamp(0, matches.length - 1);
     });
+  }
+
+  /// カーソル直前の`:クエリ`から、この広場のカスタム絵文字の候補を再計算する（2026-12-01）。
+  void _updateEmojiSuggestions() {
+    void clear() {
+      if (_emojiQuery != null || _emojiMatches.isNotEmpty) {
+        setState(() {
+          _emojiQuery = null;
+          _emojiMatches = const [];
+        });
+      }
+    }
+
+    if (widget.customEmojis.isEmpty || _editingMessage != null) {
+      clear();
+      return;
+    }
+    final selection = _textController.selection;
+    final cursor = selection.isValid && selection.isCollapsed
+        ? selection.baseOffset
+        : -1;
+    final query = cursor < 0
+        ? null
+        : detectEmojiQuery(_textController.text, cursor);
+    final matches = query == null
+        ? const <String>[]
+        : filterEmojiNames(widget.customEmojis.keys, query.query);
+    if (query == null || matches.isEmpty) {
+      clear();
+      return;
+    }
+    setState(() {
+      _emojiQuery = query;
+      _emojiMatches = matches;
+    });
+  }
+
+  /// 候補を選び、入力中の`:クエリ`を`:名前: `へ置き換える。
+  void _pickEmoji(String name) {
+    final query = _emojiQuery;
+    if (query == null) return;
+    final text = _textController.text;
+    final end = query.start + 1 + query.query.length;
+    final insert = ':$name: ';
+    _textController.value = TextEditingValue(
+      text: text.replaceRange(query.start, end, insert),
+      selection: TextSelection.collapsed(offset: query.start + insert.length),
+    );
+    _composerFocusNode.requestFocus();
+    setState(() {
+      _emojiQuery = null;
+      _emojiMatches = const [];
+    });
+  }
+
+  /// ピッカーで選んだ絵文字を、入力欄のカーソル位置へ`:名前: `として入れる。
+  void _insertEmoji(String name) {
+    final text = _textController.text;
+    final sel = _textController.selection;
+    final start = sel.isValid ? sel.start : text.length;
+    final end = sel.isValid ? sel.end : text.length;
+    final insert = ':$name: ';
+    _textController.value = TextEditingValue(
+      text: text.replaceRange(start, end, insert),
+      selection: TextSelection.collapsed(offset: start + insert.length),
+    );
   }
 
   void _closeMentionSuggestions() {
@@ -3007,6 +3085,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               _stickerButtonKey.currentContext!,
             ),
             conversationKey: _stickerTabKey,
+            customEmojis: widget.customEmojis,
+            onEmojiSelected: widget.customEmojis.isEmpty ? null : _insertEmoji,
           )
         : null;
     if (!isWide) {
@@ -3829,6 +3909,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   bottomInset: safeBottom,
                   initialPackId: _stickerDockPackId,
                   conversationKey: _stickerTabKey,
+                  customEmojis: widget.customEmojis,
+                  onEmojiSelected: widget.customEmojis.isEmpty
+                      ? null
+                      : _insertEmoji,
                   onStageChanged: _setStickerDockStage,
                   onDragUpdate: _onDockDragUpdate,
                   onDragEnd: _onDockDragEnd,
@@ -4300,6 +4384,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                 onCancel: _cancelComposerContext,
                                 vocabulary: vocabulary,
                                 conversationId: widget.conversationId,
+                              ),
+                            if (_emojiMatches.isNotEmpty)
+                              _EmojiSuggestionStrip(
+                                names: _emojiMatches,
+                                paths: widget.customEmojis,
+                                onPick: _pickEmoji,
                               ),
                             if (_mentionQuery != null &&
                                 _mentionMatches.isNotEmpty)
@@ -6308,13 +6398,21 @@ class _MessageRow extends ConsumerWidget {
     final isSticker = message.contentType == 'sticker';
     // 絵文字1個だけの文字メッセージは、ぺったんのように、枠なしで大きく出す（2026-12-01）。
     // 本文は変えない。メンション付き・部分コピー中は、通常の吹き出しのまま。
-    final isEmojiOnly =
-        message.contentType == 'text' &&
+    final noMentions =
         message.mentionedUserIds.isEmpty &&
         message.mentionedRoleIds.isEmpty &&
-        !message.mentionEveryone &&
-        !textCopySelecting &&
-        isSingleEmoji(message.content);
+        !message.mentionEveryone;
+    // 本文が、カスタム絵文字（`:名前:`）1個だけの時も、同じく大きく出す。
+    final singleCustomEmoji =
+        message.contentType == 'text' && noMentions && !textCopySelecting
+        ? singleCustomEmojiPath(message.content, message.customEmojis)
+        : null;
+    final isEmojiOnly =
+        singleCustomEmoji != null ||
+        (message.contentType == 'text' &&
+            noMentions &&
+            !textCopySelecting &&
+            isSingleEmoji(message.content));
     final isAttachment =
         message.contentType == 'file' ||
         message.contentType == 'image' ||
@@ -6677,7 +6775,7 @@ class _MessageRow extends ConsumerWidget {
           // 他の添付と同じく余白無し、上下は文字のメッセージと同じ間隔。
           _stickerContent(context, ref, onBubbleColor)
         else if (isEmojiOnly)
-          _bigEmojiContent(onBubbleColor)
+          _bigEmojiContent(onBubbleColor, customPath: singleCustomEmoji)
         else
           Row(
             mainAxisSize: MainAxisSize.min,
@@ -6796,6 +6894,7 @@ class _MessageRow extends ConsumerWidget {
                         mentionBackground: mentionBackground,
                         mentionLabelColors: mentionLabelColors,
                         mentionLabelHighlights: mentionLabelHighlights,
+                        customEmojis: message.customEmojis,
                       ),
               ),
               if (message.silent) ...[
@@ -8098,7 +8197,8 @@ class _MessageRow extends ConsumerWidget {
 
   /// 絵文字1個だけのメッセージ（2026-12-01）。枠なしで大きく出す。絵文字のフォントは
   /// [emojiSpans]に任せる（日本語フォントの白黒の字形にならないように）。
-  Widget _bigEmojiContent(Color onBubbleColor) {
+  Widget _bigEmojiContent(Color onBubbleColor, {String? customPath}) {
+    if (customPath != null) return CustomEmojiImage(path: customPath, size: 72);
     return Text.rich(
       TextSpan(
         children: emojiSpans(
@@ -11349,6 +11449,41 @@ class _ComposerBlockBox extends StatelessWidget {
         // 入力欄の文字は、版画以外では枠が無く左端に寄せて置く。太枠の箱では、左端の文字が枠に
         // 重ならないよう、左に余白を取る（2026-11-26）。右側のぺったんのボタンの位置は変えない。
         child: Padding(padding: const EdgeInsets.only(left: 12), child: child),
+      ),
+    );
+  }
+}
+
+/// 入力中の`:`に合うカスタム絵文字の候補（2026-12-01）。横に並べ、タップで本文へ入れる。
+class _EmojiSuggestionStrip extends StatelessWidget {
+  const _EmojiSuggestionStrip({
+    required this.names,
+    required this.paths,
+    required this.onPick,
+  });
+
+  final List<String> names;
+  final Map<String, String> paths;
+  final void Function(String name) onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 44,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        children: [
+          for (final name in names)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: ActionChip(
+                avatar: CustomEmojiImage(path: paths[name] ?? '', size: 22),
+                label: Text(':$name:'),
+                onPressed: () => onPick(name),
+              ),
+            ),
+        ],
       ),
     );
   }

@@ -18,6 +18,7 @@ import '../../providers/user_providers.dart';
 import '../../utils/friend_request_error.dart';
 import '../../widgets/profile_card_picker.dart';
 import '../auth/auth_gate.dart';
+import '../../widgets/clearable_text_field.dart';
 
 /// 招待リンク（`/invite/:rhingSeed`）・QRコード読み取りの両方から開かれる、
 /// 友達申請の確認画面。ログイン前に開かれた場合は[AuthGate]がまずログイン・
@@ -328,7 +329,7 @@ class _InviteConfirmViewState extends ConsumerState<_InviteConfirmView> {
               onSelected: (id) => setState(() => _selectedProfileCardId = id),
             ),
             const SizedBox(height: 16),
-            TextField(
+            ClearableTextField(
               controller: _messageController,
               enabled: !_isSending,
               maxLength: 100,

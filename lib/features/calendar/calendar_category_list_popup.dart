@@ -21,6 +21,7 @@ import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/honeycomb_color_picker.dart';
 import '../../widgets/copy_link_row.dart';
+import '../../widgets/clearable_text_field.dart';
 
 /// 予定・日程調整の種類（カテゴリ）の管理ポップアップ（2026-09-11追加、
 /// 同日改修: 独立した中央寄せDialogから、設定の歯車ボタン直下に浮かべる
@@ -83,7 +84,7 @@ class CalendarCategoryListPopup extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                TextField(
+                ClearableTextField(
                   controller: nameController,
                   autofocus: true,
                   decoration: InputDecoration(
@@ -114,7 +115,7 @@ class CalendarCategoryListPopup extends ConsumerWidget {
                         label: isKinariTheme(context)
                             ? strings.settingsColorCode
                             : null,
-                        child: TextField(
+                        child: ClearableTextField(
                           controller: hexController,
                           textCapitalization: TextCapitalization.characters,
                           inputFormatters: [

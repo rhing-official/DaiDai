@@ -12,6 +12,7 @@ import '../../widgets/glass/glass_surface.dart';
 import '../chat/button_anchored_menu.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
+import '../../widgets/clearable_text_field.dart';
 
 /// アルバムボタンの真下にアルバム一覧をポップアップ表示する（2026-08-30、
 /// `chat_screen.dart`のピン留めポップアップ（`_openPinnedMessagesPopup`/
@@ -89,7 +90,7 @@ class _AlbumPopupContentState extends ConsumerState<_AlbumPopupContent> {
       context: context,
       builder: (dialogContext) {
         final title = Text(strings.albumCreateDialogTitle);
-        final content = TextField(
+        final content = ClearableTextField(
           controller: controller,
           autofocus: true,
           decoration: InputDecoration(hintText: strings.albumNameFieldHint),

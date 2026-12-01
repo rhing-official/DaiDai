@@ -26,6 +26,7 @@ import 'album_message_picker_screen.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/pane_title_row_app_bar.dart';
+import '../../widgets/clearable_text_field.dart';
 
 /// 寄合単位の共有アルバムの中身を寄合の表示領域内で開く（2026-09-07、
 /// `NotePaneView`/`CalendarPaneView`と同じ「ローカルなbool/オブジェクト
@@ -365,7 +366,7 @@ class _AlbumPaneViewState extends ConsumerState<AlbumPaneView> {
     final isGlass = uiStyle == AppUiStyle.glass;
 
     // アルバム名（そのまま書き換えられる。空欄で閉じると元の名前に戻る）。
-    final title = TextField(
+    final title = ClearableTextField(
       controller: _nameController,
       maxLength: 50,
       style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),

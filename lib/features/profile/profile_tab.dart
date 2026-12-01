@@ -80,6 +80,7 @@ import '../../widgets/toggles/app_checkbox.dart';
 import '../../widgets/toggles/app_radio.dart';
 import '../../widgets/honeycomb_color_picker.dart';
 import '../../widgets/copy_link_row.dart';
+import '../../widgets/clearable_text_field.dart';
 
 enum _ProfileSection { kura, koubou, enmusubi }
 
@@ -3866,7 +3867,7 @@ class _NicknameDialogState extends ConsumerState<_NicknameDialog> {
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        TextField(
+        ClearableTextField(
           controller: _controller,
           autofocus: true,
           maxLength: kMaxNicknameLength,
@@ -4112,7 +4113,7 @@ class _StatusMessageDialogState extends ConsumerState<_StatusMessageDialog> {
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        TextField(
+        ClearableTextField(
           controller: _controller,
           autofocus: true,
           maxLength: kMaxStatusMessageLength,
@@ -4193,7 +4194,7 @@ class _SnsLinkDialogState extends ConsumerState<_SnsLinkDialog> {
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        TextField(
+        ClearableTextField(
           controller: _controller,
           autofocus: true,
           keyboardType: TextInputType.url,
@@ -5085,7 +5086,7 @@ class _CardZoomEditorState extends State<_CardZoomEditor> {
                         // （新規カードは自動でフォーカスする）。
                         SizedBox(
                           width: width,
-                          child: TextField(
+                          child: ClearableTextField(
                             controller: _nameController,
                             autofocus: _isNewCard,
                             maxLength: kMaxWorkshopCardNameLength,
@@ -5910,7 +5911,7 @@ class _FontColorDialogState extends ConsumerState<_FontColorDialog> {
         children: [
           BlockFieldFrame(
             label: isKinariTheme(context) ? strings.settingsColorCode : null,
-            child: TextField(
+            child: ClearableTextField(
               controller: _controller,
               autofocus: true,
               textCapitalization: TextCapitalization.characters,

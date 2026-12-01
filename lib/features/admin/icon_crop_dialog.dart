@@ -15,12 +15,38 @@ import '../../widgets/focal_image.dart';
 /// （キャンセルならnull）。位置・拡大率の計算は[focalAfterGesture]を再利用。
 Future<Uint8List?> showIconCropDialog(
   BuildContext context,
-  Uint8List imageBytes,
-) {
+  Uint8List imageBytes, {
+  bool circle = true,
+  int outputSize = 512,
+  IconCropTexts texts = const IconCropTexts(),
+}) {
   return showDialog<Uint8List>(
     context: context,
-    builder: (_) => IconCropDialog(imageBytes: imageBytes),
+    builder: (_) => IconCropDialog(
+      imageBytes: imageBytes,
+      circle: circle,
+      outputSize: outputSize,
+      texts: texts,
+    ),
   );
+}
+
+/// トリミングのダイアログの文言。既定はお便りのアイコン用の日本語。ほかの画面（絵文字など）から
+/// 使う時は、`Strings`の文言を渡す（2026-12-01）。
+class IconCropTexts {
+  const IconCropTexts({
+    this.title = 'アイコンの範囲を選ぶ',
+    this.hint = 'ドラッグで位置、ピンチ（PCはホイール）で大きさを変えられます',
+    this.changeImage = '画像を変更',
+    this.cancel = 'キャンセル',
+    this.confirm = '決定',
+  });
+
+  final String title;
+  final String hint;
+  final String changeImage;
+  final String cancel;
+  final String confirm;
 }
 
 /// [image]（画像のピクセル寸法）を[focal]の構図で[size]四方に描いた時の、
@@ -57,9 +83,22 @@ Future<Uint8List> cropIconToPng({
 }
 
 class IconCropDialog extends StatefulWidget {
-  const IconCropDialog({required this.imageBytes, super.key});
+  const IconCropDialog({
+    required this.imageBytes,
+    this.circle = true,
+    this.outputSize = 512,
+    this.texts = const IconCropTexts(),
+    super.key,
+  });
 
   final Uint8List imageBytes;
+
+  /// 円形の枠（アイコン）か、四角の枠（絵文字など）か。出力はどちらも正方形。
+  final bool circle;
+
+  /// 出力する正方形の一辺（px）。
+  final int outputSize;
+  final IconCropTexts texts;
 
   @override
   State<IconCropDialog> createState() => _IconCropDialogState();
@@ -124,7 +163,11 @@ class _IconCropDialogState extends State<IconCropDialog> {
     final image = _image;
     if (image == null || _saving) return;
     setState(() => _saving = true);
-    final png = await cropIconToPng(source: image, focal: _focal);
+    final png = await cropIconToPng(
+      source: image,
+      focal: _focal,
+      size: widget.outputSize,
+    );
     if (mounted) Navigator.of(context).pop(png);
   }
 
@@ -132,7 +175,7 @@ class _IconCropDialogState extends State<IconCropDialog> {
   Widget build(BuildContext context) {
     final size = _imageSize;
     return AlertDialog(
-      title: const Text('アイコンの範囲を選ぶ'),
+      title: Text(widget.texts.title),
       content: SizedBox(
         width: _side,
         child: Column(
@@ -176,9 +219,13 @@ class _IconCropDialogState extends State<IconCropDialog> {
                                 painter: _CropPainter(_image!, _focal),
                               ),
                             ),
-                            // 円の外側を暗くして、アイコンに使われる範囲を示す。
+                            // 枠の外側を暗くして、使われる範囲を示す。
                             IgnorePointer(
-                              child: CustomPaint(painter: _CircleMaskPainter()),
+                              child: CustomPaint(
+                                painter: _CircleMaskPainter(
+                                  circle: widget.circle,
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -187,7 +234,7 @@ class _IconCropDialogState extends State<IconCropDialog> {
             ),
             const SizedBox(height: 8),
             Text(
-              'ドラッグで位置、ピンチ（PCはホイール）で大きさを変えられます',
+              widget.texts.hint,
               style: Theme.of(context).textTheme.bodySmall,
               textAlign: TextAlign.center,
             ),
@@ -197,15 +244,15 @@ class _IconCropDialogState extends State<IconCropDialog> {
       actions: [
         TextButton(
           onPressed: _saving ? null : _changeImage,
-          child: const Text('画像を変更'),
+          child: Text(widget.texts.changeImage),
         ),
         TextButton(
           onPressed: _saving ? null : () => Navigator.of(context).pop(),
-          child: const Text('キャンセル'),
+          child: Text(widget.texts.cancel),
         ),
         FilledButton(
           onPressed: size == null || _saving ? null : _confirm,
-          child: const Text('決定'),
+          child: Text(widget.texts.confirm),
         ),
       ],
     );
@@ -239,22 +286,29 @@ class _CropPainter extends CustomPainter {
 }
 
 class _CircleMaskPainter extends CustomPainter {
+  _CircleMaskPainter({this.circle = true});
+
+  /// falseなら四角の枠（外側は暗くせず、縁だけを引く）。
+  final bool circle;
+
   @override
   void paint(Canvas canvas, Size size) {
+    final border = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..color = Colors.white70;
+    if (!circle) {
+      canvas.drawRect(Offset.zero & size, border);
+      return;
+    }
     final path = Path()
       ..fillType = PathFillType.evenOdd
       ..addRect(Offset.zero & size)
       ..addOval(Offset.zero & size);
     canvas.drawPath(path, Paint()..color = Colors.black54);
-    canvas.drawOval(
-      Offset.zero & size,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..color = Colors.white70,
-    );
+    canvas.drawOval(Offset.zero & size, border);
   }
 
   @override
-  bool shouldRepaint(_CircleMaskPainter old) => false;
+  bool shouldRepaint(_CircleMaskPainter old) => old.circle != circle;
 }

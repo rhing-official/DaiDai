@@ -26,6 +26,8 @@ Future<Sticker?> showStickerPickerPopup(
   required Rect anchorRect,
   String? initialPackId,
   String? conversationKey,
+  Map<String, String> customEmojis = const {},
+  void Function(String name)? onEmojiSelected,
 }) {
   final overlayBox =
       Overlay.of(context).context.findRenderObject()! as RenderBox;
@@ -112,6 +114,13 @@ Future<Sticker?> showStickerPickerPopup(
               railAxis: Axis.vertical,
               initialPackId: initialPackId,
               conversationKey: conversationKey,
+              customEmojis: customEmojis,
+              onEmojiSelected: onEmojiSelected == null
+                  ? null
+                  : (name) {
+                      onEmojiSelected(name);
+                      close(null);
+                    },
               dismissing: dismissing,
               onStickerSelected: close,
             ),

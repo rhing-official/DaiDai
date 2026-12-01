@@ -64,6 +64,7 @@ import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/pane_title_row_app_bar.dart';
 import '../../widgets/press_drag_menu.dart';
+import '../../widgets/clearable_text_field.dart';
 
 /// Obsidianの既定テーマに寄せた固定パレット（2026-09-26追加、ユーザー指示。
 /// アクセントカラーに依存しない固定値という点で劇画UIの`GekigaColors`と
@@ -1472,7 +1473,7 @@ class _NotePaneViewState extends ConsumerState<NotePaneView>
       context: context,
       builder: (dialogContext) {
         final title = Text(strings.noteEmbedUrlPromptTitle);
-        final content = TextField(
+        final content = ClearableTextField(
           controller: controller,
           autofocus: true,
           keyboardType: TextInputType.url,
@@ -1804,7 +1805,7 @@ class _NotePaneViewState extends ConsumerState<NotePaneView>
     final noteColors = _noteColors;
     final isMobile = _isMobilePlatform;
 
-    final titleField = TextField(
+    final titleField = ClearableTextField(
       controller: _titleController,
       focusNode: _titleFocusNode,
       // 閲覧モードでは題名も読み取り専用。
@@ -2673,7 +2674,7 @@ class _TableSizePickerState extends State<_TableSizePicker> {
   }) {
     return SizedBox(
       width: 64,
-      child: TextField(
+      child: ClearableTextField(
         controller: controller,
         focusNode: focusNode,
         autofocus: autofocus,

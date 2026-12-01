@@ -20,6 +20,7 @@ import '../settings/settings_tab.dart';
 import 'admin_report_list.dart';
 import 'admin_user_list.dart';
 import 'icon_crop_dialog.dart';
+import '../../widgets/clearable_text_field.dart';
 
 /// 運営向け管理画面本体（2026-08-12新設）。住人一覧・お便り・お便りの
 /// 身だしなみ・設定の4タブを、利用者画面のホームと同じ丸いナビチップで
@@ -236,7 +237,7 @@ class _OfficialProfileSectionState
                   onTap: () => _pickAndUploadIcon(profile.iconUrl),
                 ),
                 const SizedBox(height: 24),
-                TextField(
+                ClearableTextField(
                   controller: _nameController,
                   enabled: !_savingName,
                   decoration: const InputDecoration(labelText: '名前'),

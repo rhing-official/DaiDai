@@ -32,6 +32,8 @@ class StickerPickerDock extends ConsumerWidget {
     required this.onStickerSelected,
     this.initialPackId,
     this.conversationKey,
+    this.customEmojis = const {},
+    this.onEmojiSelected,
     super.key,
   });
 
@@ -50,6 +52,10 @@ class StickerPickerDock extends ConsumerWidget {
   final void Function(double velocity) onDragEnd;
   final void Function(Sticker sticker) onStickerSelected;
   final String? initialPackId;
+
+  /// この広場の絵文字と、選んだ時の処理（[StickerPickerContent]参照）。
+  final Map<String, String> customEmojis;
+  final void Function(String name)? onEmojiSelected;
 
   /// 語らい毎に直前のタブを記憶するキー（[StickerPickerContent]参照）。
   final String? conversationKey;
@@ -157,6 +163,8 @@ class StickerPickerDock extends ConsumerWidget {
                     initialPackId: initialPackId,
                     conversationKey: conversationKey,
                     onStickerSelected: onStickerSelected,
+                    customEmojis: customEmojis,
+                    onEmojiSelected: onEmojiSelected,
                     // 半分の間は一覧のスクロールを止め、一覧の縦ドラッグでも
                     // バーと同じく展開・縮小する。拡大中は普通にスクロールし、
                     // 先頭からさらに下へ引くと半分へ戻る。

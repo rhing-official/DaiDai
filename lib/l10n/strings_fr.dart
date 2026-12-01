@@ -803,9 +803,38 @@ final Strings _stringsFr = Strings._(
     'managePermissions' =>
       'Gérer les autorisations (modifier les autorisations des rôles)',
     'playBgm' => 'Diffuser de la musique de fond dans les appels',
+    'manageEmojis' => 'Créer et gérer les émojis',
     'editProfileCard' => 'Modifier la carte de profil',
     _ => permission,
   },
+  groupMenuEmojis: 'Émojis',
+  emojiManageTitle: 'Gérer les émojis',
+  emojiSlotsUsed: (used, limit) => '$used / $limit emplacements utilisés',
+  emojiAddButton: 'Ajouter un émoji',
+  emojiPickImageButton: 'Choisir une image',
+  emojiNameLabel: 'Nom',
+  emojiNameHelp: '2 à 32 caractères. Écrivez :nom: dans un message',
+  emojiRenameTitle: 'Renommer',
+  emojiDeleteConfirm: (name) =>
+      'Supprimer :$name: ? Les anciens messages ne sont pas affectés',
+  emojiEmpty: 'Aucun émoji pour le moment',
+  emojiErrorFull:
+      'Les emplacements sont pleins. Ils augmentent si un membre a Kiwami',
+  emojiErrorDuplicate: 'Un émoji portant ce nom existe déjà',
+  emojiErrorNoPermission: 'Vous n’avez pas l’autorisation de gérer les émojis',
+  emojiErrorGeneric: 'Impossible d’enregistrer l’émoji',
+  emojiSaveButton: 'Enregistrer',
+  emojiCancelButton: 'Annuler',
+  emojiDeleteButton: 'Supprimer',
+  emojiPickerTabLabel: 'Émojis de cette place',
+  emojiCropTitle: 'Choisir la zone de l’émoji',
+  emojiCropHint:
+      'Glissez pour déplacer ; pincez (molette sur ordinateur) pour redimensionner',
+  emojiCropChangeImage: 'Changer d’image',
+  emojiCropConfirm: 'Valider',
+  emojiErrorUnavailable:
+      'Les émojis ne sont pas disponibles tant que le serveur n’est pas mis à jour',
+  emojiNameInvalid: 'Lettres, chiffres et _ uniquement (2 min.)',
   groupRoleEveryoneNote:
       'Ce rôle s’applique automatiquement à tout le monde. Il ne peut être ni supprimé ni renommé',
   callVideoFailed:

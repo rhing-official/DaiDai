@@ -14,6 +14,7 @@ import 'date_time_pick.dart';
 import 'multi_date_picker_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
+import '../../widgets/clearable_text_field.dart';
 
 /// 日程調整の作成ダイアログ（2026-09-05追加）。`calendar_event_form_dialog.dart`
 /// と同じ`showAppDialog`パターン。保存されたら`true`、キャンセルされたら
@@ -206,7 +207,7 @@ class _ScheduleCoordinationFormDialogState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            TextField(
+            ClearableTextField(
               controller: _titleController,
               autofocus: true,
               decoration: InputDecoration(

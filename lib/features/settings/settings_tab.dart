@@ -153,6 +153,7 @@ import '../../widgets/app_dialog.dart';
 import '../../widgets/toggles/app_switch.dart';
 import '../../widgets/toggles/app_radio.dart';
 import '../../widgets/delayed_spinner.dart';
+import '../../widgets/clearable_text_field.dart';
 
 /// 画面幅がこれ以上あれば、左にカテゴリ一覧（サイドバー）、右にそのカテゴリの
 /// 内容を1ページにまとめて表示するDiscord設定風の2ペイン表示にする。
@@ -3193,7 +3194,7 @@ class _CustomAppearanceEditorState
                             child: Row(
                               children: [
                                 Expanded(
-                                  child: TextField(
+                                  child: ClearableTextField(
                                     controller: _controller,
                                     textCapitalization:
                                         TextCapitalization.characters,
@@ -3263,7 +3264,7 @@ class _CustomAppearanceEditorState
                         ],
                       )
                     : BlockFieldFrame(
-                        child: TextField(
+                        child: ClearableTextField(
                           controller: _controller,
                           textCapitalization: TextCapitalization.characters,
                           inputFormatters: [
@@ -3619,7 +3620,7 @@ class _AccentColorFolderState extends ConsumerState<AccentColorFolder> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: TextField(
+                      child: ClearableTextField(
                         controller: _hexController,
                         textCapitalization: TextCapitalization.characters,
                         inputFormatters: [
@@ -3677,7 +3678,7 @@ class _AccentColorFolderState extends ConsumerState<AccentColorFolder> {
             ],
           )
         : BlockFieldFrame(
-            child: TextField(
+            child: ClearableTextField(
               controller: _hexController,
               textCapitalization: TextCapitalization.characters,
               inputFormatters: [
@@ -4051,7 +4052,7 @@ class _AppearanceColorEditorState
                   ),
                   child: BlockFieldFrame(
                     label: label.isEmpty ? null : label,
-                    child: TextField(
+                    child: ClearableTextField(
                       controller: _controller,
                       textCapitalization: TextCapitalization.characters,
                       inputFormatters: [

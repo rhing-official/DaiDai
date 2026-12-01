@@ -22,6 +22,7 @@ import '../../widgets/app_dialog.dart';
 import '../../widgets/toggles/app_checkbox.dart';
 import '../../widgets/honeycomb_color_picker.dart';
 import '../../widgets/copy_link_row.dart';
+import '../../widgets/clearable_text_field.dart';
 
 /// 広場のカスタムロール一覧（ポップアップの中身）。`manageRoles`権限を持つ
 /// メンバーのみが開ける（`_GroupMenuButton`側でメニュー項目自体を無効化する）。
@@ -119,7 +120,7 @@ class GroupRoleListPopup extends ConsumerWidget {
                   ),
                   const SizedBox(height: 12),
                 ],
-                TextField(
+                ClearableTextField(
                   controller: nameController,
                   autofocus: !isEveryone,
                   enabled: !isEveryone,
@@ -151,7 +152,7 @@ class GroupRoleListPopup extends ConsumerWidget {
                         label: isKinariTheme(context)
                             ? strings.settingsColorCode
                             : null,
-                        child: TextField(
+                        child: ClearableTextField(
                           controller: hexController,
                           enabled: hasColor,
                           textCapitalization: TextCapitalization.characters,

@@ -14,6 +14,7 @@ import '../../widgets/fixed_font_theme.dart';
 import '../../widgets/app_dropdown.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/glass/glass_dialog.dart';
+import '../../widgets/clearable_text_field.dart';
 
 /// 居住地アンケート画面（2026-10-16追加）。新規登録直後、及びまだ回答していない
 /// 住人（既存住人・daidai横丁で先にアカウントだけ作った人の初回ログイン後）に、
@@ -297,7 +298,7 @@ class _CountryPickerDialogState extends ConsumerState<_CountryPickerDialog> {
       height: 440,
       child: Column(
         children: [
-          TextField(
+          ClearableTextField(
             autofocus: true,
             decoration: InputDecoration(
               hintText: strings.residenceSurveySearchHint,
@@ -365,7 +366,7 @@ class _PrefecturePickerDialogState
       height: 440,
       child: Column(
         children: [
-          TextField(
+          ClearableTextField(
             autofocus: true,
             decoration: InputDecoration(
               hintText: strings.residenceSurveySearchHint,

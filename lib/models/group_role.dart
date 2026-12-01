@@ -39,6 +39,10 @@ class GroupPermission {
   /// 初期で含める。既存の広場は含まれていないので、長が権限の管理の「全員」列で付ける。
   static const editProfileCard = 'editProfileCard';
 
+  /// 広場のカスタム絵文字の作成・名前の変更・削除（2026-12-01追加）。既存の広場も
+  /// 含め、基準ロール（全員）には含めない。長が、権限の管理で信頼するロールに付ける。
+  static const manageEmojis = 'manageEmojis';
+
   static const all = {
     manageRooms,
     manageRoles,
@@ -49,6 +53,7 @@ class GroupPermission {
     managePermissions,
     playBgm,
     editProfileCard,
+    manageEmojis,
   };
 }
 

@@ -39,6 +39,7 @@ import 'schedule_coordination_form_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
 import 'holiday_detail_dialog.dart';
+import '../../widgets/clearable_text_field.dart';
 
 DateTime _dateOnly(DateTime date) => DateTime(date.year, date.month, date.day);
 
@@ -1387,7 +1388,7 @@ class _CalendarSearchDialogState extends State<_CalendarSearchDialog> {
         formatDayTitle(widget.calendarSystem, d, widget.localeCode);
 
     return KeyboardAlertDialog(
-      title: TextField(
+      title: ClearableTextField(
         controller: _controller,
         autofocus: true,
         decoration: InputDecoration(

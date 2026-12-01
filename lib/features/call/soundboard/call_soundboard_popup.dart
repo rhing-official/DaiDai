@@ -14,6 +14,7 @@ import '../../../widgets/transitioned_overlay.dart';
 import '../bgm/call_bgm.dart';
 import '../bgm/call_bgm_sheet.dart' show CallPanelSurface;
 import 'call_soundboard_dialog.dart';
+import '../../../widgets/clearable_text_field.dart';
 
 /// 通話のサウンドボードの操作に必要なものをまとめた束（2026-11-16）。BGMと同じミキサーで
 /// 効果音を重ねる為、[bgm]を使う。広場・一対とも、会話の全員が使える。
@@ -174,7 +175,7 @@ class _SoundboardPopupState extends ConsumerState<_SoundboardPopup> {
           Row(
             children: [
               Expanded(
-                child: TextField(
+                child: ClearableTextField(
                   controller: _search,
                   autofocus: true,
                   decoration: InputDecoration(

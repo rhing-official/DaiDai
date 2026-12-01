@@ -2,8 +2,10 @@ import 'package:daidai/features/auth/residence_survey_screen.dart';
 import 'package:daidai/l10n/app_locale.dart';
 import 'package:daidai/l10n/country_data.dart';
 import 'package:daidai/l10n/prefecture_data.dart';
+import 'package:daidai/models/app_ui_style.dart';
 import 'package:daidai/models/residence.dart';
 import 'package:daidai/providers/app_locale_provider.dart';
+import 'package:daidai/providers/app_ui_style_provider.dart';
 import 'package:daidai/providers/repository_providers.dart';
 import 'package:daidai/repositories/residence_repository.dart';
 import 'package:flutter/material.dart';
@@ -38,6 +40,7 @@ Future<_FakeResidenceRepository> _pump(
     ProviderScope(
       overrides: [
         initialAppLocaleProvider.overrideWithValue(AppLocale.japanese),
+        initialAppUiStyleProvider.overrideWithValue(AppUiStyle.flat),
         residenceRepositoryProvider.overrideWithValue(repo),
         // 言語の切り替えが、ログイン中ならFirestoreへも書くために参照する。
         authStateProvider.overrideWith((ref) => Stream.value(null)),
@@ -109,16 +112,18 @@ void main() {
   });
 
   group('ResidenceSurveyScreen', () {
-    testWidgets('国を選ぶまで決定ボタンは押せない', (tester) async {
+    testWidgets('初回は日本が選択済みで、そのまま決定できる（2026-12-01）', (tester) async {
       await _pump(tester, onCompleted: () {});
+      expect(find.text('国を選ぶ'), findsNothing);
+      expect(find.text('日本'), findsOneWidget);
       final button = tester.widget<ElevatedButton>(find.byType(ElevatedButton));
-      expect(button.onPressed, isNull);
+      expect(button.onPressed, isNotNull);
     });
 
     testWidgets('日本を選ぶと都道府県だけ、時差が複数ある国ではタイムゾーンだけ出る', (tester) async {
       await _pump(tester, onCompleted: () {});
 
-      await _selectCountry(tester, '日本');
+      // 初回は日本が選択済み（2026-12-01）。
       expect(find.text('都道府県（任意）'), findsOneWidget);
       expect(find.text('タイムゾーン（任意）'), findsNothing);
 
@@ -145,7 +150,7 @@ void main() {
       var completed = false;
       final repo = await _pump(tester, onCompleted: () => completed = true);
 
-      await _selectCountry(tester, '日本');
+      // 初回は日本が選択済み（2026-12-01）。
       await tester.tap(find.byType(ElevatedButton));
       await tester.pumpAndSettle();
 
@@ -156,7 +161,7 @@ void main() {
     testWidgets('日本で都道府県を選ぶと一緒に保存される', (tester) async {
       final repo = await _pump(tester, onCompleted: () {});
 
-      await _selectCountry(tester, '日本');
+      // 初回は日本が選択済み（2026-12-01）。
       await tester.tap(find.byKey(const ValueKey('residence-prefecture')));
       await tester.pumpAndSettle();
       // 検索欄付きのポップアップ。入力で絞り込んで選ぶ。

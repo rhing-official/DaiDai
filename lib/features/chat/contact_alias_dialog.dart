@@ -7,6 +7,7 @@ import '../../widgets/app_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/gekiga/gekiga_text_field.dart';
 import '../../widgets/glass/glass_dialog.dart';
+import '../../widgets/clearable_text_field.dart';
 
 /// 相手の呼び名を自分の画面だけで指定するダイアログ（2026-11-06）。
 /// 戻り値: キャンセルは`null`、保存は入力した呼び名、取り消し（空で保存も同じ）は空文字。
@@ -30,7 +31,7 @@ Future<String?> promptContactAlias(
           inputFormatters: formatters,
           onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
         )
-      : TextField(
+      : ClearableTextField(
           controller: controller,
           autofocus: true,
           inputFormatters: formatters,

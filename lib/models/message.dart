@@ -187,6 +187,7 @@ class Message {
     this.mentionedRoleIds = const [],
     this.mentionEveryone = false,
     this.mentionLabels = const [],
+    this.customEmojis = const {},
     this.readBy = const [],
     this.replyToMessageId,
     this.replyToSenderId,
@@ -274,6 +275,11 @@ class Message {
   /// 本文中でメンションとして色付けする文字列（`@`込み、例: `@新`）。
   /// 本文はプレーンなので、どの`@…`が宛先指定なのかを区別する為に持つ。
   final List<String> mentionLabels;
+
+  /// 本文中の`:名前:`が指すカスタム絵文字の写し（名前→Storageのパス、使った分だけ、
+  /// 2026-12-01）。後から絵文字の名前を変えても消しても、過去のメッセージが壊れず、
+  /// 他の広場・一対でも画像を引ける。URLではなくパスを持つ（自前化の方針）。
+  final Map<String, String> customEmojis;
 
   bool get hasMentions =>
       mentionEveryone ||
@@ -418,6 +424,13 @@ class Message {
       mentionedRoleIds: _stringList(json['mentionedRoleIds']),
       mentionEveryone: json['mentionEveryone'] as bool? ?? false,
       mentionLabels: _stringList(json['mentionLabels']),
+      customEmojis: {
+        for (final e
+            in (json['customEmojis'] as Map<dynamic, dynamic>? ?? const {})
+                .entries)
+          if (e.key is String && e.value is String)
+            e.key as String: e.value as String,
+      },
       readBy: (json['readBy'] as List<dynamic>? ?? [])
           .map((e) => MessageReadReceipt.fromJson(e as Map<String, dynamic>))
           .toList(),
@@ -493,6 +506,7 @@ class Message {
       'mentionedRoleIds': mentionedRoleIds,
       'mentionEveryone': mentionEveryone,
       'mentionLabels': mentionLabels,
+      if (customEmojis.isNotEmpty) 'customEmojis': customEmojis,
       'replyToMessageId': replyToMessageId,
       'replyToSenderId': replyToSenderId,
       'replyToSenderRhingSeed': replyToSenderRhingSeed,

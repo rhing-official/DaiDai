@@ -27,6 +27,7 @@ import '../../widgets/style_choice_chip.dart';
 import '../../widgets/sticker_image.dart';
 import '../../widgets/delayed_spinner.dart';
 import 'talks_tab.dart' show BlockTalkTileWrap, dmSearchLabel;
+import '../../widgets/clearable_text_field.dart';
 
 /// この幅以上の画面では、右に転送内容のプレビューを置く2ペインにする。
 const double _kForwardWideBreakpoint = 760;
@@ -506,7 +507,7 @@ class _ForwardTargetDialogState extends ConsumerState<_ForwardTargetDialog> {
             onChanged: (value) => setState(() => _query = value),
           )
         else
-          TextField(
+          ClearableTextField(
             controller: _searchController,
             decoration: InputDecoration(
               hintText: strings.forwardSearchHint,

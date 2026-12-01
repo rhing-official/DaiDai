@@ -27,6 +27,7 @@ import 'group_profile_card_screen.dart';
 import 'group_permission_manage_popup.dart';
 import 'group_role_list_popup.dart';
 import '../report/report_dialog.dart';
+import 'group_emoji_manage_popup.dart';
 import 'webhook_management_popup.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/toggles/app_switch.dart';
@@ -231,6 +232,11 @@ class GroupSettingsPopup extends ConsumerWidget {
       userId: userId,
       permission: GroupPermission.editProfileCard,
     );
+    final canManageEmojis = hasGroupPermission(
+      group: liveGroup,
+      userId: userId,
+      permission: GroupPermission.manageEmojis,
+    );
     final canManageBots = hasGroupPermission(
       group: liveGroup,
       userId: userId,
@@ -302,6 +308,19 @@ class GroupSettingsPopup extends ConsumerWidget {
                   currentUser: currentUser,
                   group: liveGroup,
                 ),
+                isGlass: isGlass,
+              ),
+      ),
+      // カスタム絵文字（2026-12-01）。他の管理項目と同じく常に出し、権限が無ければ無効にする。
+      ListTile(
+        leading: const Icon(Icons.emoji_emotions_outlined),
+        title: Text(strings.groupMenuEmojis),
+        enabled: canManageEmojis,
+        onTap: !canManageEmojis
+            ? null
+            : () => _openSubDialog(
+                context,
+                GroupEmojiManagePopup(group: liveGroup),
                 isGlass: isGlass,
               ),
       ),

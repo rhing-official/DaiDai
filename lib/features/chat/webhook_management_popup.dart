@@ -14,6 +14,7 @@ import '../../utils/auto_dismiss_banner.dart';
 import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
+import '../../widgets/clearable_text_field.dart';
 
 /// 受信Webhook（寄合へ外部から投稿出来る、bot・API段階1、2026-10-10追加）の
 /// 管理画面（広場の設定からのポップアップの中身）。`manageBots`権限を持つ
@@ -320,7 +321,7 @@ class _CreateWebhookDialogState extends State<_CreateWebhookDialog> {
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        TextField(
+        ClearableTextField(
           controller: _nameController,
           maxLength: 40,
           autofocus: true,

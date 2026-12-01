@@ -15,6 +15,7 @@ import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/toggles/app_switch.dart';
+import '../../widgets/clearable_text_field.dart';
 
 /// 予定の作成・編集ダイアログ（2026-09-01追加）。作成後の内容編集は出欠
 /// 回答済みの住人との齟齬を避けるため2026-09-02に一旦廃止したが、回答者が
@@ -344,7 +345,7 @@ class _CalendarEventFormDialogState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            TextField(
+            ClearableTextField(
               controller: _titleController,
               autofocus: true,
               decoration: InputDecoration(
@@ -423,7 +424,7 @@ class _CalendarEventFormDialogState
               onTap: _pickEnd,
             ),
             const SizedBox(height: 8),
-            TextField(
+            ClearableTextField(
               controller: _locationController,
               decoration: InputDecoration(
                 hintText: strings.calendarLocationFieldHint,

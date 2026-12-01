@@ -22,6 +22,7 @@ import 'poll_options_list.dart';
 import 'poll_vote_button.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
+import '../../widgets/clearable_text_field.dart';
 
 /// 投票の詳細・投票ダイアログ（2026-09-06追加）。投票開始通知メッセージの
 /// タップ時、タスクバナーのタップ時いずれからも開く唯一の導線。
@@ -379,7 +380,7 @@ class _PollDetailDialogState extends ConsumerState<_PollDetailDialog> {
                         onPick: (video) => _pickNewOptionMedia(video: video),
                       ),
                       Expanded(
-                        child: TextField(
+                        child: ClearableTextField(
                           controller: _newOptionController,
                           enabled: !_addingOption,
                           decoration: InputDecoration(

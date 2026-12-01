@@ -18,6 +18,7 @@ import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/toggles/app_checkbox.dart';
 import '../../widgets/toggles/app_radio.dart';
+import '../../widgets/clearable_text_field.dart';
 
 /// 管理画面の住人一覧の取得元（`limit(500)`、並べ替えはUI側）。テストで
 /// 差し替えられるよう公開している。
@@ -320,7 +321,7 @@ class _AdminUserListSectionState extends ConsumerState<AdminUserListSection> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      TextField(
+                      ClearableTextField(
                         controller: _searchController,
                         decoration: const InputDecoration(
                           prefixIcon: Icon(Icons.search),
@@ -1012,7 +1013,7 @@ class _ReasonDialogState extends ConsumerState<_ReasonDialog> {
                   ],
                 ),
               ),
-              TextField(
+              ClearableTextField(
                 controller: _noteController,
                 maxLength: 200,
                 decoration: const InputDecoration(labelText: '補足（任意）'),
@@ -1094,7 +1095,7 @@ class _DeleteAccountDialogState extends ConsumerState<_DeleteAccountDialog> {
                 onChanged: (v) => setState(() => _immediate = v ?? false),
               ),
               const SizedBox(height: 8),
-              TextField(
+              ClearableTextField(
                 controller: _noteController,
                 maxLength: 200,
                 decoration: const InputDecoration(

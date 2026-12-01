@@ -668,6 +668,30 @@ class Strings {
     required this.groupRoleColorNone,
     required this.groupRolePermissionsLabel,
     required this.groupPermissionLabel,
+    required this.groupMenuEmojis,
+    required this.emojiManageTitle,
+    required this.emojiSlotsUsed,
+    required this.emojiAddButton,
+    required this.emojiPickImageButton,
+    required this.emojiNameLabel,
+    required this.emojiNameHelp,
+    required this.emojiRenameTitle,
+    required this.emojiDeleteConfirm,
+    required this.emojiEmpty,
+    required this.emojiErrorFull,
+    required this.emojiErrorDuplicate,
+    required this.emojiErrorNoPermission,
+    required this.emojiErrorGeneric,
+    required this.emojiSaveButton,
+    required this.emojiCancelButton,
+    required this.emojiDeleteButton,
+    required this.emojiPickerTabLabel,
+    required this.emojiCropTitle,
+    required this.emojiCropHint,
+    required this.emojiCropChangeImage,
+    required this.emojiCropConfirm,
+    required this.emojiErrorUnavailable,
+    required this.emojiNameInvalid,
     required this.groupRoleEveryoneNote,
     required this.callVideoFailed,
     required this.callBgmTitle,
@@ -2186,6 +2210,30 @@ class Strings {
   final String Function(String permission) groupPermissionLabel;
 
   /// 基準ロール（全員に自動適用、削除・名前変更不可）の編集ダイアログに出す注記。
+  final String groupMenuEmojis;
+  final String emojiManageTitle;
+  final String Function(int used, int limit) emojiSlotsUsed;
+  final String emojiAddButton;
+  final String emojiPickImageButton;
+  final String emojiNameLabel;
+  final String emojiNameHelp;
+  final String emojiRenameTitle;
+  final String Function(String name) emojiDeleteConfirm;
+  final String emojiEmpty;
+  final String emojiErrorFull;
+  final String emojiErrorDuplicate;
+  final String emojiErrorNoPermission;
+  final String emojiErrorGeneric;
+  final String emojiSaveButton;
+  final String emojiCancelButton;
+  final String emojiDeleteButton;
+  final String emojiPickerTabLabel;
+  final String emojiCropTitle;
+  final String emojiCropHint;
+  final String emojiCropChangeImage;
+  final String emojiCropConfirm;
+  final String emojiErrorUnavailable;
+  final String emojiNameInvalid;
   final String groupRoleEveryoneNote;
 
   /// 通話中に映像をオンにできなかった時の注意書き（2026-11-03）。
@@ -3846,9 +3894,34 @@ class Strings {
       'manageBots' => 'BOTの管理',
       'managePermissions' => '権限の管理',
       'playBgm' => '通話にBGMを流す',
+      'manageEmojis' => '絵文字の作成・管理',
       'editProfileCard' => 'プロフィールカードの編集',
       _ => permission,
     },
+    groupMenuEmojis: '絵文字',
+    emojiManageTitle: '絵文字の管理',
+    emojiSlotsUsed: (used, limit) => '$used / $limit枠を使用中',
+    emojiAddButton: '絵文字を追加',
+    emojiPickImageButton: '画像を選ぶ',
+    emojiNameLabel: '名前',
+    emojiNameHelp: '2〜32文字。本文では:名前:と書きます',
+    emojiRenameTitle: '名前を変更',
+    emojiDeleteConfirm: (name) => ':$name:を削除しますか？ 過去のメッセージの表示には影響しません',
+    emojiEmpty: '絵文字がまだ有りません',
+    emojiErrorFull: '絵文字の枠がいっぱいです。広場に極みの人がいると、枠が増えます',
+    emojiErrorDuplicate: '同じ名前の絵文字が既に有ります',
+    emojiErrorNoPermission: '絵文字を管理する権限が有りません',
+    emojiErrorGeneric: '絵文字を保存できませんでした',
+    emojiSaveButton: '保存',
+    emojiCancelButton: 'キャンセル',
+    emojiDeleteButton: '削除',
+    emojiPickerTabLabel: 'この広場の絵文字',
+    emojiCropTitle: '絵文字の範囲を選ぶ',
+    emojiCropHint: 'ドラッグで位置、ピンチ（PCはホイール）で大きさを変えられます',
+    emojiCropChangeImage: '画像を変更',
+    emojiCropConfirm: '決定',
+    emojiErrorUnavailable: '絵文字の機能は、サーバーの更新が済むまで使えません',
+    emojiNameInvalid: '文字・数字・_だけ使えます（2文字以上）',
     groupRoleEveryoneNote: 'このロールは全員に自動で適用されます。削除・名前の変更は出来ません',
     callVideoFailed: '映像をオンに出来ませんでした。カメラが他のアプリで使われていないか、許可されているか確認して下さい',
     callBgmTitle: 'BGM',
@@ -5400,8 +5473,36 @@ class Strings {
       'managePermissions' => 'Manage permissions (edit role permissions)',
       'editProfileCard' => 'Edit the profile card',
       'playBgm' => 'Play background music in calls',
+      'manageEmojis' => 'Create and manage emoji',
       _ => permission,
     },
+    groupMenuEmojis: 'Emoji',
+    emojiManageTitle: 'Manage emoji',
+    emojiSlotsUsed: (used, limit) => '$used of $limit slots used',
+    emojiAddButton: 'Add emoji',
+    emojiPickImageButton: 'Choose an image',
+    emojiNameLabel: 'Name',
+    emojiNameHelp: '2–32 characters. Write :name: in a message',
+    emojiRenameTitle: 'Rename',
+    emojiDeleteConfirm: (name) =>
+        'Delete :$name:? Past messages are not affected',
+    emojiEmpty: 'No emoji yet',
+    emojiErrorFull:
+        'The emoji slots are full. Slots increase when a member has Kiwami',
+    emojiErrorDuplicate: 'An emoji with that name already exists',
+    emojiErrorNoPermission: 'You do not have permission to manage emoji',
+    emojiErrorGeneric: 'Could not save the emoji',
+    emojiSaveButton: 'Save',
+    emojiCancelButton: 'Cancel',
+    emojiDeleteButton: 'Delete',
+    emojiPickerTabLabel: 'This square’s emoji',
+    emojiCropTitle: 'Choose the area for the emoji',
+    emojiCropHint: 'Drag to move; pinch (mouse wheel on a computer) to resize',
+    emojiCropChangeImage: 'Change image',
+    emojiCropConfirm: 'Done',
+    emojiErrorUnavailable:
+        'Emoji are not available until the server update is finished',
+    emojiNameInvalid: 'Letters, digits and _ only (2+ characters)',
     groupRoleEveryoneNote:
         'This role applies to everyone automatically. It cannot be deleted or renamed',
     callVideoFailed:

@@ -12,6 +12,7 @@ import '../../models/profile_card.dart';
 import '../../widgets/focal_image.dart';
 import '../../widgets/honeycomb_color_picker.dart';
 import '../../widgets/copy_link_row.dart';
+import '../../widgets/clearable_text_field.dart';
 
 /// カード上で画像の「どこを中心に見せるか」を編集するオーバーレイ
 /// （2026-10-11追加）。工房のカード拡大画面（`_CardZoomEditor`）のカードの上に
@@ -210,7 +211,7 @@ class _BackgroundPicker extends StatelessWidget {
           final parsed = tryParseHexColor(controller.text);
           return AlertDialog(
             title: Text(strings.workshopIconBackground),
-            content: TextField(
+            content: ClearableTextField(
               controller: controller,
               autofocus: true,
               decoration: InputDecoration(

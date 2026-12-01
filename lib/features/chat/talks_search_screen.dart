@@ -22,6 +22,7 @@ import '../../theme/gekiga/gekiga_colors.dart';
 import '../../widgets/gekiga/gekiga_text_field.dart';
 import 'talks_search.dart';
 import 'talks_tab.dart' show DirectMessageTile, GroupTile, dmSearchLabel;
+import '../../widgets/clearable_text_field.dart';
 
 /// モバイル（スマホ・タブレット）＋アイコン＋寄合一覧レイアウト
 /// （`TalksListLayoutStyle.iconSplit`）専用の語らい検索フルページ
@@ -177,7 +178,7 @@ class _TalksSearchScreenState extends ConsumerState<TalksSearchScreen> {
                   onChanged: (_) => _onSearchTextChanged(),
                 ),
               )
-            : TextField(
+            : ClearableTextField(
                 controller: _searchController,
                 focusNode: _focusNode,
                 autofocus: true,

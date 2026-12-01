@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../repositories/group_emoji_repository.dart';
 import '../repositories/soundboard_repository.dart';
 import '../repositories/announcement_repository.dart';
 import '../repositories/turn_credentials_repository.dart';
@@ -53,6 +54,10 @@ final directMessageRepositoryProvider = Provider<DirectMessageRepository>((
   ref,
 ) {
   return FirestoreDirectMessageRepository();
+});
+
+final groupEmojiRepositoryProvider = Provider<GroupEmojiRepository>((ref) {
+  return FirestoreGroupEmojiRepository();
 });
 
 final groupRepositoryProvider = Provider<GroupRepository>((ref) {

@@ -23,6 +23,7 @@ import 'bgm_queue.dart' show kBgmUnclassifiedScope;
 import 'bgm_track.dart';
 import 'bgm_player_widgets.dart';
 import 'call_bgm.dart';
+import '../../../widgets/clearable_text_field.dart';
 
 /// 通話のBGMの操作に必要なものをまとめた束（2026-11-03）。通話画面のボタン列
 /// （`CallControlBar`）へ、1対1・広場のコントローラーの違いを隠して渡す。
@@ -608,7 +609,7 @@ class _CallBgmSheetState extends ConsumerState<_CallBgmSheet> {
     child: Row(
       children: [
         Expanded(
-          child: TextField(
+          child: ClearableTextField(
             controller: _nameController,
             autofocus: true,
             decoration: InputDecoration(hintText: hint, isDense: true),

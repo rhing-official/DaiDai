@@ -13,6 +13,7 @@ import 'package:flutter_image_compress/flutter_image_compress.dart';
 import '../utils/resilient_rooms_stream.dart';
 import '../models/app_user.dart';
 import '../models/group.dart';
+import '../models/group_emoji.dart';
 import '../models/group_invite_preview.dart';
 import '../models/group_join_request.dart';
 import '../models/group_profile_card.dart';
@@ -999,6 +1000,23 @@ class FirestoreGroupRepository implements GroupRepository {
     final roomRef = _roomRef(groupId, roomId);
     final messageRef = roomRef.collection('messages').doc();
 
+    // 本文の`:名前:`が、この広場のカスタム絵文字なら、写し（名前→パス）を持たせる
+    // （2026-12-01）。後で絵文字を変えても消しても、このメッセージは表示できる。
+    var customEmojis = const <String, String>{};
+    if (kEmojiTokenPattern.hasMatch(content)) {
+      try {
+        final snapshot = await _groups.doc(groupId).collection('emojis').get();
+        customEmojis = collectCustomEmojis(content, {
+          for (final doc in snapshot.docs)
+            if (doc.data()['name'] is String &&
+                doc.data()['storagePath'] is String)
+              doc.data()['name'] as String: doc.data()['storagePath'] as String,
+        });
+      } catch (_) {
+        // 絵文字が引けなくても、本文は送る（`:名前:`のまま出る）。
+      }
+    }
+
     final message = Message(
       messageId: messageRef.id,
       conversationId: roomId,
@@ -1008,6 +1026,7 @@ class FirestoreGroupRepository implements GroupRepository {
       content: content,
       contentType: 'text',
       silent: silent,
+      customEmojis: customEmojis,
       mentionedUserIds: mentions.userIds,
       mentionedRoleIds: mentions.roleIds,
       mentionEveryone: mentions.everyone,
@@ -2262,6 +2281,18 @@ class FirestoreGroupRepository implements GroupRepository {
         batch.delete(doc.reference);
       }
       await batch.commit();
+    }
+
+    // カスタム絵文字（2026-12-01）。文書と画像を消す。画像が消せなくても、広場の削除は続ける。
+    final emojisSnapshot = await groupRef.collection('emojis').get();
+    for (final doc in emojisSnapshot.docs) {
+      final path = doc.data()['storagePath'];
+      await doc.reference.delete();
+      if (path is String && path.isNotEmpty) {
+        try {
+          await _storage.ref(path).delete();
+        } catch (_) {}
+      }
     }
 
     await groupRef.delete();

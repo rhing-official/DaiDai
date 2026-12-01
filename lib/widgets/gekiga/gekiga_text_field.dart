@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../theme/gekiga/gekiga_colors.dart';
 import '../../theme/gekiga/gekiga_shapes.dart';
 import 'monochrome_box.dart';
+import '../clearable_text_field.dart';
 
 /// 劇画スタイルのテキスト入力欄。標準の[TextField]の角丸なし直線枠のままだと
 /// 他の劇画パーツ（モノクロボックス、[monochromeBoxVertices]参照）と
@@ -57,7 +58,7 @@ class GekigaTextField extends StatelessWidget {
     final hintColor = GekigaColors.onPanel.withValues(alpha: 0.5);
     return CustomPaint(
       painter: _GekigaTextFieldPainter(thicknessBase),
-      child: TextField(
+      child: ClearableTextField(
         controller: controller,
         focusNode: focusNode,
         autofocus: autofocus,

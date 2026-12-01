@@ -4,7 +4,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../models/group_emoji.dart';
 import '../utils/link_detection.dart';
+import 'custom_emoji_image.dart';
 
 /// 絵文字（カラーの絵文字として描かれるもの）1つ。ZWJ・肌の色・旗・キーキャップの並びも1つにまとめる。
 /// 文字として描かれる記号（`©`・`™`、異体字選択子の無い`☺`など）は含めない。
@@ -63,6 +65,42 @@ List<InlineSpan> emojiSpans(String text, TextStyle? style) {
   return spans;
 }
 
+/// [text]を、カスタム絵文字（`:名前:`、[customEmojis]に有るものだけ、名前の大文字小文字は
+/// 区別しない）を画像にし、残りを[emojiSpans]にして返す（2026-12-01）。[customEmojis]が空なら
+/// [emojiSpans]と同じ。画像の高さは、文字の大きさの約1.3倍。
+List<InlineSpan> textSpansWithCustomEmojis(
+  String text,
+  TextStyle? style,
+  Map<String, String> customEmojis,
+) {
+  if (customEmojis.isEmpty) return emojiSpans(text, style);
+  final lower = {
+    for (final e in customEmojis.entries) e.key.toLowerCase(): e.value,
+  };
+  final size = (style?.fontSize ?? 14) * 1.3;
+  final spans = <InlineSpan>[];
+  var last = 0;
+  for (final m in kEmojiTokenPattern.allMatches(text)) {
+    final path = lower[m.group(1)!.toLowerCase()];
+    if (path == null) continue;
+    if (m.start > last) {
+      spans.addAll(emojiSpans(text.substring(last, m.start), style));
+    }
+    spans.add(
+      WidgetSpan(
+        alignment: PlaceholderAlignment.middle,
+        child: CustomEmojiImage(path: path, size: size),
+      ),
+    );
+    last = m.end;
+  }
+  if (last == 0) return emojiSpans(text, style);
+  if (last < text.length) {
+    spans.addAll(emojiSpans(text.substring(last), style));
+  }
+  return spans;
+}
+
 /// [text]内のURLをタップ可能なリンクとして装飾した[InlineSpan]リストを作る。
 /// URLが見つからない場合は単一の[TextSpan]（styleのみ）を返す。
 /// [recognizerSink]には生成した[TapGestureRecognizer]を全て追加するので、
@@ -81,6 +119,7 @@ List<InlineSpan> buildLinkifiedSpans({
   Map<String, Color?> mentionLabelColors = const {},
   Map<String, (Color background, Color color)> mentionLabelHighlights =
       const {},
+  Map<String, String> customEmojis = const {},
 }) {
   final matches = urlPattern.allMatches(text);
   List<InlineSpan> plain(String segment) => _splitMentions(
@@ -91,6 +130,7 @@ List<InlineSpan> buildLinkifiedSpans({
     background: mentionBackground,
     labelColors: mentionLabelColors,
     highlights: mentionLabelHighlights,
+    customEmojis: customEmojis,
   );
   if (matches.isEmpty) {
     return plain(text);
@@ -131,13 +171,18 @@ List<InlineSpan> _splitMentions(
   required Color? background,
   required Map<String, Color?> labelColors,
   required Map<String, (Color background, Color color)> highlights,
+  Map<String, String> customEmojis = const {},
 }) {
-  if (labels.isEmpty) return emojiSpans(segment, style);
+  if (labels.isEmpty) {
+    return textSpansWithCustomEmojis(segment, style, customEmojis);
+  }
   // 「@新」と「@新田」のように前方が重なる場合に長い方を優先する。
   final sorted = [...labels]..sort((a, b) => b.length.compareTo(a.length));
   final pattern = RegExp(sorted.map(RegExp.escape).join('|'));
   final matches = pattern.allMatches(segment);
-  if (matches.isEmpty) return emojiSpans(segment, style);
+  if (matches.isEmpty) {
+    return textSpansWithCustomEmojis(segment, style, customEmojis);
+  }
 
   final mentionStyle = (style ?? const TextStyle()).copyWith(
     fontWeight: FontWeight.w700,
@@ -148,7 +193,13 @@ List<InlineSpan> _splitMentions(
   var last = 0;
   for (final m in matches) {
     if (m.start > last) {
-      spans.addAll(emojiSpans(segment.substring(last, m.start), style));
+      spans.addAll(
+        textSpansWithCustomEmojis(
+          segment.substring(last, m.start),
+          style,
+          customEmojis,
+        ),
+      );
     }
     final text = m.group(0)!;
     // ロール宛はロール自身の色を文字色にするだけ（ハイライトは入れない）。
@@ -172,7 +223,9 @@ List<InlineSpan> _splitMentions(
     last = m.end;
   }
   if (last < segment.length) {
-    spans.addAll(emojiSpans(segment.substring(last), style));
+    spans.addAll(
+      textSpansWithCustomEmojis(segment.substring(last), style, customEmojis),
+    );
   }
   return spans;
 }
@@ -193,6 +246,7 @@ class LinkifiedText extends StatefulWidget {
     this.mentionBackground,
     this.mentionLabelColors = const {},
     this.mentionLabelHighlights = const {},
+    this.customEmojis = const {},
     super.key,
   });
 
@@ -213,6 +267,9 @@ class LinkifiedText extends StatefulWidget {
   /// 宛先ごとのハイライト（`@…`→背景色・文字色、2026-11-16）。ここに無いメンションは
   /// [mentionBackground]・[mentionColor]（見る人のアクセント）。
   final Map<String, (Color background, Color color)> mentionLabelHighlights;
+
+  /// 本文の`:名前:`を画像にする絵文字（名前→Storageのパス、2026-12-01）。
+  final Map<String, String> customEmojis;
 
   @override
   State<LinkifiedText> createState() => _LinkifiedTextState();
@@ -251,7 +308,9 @@ class _LinkifiedTextState extends State<LinkifiedText> {
   @override
   Widget build(BuildContext context) {
     final matches = urlPattern.allMatches(widget.text);
-    if (matches.isEmpty && widget.mentionLabels.isEmpty) {
+    if (matches.isEmpty &&
+        widget.mentionLabels.isEmpty &&
+        widget.customEmojis.isEmpty) {
       final plain = emojiSpans(widget.text, widget.style);
       return plain.length == 1
           ? Text(widget.text, style: widget.style)
@@ -270,6 +329,7 @@ class _LinkifiedTextState extends State<LinkifiedText> {
       mentionBackground: widget.mentionBackground,
       mentionLabelColors: widget.mentionLabelColors,
       mentionLabelHighlights: widget.mentionLabelHighlights,
+      customEmojis: widget.customEmojis,
     );
 
     return Text.rich(TextSpan(style: widget.style, children: spans));

@@ -16,6 +16,7 @@ import '../../widgets/glass/glass_avatar.dart';
 import '../../widgets/profile_card_picker.dart';
 import '../../widgets/toggles/app_switch.dart';
 import '../../widgets/toggles/app_checkbox.dart';
+import '../../widgets/clearable_text_field.dart';
 
 /// 友達一覧をプルダウン選択出来るよう、Rhing Seedではなく呼び名（未設定ならRhing Seed）で表示する。
 String _displayName(AppUser user) {
@@ -231,7 +232,7 @@ class _CreateGroupDialogContentState
               labelText: strings.createGroupNameLabel,
               onSubmitted: (_) => _goToStep2(),
             )
-          : TextField(
+          : ClearableTextField(
               controller: _nameController,
               autofocus: true,
               decoration: InputDecoration(
@@ -289,7 +290,7 @@ class _CreateGroupDialogContentState
               prefixIcon: const Icon(Icons.search, color: GekigaColors.onPanel),
               onChanged: (_) => setState(() {}),
             )
-          : TextField(
+          : ClearableTextField(
               controller: _searchController,
               decoration: InputDecoration(
                 labelText: strings.createGroupSearchLabel,

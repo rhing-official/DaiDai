@@ -26,6 +26,7 @@ import 'qr_login_panel.dart';
 import 'saved_accounts_sign_in.dart';
 import 'restore_original_account.dart';
 import 'scan_qr_login_dialog.dart';
+import '../../widgets/clearable_text_field.dart';
 
 class SignInScreen extends ConsumerStatefulWidget {
   const SignInScreen({this.popup = false, super.key});
@@ -392,7 +393,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen>
         Text(_errorMessage!, style: const TextStyle(color: Colors.red)),
         const SizedBox(height: 16),
       ],
-      TextField(
+      ClearableTextField(
         controller: _codeController,
         keyboardType: TextInputType.number,
         inputFormatters: const [FullwidthDigitsInputFormatter()],
