@@ -6306,6 +6306,15 @@ class _MessageRow extends ConsumerWidget {
     final isPollNotice = message.contentType == 'pollCreated';
     final isNoteNotice = message.contentType == 'noteCreated';
     final isSticker = message.contentType == 'sticker';
+    // 絵文字1個だけの文字メッセージは、ぺったんのように、枠なしで大きく出す（2026-12-01）。
+    // 本文は変えない。メンション付き・部分コピー中は、通常の吹き出しのまま。
+    final isEmojiOnly =
+        message.contentType == 'text' &&
+        message.mentionedUserIds.isEmpty &&
+        message.mentionedRoleIds.isEmpty &&
+        !message.mentionEveryone &&
+        !textCopySelecting &&
+        isSingleEmoji(message.content);
     final isAttachment =
         message.contentType == 'file' ||
         message.contentType == 'image' ||
@@ -6364,6 +6373,7 @@ class _MessageRow extends ConsumerWidget {
         isMarkdownPreview ||
         isPdfPreview ||
         isSticker ||
+        isEmojiOnly ||
         isCalendarEventNotice ||
         isScheduleCoordinationNotice ||
         isPollNotice ||
@@ -6666,6 +6676,8 @@ class _MessageRow extends ConsumerWidget {
           // 吹き出し（[loneQuoteBubble]）が上に付く。左右は、吹き出しの枠を持たない
           // 他の添付と同じく余白無し、上下は文字のメッセージと同じ間隔。
           _stickerContent(context, ref, onBubbleColor)
+        else if (isEmojiOnly)
+          _bigEmojiContent(onBubbleColor)
         else
           Row(
             mainAxisSize: MainAxisSize.min,
@@ -8080,6 +8092,19 @@ class _MessageRow extends ConsumerWidget {
         fit: BoxFit.contain,
         errorBuilder: (_, _, _) =>
             Icon(Icons.broken_image_outlined, color: onBubbleColor),
+      ),
+    );
+  }
+
+  /// 絵文字1個だけのメッセージ（2026-12-01）。枠なしで大きく出す。絵文字のフォントは
+  /// [emojiSpans]に任せる（日本語フォントの白黒の字形にならないように）。
+  Widget _bigEmojiContent(Color onBubbleColor) {
+    return Text.rich(
+      TextSpan(
+        children: emojiSpans(
+          message.content.trim(),
+          TextStyle(color: onBubbleColor, fontSize: 64, height: 1.15),
+        ),
       ),
     );
   }

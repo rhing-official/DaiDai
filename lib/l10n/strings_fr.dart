@@ -341,6 +341,8 @@ final Strings _stringsFr = Strings._(
   qrLoginDialogTitle: 'Se connecter avec un code QR',
   qrLoginDialogDescription:
       'Ouvrez DaiDai sur un appareil où vous êtes déjà connecté, puis allez dans Réglages > Compte > Se connecter avec un code QR > Scanner un code QR, et scannez celui-ci. Vous pouvez aussi scanner le code QR affiché sur un appareil connecté avec le bouton ci-dessous.',
+  qrLoginComputerDescription:
+      'Ouvrez DaiDai sur un téléphone ou une tablette où vous êtes déjà connecté, puis allez dans Réglages > Compte > Se connecter avec un code QR > Scanner un code QR, et scannez celui-ci.',
   qrLoginExpiredMessage: 'Ce code QR a expiré',
   qrLoginRefreshButton: 'Actualiser',
   qrLoginSignInError: 'Échec de la connexion',

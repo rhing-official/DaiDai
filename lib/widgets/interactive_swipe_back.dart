@@ -368,8 +368,11 @@ class _InteractiveSwipeBackTransitionState
               final moved = Transform(
                 alignment: isPop ? Alignment.center : Alignment.bottomRight,
                 transform: Matrix4.identity()
+                  // 描きは、閉じる時も動かさず、描きだけが引く（2026-12-01）。
                   ..translateByDouble(
-                    (isSuck || isPop) ? 0.0 : value,
+                    (isSuck || isPop || activeSlideTransitionStyle.usesDraw)
+                        ? 0.0
+                        : value,
                     0.0,
                     0.0,
                     1.0,

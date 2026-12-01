@@ -294,6 +294,7 @@ class Strings {
     required this.twoFactorChallengeConfirmButton,
     required this.qrLoginDialogTitle,
     required this.qrLoginDialogDescription,
+    required this.qrLoginComputerDescription,
     required this.qrLoginExpiredMessage,
     required this.qrLoginRefreshButton,
     required this.qrLoginSignInError,
@@ -1702,6 +1703,10 @@ class Strings {
   final String twoFactorChallengeConfirmButton;
   final String qrLoginDialogTitle;
   final String qrLoginDialogDescription;
+
+  /// コンピューターのログイン画面の、QRコードの説明（2026-12-01）。コンピューターは、QRコードを
+  /// 読み取らず、表示するだけなので、読み取りの案内は入れない。
+  final String qrLoginComputerDescription;
   final String qrLoginExpiredMessage;
   final String qrLoginRefreshButton;
   final String qrLoginSignInError;
@@ -3436,6 +3441,8 @@ class Strings {
     qrLoginDialogTitle: 'QRコードでログイン',
     qrLoginDialogDescription:
         'ログイン済みの端末でDaiDaiを開き、設定＞アカウント＞QRコードでログイン＞「QRコードを読み取る」から、このQRコードを読み取って下さい。ログイン済みの端末のQRコードを、下のボタンから読み取ることもできます。',
+    qrLoginComputerDescription:
+        'ログイン済みのスマホやタブレットでDaiDaiを開き、設定＞アカウント＞QRコードでログイン＞「QRコードを読み取る」から、このQRコードを読み取って下さい。',
     qrLoginExpiredMessage: 'QRコードの有効期限が切れました',
     qrLoginRefreshButton: '更新する',
     qrLoginSignInError: 'ログインに失敗しました',
@@ -4930,6 +4937,9 @@ class Strings {
         "Open DaiDai on a device where you're already signed in, then go to "
         'Settings > Account > Sign in with a QR code > Scan a QR code, and scan this. '
         'You can also scan the QR code shown on a signed-in device with the button below.',
+    qrLoginComputerDescription:
+        'Open DaiDai on a signed-in phone or tablet, then go to Settings > Account > '
+        'Sign in with a QR code > Scan a QR code, and scan this.',
     qrLoginExpiredMessage: 'This QR code has expired',
     qrLoginRefreshButton: 'Refresh',
     qrLoginSignInError: 'Sign-in failed',

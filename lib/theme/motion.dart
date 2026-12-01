@@ -187,7 +187,13 @@ Widget buildAwayTransition({
   final moved = Transform(
     alignment: isPop ? Alignment.center : Alignment.bottomRight,
     transform: Matrix4.identity()
-      ..translateByDouble(isSuck ? 0.0 : progress * maxDrag, 0.0, 0.0, 1.0)
+      // 描きは、動かさず、描きだけが引く（2026-12-01）。
+      ..translateByDouble(
+        (isSuck || style.usesDraw) ? 0.0 : progress * maxDrag,
+        0.0,
+        0.0,
+        1.0,
+      )
       ..scaleByDouble(scale, scale, 1.0, 1.0),
     child: LiquifyEffect(progress: progress, enabled: isSuck, child: child),
   );

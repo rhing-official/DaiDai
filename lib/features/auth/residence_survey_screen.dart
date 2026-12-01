@@ -70,6 +70,9 @@ class _ResidenceSurveyScreenState extends ConsumerState<ResidenceSurveyScreen> {
       _countryCode = initial.countryCode;
       _prefectureCode = initial.prefectureCode;
       _timeZone = initial.timeZone;
+    } else {
+      // 初回の既定は日本（2026-12-01）。変えたい人だけが国を選び直す。
+      _countryCode = 'JP';
     }
   }
 

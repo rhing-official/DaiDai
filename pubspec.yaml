@@ -202,6 +202,8 @@ flutter:
     # 公式アセットZipから抽出した「G」ロゴ単体（2026-09-11追加、
     # `lib/widgets/google_sign_in_button.dart`参照）。
     - assets/branding/google_g_logo.png
+    # ログイン画面の上部に出すアプリアイコン（2026-12-01、`lib/features/auth/sign_in_screen.dart`）。
+    - assets/branding/app_icon_source.png
 
   # 劇画UIスタイル用フォント（Anton、OFLライセンス）。google_fontsパッケージ
   # 経由のGoogle CDN実行時取得は使わず、プライバシーファースト方針に合わせて

@@ -366,7 +366,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen>
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    strings.qrLoginDialogDescription,
+                    strings.qrLoginComputerDescription,
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
@@ -426,6 +426,20 @@ class _SignInScreenState extends ConsumerState<SignInScreen>
       // 追加の途中のポップアップ（[compact]）は、ロゴ・キャッチコピー・保存済みアカウントを
       // 出さない（保存済みは既に切り替えられる）。
       if (!compact) ...[
+        // アプリアイコン（2026-12-01）。白背景の完成版を角丸で切り抜く。影は使わない。
+        ClipRRect(
+          borderRadius: BorderRadius.circular(22),
+          child: Image.asset(
+            'assets/branding/app_icon_source.png',
+            width: 96,
+            height: 96,
+            cacheWidth: 192,
+            fit: BoxFit.cover,
+            excludeFromSemantics: true,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          ),
+        ),
+        const SizedBox(height: 16),
         Text(
           'DaiDai',
           style: TextStyle(

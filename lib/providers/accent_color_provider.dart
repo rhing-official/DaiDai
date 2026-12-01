@@ -1,8 +1,12 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/app_ui_style.dart';
+import '../utils/color_hex.dart';
+import '../utils/color_presets.dart';
 import 'app_ui_style_provider.dart';
 import 'repository_providers.dart';
 
@@ -20,8 +24,34 @@ final initialAccentColorProvider = Provider<Color>((ref) {
   throw UnimplementedError('main()でoverrideすること');
 });
 
-Future<Color> loadInitialAccentColor() async {
+/// 固定のアクセントカラーのプリセット（[kDefaultColorPresets]）から、ランダムに1色を選ぶ
+/// （2026-12-01）。
+Color pickRandomAccentColor({Random? random}) {
+  final hex =
+      kDefaultColorPresets[(random ?? Random()).nextInt(
+        kDefaultColorPresets.length,
+      )];
+  return tryParseHexColor(hex)!;
+}
+
+/// 端末に、アクセントカラーの保存値が1つでも残っているか（共通・UIスタイル別・生成りの旧名）。
+/// 直前のアカウントの色が残っているかの判定に使う（2026-12-01）。
+bool _hasSavedAccentColor(SharedPreferences prefs) =>
+    prefs.containsKey(_prefsKey) ||
+    AppUiStyle.values.any(
+      (style) =>
+          prefs.containsKey(_styleKey(style)) ||
+          _legacyInt(prefs, style) != null,
+    );
+
+/// 起動時の、共通のアクセントカラー。端末に直前のアカウントの色が残っていれば、その色（保存値が
+/// 無いスタイルは、共通の保存値、無ければ既定色から始める）。**何も残っていなければ、
+/// 開くたびに、プリセットからランダムに1色**にする（2026-12-01、ユーザー指示）。
+Future<Color> loadInitialAccentColor({Random? random}) async {
   final prefs = await SharedPreferences.getInstance();
+  if (!_hasSavedAccentColor(prefs)) {
+    return pickRandomAccentColor(random: random);
+  }
   final argb32 = prefs.getInt(_prefsKey);
   return argb32 == null ? kDefaultAccentColor : Color(argb32);
 }
@@ -89,6 +119,16 @@ class AccentColorNotifier extends Notifier<Color> {
   /// [legacy]はスタイル別にする前の共通の1色（スタイル別の値が無いスタイルだけに使う）。
   Future<void> syncFromRemote({Map<String, int>? byStyle, int? legacy}) async {
     final prefs = await SharedPreferences.getInstance();
+    // アカウントにも端末にも色が無い時（ランダムに決めた色が出ている）は、その色を端末に保存し、
+    // 開くたびに色が変わらないようにする（2026-12-01）。Firestoreには書かない。
+    final noRemoteColor = (byStyle?.isEmpty ?? true) && legacy == null;
+    if (noRemoteColor && !_hasSavedAccentColor(prefs)) {
+      await prefs.setInt(
+        _styleKey(ref.read(appUiStyleProvider)),
+        state.toARGB32(),
+      );
+      return;
+    }
     for (final style in AppUiStyle.values) {
       int? argb32 = byStyle?[style.name];
       if (argb32 == null && style == AppUiStyle.kinari) {

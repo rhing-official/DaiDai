@@ -15,6 +15,15 @@ final RegExp _emojiPattern = RegExp(
   unicode: true,
 );
 
+/// 前後の空白・改行を除いた[text]が、絵文字ちょうど1個か（2026-12-01）。絵文字だけの
+/// メッセージを、ぺったんのように大きく出す判定に使う。文字・URLが混じれば偽。
+bool isSingleEmoji(String text) {
+  final trimmed = text.trim();
+  if (trimmed.isEmpty) return false;
+  final match = _emojiPattern.matchAsPrefix(trimmed);
+  return match != null && match.end == trimmed.length;
+}
+
 /// 絵文字を描く為のフォント。選んでいる日本語フォントが、絵文字と同じ文字（`❤`など）の白黒の
 /// 字形を持っていると、カラーの絵文字ではなく、その簡略な字形で描かれる。絵文字の部分だけ、
 /// 絵文字のフォントを指定して、そのまま表示する（2026-11-27）。
