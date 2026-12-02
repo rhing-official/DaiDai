@@ -2,6 +2,8 @@ import '../../utils/avatar_backdrop.dart';
 import '../../utils/contact_alias.dart';
 import '../../providers/contact_alias_providers.dart';
 import 'package:flutter/material.dart';
+import '../../l10n/public_plaza_strings.dart';
+import '../../widgets/press_drag_menu.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/strings.dart';
@@ -121,6 +123,65 @@ class GroupMemberListPopup extends ConsumerWidget {
         },
       ),
     );
+  }
+
+  /// メンバーを外す（[ban]なら再参加も禁じる、2026-12-02）。長だけが呼べる。
+  Future<void> _confirmRemoveMember(
+    BuildContext context,
+    WidgetRef ref,
+    AppUser member, {
+    required bool ban,
+  }) async {
+    final publicStrings = ref.read(publicPlazaStringsProvider);
+    final strings = ref.read(appStringsProvider);
+    final isGlass = ref.read(appUiStyleProvider) == AppUiStyle.glass;
+    final name = member.effectiveNicknameFor(group.groupId)?.text ??
+        '@${member.rhingSeed}';
+    final confirmed = await showAppDialog<bool>(
+      context: context,
+      builder: (context) {
+        final content = Text(
+          ban
+              ? publicStrings.banMemberConfirm(name)
+              : publicStrings.removeMemberConfirm(name),
+        );
+        final actions = [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(strings.cancel),
+          ),
+          // 後戻りしにくい選択は、濃い赤＋白文字に統一する。
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.red.shade700,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(
+              ban ? publicStrings.banMember : publicStrings.removeMember,
+            ),
+          ),
+        ];
+        return isGlass
+            ? GlassAlertDialog(content: content, actions: actions)
+            : KeyboardAlertDialog(content: content, actions: actions);
+      },
+    );
+    if (confirmed != true) return;
+    try {
+      await ref
+          .read(groupRepositoryProvider)
+          .removeMember(
+            groupId: group.groupId,
+            userId: member.userId,
+            ban: ban,
+          );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(publicStrings.failed)));
+    }
   }
 
   Future<void> _confirmTransferOwnership(
@@ -258,11 +319,22 @@ class GroupMemberListPopup extends ConsumerWidget {
                             strings,
                             member,
                           ),
+                          onRemoveMember:
+                              isOwner && member.userId != currentUser.userId
+                              ? (ban) => _confirmRemoveMember(
+                                  context,
+                                  ref,
+                                  member,
+                                  ban: ban,
+                                )
+                              : null,
                         ),
                     ],
                   );
                 },
               ),
+              // 再参加を禁じた人の一覧と解除（長だけ、2026-12-02）。
+              if (isOwner) _BannedSection(group: liveGroup),
               if (canManageJoinRequests) ...[
                 const Divider(height: 24),
                 _SectionHeader(strings.groupMemberListPendingSection),
@@ -463,6 +535,7 @@ class _MemberTile extends ConsumerWidget {
     required this.onEditRoles,
     required this.canTransferOwnership,
     required this.onTransferOwnership,
+    this.onRemoveMember,
   });
 
   final AppUser currentUser;
@@ -496,8 +569,13 @@ class _MemberTile extends ConsumerWidget {
   final bool canTransferOwnership;
   final VoidCallback onTransferOwnership;
 
+  /// 長が、他のメンバーを外す・再参加を禁じる（引数がBANするか、2026-12-02）。
+  /// nullなら操作を出さない。
+  final void Function(bool ban)? onRemoveMember;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final publicStrings = ref.watch(publicPlazaStringsProvider);
     final iconUrl = user.effectiveIconFor(groupId)?.url;
     final iconFocal = user.effectiveIconFocalFor(groupId);
     final nickname = user.effectiveNicknameFor(groupId)?.text;
@@ -554,7 +632,28 @@ class _MemberTile extends ConsumerWidget {
       ),
       trailing: isOwner
           ? const Icon(Icons.workspace_premium, color: Colors.amber)
-          : null,
+          : onRemoveMember == null
+          ? null
+          : PressDragMenuButton<bool>(
+              menuWidth: 260,
+              items: [
+                PressDragMenuItem(
+                  value: false,
+                  icon: Icons.person_remove_outlined,
+                  label: publicStrings.removeMember,
+                ),
+                PressDragMenuItem(
+                  value: true,
+                  icon: Icons.block,
+                  label: publicStrings.banMember,
+                ),
+              ],
+              onSelected: onRemoveMember!,
+              child: const Padding(
+                padding: EdgeInsets.all(8),
+                child: Icon(Icons.more_vert),
+              ),
+            ),
       // タップすると相手のプロフィールカードを見られ、友達でなければそこから
       // 友達申請を送れる（chat_screen.dartの送信者アイコンタップと同じ導線）。
       // 長の譲渡も、以前はこの一覧に直接アイコンボタンを置いていたが誤操作の
@@ -567,6 +666,56 @@ class _MemberTile extends ConsumerWidget {
         canTransferOwnership: canTransferOwnership,
         onTransferOwnership: onTransferOwnership,
       ),
+    );
+  }
+}
+
+
+/// 再参加を禁じた人の一覧（長だけが見られる）。1人も居なければ何も出さない。
+class _BannedSection extends ConsumerWidget {
+  const _BannedSection({required this.group});
+
+  final Group group;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final strings = ref.watch(publicPlazaStringsProvider);
+    return StreamBuilder<List<String>>(
+      stream: ref.read(groupRepositoryProvider).watchBannedUserIds(group.groupId),
+      builder: (context, snapshot) {
+        final ids = snapshot.data ?? const <String>[];
+        if (ids.isEmpty) return const SizedBox.shrink();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Divider(height: 24),
+            _SectionHeader(strings.bannedList),
+            FutureBuilder<List<AppUser>>(
+              future: ref.read(userRepositoryProvider).getUsersByIds(ids),
+              builder: (context, usersSnapshot) {
+                final users = usersSnapshot.data ?? const <AppUser>[];
+                return Column(
+                  children: [
+                    for (final user in users)
+                      ListTile(
+                        title: Text('@${user.rhingSeed}'),
+                        trailing: TextButton(
+                          onPressed: () => ref
+                              .read(groupRepositoryProvider)
+                              .unbanMember(
+                                groupId: group.groupId,
+                                userId: user.userId,
+                              ),
+                          child: Text(strings.unban),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ],
+        );
+      },
     );
   }
 }

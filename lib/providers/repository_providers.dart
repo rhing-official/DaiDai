@@ -24,6 +24,7 @@ import '../models/group_profile_card.dart';
 import '../models/link_preview.dart';
 import '../repositories/link_preview_repository.dart';
 import '../repositories/board_repository.dart';
+import '../repositories/notice_repository.dart';
 import '../repositories/note_repository.dart';
 import '../repositories/passcode_repository.dart';
 import '../repositories/poll_repository.dart';
@@ -211,6 +212,11 @@ final noteRepositoryProvider = Provider<NoteRepository>((ref) {
 /// 談論（プロジェクトボード、2026-12-02追加）。
 final boardRepositoryProvider = Provider<BoardRepository>((ref) {
   return FirestoreBoardRepository();
+});
+
+/// お触れ（2026-12-02追加）。
+final noticeRepositoryProvider = Provider<NoticeRepository>((ref) {
+  return FirestoreNoticeRepository();
 });
 
 final pushNotificationRepositoryProvider = Provider<PushNotificationRepository>(

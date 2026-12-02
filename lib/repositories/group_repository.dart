@@ -16,6 +16,7 @@ import '../models/group.dart';
 import '../models/group_emoji.dart';
 import '../models/standard_emoji.dart';
 import '../models/group_invite_preview.dart';
+import '../models/public_plaza.dart';
 import '../models/group_join_request.dart';
 import '../models/group_profile_card.dart';
 import '../models/group_role.dart';
@@ -83,18 +84,10 @@ abstract class GroupRepository {
   /// 新しい寄合を作成する（manageRooms権限を持つメンバーのみ、firestore.rulesで強制）。
   /// [isPrivate]がtrueなら内寄合で、[memberIds]に入れた人（作成者を含める）だけが見られる
   /// （2026-12-02追加）。falseの時は広場の全員。
-  /// お触れの切り替え（`manageRooms`権限者のみ、rulesで強制）。
-  Future<void> setRoomAnnounceOnly({
-    required String groupId,
-    required String roomId,
-    required bool announceOnly,
-  });
-
   Future<Room> createRoom({
     required String groupId,
     required String name,
     bool isPrivate = false,
-    bool announceOnly = false,
     List<String>? memberIds,
   });
 
@@ -215,6 +208,15 @@ abstract class GroupRepository {
   Future<void> setBoardOrder({
     required String groupId,
     required List<String> boardIds,
+  });
+
+  /// 寄合・談論・お触れを、種別をまたいで1本に並べた順を保存する（項目idの並び、2026-12-02追加）。
+  /// 項目idは、寄合はそのid、談論は`board:`＋id、お触れは`notice:`＋id。`itemOrder`に加えて、
+  /// 種別ごとの`roomOrder`・`boardOrder`・`noticeOrder`も、同じ並びから導いて一緒に書く
+  /// （他の画面がそちらを使う為）。寄合・談論・お触れのどれかの管理権限が必要。
+  Future<void> setItemOrder({
+    required String groupId,
+    required List<String> itemIds,
   });
 
   /// 「この寄合独自の設定」トグルを切り替える（`GroupPermission.manageRooms`
@@ -590,6 +592,35 @@ abstract class GroupRepository {
 
   /// 広場から退会する。オーナーは退会出来ない。
   Future<void> leaveGroup({required String groupId, required String userId});
+
+  /// 公開の広場の一覧（2026-12-02）。[language]がnullなら全言語。最大200件を
+  /// 取得し、検索はクライアントで絞る（`filterPublicPlazas`）。
+  Future<List<PublicPlaza>> listPublicPlazas({
+    PublicPlazaLanguage? language,
+    required PublicPlazaSort sort,
+  });
+
+  /// 広場を公開・内広場へ切り替える（長のみ。Cloud Functionsの`setGroupPublic`）。
+  /// 公開にする時は[language]と、広場のカードの説明文が要る。
+  Future<void> setGroupPublic({
+    required String groupId,
+    required bool isPublic,
+    PublicPlazaLanguage? language,
+  });
+
+  /// メンバーを広場から外す（長のみ。Cloud Functionsの`removeGroupMember`）。
+  /// [ban]が真なら、再参加も禁じる。
+  Future<void> removeMember({
+    required String groupId,
+    required String userId,
+    required bool ban,
+  });
+
+  /// BANを解除する（長のみ）。
+  Future<void> unbanMember({required String groupId, required String userId});
+
+  /// BANされた住人のid（長だけが読める）。
+  Stream<List<String>> watchBannedUserIds(String groupId);
 }
 
 class FirestoreGroupRepository implements GroupRepository {
@@ -798,7 +829,6 @@ class FirestoreGroupRepository implements GroupRepository {
     required String groupId,
     required String name,
     bool isPrivate = false,
-    bool announceOnly = false,
     List<String>? memberIds,
   }) async {
     final group = await getGroup(groupId);
@@ -809,7 +839,6 @@ class FirestoreGroupRepository implements GroupRepository {
       groupId: groupId,
       name: name,
       isPrivate: isPrivate,
-      announceOnly: announceOnly,
       memberIds: isPrivate
           ? [
               for (final id in memberIds ?? const <String>[])
@@ -2053,6 +2082,18 @@ class FirestoreGroupRepository implements GroupRepository {
         'memberIds': FieldValue.arrayUnion([request.requesterId]),
       });
     }
+    // お触れ（公開）も同様（2026-12-02）。
+    final noticesSnapshot = await _groups
+        .doc(request.groupId)
+        .collection('notices')
+        .where('memberIds', arrayContains: respondedBy)
+        .get();
+    for (final noticeDoc in noticesSnapshot.docs) {
+      if (noticeDoc.data()['isPrivate'] == true) continue;
+      batch.update(noticeDoc.reference, {
+        'memberIds': FieldValue.arrayUnion([request.requesterId]),
+      });
+    }
     await batch.commit();
     // 新規メンバーにも基準ロールの権限を反映する。
     await _recomputeMemberPermissions(request.groupId);
@@ -2103,7 +2144,84 @@ class FirestoreGroupRepository implements GroupRepository {
         'memberIds': FieldValue.arrayRemove([userId]),
       });
     }
+    // お触れ・内お触れからも外れる（2026-12-02）。
+    final noticesSnapshot = await groupRef
+        .collection('notices')
+        .where('memberIds', arrayContains: userId)
+        .get();
+    for (final noticeDoc in noticesSnapshot.docs) {
+      batch.update(noticeDoc.reference, {
+        'memberIds': FieldValue.arrayRemove([userId]),
+      });
+    }
     await batch.commit();
+  }
+
+  @override
+  Future<List<PublicPlaza>> listPublicPlazas({
+    PublicPlazaLanguage? language,
+    required PublicPlazaSort sort,
+  }) async {
+    Query<Map<String, dynamic>> query = _firestore.collection('publicPlazas');
+    if (language != null) {
+      query = query.where('language', isEqualTo: language.name);
+    }
+    query = query
+        .orderBy(
+          sort == PublicPlazaSort.popular ? 'memberCount' : 'publishedAt',
+          descending: true,
+        )
+        .limit(200);
+    final snapshot = await query.get();
+    return [
+      for (final doc in snapshot.docs) PublicPlaza.fromJson(doc.id, doc.data()),
+    ];
+  }
+
+  @override
+  Future<void> setGroupPublic({
+    required String groupId,
+    required bool isPublic,
+    PublicPlazaLanguage? language,
+  }) async {
+    await _functions.httpsCallable('setGroupPublic').call({
+      'groupId': groupId,
+      'isPublic': isPublic,
+      if (language != null) 'language': language.name,
+    });
+  }
+
+  @override
+  Future<void> removeMember({
+    required String groupId,
+    required String userId,
+    required bool ban,
+  }) async {
+    await _functions.httpsCallable('removeGroupMember').call({
+      'groupId': groupId,
+      'userId': userId,
+      'ban': ban,
+    });
+  }
+
+  @override
+  Future<void> unbanMember({
+    required String groupId,
+    required String userId,
+  }) async {
+    await _functions.httpsCallable('unbanGroupMember').call({
+      'groupId': groupId,
+      'userId': userId,
+    });
+  }
+
+  @override
+  Stream<List<String>> watchBannedUserIds(String groupId) {
+    return _groups
+        .doc(groupId)
+        .collection('bans')
+        .snapshots()
+        .map((snapshot) => [for (final doc in snapshot.docs) doc.id]);
   }
 
   CollectionReference<Map<String, dynamic>> _rolesOf(String groupId) =>
@@ -2255,15 +2373,6 @@ class FirestoreGroupRepository implements GroupRepository {
   }
 
   @override
-  Future<void> setRoomAnnounceOnly({
-    required String groupId,
-    required String roomId,
-    required bool announceOnly,
-  }) async {
-    await _roomRef(groupId, roomId).update({'announceOnly': announceOnly});
-  }
-
-  @override
   Future<void> setRoomOrder({
     required String groupId,
     required List<String> roomIds,
@@ -2277,6 +2386,28 @@ class FirestoreGroupRepository implements GroupRepository {
     required List<String> boardIds,
   }) async {
     await _groups.doc(groupId).update({'boardOrder': boardIds});
+  }
+
+  @override
+  Future<void> setItemOrder({
+    required String groupId,
+    required List<String> itemIds,
+  }) async {
+    await _groups.doc(groupId).update({
+      'itemOrder': itemIds,
+      'roomOrder': [
+        for (final id in itemIds)
+          if (!id.startsWith('board:') && !id.startsWith('notice:')) id,
+      ],
+      'boardOrder': [
+        for (final id in itemIds)
+          if (id.startsWith('board:')) id.substring('board:'.length),
+      ],
+      'noticeOrder': [
+        for (final id in itemIds)
+          if (id.startsWith('notice:')) id.substring('notice:'.length),
+      ],
+    });
   }
 
   @override

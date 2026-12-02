@@ -7,6 +7,7 @@ import '../../models/app_ui_style.dart';
 import '../../models/group.dart';
 import '../../providers/app_ui_style_provider.dart';
 import '../../providers/repository_providers.dart';
+import '../../utils/auto_dismiss_banner.dart';
 import '../board/boards_popup.dart';
 
 /// 広場の寄合を作るダイアログ（名前・内寄合にするか・見られる人）を出し、決まったら作る
@@ -17,7 +18,6 @@ Future<String?> promptAndCreateGroupRoom(
   WidgetRef ref, {
   required Group group,
   required String creatorId,
-  bool announceOnly = false,
 }) async {
   final s = ref.read(boardStringsProvider);
   final vocab = ref.read(vocabularyProvider);
@@ -31,7 +31,6 @@ Future<String?> promptAndCreateGroupRoom(
       vocab: vocab,
       group: group,
       creatorId: creatorId,
-      fixedAnnounce: announceOnly,
     ),
     actions: const [],
   );
@@ -42,12 +41,57 @@ Future<String?> promptAndCreateGroupRoom(
         groupId: group.groupId,
         name: result.name,
         isPrivate: result.isPrivate,
-        announceOnly: result.announceOnly,
         memberIds: result.isPrivate
             ? {...result.memberIds, creatorId}.toList()
             : null,
       );
   return room.roomId;
+}
+
+/// 広場のお触れを作るダイアログ（名前・内お触れにするか・見られる人）を出し、決まったら作る
+/// （2026-12-02）。内お触れなら、選んだ人と作成者だけが見られる。作ったお触れのidを返す。
+Future<String?> promptAndCreateNotice(
+  BuildContext context,
+  WidgetRef ref, {
+  required Group group,
+  required String creatorId,
+}) async {
+  final s = ref.read(boardStringsProvider);
+  final vocab = ref.read(vocabularyProvider);
+  final isGlass = ref.read(appUiStyleProvider) == AppUiStyle.glass;
+  final result = await showBoardDialog<_NewRoom>(
+    context,
+    isGlass: isGlass,
+    title: Text(s.noticeName),
+    content: _NewRoomForm(
+      s: s,
+      vocab: vocab,
+      group: group,
+      creatorId: creatorId,
+      forNotice: true,
+    ),
+    actions: const [],
+  );
+  if (result == null || result.name.isEmpty) return null;
+  try {
+    return await ref
+        .read(noticeRepositoryProvider)
+        .createNotice(
+          groupId: group.groupId,
+          name: result.name,
+          isPrivate: result.isPrivate,
+          memberIds: result.isPrivate
+              ? {...result.memberIds, creatorId}.toList()
+              : group.memberIds,
+          createdBy: creatorId,
+        );
+  } catch (_) {
+    // ルールで拒否された時など。握りつぶさず、バナーで知らせる。
+    if (context.mounted) {
+      showAutoDismissBanner(context, message: s.noticeFailed);
+    }
+    return null;
+  }
 }
 
 /// 内寄合の、見られる人を変えるダイアログ（2026-12-02）。保存したらリポジトリへ書く。
@@ -103,8 +147,7 @@ Future<void> editPrivateRoomMembers(
 }
 
 class _NewRoom {
-  const _NewRoom(this.name, this.isPrivate, this.memberIds, this.announceOnly);
-  final bool announceOnly;
+  const _NewRoom(this.name, this.isPrivate, this.memberIds);
   final String name;
   final bool isPrivate;
   final List<String> memberIds;
@@ -116,11 +159,11 @@ class _NewRoomForm extends StatefulWidget {
     required this.vocab,
     required this.group,
     required this.creatorId,
-    this.fixedAnnounce = false,
+    this.forNotice = false,
   });
 
-  /// trueなら、お触れとして作る（スイッチを出さない）。
-  final bool fixedAnnounce;
+  /// trueなら、お触れを作るダイアログ（文言をお触れにする）。
+  final bool forNotice;
   final BoardStrings s;
   final Vocabulary vocab;
   final Group group;
@@ -133,7 +176,6 @@ class _NewRoomForm extends StatefulWidget {
 class _NewRoomFormState extends State<_NewRoomForm> {
   final _name = TextEditingController();
   bool _private = false;
-  late bool _announce = widget.fixedAnnounce;
   late final Set<String> _selected = {widget.creatorId};
 
   @override
@@ -151,9 +193,7 @@ class _NewRoomFormState extends State<_NewRoomForm> {
       setState(() => _showNameError = true);
       return;
     }
-    Navigator.of(
-      context,
-    ).pop(_NewRoom(name, _private, _selected.toList(), _announce));
+    Navigator.of(context).pop(_NewRoom(name, _private, _selected.toList()));
   }
 
   @override
@@ -171,7 +211,9 @@ class _NewRoomFormState extends State<_NewRoomForm> {
               autofocus: true,
               maxLength: 60,
               decoration: InputDecoration(
-                hintText: widget.vocab.textChannel,
+                hintText: widget.forNotice
+                    ? s.noticeName
+                    : widget.vocab.textChannel,
                 errorText: _showNameError ? s.nameRequired : null,
               ),
               onChanged: (_) {
@@ -182,20 +224,13 @@ class _NewRoomFormState extends State<_NewRoomForm> {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               secondary: const Icon(Icons.lock_outline),
-              title: Text(s.privateRoomSwitch),
+              title: Text(
+                widget.forNotice ? s.privateNoticeSwitch : s.privateRoomSwitch,
+              ),
               subtitle: Text(s.privateHint),
               value: _private,
               onChanged: (v) => setState(() => _private = v),
             ),
-            if (!widget.fixedAnnounce)
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                secondary: const Icon(Icons.campaign_outlined),
-                title: Text(s.announceSwitch),
-                subtitle: Text(s.announceHint),
-                value: _announce,
-                onChanged: (v) => setState(() => _announce = v),
-              ),
             if (_private)
               ViewerPicker(
                 groupId: widget.group.groupId,

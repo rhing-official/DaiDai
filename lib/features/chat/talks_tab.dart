@@ -73,6 +73,7 @@ import '../../theme/gekiga/gekiga_colors.dart';
 import '../../theme/motion.dart';
 import '../../theme/text_prominence_colors.dart';
 import '../../utils/auto_dismiss_banner.dart';
+import '../../l10n/board_strings.dart';
 import '../../utils/drag_menu_geometry.dart';
 import '../../utils/group_permissions.dart';
 import '../../utils/pending_join_requests.dart';
@@ -109,6 +110,8 @@ import '../../router/back_stack.dart';
 import 'group_settings_popup.dart';
 import '../board/boards_popup.dart';
 import '../../models/board.dart';
+import '../../models/notice.dart';
+import '../notice/notice_pane.dart';
 import '../../models/group_emoji.dart' show kEmojiTokenPattern;
 import '../../models/standard_emoji.dart' show kStandardEmojiPaths;
 import '../../providers/group_emoji_providers.dart';
@@ -116,6 +119,7 @@ import '../../widgets/linkified_text.dart' show textSpansWithCustomEmojis;
 import '../../widgets/sticker_image.dart';
 import 'private_room_dialogs.dart';
 import '../../widgets/pane_divider_box.dart';
+import 'public_plaza_browser.dart';
 import 'room_list_pane.dart';
 import 'talks_search.dart';
 import '../../widgets/delayed_spinner.dart';
@@ -1793,6 +1797,11 @@ class _TalksTabState extends ConsumerState<TalksTab>
     );
   }
 
+  Future<void> _showPublicPlazaBrowser() => showPublicPlazaBrowser(
+    context,
+    currentUser: widget.currentUser,
+  );
+
   Future<void> _showAddMenu() async {
     final strings = ref.read(appStringsProvider);
     final vocab = ref.read(vocabularyProvider);
@@ -2109,6 +2118,17 @@ class _TalksTabState extends ConsumerState<TalksTab>
                                 ref.watch(appUiStyleProvider),
                               ),
                             ),
+                            // 公開の広場を探す（広場のタブの時だけ、2026-12-02）。
+                            if (_category == _TalksCategory.group) ...[
+                              const SizedBox(width: 8),
+                              PickZone(
+                                onCommit: _showPublicPlazaBrowser,
+                                child: TalksControlButton(
+                                  icon: Icons.travel_explore,
+                                  onPressed: _showPublicPlazaBrowser,
+                                ),
+                              ),
+                            ],
                             const SizedBox(width: 8),
                             TutorialTarget(
                               id: TutorialTargetIds.talkAdd,
@@ -7049,10 +7069,10 @@ class _DmDetailWithRoomsState extends ConsumerState<_DmDetailWithRooms> {
                     ? openBoardFullscreen
                     : (id) => setState(() => _selectedBoardId = id),
               ),
-              onReorderRooms: (roomIds) =>
-                  dmRepository.setRoomOrder(dmId: dm.dmId, roomIds: roomIds),
-              onReorderBoards: (boardIds) =>
-                  dmRepository.setBoardOrder(dmId: dm.dmId, boardIds: boardIds),
+              // 寄合と談論は、種別をまたいで1本に並べ替える（2026-12-02）。
+              itemOrder: dm.itemOrder,
+              onReorderItems: (itemIds) =>
+                  dmRepository.setItemOrder(dmId: dm.dmId, itemIds: itemIds),
               onOpenConversationSettings: () => showDmSettingsDialog(
                 context,
                 currentUser: currentUser,
@@ -7260,6 +7280,17 @@ class _GroupDetailWithRoomsState extends ConsumerState<_GroupDetailWithRooms> {
   /// 代わりに談論を出す。寄合を選ぶと外す。
   String? _selectedBoardId;
 
+  /// 寄合一覧に並べたお触れのうち、開いているもの（2026-12-02）。非nullの間は、メッセージ画面の
+  /// 代わりにお触れを出す。寄合・談論を選ぶと外す。
+  String? _selectedNoticeId;
+
+  late final Stream<List<Notice>> _noticesStream = ref
+      .read(noticeRepositoryProvider)
+      .watchNotices(
+        groupId: widget.group.groupId,
+        userId: widget.currentUser.userId,
+      );
+
   late final Stream<List<Board>> _boardsStream = ref
       .read(boardRepositoryProvider)
       .watchBoards(
@@ -7361,370 +7392,497 @@ class _GroupDetailWithRoomsState extends ConsumerState<_GroupDetailWithRooms> {
       userId: currentUser.userId,
       permission: GroupPermission.manageBoards,
     );
-    return StreamBuilder<List<Board>>(
-      stream: _boardsStream,
-      builder: (context, boardSnapshot) {
-        final boards = boardSnapshot.data ?? const <Board>[];
-        return StreamBuilder<List<Room>>(
-          stream: _roomsStream,
-          builder: (context, snapshot) {
-            final rooms = snapshot.data ?? const <Room>[];
-            final lastRoomId = widget.roomListOnly
-                ? watchedLastRoomId
-                : ref
-                      .read(lastOpenedRoomProvider.notifier)
-                      .lastRoomFor(ViewedGroup(group.groupId));
-            final roomId =
-                (!widget.roomListOnly &&
-                    _selectedRoomId != null &&
-                    rooms.any((r) => r.roomId == _selectedRoomId))
-                ? _selectedRoomId!
-                // [_DmDetailWithRoomsState.build]と同じ理由（2026-09-26変更）。
-                : (lastRoomId != null &&
-                      rooms.any((r) => r.roomId == lastRoomId))
-                ? lastRoomId
-                : (rooms.isNotEmpty ? rooms.first.roomId : '');
-            // 寄合一覧でハイライトする寄合（2026-10-06追加）。チャット本体の
-            // 寄合（[roomId]）とは別に、最後に開いた寄合へ追従させる。
-            final highlightRoomId =
-                (watchedLastRoomId != null &&
-                    rooms.any((r) => r.roomId == watchedLastRoomId))
-                ? watchedLastRoomId
-                : roomId;
-            // [_DmDetailWithRoomsState.build]と同じ理由（2026-09-15追加）。
-            if (roomId.isEmpty) {
-              return _RoomsStuckPlaceholder(onRetry: _retryRooms);
-            }
-            final roomName = rooms
-                .firstWhere(
-                  (r) => r.roomId == roomId,
-                  orElse: () => Room(
-                    roomId: roomId,
-                    groupId: group.groupId,
-                    name: ref.read(appStringsProvider).roomDefaultName,
-                    memberIds: group.memberIds,
-                  ),
-                )
-                .name;
-
-            // [_DmDetailWithRooms]と同じ理由（2026-09-11追加）。
-            // 寄合を開いたら、その寄合の未読数をすぐ0に戻す（2026-11-03）。メッセージ画面側の
-            // 既読処理（構築のたびの`_resetUnreadWhileViewing`）が、画面の作り直し・購読の
-            // 到着順で間に合わず、2段目以降の寄合のバッジが一覧に残ることがあった為、
-            // タップした時点でも直接書く。
-            void markRoomRead(String openedRoomId) {
-              ref
-                  .read(conversationPrefsRepositoryProvider)
-                  .setLastRead(
-                    userId: currentUser.userId,
-                    conversationId: group.groupId,
-                    roomId: openedRoomId,
-                  )
-                  .catchError((_) {});
-            }
-
-            void openRoomFullscreen(
-              String targetRoomId,
-              String targetRoomName, {
-              bool instant = false,
-            }) {
-              markRoomRead(targetRoomId);
-              ref
-                  .read(goRouterProvider)
-                  .push(
-                    '/chat/group',
-                    extra: GroupChatArgs(
-                      currentUser: currentUser,
-                      group: group,
-                      roomId: targetRoomId,
-                      roomName: targetRoomName,
-                      showRoomTabBar: false,
-                      enterFromRight: true,
-                      instant: instant,
-                    ),
-                  );
-            }
-
-            // 開いている談論（2026-12-02）。消えた・見られなくなった談論は、無いものとして扱う。
-            final activeBoardId =
-                (_selectedBoardId != null &&
-                    boards.any((b) => b.boardId == _selectedBoardId))
-                ? _selectedBoardId
-                : null;
-            final canManageBoardsHere = canManageBoards;
-            void openBoardFullscreen(String boardId) {
-              ref
-                  .read(goRouterProvider)
-                  .push(
-                    '/chat/board',
-                    extra: BoardArgs(
-                      currentUser: currentUser,
-                      isDm: false,
-                      parentId: group.groupId,
-                      boardId: boardId,
-                      canManage: canManageBoardsHere,
-                      allMemberIds: group.memberIds,
-                    ),
-                  );
-            }
-
-            final rawRoomListPane = RoomListPane(
-              headerZoneHeight: _SearchInsetScope.headerZoneOf(context),
-              listTopPadding: _SearchInsetScope.headerZoneOf(context) == null
-                  ? 12
-                  : _kRoomListTopPadding,
-              conversationId: group.groupId,
-              conversationName: group.name,
-              rooms: [
-                for (final r in _orderedRooms(
-                  rooms,
-                  group.roomOrder,
-                  (r) => r.roomId,
-                ))
-                  (
-                    roomId: r.roomId,
-                    name: r.name,
-                    unreadCount: r.roomId == highlightRoomId
-                        ? 0
-                        : (prefsById[group.groupId]?.unreadByRoom[r.roomId] ??
-                              0),
-                  ),
-              ],
-              selectedRoomId: activeBoardId != null ? null : highlightRoomId,
-              privateRoomIds: {
-                for (final r in rooms)
-                  if (r.isPrivate) r.roomId,
-              },
-              noticeRoomIds: {
-                for (final r in rooms)
-                  if (r.announceOnly) r.roomId,
-              },
-              boards: [
-                for (final b in orderedByIds(
-                  boards,
-                  group.boardOrder,
-                  (b) => b.boardId,
-                ))
-                  (boardId: b.boardId, name: b.name, isPrivate: b.isPrivate),
-              ],
-              selectedBoardId: activeBoardId,
-              onSelectBoard: widget.roomListOnly
-                  ? (b) => openBoardFullscreen(b.boardId)
-                  : (b) {
-                      if (b.boardId == activeBoardId) {
-                        widget.onExpandTap?.call();
-                        return;
-                      }
-                      leaveBoardWithCollapse(ref, activeBoardId, () {
-                        if (!mounted) return;
-                        setState(() => _selectedBoardId = b.boardId);
-                      });
-                    },
-              onSelectRoom: widget.roomListOnly
-                  ? (room) => openRoomFullscreen(room.roomId, room.name)
-                  : (room) {
-                      if (activeBoardId == null &&
-                          room.roomId == highlightRoomId) {
-                        // 選択中の寄合を再タップしたらメッセージ画面を全画面表示する
-                        // （2026-10-07、ユーザー指示。タブレットのみ＝
-                        // `onExpandTap`がnullでない時だけ、PC・スマホは従来どおり
-                        // 何もしない）。
-                        widget.onExpandTap?.call();
-                        return;
-                      }
-                      // 開いているカードが有る談論からは、左のパネルを収納してから移る。
-                      leaveBoardWithCollapse(ref, activeBoardId, () {
-                        if (!mounted) return;
-                        markRoomRead(room.roomId);
-                        setState(() {
-                          _selectedBoardId = null;
-                          _selectedRoomId = room.roomId;
-                          _paneGeneration++;
-                        });
-                      });
-                    },
-              onCreateRoom: canManageRooms
-                  ? (name) => groupRepository.createRoom(
-                      groupId: group.groupId,
-                      name: name,
-                    )
-                  : null,
-              onPromptCreateRoom: canManageRooms
-                  ? () => promptAndCreateGroupRoom(
-                      context,
-                      ref,
-                      group: group,
-                      creatorId: currentUser.userId,
-                    )
-                  : null,
-              onPromptCreateNotice: canManageRooms
-                  ? () => promptAndCreateGroupRoom(
-                      context,
-                      ref,
-                      group: group,
-                      creatorId: currentUser.userId,
-                      announceOnly: true,
-                    )
-                  : null,
-              onCreateBoard: canManageBoards
-                  ? () => createBoardAndOpen(
-                      context,
-                      ref,
-                      isDm: false,
-                      parentId: group.groupId,
-                      currentUser: currentUser,
-                      canManage: true,
-                      allMemberIds: group.memberIds,
-                      onCreated: widget.roomListOnly
-                          ? openBoardFullscreen
-                          : (id) => setState(() => _selectedBoardId = id),
-                    )
-                  : null,
-              onReorderRooms: canManageRooms
-                  ? (roomIds) => groupRepository.setRoomOrder(
-                      groupId: group.groupId,
-                      roomIds: roomIds,
-                    )
-                  : null,
-              onReorderBoards: canManageBoards
-                  ? (boardIds) => groupRepository.setBoardOrder(
-                      groupId: group.groupId,
-                      boardIds: boardIds,
-                    )
-                  : null,
-              // 全体設定ポップアップ自体は全メンバーが開ける
-              // （中の各項目が個別に権限ゲートされる、2026-07-29変更。
-              // 以前はcanManageRolesの間だけロール管理を直接開いていた）。
-              onOpenConversationSettings: () => showGroupSettingsDialog(
-                context,
-                currentUser: currentUser,
-                group: group,
-                isGlass: isGlass,
-              ),
-            );
-            final roomListPane = scaledSplitPane(
-              splitScale,
-              _SearchInsetPad(child: rawRoomListPane),
-            );
-
-            if (widget.roomListOnly) {
-              // 単一モードの会話はここに辿り着く前（アイコンタップ時点）で
-              // 直接フルスクリーン遷移させている為、通常は到達しない防御的な
-              // フォールバック。
-              if (!group.roomsEnabled) return const _EmptyDetailPlaceholder();
-              // [_DmDetailWithRooms]と同じ理由（2026-09-11追加、2026-09-14に
-              // インタラクティブ化）。
-              return _SwipeToOpenRoomPreview(
-                roomList: roomListPane,
-                preview: GroupChatPane(
-                  key: ValueKey('preview-group-${group.groupId}-$roomId'),
-                  currentUser: currentUser,
-                  group: group,
-                  roomId: roomId,
-                  roomName: roomName,
-                  showRoomTabBar: false,
-                ),
-                onOpen: () =>
-                    openRoomFullscreen(roomId, roomName, instant: true),
-              );
-            }
-
-            // [_DmDetailWithRoomsState]と同じ理由（2026-09-12追加）。
-            final collapseProgress = widget.collapseProgress;
-            final roomListBox = _LiveWidth(
-              base: splitWidths.list,
-              isRail: false,
-              builder: (w, child) => collapseProgress == null
-                  ? SizedBox(width: w, child: child)
-                  : _CollapsibleWidthPanel(
-                      progress: collapseProgress,
-                      width: w,
-                      mirrored: widget.mirrored,
-                      child: child,
-                    ),
-              child: roomListPane,
-            );
-
-            // 寄合一覧とメッセージ画面の間の区切り線（ドラッグで寄合一覧の幅を変える）。
-            final listDivider = SplitDivider(
-              width: splitWidths.list,
-              mirrored: widget.mirrored,
-              onChanged: (w) => ref
-                  .read(iconSplitDragProvider.notifier)
-                  .set(
-                    iconSplitWidths(
-                      scale: splitScale,
-                      screenWidth: splitScreenWidth,
-                      layout: splitLayout.copyWith(
-                        listFraction: w / splitScreenWidth,
+    return StreamBuilder<List<Notice>>(
+      stream: _noticesStream,
+      builder: (context, noticeSnapshot) {
+        final notices = noticeSnapshot.data ?? const <Notice>[];
+        return StreamBuilder<List<Board>>(
+          stream: _boardsStream,
+          builder: (context, boardSnapshot) {
+            final boards = boardSnapshot.data ?? const <Board>[];
+            return StreamBuilder<List<Room>>(
+              stream: _roomsStream,
+              builder: (context, snapshot) {
+                final rooms = snapshot.data ?? const <Room>[];
+                final lastRoomId = widget.roomListOnly
+                    ? watchedLastRoomId
+                    : ref
+                          .read(lastOpenedRoomProvider.notifier)
+                          .lastRoomFor(ViewedGroup(group.groupId));
+                final roomId =
+                    (!widget.roomListOnly &&
+                        _selectedRoomId != null &&
+                        rooms.any((r) => r.roomId == _selectedRoomId))
+                    ? _selectedRoomId!
+                    // [_DmDetailWithRoomsState.build]と同じ理由（2026-09-26変更）。
+                    : (lastRoomId != null &&
+                          rooms.any((r) => r.roomId == lastRoomId))
+                    ? lastRoomId
+                    : (rooms.isNotEmpty ? rooms.first.roomId : '');
+                // 寄合一覧でハイライトする寄合（2026-10-06追加）。チャット本体の
+                // 寄合（[roomId]）とは別に、最後に開いた寄合へ追従させる。
+                final highlightRoomId =
+                    (watchedLastRoomId != null &&
+                        rooms.any((r) => r.roomId == watchedLastRoomId))
+                    ? watchedLastRoomId
+                    : roomId;
+                // [_DmDetailWithRoomsState.build]と同じ理由（2026-09-15追加）。
+                if (roomId.isEmpty) {
+                  return _RoomsStuckPlaceholder(onRetry: _retryRooms);
+                }
+                final roomName = rooms
+                    .firstWhere(
+                      (r) => r.roomId == roomId,
+                      orElse: () => Room(
+                        roomId: roomId,
+                        groupId: group.groupId,
+                        name: ref.read(appStringsProvider).roomDefaultName,
+                        memberIds: group.memberIds,
                       ),
-                      showPeek: true,
-                    ),
-                  ),
-              onDragEnd: () {
-                final drag = ref.read(iconSplitDragProvider);
-                final layoutNotifier = ref.read(
-                  iconSplitLayoutProvider.notifier,
-                );
-                if (drag != null)
-                  layoutNotifier.setList(drag.list / splitScreenWidth);
-                ref.read(iconSplitDragProvider.notifier).clear();
-                layoutNotifier.persist();
-              },
-              onReset: () =>
-                  ref.read(iconSplitLayoutProvider.notifier).resetList(),
-            );
+                    )
+                    .name;
 
-            return Row(
-              textDirection: widget.mirrored
-                  ? TextDirection.rtl
-                  : TextDirection.ltr,
-              children: [
-                // 単一モードではサイドバーを出さない（2026-07-29追加、
-                // `Group.roomsEnabled`参照）。「広場自体の設定」・寄合を増やす
-                // 操作はハンバーガーメニューから行う（`_GroupMenuButton`参照）。
-                if (group.roomsEnabled) ...[
-                  _RoomPaneEntry(
-                    animation: widget.roomEntry,
-                    child: roomListBox,
-                  ),
-                  if (collapseProgress == null)
-                    listDivider
-                  else
-                    _CollapsibleDivider(
-                      progress: collapseProgress,
-                      dragHandle: listDivider,
-                    ),
-                ],
-                Expanded(
-                  child: buildExpandableChatPane(
-                    mirrored: widget.mirrored,
-                    collapseProgress: collapseProgress,
-                    onExpandTap: widget.onExpandTap,
-                    chatPane: activeBoardId != null
-                        ? BoardPaneHost(
-                            key: ValueKey('detail-board-$activeBoardId'),
-                            boardId: activeBoardId,
-                            isDm: false,
-                            parentId: group.groupId,
-                            currentUser: currentUser,
-                            canManage: canManageBoardsHere,
-                            allMemberIds: group.memberIds,
-                            onGone: () =>
-                                setState(() => _selectedBoardId = null),
-                          )
-                        : GroupChatPane(
-                            key: ValueKey(
-                              'detail-group-${group.groupId}-$roomId-$_paneGeneration',
-                            ),
-                            currentUser: currentUser,
+                // [_DmDetailWithRooms]と同じ理由（2026-09-11追加）。
+                // 寄合を開いたら、その寄合の未読数をすぐ0に戻す（2026-11-03）。メッセージ画面側の
+                // 既読処理（構築のたびの`_resetUnreadWhileViewing`）が、画面の作り直し・購読の
+                // 到着順で間に合わず、2段目以降の寄合のバッジが一覧に残ることがあった為、
+                // タップした時点でも直接書く。
+                void markRoomRead(String openedRoomId) {
+                  ref
+                      .read(conversationPrefsRepositoryProvider)
+                      .setLastRead(
+                        userId: currentUser.userId,
+                        conversationId: group.groupId,
+                        roomId: openedRoomId,
+                      )
+                      .catchError((_) {});
+                }
+
+                void openRoomFullscreen(
+                  String targetRoomId,
+                  String targetRoomName, {
+                  bool instant = false,
+                }) {
+                  markRoomRead(targetRoomId);
+                  ref
+                      .read(goRouterProvider)
+                      .push(
+                        '/chat/group',
+                        extra: GroupChatArgs(
+                          currentUser: currentUser,
+                          group: group,
+                          roomId: targetRoomId,
+                          roomName: targetRoomName,
+                          showRoomTabBar: false,
+                          enterFromRight: true,
+                          instant: instant,
+                        ),
+                      );
+                }
+
+                // 開いている談論（2026-12-02）。消えた・見られなくなった談論は、無いものとして扱う。
+                final activeBoardId =
+                    (_selectedBoardId != null &&
+                        boards.any((b) => b.boardId == _selectedBoardId))
+                    ? _selectedBoardId
+                    : null;
+                final canManageBoardsHere = canManageBoards;
+                // 通知のタップで開くお触れ（2026-12-02）。一覧が出ている画面（狭い画面の寄合一覧は除く）が、
+                // 見つけたら選んで、印を消す。
+                final pendingNoticeId = ref.watch(pendingNoticeIdProvider);
+                if (!widget.roomListOnly &&
+                    pendingNoticeId != null &&
+                    notices.any((n) => n.noticeId == pendingNoticeId)) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!mounted) return;
+                    ref.read(pendingNoticeIdProvider.notifier).set(null);
+                    setState(() {
+                      _selectedBoardId = null;
+                      _selectedNoticeId = pendingNoticeId;
+                    });
+                  });
+                }
+                // 開いているお触れ（2026-12-02）。消えた・見られなくなったものは、無いものとして扱う。
+                final activeNoticeId =
+                    (_selectedNoticeId != null &&
+                        notices.any((n) => n.noticeId == _selectedNoticeId))
+                    ? _selectedNoticeId
+                    : null;
+                void openNoticeFullscreen(String noticeId) {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (routeContext) => Scaffold(
+                        body: SafeArea(
+                          child: NoticePaneHost(
+                            noticeId: noticeId,
                             group: group,
-                            roomId: roomId,
-                            roomName: roomName,
+                            currentUser: currentUser,
+                            onGone: () => Navigator.of(routeContext).maybePop(),
                           ),
+                        ),
+                      ),
+                    ),
+                  );
+                }
+
+                void openBoardFullscreen(String boardId) {
+                  ref
+                      .read(goRouterProvider)
+                      .push(
+                        '/chat/board',
+                        extra: BoardArgs(
+                          currentUser: currentUser,
+                          isDm: false,
+                          parentId: group.groupId,
+                          boardId: boardId,
+                          canManage: canManageBoardsHere,
+                          allMemberIds: group.memberIds,
+                        ),
+                      );
+                }
+
+                final rawRoomListPane = RoomListPane(
+                  headerZoneHeight: _SearchInsetScope.headerZoneOf(context),
+                  listTopPadding:
+                      _SearchInsetScope.headerZoneOf(context) == null
+                      ? 12
+                      : _kRoomListTopPadding,
+                  conversationId: group.groupId,
+                  conversationName: group.name,
+                  rooms: [
+                    for (final r in _orderedRooms(
+                      rooms,
+                      group.roomOrder,
+                      (r) => r.roomId,
+                    ))
+                      (
+                        roomId: r.roomId,
+                        name: r.name,
+                        unreadCount: r.roomId == highlightRoomId
+                            ? 0
+                            : (prefsById[group.groupId]?.unreadByRoom[r
+                                      .roomId] ??
+                                  0),
+                      ),
+                  ],
+                  selectedRoomId:
+                      activeBoardId != null || activeNoticeId != null
+                      ? null
+                      : highlightRoomId,
+                  privateRoomIds: {
+                    for (final r in rooms)
+                      if (r.isPrivate) r.roomId,
+                  },
+                  notices: [
+                    for (final n in orderedByIds(
+                      notices,
+                      group.noticeOrder,
+                      (n) => n.noticeId,
+                    ))
+                      (
+                        noticeId: n.noticeId,
+                        name: n.name,
+                        isPrivate: n.isPrivate,
+                        // 開いているお触れは既読。寄合と同じく、未読は`unreadByRoom`の
+                        // `notice:`＋お触れのidに入る（2026-12-02）。
+                        unreadCount: n.noticeId == activeNoticeId
+                            ? 0
+                            : (prefsById[group.groupId]
+                                      ?.unreadByRoom['notice:${n.noticeId}'] ??
+                                  0),
+                      ),
+                  ],
+                  selectedNoticeId: activeNoticeId,
+                  onSelectNotice: widget.roomListOnly
+                      ? (n) => openNoticeFullscreen(n.noticeId)
+                      : (n) {
+                          if (n.noticeId == activeNoticeId) {
+                            widget.onExpandTap?.call();
+                            return;
+                          }
+                          leaveBoardWithCollapse(ref, activeBoardId, () {
+                            if (!mounted) return;
+                            setState(() {
+                              _selectedBoardId = null;
+                              _selectedNoticeId = n.noticeId;
+                            });
+                          });
+                        },
+                  boards: [
+                    for (final b in orderedByIds(
+                      boards,
+                      group.boardOrder,
+                      (b) => b.boardId,
+                    ))
+                      (
+                        boardId: b.boardId,
+                        name: b.name,
+                        isPrivate: b.isPrivate,
+                      ),
+                  ],
+                  selectedBoardId: activeBoardId,
+                  onSelectBoard: widget.roomListOnly
+                      ? (b) => openBoardFullscreen(b.boardId)
+                      : (b) {
+                          if (b.boardId == activeBoardId) {
+                            widget.onExpandTap?.call();
+                            return;
+                          }
+                          leaveBoardWithCollapse(ref, activeBoardId, () {
+                            if (!mounted) return;
+                            setState(() {
+                              _selectedNoticeId = null;
+                              _selectedBoardId = b.boardId;
+                            });
+                          });
+                        },
+                  onSelectRoom: widget.roomListOnly
+                      ? (room) => openRoomFullscreen(room.roomId, room.name)
+                      : (room) {
+                          if (activeBoardId == null &&
+                              activeNoticeId == null &&
+                              room.roomId == highlightRoomId) {
+                            // 選択中の寄合を再タップしたらメッセージ画面を全画面表示する
+                            // （2026-10-07、ユーザー指示。タブレットのみ＝
+                            // `onExpandTap`がnullでない時だけ、PC・スマホは従来どおり
+                            // 何もしない）。
+                            widget.onExpandTap?.call();
+                            return;
+                          }
+                          // 開いているカードが有る談論からは、左のパネルを収納してから移る。
+                          leaveBoardWithCollapse(ref, activeBoardId, () {
+                            if (!mounted) return;
+                            markRoomRead(room.roomId);
+                            setState(() {
+                              _selectedBoardId = null;
+                              _selectedNoticeId = null;
+                              _selectedRoomId = room.roomId;
+                              _paneGeneration++;
+                            });
+                          });
+                        },
+                  onCreateRoom: canManageRooms
+                      ? (name) => groupRepository.createRoom(
+                          groupId: group.groupId,
+                          name: name,
+                        )
+                      : null,
+                  onPromptCreateRoom: canManageRooms
+                      ? () => promptAndCreateGroupRoom(
+                          context,
+                          ref,
+                          group: group,
+                          creatorId: currentUser.userId,
+                        )
+                      : null,
+                  onPromptCreateNotice:
+                      canManageNotices(group: group, userId: currentUser.userId)
+                      ? () async {
+                          final id = await promptAndCreateNotice(
+                            context,
+                            ref,
+                            group: group,
+                            creatorId: currentUser.userId,
+                          );
+                          if (id == null || !mounted) return;
+                          if (widget.roomListOnly) {
+                            openNoticeFullscreen(id);
+                          } else {
+                            setState(() {
+                              _selectedBoardId = null;
+                              _selectedNoticeId = id;
+                            });
+                          }
+                        }
+                      : null,
+                  onCreateBoard: canManageBoards
+                      ? () => createBoardAndOpen(
+                          context,
+                          ref,
+                          isDm: false,
+                          parentId: group.groupId,
+                          currentUser: currentUser,
+                          canManage: true,
+                          allMemberIds: group.memberIds,
+                          onCreated: widget.roomListOnly
+                              ? openBoardFullscreen
+                              : (id) => setState(() => _selectedBoardId = id),
+                        )
+                      : null,
+                  // 寄合・談論・お触れは、種別をまたいで1本に並べ替える（2026-12-02）。どれかの
+                  // 管理権限があれば並べ替えられる。
+                  itemOrder: group.itemOrder,
+                  onReorderItems:
+                      (canManageRooms ||
+                          canManageBoards ||
+                          canManageNotices(
+                            group: group,
+                            userId: currentUser.userId,
+                          ))
+                      ? (itemIds) async {
+                          try {
+                            await groupRepository.setItemOrder(
+                              groupId: group.groupId,
+                              itemIds: itemIds,
+                            );
+                          } catch (_) {
+                            // ルールで拒否された時など。握りつぶさず、バナーで知らせる。
+                            if (context.mounted) {
+                              showAutoDismissBanner(
+                                context,
+                                message: ref
+                                    .read(boardStringsProvider)
+                                    .noticeFailed,
+                              );
+                            }
+                          }
+                        }
+                      : null,
+                  // 全体設定ポップアップ自体は全メンバーが開ける
+                  // （中の各項目が個別に権限ゲートされる、2026-07-29変更。
+                  // 以前はcanManageRolesの間だけロール管理を直接開いていた）。
+                  onOpenConversationSettings: () => showGroupSettingsDialog(
+                    context,
+                    currentUser: currentUser,
+                    group: group,
+                    isGlass: isGlass,
                   ),
-                ),
-              ],
+                );
+                final roomListPane = scaledSplitPane(
+                  splitScale,
+                  _SearchInsetPad(child: rawRoomListPane),
+                );
+
+                if (widget.roomListOnly) {
+                  // 単一モードの会話はここに辿り着く前（アイコンタップ時点）で
+                  // 直接フルスクリーン遷移させている為、通常は到達しない防御的な
+                  // フォールバック。
+                  if (!group.roomsEnabled)
+                    return const _EmptyDetailPlaceholder();
+                  // [_DmDetailWithRooms]と同じ理由（2026-09-11追加、2026-09-14に
+                  // インタラクティブ化）。
+                  return _SwipeToOpenRoomPreview(
+                    roomList: roomListPane,
+                    preview: GroupChatPane(
+                      key: ValueKey('preview-group-${group.groupId}-$roomId'),
+                      currentUser: currentUser,
+                      group: group,
+                      roomId: roomId,
+                      roomName: roomName,
+                      showRoomTabBar: false,
+                    ),
+                    onOpen: () =>
+                        openRoomFullscreen(roomId, roomName, instant: true),
+                  );
+                }
+
+                // [_DmDetailWithRoomsState]と同じ理由（2026-09-12追加）。
+                final collapseProgress = widget.collapseProgress;
+                final roomListBox = _LiveWidth(
+                  base: splitWidths.list,
+                  isRail: false,
+                  builder: (w, child) => collapseProgress == null
+                      ? SizedBox(width: w, child: child)
+                      : _CollapsibleWidthPanel(
+                          progress: collapseProgress,
+                          width: w,
+                          mirrored: widget.mirrored,
+                          child: child,
+                        ),
+                  child: roomListPane,
+                );
+
+                // 寄合一覧とメッセージ画面の間の区切り線（ドラッグで寄合一覧の幅を変える）。
+                final listDivider = SplitDivider(
+                  width: splitWidths.list,
+                  mirrored: widget.mirrored,
+                  onChanged: (w) => ref
+                      .read(iconSplitDragProvider.notifier)
+                      .set(
+                        iconSplitWidths(
+                          scale: splitScale,
+                          screenWidth: splitScreenWidth,
+                          layout: splitLayout.copyWith(
+                            listFraction: w / splitScreenWidth,
+                          ),
+                          showPeek: true,
+                        ),
+                      ),
+                  onDragEnd: () {
+                    final drag = ref.read(iconSplitDragProvider);
+                    final layoutNotifier = ref.read(
+                      iconSplitLayoutProvider.notifier,
+                    );
+                    if (drag != null)
+                      layoutNotifier.setList(drag.list / splitScreenWidth);
+                    ref.read(iconSplitDragProvider.notifier).clear();
+                    layoutNotifier.persist();
+                  },
+                  onReset: () =>
+                      ref.read(iconSplitLayoutProvider.notifier).resetList(),
+                );
+
+                return Row(
+                  textDirection: widget.mirrored
+                      ? TextDirection.rtl
+                      : TextDirection.ltr,
+                  children: [
+                    // 単一モードではサイドバーを出さない（2026-07-29追加、
+                    // `Group.roomsEnabled`参照）。「広場自体の設定」・寄合を増やす
+                    // 操作はハンバーガーメニューから行う（`_GroupMenuButton`参照）。
+                    if (group.roomsEnabled) ...[
+                      _RoomPaneEntry(
+                        animation: widget.roomEntry,
+                        child: roomListBox,
+                      ),
+                      if (collapseProgress == null)
+                        listDivider
+                      else
+                        _CollapsibleDivider(
+                          progress: collapseProgress,
+                          dragHandle: listDivider,
+                        ),
+                    ],
+                    Expanded(
+                      child: buildExpandableChatPane(
+                        mirrored: widget.mirrored,
+                        collapseProgress: collapseProgress,
+                        onExpandTap: widget.onExpandTap,
+                        chatPane: activeNoticeId != null
+                            ? NoticePaneHost(
+                                key: ValueKey('detail-notice-$activeNoticeId'),
+                                noticeId: activeNoticeId,
+                                group: group,
+                                currentUser: currentUser,
+                                onGone: () =>
+                                    setState(() => _selectedNoticeId = null),
+                              )
+                            : activeBoardId != null
+                            ? BoardPaneHost(
+                                key: ValueKey('detail-board-$activeBoardId'),
+                                boardId: activeBoardId,
+                                isDm: false,
+                                parentId: group.groupId,
+                                currentUser: currentUser,
+                                canManage: canManageBoardsHere,
+                                allMemberIds: group.memberIds,
+                                onGone: () =>
+                                    setState(() => _selectedBoardId = null),
+                              )
+                            : GroupChatPane(
+                                key: ValueKey(
+                                  'detail-group-${group.groupId}-$roomId-$_paneGeneration',
+                                ),
+                                currentUser: currentUser,
+                                group: group,
+                                roomId: roomId,
+                                roomName: roomName,
+                              ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             );
           },
         );

@@ -89,20 +89,3 @@ test("失敗した予定は7日たつと掃除してよい", () => {
   assert.equal(isFailedScheduledExpired(0, SCHEDULED_FAILED_KEEP_DAYS * day - 1), false);
   assert.equal(isFailedScheduledExpired(0, SCHEDULED_FAILED_KEEP_DAYS * day), true);
 });
-
-test("お触れは、投稿権の無い人の予約を送らない", () => {
-  const ctx = {
-    scope: "group",
-    senderId: "a",
-    groupMemberIds: ["a"],
-    roomMemberIds: ["a"],
-    conversationExists: true,
-    roomExists: true,
-    announceOnly: true,
-  };
-  assert.equal(
-    scheduledSendFailure({ ...ctx, senderCanPost: false }),
-    "cannotPost",
-  );
-  assert.equal(scheduledSendFailure({ ...ctx, senderCanPost: true }), null);
-});

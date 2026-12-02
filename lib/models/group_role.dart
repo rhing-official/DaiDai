@@ -49,8 +49,12 @@ class GroupPermission {
   /// メンバーなら権限なしでできる。
   static const manageBoards = 'manageBoards';
 
-  /// お触れへの投稿（2026-12-02追加）。基準ロールには含めない。
-  static const postAnnouncements = 'postAnnouncements';
+  /// お触れの作成・削除・名前・見られる人の変更と、お触れへの投稿（2026-12-02追加）。
+  /// 基準ロールには含めない。
+  static const manageNotices = 'manageNotices';
+
+  /// お触れへの投稿だけ（2026-12-02追加）。基準ロールには含めない。
+  static const postNotices = 'postNotices';
 
   static const all = {
     manageRooms,
@@ -64,7 +68,8 @@ class GroupPermission {
     editProfileCard,
     manageEmojis,
     manageBoards,
-    postAnnouncements,
+    manageNotices,
+    postNotices,
   };
 }
 

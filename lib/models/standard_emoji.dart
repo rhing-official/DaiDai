@@ -1,3 +1,5 @@
+import 'emoji_catalog.dart' show kEmojiCodePaths;
+
 /// 全ての広場で、最初から使える標準の絵文字（2026-12-01）。素材はTwemoji
 /// （jdecked/twemoji、グラフィックはCC-BY 4.0）で、アプリに同梱する。広場の絵文字と名前が
 /// 同じ時は、広場の側を優先する。名前は`isValidEmojiName`の規則（2〜32文字）を満たす。
@@ -22,9 +24,17 @@ bool isBuiltinEmojiPath(String path) => path.startsWith(kBuiltinEmojiPrefix);
 String builtinEmojiAsset(String path) =>
     'assets/twemoji/${path.substring(kBuiltinEmojiPrefix.length)}';
 
-/// 名前→パス。
+/// 名前→パス。日本語の別名（[kStandardEmojis]、過去の`:にっこり:`も引ける）に、
+/// 全絵文字の英語のコード（`:face_with_hand_over_mouth:`、`emoji_catalog.dart`）を足したもの。
 final Map<String, String> kStandardEmojiPaths = {
+  ...kEmojiCodePaths,
   for (final e in kStandardEmojis) e.name: e.path,
+};
+
+/// 日本語の別名の名前（入力中の語の提案は、英語のコードを除いて、この名前と広場の絵文字だけを
+/// 引く。普通の英単語の入力に、絵文字の提案が出続けないため）。
+final Set<String> kStandardAliasNames = {
+  for (final e in kStandardEmojis) e.name,
 };
 
 const kStandardEmojis = <StandardEmoji>[

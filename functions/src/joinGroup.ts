@@ -1,6 +1,6 @@
 /** 承認不要の広場への参加判定（2026-10-11追加）。Firestore非依存の純関数。 */
 
-export type JoinDecision = "denied" | "already-member" | "join";
+export type JoinDecision = "denied" | "banned" | "already-member" | "join";
 
 export interface JoinGroupData {
   memberIds?: string[];
@@ -9,7 +9,12 @@ export interface JoinGroupData {
 }
 
 /** 承認必須なら拒否、既にメンバーなら何もしない、それ以外は参加させる。 */
-export function decideJoin(group: JoinGroupData, uid: string): JoinDecision {
+export function decideJoin(
+  group: JoinGroupData,
+  uid: string,
+  banned = false,
+): JoinDecision {
+  if (banned) return "banned";
   if (group.requiresApproval !== false) return "denied";
   if ((group.memberIds ?? []).includes(uid)) return "already-member";
   return "join";

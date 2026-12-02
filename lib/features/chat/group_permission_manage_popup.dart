@@ -255,37 +255,42 @@ class _GroupPermissionManagePopupState
               ),
               if (isComputer) ...[
                 const Divider(height: 1),
-                SizedBox(
-                  // 項目の個数に合わせて縦幅を広げる（ロールの列と権限の列の
-                  // 長い方に合わせ、画面に収まらない分はスクロール）。
-                  height: _widePaneHeight(
-                    context,
-                    roleCount: entries.length,
-                    permissionCount: permissionTiles.length,
-                  ),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: _kRolePaneWidth,
-                        child: ListView(
-                          padding: const EdgeInsets.all(12),
-                          children: [
-                            for (final entry in entries)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 8),
-                                child: roleChip(entry, expand: true),
-                              ),
-                          ],
+                // `Flexible`で包み、ダイアログの高さの上限（見出し・説明文の高さを引いた残り）を
+                // 超えないようにする。説明文が折り返して長くなると、固定の高さでは
+                // 下にはみ出した（2026-12-02、BOTTOM OVERFLOWED）。
+                Flexible(
+                  child: SizedBox(
+                    // 項目の個数に合わせて縦幅を広げる（ロールの列と権限の列の
+                    // 長い方に合わせ、画面に収まらない分はスクロール）。
+                    height: _widePaneHeight(
+                      context,
+                      roleCount: entries.length,
+                      permissionCount: permissionTiles.length,
+                    ),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: _kRolePaneWidth,
+                          child: ListView(
+                            padding: const EdgeInsets.all(12),
+                            children: [
+                              for (final entry in entries)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: roleChip(entry, expand: true),
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const VerticalDivider(width: 1),
-                      Expanded(
-                        child: ListView(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          children: permissionTiles,
+                        const VerticalDivider(width: 1),
+                        Expanded(
+                          child: ListView(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            children: permissionTiles,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ] else ...[

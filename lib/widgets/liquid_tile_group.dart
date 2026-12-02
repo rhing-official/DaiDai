@@ -36,8 +36,19 @@ class LiquidTileGroup extends ConsumerStatefulWidget {
     this.enabled = true,
     this.ringRadius = 12,
     this.slidePosition,
+    this.suppressMotion = false,
+    this.itemIds,
     super.key,
   });
+
+  /// trueの間は、選択の動き（水・滑り・囲みの枠の移動）を出さず、すぐ切り替える（2026-12-02）。
+  /// 並べ替えで、選択中の項目の位置が変わっただけの時に使う。
+  final bool suppressMotion;
+
+  /// 各項目の識別（並びの順、2026-12-02）。渡すと、項目の位置を測る鍵を、番号ではなく項目に付ける。
+  /// 番号に付けると、並べ替えで項目が動いた時に、鍵の下の部品（文字色などの状態）が、別の項目へ
+  /// 入れ替わり、文字色の動き（濃い色から白へ）が見えてしまう。
+  final List<Object>? itemIds;
 
   /// 「滑り」の時、スワイプに追従させる位置（項目の並びの中の小数の番号。`null`の間は自前で滑る）。
   final ValueListenable<double?>? slidePosition;
@@ -88,7 +99,13 @@ class _LiquidTileGroupState extends ConsumerState<LiquidTileGroup>
   bool _initialized = false;
   final List<GlobalKey> _keys = [];
 
+  final Map<Object, GlobalKey> _idKeys = {};
+
   GlobalKey _keyFor(int i) {
+    final ids = widget.itemIds;
+    if (ids != null && i < ids.length) {
+      return _idKeys.putIfAbsent(ids[i], GlobalKey.new);
+    }
     while (_keys.length <= i) {
       _keys.add(GlobalKey());
     }
@@ -223,6 +240,8 @@ class _LiquidTileGroupState extends ConsumerState<LiquidTileGroup>
   @override
   void didUpdateWidget(covariant LiquidTileGroup old) {
     super.didUpdateWidget(old);
+    final ids = widget.itemIds;
+    if (ids != null) _idKeys.removeWhere((id, _) => !ids.contains(id));
     if (old.slidePosition != _slidePosL) {
       old.slidePosition?.removeListener(_onSlideExternal);
       _slidePosL?.addListener(_onSlideExternal);
@@ -230,8 +249,17 @@ class _LiquidTileGroupState extends ConsumerState<LiquidTileGroup>
     if (widget.selectedIndex != _target) {
       final prev = _target;
       _target = widget.selectedIndex;
-      _slideToTarget();
-      if (widget.enabled && ref.read(selectionWaterMotionProvider)) {
+      // 同じ項目が並べ替えで動いただけなら、選択の動きは働かせない（2026-12-02）。
+      final movedByReorder = widget.suppressMotion;
+      if (movedByReorder) {
+        _slideController.stop();
+        _slide.setPos(_target?.toDouble());
+      } else {
+        _slideToTarget();
+      }
+      if (!movedByReorder &&
+          widget.enabled &&
+          ref.read(selectionWaterMotionProvider)) {
         _sim.startTransition(prev, _target);
         _wake();
       } else {
@@ -328,7 +356,9 @@ extension on _LiquidTileGroupState {
             if (rect == null) return const SizedBox.shrink();
             return TweenAnimationBuilder<Rect?>(
               tween: RectTween(end: rect),
-              duration: const Duration(milliseconds: 320),
+              duration: widget.suppressMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 320),
               curve: Curves.easeOutCubic,
               builder: (context, r, _) => Stack(
                 clipBehavior: Clip.none,

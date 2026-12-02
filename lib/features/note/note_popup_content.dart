@@ -9,6 +9,7 @@ import '../../models/app_user.dart';
 import '../../models/note.dart';
 import '../../providers/app_ui_style_provider.dart';
 import '../../providers/repository_providers.dart';
+import '../../repositories/note_repository.dart';
 import '../../theme/popup_surface_colors.dart';
 import '../../utils/auto_dismiss_banner.dart';
 import '../../utils/note_title.dart';
@@ -103,7 +104,18 @@ class _NotePopupContentState extends ConsumerState<_NotePopupContent> {
         final title = note.title.isEmpty
             ? strings.noteUntitledLabel
             : note.title;
-        if (widget.isDm) {
+        if (isNoticeNoteRoomId(widget.roomId)) {
+          await ref
+              .read(noticeRepositoryProvider)
+              .sendNoteCreatedPost(
+                groupId: widget.conversationId,
+                noticeId: widget.roomId.substring(kNoticeNoteRoomPrefix.length),
+                senderId: widget.currentUser.userId,
+                senderRhingSeed: widget.currentUser.rhingSeed,
+                noteId: note.noteId,
+                noteTitle: title,
+              );
+        } else if (widget.isDm) {
           await ref
               .read(directMessageRepositoryProvider)
               .sendNoteCreatedMessage(

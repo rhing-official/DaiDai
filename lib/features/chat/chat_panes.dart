@@ -54,6 +54,8 @@ import '../album/album_pane_view.dart';
 import '../album/album_popup_content.dart';
 import '../../models/board.dart';
 import '../board/boards_popup.dart';
+import '../../models/notice.dart';
+import '../notice/notice_pane.dart';
 import '../calendar/calendar_pane_view.dart';
 import '../calendar/calendar_event_detail_dialog.dart';
 import '../calendar/calendar_popup_content.dart';
@@ -94,7 +96,6 @@ enum _GroupMenuAction {
   roomRolePriority,
   renameRoom,
   editRoomMembers,
-  toggleAnnounce,
   deleteRoom,
   toggleMute,
   toggleReadReceipts,
@@ -678,6 +679,7 @@ class _DmChatPaneState extends ConsumerState<DmChatPane> {
                 (boardId: b.boardId, name: b.name, isPrivate: b.isPrivate),
             ],
             selectedBoardId: activeBoardId,
+            itemOrder: dm.itemOrder,
             onSelectBoard: (b) => setState(() => _boardId = b.boardId),
             rooms: [
               for (final r in rooms)
@@ -995,7 +997,7 @@ class _DmChatPaneState extends ConsumerState<DmChatPane> {
         ),
         TutorialTarget(
           id: TutorialTargetIds.chatNoteButton,
-          child: _NoteButton(
+          child: NoteButton(
             isDm: true,
             conversationId: dm.dmId,
             roomId: roomId,
@@ -1787,8 +1789,8 @@ class _BoardButton extends ConsumerWidget {
 /// カレンダーと同様に語らいの表示領域全体を覆う全画面エディタ
 /// （[NotePaneView]）で開くため、[onNoteSelected]で対象のnoteIdを親
 /// （`DmChatPane`/`GroupChatPane`の`_openNoteId`）へ伝える。
-class _NoteButton extends ConsumerStatefulWidget {
-  const _NoteButton({
+class NoteButton extends ConsumerStatefulWidget {
+  const NoteButton({
     required this.isDm,
     required this.conversationId,
     required this.roomId,
@@ -1808,10 +1810,10 @@ class _NoteButton extends ConsumerStatefulWidget {
   final GlobalKey? menuAnchorKey;
 
   @override
-  ConsumerState<_NoteButton> createState() => _NoteButtonState();
+  ConsumerState<NoteButton> createState() => _NoteButtonState();
 }
 
-class _NoteButtonState extends ConsumerState<_NoteButton> {
+class _NoteButtonState extends ConsumerState<NoteButton> {
   final _buttonKey = GlobalKey();
 
   VoidCallback? _unregisterTrigger;
@@ -1896,8 +1898,8 @@ class _MenuDivider extends StatelessWidget {
 /// [HeaderMenuTile]のスイッチ付き版。タップでメニューを閉じず、その場で
 /// [onChanged]を呼ぶ（広場ハンバーガーメニューの「この寄合独自の設定」と
 /// 同じ、値が変わってもメニュー自体は開いたままにする既存の挙動を維持）。
-class _MenuSwitchTile extends StatelessWidget {
-  const _MenuSwitchTile({
+class MenuSwitchTile extends StatelessWidget {
+  const MenuSwitchTile({
     required this.title,
     required this.foreground,
     required this.value,
@@ -2287,6 +2289,17 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
   /// 寄合タブバーに並べた談論のうち、開いているもの（2026-12-02）。非nullの間は、メッセージ画面の
   /// 代わりに談論を出す（タブバーは出したまま）。寄合のタブを選ぶと外す。
   String? _boardId;
+
+  /// 寄合タブバーに並べたお触れのうち、開いているもの（2026-12-02）。非nullの間は、メッセージ
+  /// 画面の代わりにお触れを出す（タブバーは出したまま）。寄合・談論のタブを選ぶと外す。
+  String? _noticeId;
+
+  late final Stream<List<Notice>> _noticesStream = ref
+      .read(noticeRepositoryProvider)
+      .watchNotices(
+        groupId: widget.group.groupId,
+        userId: widget.currentUser.userId,
+      );
 
   late final Stream<List<Board>> _boardsStream = ref
       .read(boardRepositoryProvider)
@@ -2734,12 +2747,6 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
       userId: currentUser.userId,
       permission: GroupPermission.manageBoards,
     );
-    // お触れでは、投稿権の無い人は読む・リアクションだけ（2026-12-02）。
-    final canPost = canPostInRoom(
-      group: group,
-      room: currentRoom,
-      userId: currentUser.userId,
-    );
     // hiddenForに自分のuserIdが含まれるメッセージ（範囲選択削除で自分が
     // 削除したもの）は、他のメンバーには見えたままここでは表示しない。
     // liveTailMessages（最新の件数窓）・olderMessages（それより古い蓄積分）は
@@ -2779,10 +2786,15 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
       roomId,
       (unreadByRoom[roomId] ?? 0) + (otherRoomsUnread == 0 ? totalUnread : 0),
     );
-    final RoomTabBar Function(List<Board> boards, String? activeBoardId)?
+    final RoomTabBar Function(
+      List<Board> boards,
+      String? activeBoardId,
+      List<Notice> notices,
+      String? activeNoticeId,
+    )?
     roomTabBarBuilder = !widget.showRoomTabBar || !group.roomsEnabled
         ? null
-        : (boards, activeBoardId) => RoomTabBar(
+        : (boards, activeBoardId, notices, activeNoticeId) => RoomTabBar(
             boards: [
               for (final b in orderedByIds(
                 boards,
@@ -2792,14 +2804,34 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
                 (boardId: b.boardId, name: b.name, isPrivate: b.isPrivate),
             ],
             selectedBoardId: activeBoardId,
-            onSelectBoard: (b) => setState(() => _boardId = b.boardId),
+            itemOrder: group.itemOrder,
+            onSelectBoard: (b) => setState(() {
+              _noticeId = null;
+              _boardId = b.boardId;
+            }),
+            notices: [
+              for (final n in orderedByIds(
+                notices,
+                group.noticeOrder,
+                (n) => n.noticeId,
+              ))
+                (
+                  noticeId: n.noticeId,
+                  name: n.name,
+                  isPrivate: n.isPrivate,
+                  unreadCount: n.noticeId == activeNoticeId
+                      ? 0
+                      : (unreadByRoom['notice:${n.noticeId}'] ?? 0),
+                ),
+            ],
+            selectedNoticeId: activeNoticeId,
+            onSelectNotice: (n) => setState(() {
+              _boardId = null;
+              _noticeId = n.noticeId;
+            }),
             privateRoomIds: {
               for (final r in rooms)
                 if (r.isPrivate) r.roomId,
-            },
-            noticeRoomIds: {
-              for (final r in rooms)
-                if (r.announceOnly) r.roomId,
             },
             rooms: [
               for (final r in rooms)
@@ -2820,7 +2852,12 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
             onSelectRoom: (room) {
               leaveBoardWithCollapse(ref, _boardId, () {
                 if (!mounted) return;
-                if (_boardId != null) setState(() => _boardId = null);
+                if (_boardId != null || _noticeId != null) {
+                  setState(() {
+                    _boardId = null;
+                    _noticeId = null;
+                  });
+                }
                 _switchRoom(room.roomId, room.name);
               });
             },
@@ -2839,14 +2876,21 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
                     creatorId: currentUser.userId,
                   )
                 : null,
-            onPromptCreateNotice: canManageRooms
-                ? () => promptAndCreateGroupRoom(
-                    context,
-                    ref,
-                    group: group,
-                    creatorId: currentUser.userId,
-                    announceOnly: true,
-                  )
+            onPromptCreateNotice:
+                canManageNotices(group: group, userId: currentUser.userId)
+                ? () async {
+                    final id = await promptAndCreateNotice(
+                      context,
+                      ref,
+                      group: group,
+                      creatorId: currentUser.userId,
+                    );
+                    if (id == null || !mounted) return;
+                    setState(() {
+                      _boardId = null;
+                      _noticeId = id;
+                    });
+                  }
                 : null,
             onCreateBoard: canManageBoards
                 ? () => createBoardAndOpen(
@@ -2857,7 +2901,10 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
                     currentUser: currentUser,
                     canManage: true,
                     allMemberIds: group.memberIds,
-                    onCreated: (id) => setState(() => _boardId = id),
+                    onCreated: (id) => setState(() {
+                      _noticeId = null;
+                      _boardId = id;
+                    }),
                   )
                 : null,
           );
@@ -2901,14 +2948,6 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
             onJoin: (isVideo) => _handleCallPressed(context, isVideo: isVideo),
           ),
           JoinRequestBanner(group: group, currentUser: currentUser),
-          if (!canPost)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: Text(
-                ref.watch(boardStringsProvider).announceBanner,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
           ChatTaskBanner(
             isDm: false,
             conversationId: group.groupId,
@@ -2920,79 +2959,74 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
         ],
       ),
       messagesStream: _messagesController.stream,
-      scheduledSendEnabled: canPost,
+      scheduledSendEnabled: true,
       onLoadOlderMessages: _loadOlderMessages,
       isLoadingOlderMessages: _cacheEntry.isLoadingOlder,
       hasMoreHistory: _cacheEntry.hasMoreHistory,
-      onSend: !canPost
-          ? null
-          : (
-              content, {
-              silent = false,
-              replyTo,
-              mentions = MessageMentions.none,
-              sendAt,
-            }) => groupRepository.sendRoomMessage(
-              groupId: group.groupId,
-              roomId: roomId,
-              senderId: currentUser.userId,
-              senderRhingSeed: currentUser.rhingSeed,
-              content: content,
-              silent: silent,
-              replyTo: replyTo,
-              mentions: mentions,
-              sendAt: sendAt,
-            ),
-      onSendAttachment: !canPost
-          ? null
-          : (attachment, {onProgress, caption, replyTo, sendAt}) =>
-                groupRepository.sendAttachmentMessage(
-                  groupId: group.groupId,
-                  roomId: roomId,
-                  senderId: currentUser.userId,
-                  senderRhingSeed: currentUser.rhingSeed,
-                  bytes: attachment.bytes,
-                  fileName: attachment.fileName,
-                  contentType: attachment.contentType,
-                  onProgress: onProgress,
-                  caption: caption,
-                  replyTo: replyTo,
-                  sendAt: sendAt,
-                ),
-      onSendMultiAttachment: !canPost
-          ? null
-          : (attachments, {onProgress, caption, replyTo, sendAt}) =>
-                groupRepository.sendMultiAttachmentMessage(
-                  groupId: group.groupId,
-                  roomId: roomId,
-                  senderId: currentUser.userId,
-                  senderRhingSeed: currentUser.rhingSeed,
-                  items: [
-                    for (final a in attachments)
-                      AttachmentUploadInput(
-                        bytes: a.bytes,
-                        fileName: a.fileName,
-                        contentType: a.contentType,
-                      ),
-                  ],
-                  onProgress: onProgress,
-                  caption: caption,
-                  replyTo: replyTo,
-                  sendAt: sendAt,
-                ),
-      onSendSticker: !canPost
-          ? null
-          : (sticker, {sendAt, replyTo}) => groupRepository.sendStickerMessage(
-              groupId: group.groupId,
-              roomId: roomId,
-              senderId: currentUser.userId,
-              senderRhingSeed: currentUser.rhingSeed,
-              stickerId: sticker.stickerId,
-              stickerName: sticker.name,
-              stickerUrl: sticker.imageUrl,
-              sendAt: sendAt,
-              replyTo: replyTo,
-            ),
+      onSend:
+          (
+            content, {
+            silent = false,
+            replyTo,
+            mentions = MessageMentions.none,
+            sendAt,
+          }) => groupRepository.sendRoomMessage(
+            groupId: group.groupId,
+            roomId: roomId,
+            senderId: currentUser.userId,
+            senderRhingSeed: currentUser.rhingSeed,
+            content: content,
+            silent: silent,
+            replyTo: replyTo,
+            mentions: mentions,
+            sendAt: sendAt,
+          ),
+      onSendAttachment: (attachment, {onProgress, caption, replyTo, sendAt}) =>
+          groupRepository.sendAttachmentMessage(
+            groupId: group.groupId,
+            roomId: roomId,
+            senderId: currentUser.userId,
+            senderRhingSeed: currentUser.rhingSeed,
+            bytes: attachment.bytes,
+            fileName: attachment.fileName,
+            contentType: attachment.contentType,
+            onProgress: onProgress,
+            caption: caption,
+            replyTo: replyTo,
+            sendAt: sendAt,
+          ),
+      onSendMultiAttachment:
+          (attachments, {onProgress, caption, replyTo, sendAt}) =>
+              groupRepository.sendMultiAttachmentMessage(
+                groupId: group.groupId,
+                roomId: roomId,
+                senderId: currentUser.userId,
+                senderRhingSeed: currentUser.rhingSeed,
+                items: [
+                  for (final a in attachments)
+                    AttachmentUploadInput(
+                      bytes: a.bytes,
+                      fileName: a.fileName,
+                      contentType: a.contentType,
+                    ),
+                ],
+                onProgress: onProgress,
+                caption: caption,
+                replyTo: replyTo,
+                sendAt: sendAt,
+              ),
+      onSendSticker: (sticker, {sendAt, replyTo}) =>
+          groupRepository.sendStickerMessage(
+            groupId: group.groupId,
+            roomId: roomId,
+            senderId: currentUser.userId,
+            senderRhingSeed: currentUser.rhingSeed,
+            stickerId: sticker.stickerId,
+            stickerName: sticker.name,
+            stickerUrl: sticker.imageUrl,
+            sendAt: sendAt,
+            replyTo: replyTo,
+          ),
       // 進行中の通話がある間は、音声・ビデオの2つのボタンを「参加」の1つにまとめ、
       // 参加人数を出す（2026-10-21）。映像のオン・オフは参加者毎に独立で、通話の
       // 種別を選ぶ意味が無く、人数をどちらに出すか迷うため。通話が無い時は、
@@ -3161,7 +3195,7 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
         ),
         TutorialTarget(
           id: TutorialTargetIds.chatNoteButton,
-          child: _NoteButton(
+          child: NoteButton(
             isDm: false,
             conversationId: group.groupId,
             roomId: roomId,
@@ -3221,40 +3255,76 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
     if (roomTabBarBuilder == null) return chatScreen;
     // 談論（寄合タブバーに並べたもの）を開いている間は、メッセージ画面の代わりに談論を出す
     // （2026-12-02）。タブバーは出したまま。
-    return StreamBuilder<List<Board>>(
-      stream: _boardsStream,
-      builder: (context, boardSnapshot) {
-        final boards = boardSnapshot.data ?? const <Board>[];
-        final activeBoardId =
-            (_boardId != null && boards.any((b) => b.boardId == _boardId))
-            ? _boardId
+    return StreamBuilder<List<Notice>>(
+      stream: _noticesStream,
+      builder: (context, noticeSnapshot) {
+        final notices = noticeSnapshot.data ?? const <Notice>[];
+        // 通知のタップで開くお触れ（2026-12-02）。見つけたら選んで、印を消す。
+        final pendingNoticeId = ref.watch(pendingNoticeIdProvider);
+        if (pendingNoticeId != null &&
+            notices.any((n) => n.noticeId == pendingNoticeId)) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            ref.read(pendingNoticeIdProvider.notifier).set(null);
+            setState(() {
+              _boardId = null;
+              _noticeId = pendingNoticeId;
+            });
+          });
+        }
+        final activeNoticeId =
+            (_noticeId != null && notices.any((n) => n.noticeId == _noticeId))
+            ? _noticeId
             : null;
-        return Column(
-          children: [
-            roomTabBarBuilder(boards, activeBoardId),
-            CallPresenceBar(
-              conversationId: group.groupId,
-              roomIds: {for (final r in rooms) r.roomId},
-            ),
-            Expanded(
-              child: activeBoardId != null
-                  ? BoardPaneHost(
-                      key: ValueKey('tabbar-board-$activeBoardId'),
-                      boardId: activeBoardId,
-                      isDm: false,
-                      parentId: group.groupId,
-                      currentUser: currentUser,
-                      canManage: canManageBoards,
-                      allMemberIds: group.memberIds,
-                      onGone: () => setState(() => _boardId = null),
-                    )
-                  : MediaQuery.removePadding(
-                      context: context,
-                      removeTop: true,
-                      child: chatScreen,
-                    ),
-            ),
-          ],
+        return StreamBuilder<List<Board>>(
+          stream: _boardsStream,
+          builder: (context, boardSnapshot) {
+            final boards = boardSnapshot.data ?? const <Board>[];
+            final activeBoardId =
+                (_boardId != null && boards.any((b) => b.boardId == _boardId))
+                ? _boardId
+                : null;
+            return Column(
+              children: [
+                roomTabBarBuilder(
+                  boards,
+                  activeBoardId,
+                  notices,
+                  activeNoticeId,
+                ),
+                CallPresenceBar(
+                  conversationId: group.groupId,
+                  roomIds: {for (final r in rooms) r.roomId},
+                ),
+                Expanded(
+                  child: activeNoticeId != null
+                      ? NoticePaneHost(
+                          key: ValueKey('tabbar-notice-$activeNoticeId'),
+                          noticeId: activeNoticeId,
+                          group: group,
+                          currentUser: currentUser,
+                          onGone: () => setState(() => _noticeId = null),
+                        )
+                      : activeBoardId != null
+                      ? BoardPaneHost(
+                          key: ValueKey('tabbar-board-$activeBoardId'),
+                          boardId: activeBoardId,
+                          isDm: false,
+                          parentId: group.groupId,
+                          currentUser: currentUser,
+                          canManage: canManageBoards,
+                          allMemberIds: group.memberIds,
+                          onGone: () => setState(() => _boardId = null),
+                        )
+                      : MediaQuery.removePadding(
+                          context: context,
+                          removeTop: true,
+                          child: chatScreen,
+                        ),
+                ),
+              ],
+            );
+          },
         );
       },
     );
@@ -3437,16 +3507,6 @@ class _GroupMenuButtonState extends ConsumerState<_GroupMenuButton> {
             room: room,
             currentUserId: widget.currentUser.userId,
           );
-        case _GroupMenuAction.toggleAnnounce:
-          final room = widget.currentRoom;
-          if (!canManageRooms || room == null) return;
-          await ref
-              .read(groupRepositoryProvider)
-              .setRoomAnnounceOnly(
-                groupId: widget.group.groupId,
-                roomId: widget.roomId,
-                announceOnly: !room.announceOnly,
-              );
         case _GroupMenuAction.deleteRoom:
           if (!canManageRooms) return;
           final confirmed = await _confirmDeleteRoom(
@@ -3644,7 +3704,7 @@ class _GroupMenuButtonState extends ConsumerState<_GroupMenuButton> {
           enabled: false,
           padding: EdgeInsets.zero,
           // 「この寄合独自の設定」スイッチはタップしてもポップアップ全体を
-          // 閉じない仕様のため（`_MenuSwitchTile`参照）、`StatefulBuilder`で
+          // 閉じない仕様のため（`MenuSwitchTile`参照）、`StatefulBuilder`で
           // ローカルな再描画経路を用意し、スイッチの見た目とそれに連動する
           // 3項目の表示/非表示をタップと同時に反映させる（2026-09-15追加。
           // 他の`HeaderMenuTile`はタップと同時にポップアップごと閉じるため
@@ -3665,16 +3725,6 @@ class _GroupMenuButtonState extends ConsumerState<_GroupMenuButton> {
                     foreground: foreground,
                     enabled: canManageRooms,
                     value: _GroupMenuAction.editRoomMembers,
-                  ),
-                // お触れの切り替え（2026-12-02）。
-                if (widget.currentRoom != null)
-                  HeaderMenuTile(
-                    label: widget.currentRoom!.announceOnly
-                        ? ref.read(boardStringsProvider).announceOff
-                        : ref.read(boardStringsProvider).announceSwitch,
-                    foreground: foreground,
-                    enabled: canManageRooms,
-                    value: _GroupMenuAction.toggleAnnounce,
                   ),
                 // 寄合一覧サイドバーのごみ箱アイコンの代わり
                 // （2026-07-30変更）。最後の1つの寄合は選べても実際には
@@ -3721,7 +3771,7 @@ class _GroupMenuButtonState extends ConsumerState<_GroupMenuButton> {
                     // 通知・既読・既読の人数だけ・加入前のメッセージは、切り替えをスイッチにする
                     // （2026-11-15）。押した値はメニュー内で即座に反映し、保存は従来の処理
                     // （`handle`）に任せる。
-                    _MenuSwitchTile(
+                    MenuSwitchTile(
                       title: strings.groupRoomNotificationsLabel,
                       foreground: foreground,
                       value: !roomMuted,
@@ -3731,7 +3781,7 @@ class _GroupMenuButtonState extends ConsumerState<_GroupMenuButton> {
                         handle(_GroupMenuAction.toggleMute);
                       },
                     ),
-                    _MenuSwitchTile(
+                    MenuSwitchTile(
                       title: strings.groupRoomReadReceiptsLabel,
                       foreground: foreground,
                       value: roomReadReceiptsEnabled,
@@ -3749,7 +3799,7 @@ class _GroupMenuButtonState extends ConsumerState<_GroupMenuButton> {
                       },
                     ),
                     if (roomReadReceiptsEnabled)
-                      _MenuSwitchTile(
+                      MenuSwitchTile(
                         title: strings.groupRoomReadReceiptsCountOnly,
                         foreground: foreground,
                         value: roomReadReceiptsCountOnly,
@@ -3762,7 +3812,7 @@ class _GroupMenuButtonState extends ConsumerState<_GroupMenuButton> {
                           handle(_GroupMenuAction.toggleReadReceiptsCountOnly);
                         },
                       ),
-                    _MenuSwitchTile(
+                    MenuSwitchTile(
                       title: strings.groupRoomHistoryVisibleShow,
                       foreground: foreground,
                       value: roomHistoryVisible,
@@ -3776,7 +3826,7 @@ class _GroupMenuButtonState extends ConsumerState<_GroupMenuButton> {
                     ),
                   ],
                   _MenuDivider(foreground: foreground),
-                  _MenuSwitchTile(
+                  MenuSwitchTile(
                     title: strings.groupRoomCustomSettingsLabel,
                     subtitle: strings.groupRoomCustomSettingsHint,
                     foreground: foreground,

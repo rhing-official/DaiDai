@@ -80,6 +80,13 @@ abstract class DirectMessageRepository {
     required List<String> boardIds,
   });
 
+  /// 寄合と談論を、種別をまたいで1本に並べた順を保存する（項目idの並び、2026-12-02追加）。
+  /// 項目idは、寄合はそのid、談論は`board:`＋id。`roomOrder`・`boardOrder`も一緒に書く。
+  Future<void> setItemOrder({
+    required String dmId,
+    required List<String> itemIds,
+  });
+
   /// 寄合を削除する。全メッセージも物理削除する。この一対の最後の1つの
   /// 寄合は削除出来ない（[StateError]を投げる）。
   Future<void> deleteRoom({
@@ -628,6 +635,24 @@ class FirestoreDirectMessageRepository implements DirectMessageRepository {
     required List<String> boardIds,
   }) async {
     await _directMessages.doc(dmId).update({'boardOrder': boardIds});
+  }
+
+  @override
+  Future<void> setItemOrder({
+    required String dmId,
+    required List<String> itemIds,
+  }) async {
+    await _directMessages.doc(dmId).update({
+      'itemOrder': itemIds,
+      'roomOrder': [
+        for (final id in itemIds)
+          if (!id.startsWith('board:')) id,
+      ],
+      'boardOrder': [
+        for (final id in itemIds)
+          if (id.startsWith('board:')) id.substring('board:'.length),
+      ],
+    });
   }
 
   @override

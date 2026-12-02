@@ -1,9 +1,18 @@
 import '../../providers/kiwami_providers.dart';
 import '../../widgets/kiwami_only_dialog.dart';
+import '../../services/app_functions.dart' show AppFunctionsException;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/app_locale.dart';
+import '../../l10n/public_plaza_strings.dart';
 import '../../l10n/strings.dart';
+import '../../l10n/vocabulary.dart';
+import '../../models/public_plaza.dart';
+import '../../providers/app_locale_provider.dart';
+import '../../widgets/app_dropdown.dart';
+import '../../widgets/dialog_keyboard_shortcuts.dart';
+import '../../widgets/glass/glass_dialog.dart';
 import '../../models/app_ui_style.dart';
 import '../../models/app_user.dart';
 import '../../models/conversation_prefs.dart';
@@ -183,9 +192,115 @@ class GroupSettingsPopup extends ConsumerWidget {
     }
   }
 
+  /// 公開の広場に切り替える・戻す（2026-12-02、長だけ）。公開にする時は言語を選び、
+  /// 一覧で見える範囲を確認してもらう。失敗（説明文が無い等）はサーバーの文言を出す。
+  Future<void> _togglePublic(
+    BuildContext context,
+    WidgetRef ref,
+    bool makePublic,
+  ) async {
+    final strings = ref.read(publicPlazaStringsProvider);
+    final vocab = ref.read(vocabularyProvider);
+    final isGlass = ref.read(appUiStyleProvider) == AppUiStyle.glass;
+    var language = switch (ref.read(appLocaleProvider)) {
+      AppLocale.japanese => PublicPlazaLanguage.ja,
+      AppLocale.britishEnglish => PublicPlazaLanguage.en,
+      AppLocale.french => PublicPlazaLanguage.fr,
+    };
+    final confirmed = await showAppDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) {
+          final title = Text(
+            makePublic
+                ? strings.confirmPublicTitle(vocab.publicPlaza)
+                : strings.confirmPrivateTitle(vocab.publicPlaza),
+          );
+          final content = Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                makePublic
+                    ? strings.confirmPublicBody
+                    : strings.confirmPrivateBody,
+              ),
+              if (makePublic) ...[
+                const SizedBox(height: 16),
+                AppDropdown<PublicPlazaLanguage>(
+                  label: strings.chooseLanguage,
+                  value: language,
+                  items: [
+                    AppDropdownItem(
+                      value: PublicPlazaLanguage.ja,
+                      label: strings.languageJa,
+                    ),
+                    AppDropdownItem(
+                      value: PublicPlazaLanguage.en,
+                      label: strings.languageEn,
+                    ),
+                    AppDropdownItem(
+                      value: PublicPlazaLanguage.fr,
+                      label: strings.languageFr,
+                    ),
+                  ],
+                  onChanged: (value) => setState(() => language = value),
+                ),
+              ],
+            ],
+          );
+          final actions = [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(strings.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(
+                makePublic
+                    ? strings.confirmPublicButton
+                    : strings.confirmPrivateButton,
+              ),
+            ),
+          ];
+          return isGlass
+              ? GlassAlertDialog(
+                  title: title,
+                  content: content,
+                  actions: actions,
+                )
+              : KeyboardAlertDialog(
+                  title: title,
+                  content: content,
+                  actions: actions,
+                );
+        },
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await ref
+          .read(groupRepositoryProvider)
+          .setGroupPublic(
+            groupId: group.groupId,
+            isPublic: makePublic,
+            language: makePublic ? language : null,
+          );
+    } catch (e) {
+      if (!context.mounted) return;
+      // サーバーが返す理由（説明文が無い等）をそのまま見せる。
+      final message = e is AppFunctionsException && e.message != null
+          ? e.message!
+          : strings.failed;
+      showAutoDismissBanner(context, message: message);
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = ref.watch(appStringsProvider);
+    final publicStrings = ref.watch(publicPlazaStringsProvider);
+    final plazaVocab = ref.watch(vocabularyProvider);
     final isGlass = ref.watch(appUiStyleProvider) == AppUiStyle.glass;
     final userId = currentUser.userId;
     // ポップアップを開いたまま設定を切り替えても見た目がすぐ反映されるよう、
@@ -406,6 +521,14 @@ class GroupSettingsPopup extends ConsumerWidget {
                     requiresApproval: value,
                   ),
       ),
+      // 公開の広場（2026-12-02）。切り替えられるのは長だけ。
+      if (liveGroup.ownerId == userId)
+        AppSwitchListTile(
+          value: liveGroup.isPublic,
+          title: Text(publicStrings.settingsTitle(plazaVocab.publicPlaza)),
+          subtitle: Text(publicStrings.settingsSubtitle),
+          onChanged: (value) => _togglePublic(context, ref, value),
+        ),
       AppSwitchListTile(
         value: muted,
         title: Text(strings.groupSettingsDefaultMuteLabel),

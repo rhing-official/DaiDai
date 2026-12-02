@@ -24,9 +24,13 @@ class Group {
     this.roomsEnabled = true,
     this.roomOrder = const [],
     this.boardOrder = const [],
+    this.noticeOrder = const [],
+    this.itemOrder = const [],
     this.historyVisibleToNewMembers = false,
     this.memberJoinedAt = const {},
     this.requiresApproval = true,
+    this.isPublic = false,
+    this.publicLanguage,
   });
 
   final String groupId;
@@ -122,6 +126,13 @@ class Group {
   /// 談論・内談論の並び順（談論idの並び、2026-12-02追加）。含まれない談論は、作成順で末尾に並ぶ。
   final List<String> boardOrder;
 
+  /// お触れ・内お触れの並び順（お触れのidの並び、2026-12-02）。談論の[boardOrder]と同じ扱い。
+  final List<String> noticeOrder;
+
+  /// 寄合・談論・お触れを、種別をまたいで1本に並べた並び順（項目id、2026-12-02）。寄合はそのid、
+  /// 談論は`board:`＋id、お触れは`notice:`＋id。空なら、寄合・談論・お触れの順。
+  final List<String> itemOrder;
+
   /// 新しく加入したメンバーに、加入前のメッセージを見せるか（2026-10-08追加、
   /// 既定false）。寄合毎に[Room.historyVisibleOverride]で上書き出来る
   /// （`effectiveHistoryVisible`参照）。対象はメッセージ（添付含む）のみで、
@@ -141,6 +152,14 @@ class Group {
   /// 既定true）。falseなら招待リンクから誰でもすぐ参加出来る（Cloud Functionsの
   /// `joinGroup`経由）。欠落した既存文書は承認必須として読む。
   final bool requiresApproval;
+
+  /// 公開の広場か（旧称: 表広場、2026-12-02）。欠落は内広場。公開にする操作は
+  /// Cloud Functionsの`setGroupPublic`だけが行い、クライアントからは書けない
+  /// （firestore.rules）ため、`toJson`には含めない。
+  final bool isPublic;
+
+  /// 公開の広場の言語（`ja`・`en`・`fr`）。[isPublic]の時だけ入る。
+  final String? publicLanguage;
 
   factory Group.fromJson(String groupId, Map<String, dynamic> json) {
     final profileCardJson = json['profileCard'] as Map<String, dynamic>?;
@@ -171,6 +190,8 @@ class Group {
       roomsEnabled: json['roomsEnabled'] as bool? ?? true,
       roomOrder: List<String>.from(json['roomOrder'] as List? ?? const []),
       boardOrder: List<String>.from(json['boardOrder'] as List? ?? const []),
+      noticeOrder: List<String>.from(json['noticeOrder'] as List? ?? const []),
+      itemOrder: List<String>.from(json['itemOrder'] as List? ?? const []),
       historyVisibleToNewMembers:
           json['historyVisibleToNewMembers'] as bool? ?? false,
       memberJoinedAt: {
@@ -180,6 +201,8 @@ class Group {
             entry.key as String: entry.value as Timestamp,
       },
       requiresApproval: json['requiresApproval'] as bool? ?? true,
+      isPublic: json['isPublic'] as bool? ?? false,
+      publicLanguage: json['publicLanguage'] as String?,
     );
   }
 
@@ -204,6 +227,8 @@ class Group {
       'roomOrder': roomOrder,
 
       'boardOrder': boardOrder,
+      'noticeOrder': noticeOrder,
+      'itemOrder': itemOrder,
       'historyVisibleToNewMembers': historyVisibleToNewMembers,
       'memberJoinedAt': memberJoinedAt,
       'requiresApproval': requiresApproval,
@@ -244,7 +269,6 @@ class Room {
     this.historyVisibleOverride,
     this.pinnedMessageIds = const [],
     this.isPrivate = false,
-    this.announceOnly = false,
   });
 
   final String roomId;
@@ -254,10 +278,6 @@ class Room {
   /// 内寄合（鍵付きの寄合、2026-12-02追加）。trueの間、[memberIds]は広場の全員ではなく、
   /// 長が選んだ人だけ。広場への参加承認でも、新しいメンバーは自動では足されない。
   final bool isPrivate;
-
-  /// お触れ（2026-12-02追加）。trueの間、投稿できるのは長・`manageRooms`・
-  /// `postAnnouncements`の権限者だけ。他のメンバーは読む・リアクションのみ。
-  final bool announceOnly;
 
   /// 広場のmemberIdsを非正規化して保持（セキュリティルールでの参照を単純化する為）。
   final List<String> memberIds;
@@ -330,7 +350,6 @@ class Room {
           json['readReceiptsCountOnlyOverride'] as bool?,
       historyVisibleOverride: json['historyVisibleOverride'] as bool?,
       isPrivate: json['isPrivate'] as bool? ?? false,
-      announceOnly: json['announceOnly'] as bool? ?? false,
       pinnedMessageIds: pinnedJson is List
           ? List<String>.from(pinnedJson)
           : const [],
@@ -352,7 +371,6 @@ class Room {
       'historyVisibleOverride': historyVisibleOverride,
       'pinnedMessageIds': pinnedMessageIds,
       'isPrivate': isPrivate,
-      'announceOnly': announceOnly,
     };
   }
 }

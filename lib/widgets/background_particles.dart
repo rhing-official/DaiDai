@@ -141,7 +141,7 @@ class _BackgroundParticlesOverlayState
 
 class _BackgroundParticlesState extends State<BackgroundParticles>
     with SingleTickerProviderStateMixin {
-  final _sim = ParticleField();
+  final _sim = particleField;
   late final Ticker _ticker;
   Duration _last = Duration.zero;
 

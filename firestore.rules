@@ -755,7 +755,7 @@ service cloud.firestore {
                   || (
                     request.resource.data.reactions[request.auth.uid] is list
                     && request.resource.data.reactions[request.auth.uid].size() > 0
-                    && request.resource.data.reactions[request.auth.uid].hasOnly(['👍', '❤️', '😂', '😮', '😢', '🙏'])
+                    && request.resource.data.reactions[request.auth.uid].size() <= 20
                   )
                 )
               )
@@ -1214,7 +1214,11 @@ service cloud.firestore {
         && request.auth.uid in resource.data.memberIds;
       allow create: if request.auth != null
         && request.auth.uid == request.resource.data.ownerId
-        && request.auth.uid in request.resource.data.memberIds;
+        && request.auth.uid in request.resource.data.memberIds
+        // 公開の広場（2026-12-02）。公開にする操作はCloud Functionsの
+        // `setGroupPublic`だけが行う。作成時にこれらを書けると、一覧に載る
+        // 広場を、言語・説明の検査なしに作れてしまう。
+        && !request.resource.data.keys().hasAny(['isPublic', 'publicLanguage', 'publicBlockedByAdmin']);
       allow update: if request.auth != null
         && request.auth.uid in resource.data.memberIds
         && (
@@ -1333,6 +1337,16 @@ service cloud.firestore {
               || 'manageBoards' in resource.data.memberPermissions[request.auth.uid])
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['boardOrder'])
           )
+          // 寄合・談論・お触れを、種別をまたいで1本に並べ替える（2026-12-02追加）。種別ごとの
+          // 順（roomOrder・boardOrder・noticeOrder）も一緒に書く。どれかの管理権限が要る。
+          || (
+            (request.auth.uid == resource.data.ownerId
+              || 'manageRooms' in resource.data.memberPermissions[request.auth.uid]
+              || 'manageBoards' in resource.data.memberPermissions[request.auth.uid]
+              || 'manageNotices' in resource.data.memberPermissions[request.auth.uid])
+            && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['itemOrder', 'roomOrder', 'boardOrder', 'noticeOrder'])
+          )
           // メッセージ送信時のlastMessageAt/lastMessageSenderId/
           // lastMessageContentType/lastMessagePreviewの非正規化更新
           // （語らい一覧の並べ替え・未読件数/簡易表示用、2026-09-02追加、
@@ -1373,7 +1387,9 @@ service cloud.firestore {
           && request.auth.uid == requesterId
           && request.resource.data.requesterId == requesterId
           && request.resource.data.groupId == groupId
-          && request.resource.data.status == 'pending';
+          && request.resource.data.status == 'pending'
+          // BANされた住人は申請できない（2026-12-02）。
+          && !exists(/databases/$(database)/documents/groups/$(groupId)/bans/$(requesterId));
         // 承認・却下はmanageJoinRequests権限を持つメンバーのみ。id・申請者情報は
         // 不変。却下後の再申請（GroupRepository.requestToJoinは同じドキュメントを
         // 使い回す設計）は申請者本人にも許可する。ただしstatusをpendingに
@@ -1388,6 +1404,7 @@ service cloud.firestore {
               request.auth.uid == requesterId
               && resource.data.status != 'pending'
               && request.resource.data.status == 'pending'
+              && !exists(/databases/$(database)/documents/groups/$(groupId)/bans/$(requesterId))
             )
           );
         // 却下された本人だけが、自分のリクエストを削除して語らい一覧から消せる
@@ -1409,6 +1426,14 @@ service cloud.firestore {
       // 一度きりのCloud Function移行＝Admin SDK経由でルールを迂回して
       // 基準ロールを作成済みだったため、この不具合はこれまで新規広場作成時
       // にしか顕在化していなかった）。
+      // bans/{userId}: 長がBANした住人（再参加できない、2026-12-02）。長だけが読める。
+      // 書き込みはCloud Functions（`removeGroupMember`・`unbanGroupMember`）だけ。
+      match /bans/{bannedUserId} {
+        allow read: if request.auth != null
+          && request.auth.uid == get(/databases/$(database)/documents/groups/$(groupId)).data.ownerId;
+        allow write: if false;
+      }
+
       match /roles/{roleId} {
         allow read: if request.auth != null
           && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberIds;
@@ -1569,6 +1594,152 @@ service cloud.firestore {
         }
       }
 
+      // notices/{noticeId}: お触れ・内お触れ（2026-12-02追加）。投稿できる人が限られた、読む専用の
+      // メッセージの場（寄合の一種ではない独立した機能）。`memberIds`は、お触れは広場の全員、
+      // 内お触れは個別に指定した人（`list`のクエリにも`arrayContains`が要る）。作成・削除・名前・
+      // 内お触れのメンバー指定はmanageNotices権限を持つメンバーのみ。投稿はmanageNoticesか
+      // postNoticesを持つメンバーのみ。`canPostNotice`（Dart）と同じ条件にすること。
+      match /notices/{noticeId} {
+        function isNoticeMember() {
+          return request.auth != null
+            && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/notices/$(noticeId)).data.memberIds;
+        }
+
+        allow read: if request.auth != null
+          && request.auth.uid in resource.data.memberIds;
+        allow create: if request.auth != null
+          && hasGroupPermission(groupId, 'manageNotices')
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.groupId == groupId
+          && request.auth.uid in request.resource.data.memberIds;
+        allow update: if request.auth != null
+          && request.auth.uid in resource.data.memberIds
+          && (
+            (
+              request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly(['name', 'memberIds'])
+              && (
+                hasGroupPermission(groupId, 'manageNotices')
+                || (
+                  resource.data.isPrivate == false
+                  && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds'])
+                )
+                // 退会する本人が、自分だけを外す。
+                || (
+                  request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds'])
+                  && request.resource.data.memberIds.toSet()
+                      == resource.data.memberIds.toSet().difference([request.auth.uid].toSet())
+                )
+              )
+            )
+            // 投稿のピン留め・解除は、投稿できる人だけ（2026-12-02）。
+            || (
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinnedMessageIds'])
+              && (
+                hasGroupPermission(groupId, 'manageNotices')
+                || hasGroupPermission(groupId, 'postNotices')
+              )
+            )
+          );
+        allow delete: if request.auth != null
+          && hasGroupPermission(groupId, 'manageNotices');
+
+        // notes/{noteId}: お触れのノート（2026-12-02追加）。寄合のノートと同型で、お触れの
+        // メンバーなら誰でも作成・編集できる。
+        match /notes/{noteId} {
+          allow read: if request.auth != null
+            && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/notices/$(noticeId)).data.memberIds;
+          allow create: if request.auth != null
+            && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/notices/$(noticeId)).data.memberIds
+            && request.auth.uid == request.resource.data.createdBy;
+          allow update: if request.auth != null
+            && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/notices/$(noticeId)).data.memberIds
+            && request.auth.uid == request.resource.data.lastEditedBy
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'content', 'lastEditedBy', 'updatedAt']);
+          allow delete: if request.auth != null
+            && request.auth.uid == resource.data.createdBy;
+
+          // ops/{opId}: リアルタイム共同編集の操作ログ（2026-09-09追加）。
+          // DM側と同型（詳細はdirectMessages側のnotes/opsコメント参照）。
+          match /ops/{opId} {
+            allow read: if request.auth != null
+              && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/notices/$(noticeId)).data.memberIds;
+            allow create: if request.auth != null
+              && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/notices/$(noticeId)).data.memberIds
+              && request.auth.uid == request.resource.data.authorId
+              && request.resource.data.createdAt == request.time
+              && request.resource.data.keys().hasOnly(['transactions', 'sessionId', 'authorId', 'createdAt']);
+            allow update: if false;
+            allow delete: if request.auth != null
+              && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/notices/$(noticeId)).data.memberIds;
+          }
+
+          // strokes/{strokeId}: ドローノートの線（2026-10-04追加）。1線1ドキュメントで
+          // 追加・削除のみ（update不可）。消しゴム・取り消し・全消去は参加者なら
+          // 誰の線でも削除可能（共有ノート本体を参加者全員が編集できるのと同水準）。
+          match /strokes/{strokeId} {
+            allow read: if request.auth != null
+              && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/notices/$(noticeId)).data.memberIds;
+            allow create: if request.auth != null
+              && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/notices/$(noticeId)).data.memberIds
+              && request.auth.uid == request.resource.data.authorId
+              && request.resource.data.keys().hasOnly(['points', 'color', 'width', 'authorId', 'createdAt']);
+            allow update: if false;
+            allow delete: if request.auth != null
+              && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/notices/$(noticeId)).data.memberIds;
+          }
+
+          // objects/{objectId}: jamの付箋・テキスト（2026-12-02追加）。1件1ドキュメント。
+          // 参加者なら誰の物でも移動・編集・削除できる（strokesと同水準）。
+          // 作成者（authorId）と作成日時は変更できない。
+          match /objects/{objectId} {
+            allow read: if request.auth != null
+              && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/notices/$(noticeId)).data.memberIds;
+            allow create: if request.auth != null
+              && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/notices/$(noticeId)).data.memberIds
+              && request.auth.uid == request.resource.data.authorId
+              && request.resource.data.kind in ['sticky', 'text']
+              && request.resource.data.text is string
+              && request.resource.data.text.size() <= 2000
+              && request.resource.data.keys().hasOnly(['kind', 'x', 'y', 'w', 'h', 'text', 'color', 'fontSize', 'authorId', 'createdAt', 'updatedAt']);
+            allow update: if request.auth != null
+              && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/notices/$(noticeId)).data.memberIds
+              && request.resource.data.authorId == resource.data.authorId
+              && request.resource.data.createdAt == resource.data.createdAt
+              && request.resource.data.kind == resource.data.kind
+              && request.resource.data.text is string
+              && request.resource.data.text.size() <= 2000
+              && request.resource.data.keys().hasOnly(['kind', 'x', 'y', 'w', 'h', 'text', 'color', 'fontSize', 'authorId', 'createdAt', 'updatedAt']);
+            allow delete: if request.auth != null
+              && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/notices/$(noticeId)).data.memberIds;
+          }
+        }
+
+        // 投稿は`Message`。サブコレクション名を`messages`にしないのは、
+        // collectionGroup("messages")の索引・期限切れ・通知の処理に巻き込まない為。
+        match /posts/{postId} {
+          allow read: if isNoticeMember();
+          allow create: if isNoticeMember()
+            && request.resource.data.senderId == request.auth.uid
+            && (
+              hasGroupPermission(groupId, 'manageNotices')
+              || hasGroupPermission(groupId, 'postNotices')
+            );
+          // 読む側は、既読・リアクションだけ更新できる。本文の編集は投稿者本人。
+          allow update: if isNoticeMember()
+            && (
+              resource.data.senderId == request.auth.uid
+              || request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly(['readBy', 'reactions', 'customReactions'])
+            );
+          allow delete: if isNoticeMember()
+            && (
+              resource.data.senderId == request.auth.uid
+              || hasGroupPermission(groupId, 'manageNotices')
+            );
+        }
+      }
+
       match /rooms/{roomId} {
         allow read: if request.auth != null
           && request.auth.uid in resource.data.memberIds;
@@ -1622,12 +1793,7 @@ service cloud.firestore {
             && request.resource.data.get('botName', null) == null
             // 複数添付（contentType='multi'）は最大10件（2026-10-16追加）。
             && request.resource.data.get('attachments', []).size() <= 10
-            && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/rooms/$(roomId)).data.memberIds
-            // アナウンス寄合（2026-12-02追加）: 長・manageRooms・postAnnouncementsの
-            // 権限者だけが投稿できる。`canPostInRoom`（Dart）と同じ条件にすること。
-            && (get(/databases/$(database)/documents/groups/$(groupId)/rooms/$(roomId)).data.get('announceOnly', false) == false
-              || hasGroupPermission(groupId, 'manageRooms')
-              || hasGroupPermission(groupId, 'postAnnouncements'));
+            && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/rooms/$(roomId)).data.memberIds;
           // 既読機能: メンバー本人がreadByフィールドのみを更新できる。
           // 範囲選択削除（2026-07-27追加）: メンバー本人がhiddenForに
           // 自分のuidだけを追加する更新も許可する（一対のmessagesと同じ設計、
@@ -1660,7 +1826,7 @@ service cloud.firestore {
                   || (
                     request.resource.data.reactions[request.auth.uid] is list
                     && request.resource.data.reactions[request.auth.uid].size() > 0
-                    && request.resource.data.reactions[request.auth.uid].hasOnly(['👍', '❤️', '😂', '😮', '😢', '🙏'])
+                    && request.resource.data.reactions[request.auth.uid].size() <= 20
                   )
                 )
               )
@@ -2036,6 +2202,14 @@ service cloud.firestore {
     match /bots/{botId} {
       allow read: if request.auth != null
         && request.auth.uid == resource.data.ownerUserId;
+      allow write: if false;
+    }
+
+    // publicPlazas/{groupId}: 公開の広場の一覧用の要約（名前・説明・アイコン・人数・
+    // 参加方法・言語、2026-12-02）。ログイン済みなら誰でも一覧・検索できる。
+    // メンバーのid・メッセージは含めない。書き込みはCloud Functions（`syncPublicPlaza`）だけ。
+    match /publicPlazas/{groupId} {
+      allow read: if request.auth != null;
       allow write: if false;
     }
 

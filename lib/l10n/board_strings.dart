@@ -16,11 +16,11 @@ class BoardStrings {
     required this.nameRequired,
     required this.backToBoard,
     required this.privateRoomSwitch,
-    required this.announceSwitch,
-    required this.announceHint,
-    required this.announceBanner,
-    required this.announceOff,
+    required this.noticeReadOnly,
+    required this.noticeFailed,
+    required this.deleteNoticeConfirm,
     required this.noticeName,
+    required this.privateNoticeSwitch,
     required this.rolesTitle,
     required this.membersSection,
     required this.membersTitle,
@@ -62,13 +62,15 @@ class BoardStrings {
   final String privateRoomSwitch;
 
   /// お触れ（2026-12-02）。
-  final String announceSwitch;
-  final String announceHint;
-  final String announceBanner;
-  final String announceOff;
+  final String noticeReadOnly;
+
+  /// お触れの作成・変更・削除に失敗した時のバナー。
+  final String noticeFailed;
+  final String Function(String name) deleteNoticeConfirm;
 
   /// 「＋」のプルダウンに出す、お触れの名前。
   final String noticeName;
+  final String privateNoticeSwitch;
 
   /// 見られる人を選ぶ一覧の見出し（ロール・メンバー）。
   final String rolesTitle;
@@ -106,11 +108,11 @@ class BoardStrings {
     nameRequired: '名前を入力してください',
     backToBoard: '看板へ戻る',
     privateRoomSwitch: '内寄合にする',
-    announceSwitch: 'お触れにする',
-    announceHint: '投稿できる人を限ります。他の人は読むことと、リアクションだけ出来ます',
-    announceBanner: 'この寄合は、投稿できる人が限られています',
-    announceOff: '通常の寄合に戻す',
+    noticeReadOnly: 'このお触れは、投稿できる人が限られています',
+    noticeFailed: '操作に失敗しました。権限や通信を確かめて、もう一度お試しください',
+    deleteNoticeConfirm: _jaDeleteNotice,
     noticeName: 'お触れ',
+    privateNoticeSwitch: '内お触れにする',
     rolesTitle: 'ロール',
     membersSection: 'メンバー',
     membersTitle: '見られる人',
@@ -145,12 +147,12 @@ class BoardStrings {
     nameRequired: 'Please enter a name',
     backToBoard: 'Back to board',
     privateRoomSwitch: 'Make it a Private Room',
-    announceSwitch: 'Make it a Notice Room',
-    announceHint:
-        'Only people with permission can post. Everyone else can read and react',
-    announceBanner: 'Only people with permission can post in this room',
-    announceOff: 'Make it a regular Room',
+    noticeReadOnly: 'Only people with permission can post in this Notice Room',
+    noticeFailed:
+        'That did not work. Check your permissions and connection, then try again',
+    deleteNoticeConfirm: _enDeleteNotice,
     noticeName: 'Notice Room',
+    privateNoticeSwitch: 'Make it a Private Notice Room',
     rolesTitle: 'Roles',
     membersSection: 'Members',
     membersTitle: 'Who can see it',
@@ -185,13 +187,13 @@ class BoardStrings {
     nameRequired: 'Veuillez saisir un nom',
     backToBoard: 'Retour au tableau',
     privateRoomSwitch: 'En faire un salon privé',
-    announceSwitch: 'En faire un salon d’avis',
-    announceHint:
-        'Seules les personnes autorisées peuvent publier. Les autres peuvent lire et réagir',
-    announceBanner:
-        'Seules les personnes autorisées peuvent publier dans ce salon',
-    announceOff: 'Revenir à un salon ordinaire',
+    noticeReadOnly:
+        'Seules les personnes autorisées peuvent publier dans ce salon d’avis',
+    deleteNoticeConfirm: _frDeleteNotice,
+    noticeFailed:
+        'Échec de l’opération. Vérifiez vos droits et votre connexion, puis réessayez',
     noticeName: 'Salon d’avis',
+    privateNoticeSwitch: 'En faire un salon d’avis privé',
     rolesTitle: 'Rôles',
     membersSection: 'Membres',
     membersTitle: 'Qui peut le voir',
@@ -218,6 +220,10 @@ class BoardStrings {
   );
 }
 
+String _jaDeleteNotice(String name) => '「$name」を、投稿ごと削除しますか？';
+String _enDeleteNotice(String name) => 'Delete “$name” and all its posts?';
+String _frDeleteNotice(String name) =>
+    'Supprimer « $name » et toutes ses publications ?';
 String _jaDeleteBoard(String name) => '「$name」を、話題と返信ごと削除しますか？';
 String _jaDeleteColumn(String name) => '看板「$name」を削除しますか？ 中の話題は、先頭の看板に移ります';
 String _jaReplies(int n) => '返信$n件';

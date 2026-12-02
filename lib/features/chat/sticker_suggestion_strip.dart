@@ -6,13 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/app_ui_style.dart';
 import '../../models/sticker.dart';
 import '../../providers/app_ui_style_provider.dart';
-import '../../theme/chalk/chalk_paint.dart';
-import '../../theme/gekiga/gekiga_colors.dart';
 import '../../utils/platform_info.dart';
-import '../../widgets/glass/glass_surface.dart';
 import '../../widgets/custom_emoji_image.dart';
 import '../../widgets/sticker_image.dart';
 import 'sticker_carousel.dart';
+import 'sticker_panel_surface.dart';
 
 /// メッセージ内容に応じたぺったん提案のパネル（2026-09-05追加、
 /// `lib/utils/sticker_suggestion.dart`の`suggestStickers`が返す候補を
@@ -77,9 +75,7 @@ class StickerSuggestionStrip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final uiStyle = ref.watch(appUiStyleProvider);
-    final colorScheme = Theme.of(context).colorScheme;
     final isGekiga = uiStyle == AppUiStyle.gekiga;
-    final isGlass = uiStyle == AppUiStyle.glass;
     final radius = isGekiga ? BorderRadius.zero : BorderRadius.circular(12);
 
     // スマホは横1行（最大10件）で横スクロール、PC・タブレットは左に固めて
@@ -230,39 +226,10 @@ class StickerSuggestionStrip extends ConsumerWidget {
           previewing ? math.max(contentWidth, previewMinWidth) : contentWidth,
           constraints.maxWidth,
         );
-        final Widget panel;
-        if (isGlass) {
-          panel = GlassSurface(
-            variant: GlassVariant.floating,
-            borderRadius: radius,
-            child: Material(type: MaterialType.transparency, child: content),
-          );
-        } else if (isGekiga) {
-          panel = Material(
-            color: GekigaColors.panel,
-            shape: Border.all(color: GekigaColors.onPanel, width: 3),
-            child: content,
-          );
-        } else if (uiStyle == AppUiStyle.chalk) {
-          // チョーク: 黒板に、チョークで囲んだ枠。
-          panel = Material(
-            color: colorScheme.surfaceContainerHigh,
-            shape: ChalkShapeBorder(
-              borderRadius: radius,
-              color: colorScheme.onSurface,
-            ),
-            child: content,
-          );
-        } else {
-          panel = Material(
-            color: colorScheme.surfaceContainerHigh,
-            shape: RoundedRectangleBorder(
-              borderRadius: radius,
-              side: BorderSide(color: colorScheme.outlineVariant),
-            ),
-            child: content,
-          );
-        }
+        final Widget panel = StickerPanelSurface(
+          borderRadius: radius,
+          child: content,
+        );
         return Align(
           alignment: Alignment.centerLeft,
           child: SizedBox(key: panelKey, width: width, child: panel),

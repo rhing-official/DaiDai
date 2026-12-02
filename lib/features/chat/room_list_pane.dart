@@ -1,3 +1,4 @@
+import 'dart:async';
 import '../../widgets/kinari_surface.dart';
 import 'call_presence_mark.dart';
 import '../../widgets/liquid_tile_group.dart';
@@ -35,6 +36,14 @@ typedef RoomListEntry = ({String roomId, String name, int unreadCount});
 /// 談論（プロジェクトボード）1件分の一覧表示用の軽量データ（2026-12-02）。寄合の下に並べる。
 typedef BoardListEntry = ({String boardId, String name, bool isPrivate});
 
+/// 寄合の下に並べるお触れ（2026-12-02追加）。
+typedef NoticeListEntry = ({
+  String noticeId,
+  String name,
+  bool isPrivate,
+  int unreadCount,
+});
+
 /// [items]を[order]（idの並び）に従って並べる。[order]に無い項目は、元の順で末尾に付ける。
 /// [order]にあって[items]に無いidは無視する（談論の並び順、2026-12-02）。
 List<T> orderedByIds<T>(
@@ -54,6 +63,7 @@ List<T> orderedByIds<T>(
 
 /// 一覧の中で、談論の項目を寄合と見分けるための、項目idの接頭辞。
 const _kBoardItemPrefix = 'board:';
+const _kNoticeItemPrefix = 'notice:';
 
 /// 友達一覧・広場一覧のサイドバーの右隣に表示する、選択中の会話の寄合
 /// （テキストチャンネル）一覧サイドバー。広場・一対どちらでも使えるよう
@@ -85,14 +95,16 @@ class RoomListPane extends ConsumerStatefulWidget {
     this.onPromptCreateRoom,
     this.onPromptCreateNotice,
     this.privateRoomIds = const {},
-    this.noticeRoomIds = const {},
+    this.notices = const [],
+    this.selectedNoticeId,
+    this.onSelectNotice,
     this.onCreateBoard,
     this.boards = const [],
     this.selectedBoardId,
     this.onSelectBoard,
     this.onOpenConversationSettings,
-    this.onReorderRooms,
-    this.onReorderBoards,
+    this.itemOrder = const [],
+    this.onReorderItems,
     this.headerZoneHeight,
     this.listTopPadding = 12,
     this.conversationId,
@@ -126,8 +138,11 @@ class RoomListPane extends ConsumerStatefulWidget {
   /// 内寄合の寄合id。名前の左に、左端の鍵を出す（2026-12-02）。
   final Set<String> privateRoomIds;
 
-  /// お触れの寄合id。アイコンを吹き出しから拡声器にする（2026-12-02）。
-  final Set<String> noticeRoomIds;
+  /// 寄合・談論の後ろに並べるお触れ（2026-12-02追加、寄合の一種ではない独立した機能）。
+  /// 選択中は[selectedNoticeId]で示し、その間は寄合・談論を選択中にしない。
+  final List<NoticeListEntry> notices;
+  final String? selectedNoticeId;
+  final void Function(NoticeListEntry notice)? onSelectNotice;
 
   /// 談論を作る（2026-12-02追加）。非nullなら、「＋」で寄合か談論かを選べる。名前などの入力は
   /// 呼び出し側（談論の作成フォーム）が行う。広場で`manageBoards`権限を持たないメンバーには
@@ -146,14 +161,15 @@ class RoomListPane extends ConsumerStatefulWidget {
   /// 渡す。nullなら歯車アイコン自体を出さない。
   final VoidCallback? onOpenConversationSettings;
 
-  /// 寄合一覧の並べ替え（ブロック左端のハンドルをドラッグ、2026-09-08追加）。
-  /// 並べ替え後の寄合idの並びを渡す。nullなら並べ替え機能自体を出さない
-  /// （広場で`manageRooms`権限を持たないメンバーには渡さない）。
-  final Future<void> Function(List<String> roomIds)? onReorderRooms;
+  /// 一覧の並び順（項目idの並び、2026-12-02）。寄合・談論・お触れは、種別をまたいで1本の
+  /// 一覧に並べる。項目idは、寄合はそのid、談論は`board:`＋id、お触れは`notice:`＋id。
+  /// 無い項目は、寄合・談論・お触れの順で末尾に付く。
+  final List<String> itemOrder;
 
-  /// 談論・内談論の並べ替え（2026-12-02）。nullなら、談論にはドラッグの持ち手を出さない。
-  /// 談論は寄合の後ろの区画の中だけで動かせる（寄合の間へは動かせない）。
-  final Future<void> Function(List<String> boardIds)? onReorderBoards;
+  /// 並べ替え（ブロック左端のハンドルをドラッグ、2026-09-08追加、2026-12-02に種別をまたぐ
+  /// 1本の一覧へ変更）。並べ替え後の項目idの並びを渡す。nullなら並べ替え機能自体を出さない
+  /// （広場で、寄合・談論・お触れのどの管理権限も持たないメンバーには渡さない）。
+  final Future<void> Function(List<String> itemIds)? onReorderItems;
 
   /// ヘッダー（会話名・設定・＋の行）の領域の高さを固定する（2026-11-09）。
   /// 語らい一覧の項目と寄合一覧の項目の上端を揃える為、横画面で検索欄を長く
@@ -171,7 +187,7 @@ class RoomListPane extends ConsumerStatefulWidget {
 class _RoomListPaneState extends ConsumerState<RoomListPane> {
   /// ドラッグ中・保存の往復中も体感が即応するよう、[widget.rooms]から
   /// 同期したローカルの並びを保持する（`GroupRolePriorityDialog`と異なり
-  /// 保存ボタンは無く、並べ替えのたびに逐次[RoomListPane.onReorderRooms]で
+  /// 保存ボタンは無く、並べ替えのたびに逐次[RoomListPane.onReorderItems]で
   /// 保存する為）。id集合が変わらない限りは外部からの再構築で並びを
   /// 巻き戻さない（自分の並べ替えがFirestoreを経由して戻ってきただけの
   /// 場合と、他のメンバーが同時に並べ替えた場合を区別出来ない為、後者は
@@ -179,13 +195,30 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
   /// 既知の制約として許容する）。
   late List<RoomListEntry> _rooms = List.of(widget.rooms);
   late List<BoardListEntry> _boards = List.of(widget.boards);
+  late List<NoticeListEntry> _notices = List.of(widget.notices);
+
+  /// 並び順のローカルの写し（項目id）。自分の並べ替えが保存を経由して戻ってきても巻き戻さない為、
+  /// 項目の増減があるまでは、外からの値で上書きしない。
+  late List<String> _order = List.of(widget.itemOrder);
+
+  /// 並べ替えの直後、選択の動きを止めている間はtrue。
+  bool _suppressSelectionMotion = false;
+  Timer? _motionTimer;
+
+  @override
+  void dispose() {
+    _motionTimer?.cancel();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant RoomListPane oldWidget) {
     super.didUpdateWidget(oldWidget);
     final currentIds = _rooms.map((r) => r.roomId).toSet();
     final incomingIds = widget.rooms.map((r) => r.roomId).toSet();
+    var itemsChanged = false;
     if (!setEquals(currentIds, incomingIds)) {
+      itemsChanged = true;
       _rooms = List.of(widget.rooms);
     } else {
       // 並びはそのまま、名前・未読数など中身は最新に差し替える（以前は並びと一緒に
@@ -197,11 +230,23 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
     final boardIds = _boards.map((b) => b.boardId).toSet();
     final incomingBoardIds = widget.boards.map((b) => b.boardId).toSet();
     if (!setEquals(boardIds, incomingBoardIds)) {
+      itemsChanged = true;
       _boards = List.of(widget.boards);
     } else {
       final latest = {for (final b in widget.boards) b.boardId: b};
       _boards = [for (final b in _boards) latest[b.boardId]!];
     }
+    // お触れも同じ（2026-12-02）。
+    final noticeIds = _notices.map((n) => n.noticeId).toSet();
+    final incomingNoticeIds = widget.notices.map((n) => n.noticeId).toSet();
+    if (!setEquals(noticeIds, incomingNoticeIds)) {
+      itemsChanged = true;
+      _notices = List.of(widget.notices);
+    } else {
+      final latest = {for (final n in widget.notices) n.noticeId: n};
+      _notices = [for (final n in _notices) latest[n.noticeId]!];
+    }
+    if (itemsChanged) _order = List.of(widget.itemOrder);
   }
 
   Future<void> _createRoom(
@@ -227,26 +272,21 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
     await widget.onCreateRoom?.call(name);
   }
 
-  /// 寄合と談論は1つの並べ替え一覧に入っているが、動かせるのは、それぞれの区画の中だけ
-  /// （寄合の間へ談論は入れない。2026-12-02）。区画をまたぐ位置は、区画の端に丸める。
-  void _handleReorder(int index, int newIndex) {
-    final roomCount = _rooms.length;
-    if (index < roomCount) {
-      final to = newIndex.clamp(0, roomCount - 1);
-      setState(() {
-        final room = _rooms.removeAt(index);
-        _rooms.insert(to, room);
-      });
-      widget.onReorderRooms?.call([for (final r in _rooms) r.roomId]);
-    } else {
-      final from = index - roomCount;
-      final to = (newIndex - roomCount).clamp(0, _boards.length - 1);
-      setState(() {
-        final board = _boards.removeAt(from);
-        _boards.insert(to, board);
-      });
-      widget.onReorderBoards?.call([for (final b in _boards) b.boardId]);
-    }
+  /// 寄合・談論・お触れは1本の並べ替え一覧に入っていて、種別をまたいで動かせる（2026-12-02）。
+  void _handleReorder(int index, int newIndex, List<String> currentIds) {
+    if (index < 0 || index >= currentIds.length) return;
+    final ids = List.of(currentIds);
+    final moved = ids.removeAt(index);
+    ids.insert(newIndex.clamp(0, ids.length), moved);
+    // 並べ替えで選択中の項目の位置が変わっても、選択の動きは働かせない（2026-12-02）。
+    // 位置の測り直しが済むまでの、短い間だけ止める。
+    _suppressSelectionMotion = true;
+    _motionTimer?.cancel();
+    _motionTimer = Timer(const Duration(milliseconds: 700), () {
+      if (mounted) setState(() => _suppressSelectionMotion = false);
+    });
+    setState(() => _order = ids);
+    widget.onReorderItems?.call(ids);
   }
 
   /// ドラッグ中の「浮いている」演出（2026-09-26追加）。`ReorderableListView`
@@ -358,7 +398,9 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
     // 寄合のブロックの右端: 通話を始めた寄合なら通話中の標、未読があれば件数（2026-11-18）。
     Widget? trailingOf(RoomListEntry room, Color fg) {
       if (room.roomId.startsWith(_kBoardItemPrefix)) return null;
-      final conversationId = widget.conversationId;
+      // お触れには、通話の標は出さず、未読の件数だけ出す（2026-12-02）。
+      final isNotice = room.roomId.startsWith(_kNoticeItemPrefix);
+      final conversationId = isNotice ? null : widget.conversationId;
       final unread = room.unreadCount > 0;
       if (conversationId == null && !unread) return null;
       return Row(
@@ -395,12 +437,37 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
       for (final b in _boards)
         if (b.isPrivate) '$_kBoardItemPrefix${b.boardId}',
     };
-    final allItems = <RoomListEntry>[..._rooms, ...boardItems];
-    final selectedItemId = widget.selectedBoardId != null
+    // お触れは、談論の後ろに並べる（並べ替えの対象外、2026-12-02）。
+    final noticeItems = <RoomListEntry>[
+      for (final n in _notices)
+        (
+          roomId: '$_kNoticeItemPrefix${n.noticeId}',
+          name: n.name,
+          unreadCount: n.unreadCount,
+        ),
+    ];
+    final privateNoticeItemIds = <String>{
+      for (final n in _notices)
+        if (n.isPrivate) '$_kNoticeItemPrefix${n.noticeId}',
+    };
+    final allItems = orderedByIds(
+      <RoomListEntry>[..._rooms, ...boardItems, ...noticeItems],
+      _order,
+      (e) => e.roomId,
+    );
+    final selectedItemId = widget.selectedNoticeId != null
+        ? '$_kNoticeItemPrefix${widget.selectedNoticeId}'
+        : widget.selectedBoardId != null
         ? '$_kBoardItemPrefix${widget.selectedBoardId}'
         : widget.selectedRoomId;
     void selectItem(RoomListEntry item) {
-      if (item.roomId.startsWith(_kBoardItemPrefix)) {
+      if (item.roomId.startsWith(_kNoticeItemPrefix)) {
+        final id = item.roomId.substring(_kNoticeItemPrefix.length);
+        final notice = widget.notices
+            .where((n) => n.noticeId == id)
+            .firstOrNull;
+        if (notice != null) widget.onSelectNotice?.call(notice);
+      } else if (item.roomId.startsWith(_kBoardItemPrefix)) {
         final id = item.roomId.substring(_kBoardItemPrefix.length);
         final board = widget.boards.where((b) => b.boardId == id).firstOrNull;
         if (board != null) widget.onSelectBoard?.call(board);
@@ -409,7 +476,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
       }
     }
 
-    // [index]は並べ替え有効時（[RoomListPane.onReorderRooms]非null）のみ
+    // [index]は並べ替え有効時（[RoomListPane.onReorderItems]非null）のみ
     // 渡され、`leading`にドラッグハンドルを追加する（2026-09-08追加）。
     Widget buildRoomTileBody(
       BuildContext tileContext,
@@ -423,7 +490,10 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
       // ハンドルを出す。
       Widget? leadingFor({Color? color}) {
         final isBoard = room.roomId.startsWith(_kBoardItemPrefix);
-        final isPrivate = isBoard
+        final isNotice = room.roomId.startsWith(_kNoticeItemPrefix);
+        final isPrivate = isNotice
+            ? privateNoticeItemIds.contains(room.roomId)
+            : isBoard
             ? privateBoardItemIds.contains(room.roomId)
             : widget.privateRoomIds.contains(room.roomId);
         final iconColor = color ?? Theme.of(tileContext).colorScheme.onSurface;
@@ -438,10 +508,10 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
               const SizedBox(width: 6),
             ],
             PrivateMarkIcon(
-              icon: isBoard
-                  ? Icons.view_kanban_outlined
-                  : widget.noticeRoomIds.contains(room.roomId)
+              icon: isNotice
                   ? Icons.campaign_outlined
+                  : isBoard
+                  ? Icons.view_kanban_outlined
                   : Icons.chat_bubble_outline,
               size: 18,
               color: iconColor,
@@ -615,11 +685,9 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
 
     // 並べ替えの持ち手を出す項目か（寄合は寄合の並べ替え、談論は談論の並べ替えが
     // できる時だけ）。出す時は、一覧の中の位置を返す。
-    int? handleIndexFor(int index) => index < _rooms.length
-        ? (widget.onReorderRooms != null ? index : null)
-        : (widget.onReorderBoards != null ? index : null);
-    final reorderEnabled =
-        widget.onReorderRooms != null || widget.onReorderBoards != null;
+    int? handleIndexFor(int index) =>
+        widget.onReorderItems != null ? index : null;
+    final reorderEnabled = widget.onReorderItems != null;
     Widget buildRoomTile(RoomListEntry room, {int? index}) => DrawSelectionTile(
       selected: room.roomId == selectedItemId,
       builder: (context, sel) =>
@@ -637,6 +705,8 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
         : LiquidTileGroup(
             itemCount: allItems.length,
             selectedIndex: selectedRoomIndex < 0 ? null : selectedRoomIndex,
+            suppressMotion: _suppressSelectionMotion,
+            itemIds: [for (final e in allItems) e.roomId],
             ringRadius: kRingListOutlineRadius,
             child: list,
           );
@@ -835,7 +905,11 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
                         ringFit,
                         top: widget.listTopPadding,
                       ),
-                      onReorderItem: _handleReorder,
+                      onReorderItem: (oldIndex, newIndex) => _handleReorder(
+                        oldIndex,
+                        newIndex,
+                        [for (final e in allItems) e.roomId],
+                      ),
                       proxyDecorator: (child, index, animation) =>
                           ringFit && !gekigaBoxed
                           ? _ringDragDecorator(

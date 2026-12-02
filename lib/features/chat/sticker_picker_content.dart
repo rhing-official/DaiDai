@@ -11,6 +11,7 @@ import '../../models/sticker.dart';
 import '../../widgets/sticker_image.dart';
 import '../../widgets/transitioned_overlay.dart';
 import 'sticker_carousel.dart';
+import 'sticker_panel_surface.dart';
 import '../../providers/app_ui_style_provider.dart';
 import '../../theme/chalk/chalk_paint.dart';
 import '../../models/sticker_send_mode.dart';
@@ -18,8 +19,9 @@ import '../../providers/last_sticker_tab_provider.dart';
 import '../../providers/owned_sticker_packs_provider.dart';
 import '../../providers/recent_stickers_provider.dart';
 import '../../providers/sticker_picker_mode_provider.dart';
-import '../../models/standard_emoji.dart';
-import '../../widgets/custom_emoji_image.dart';
+import '../../models/emoji_catalog.dart' show EmojiGroup;
+import '../../providers/recent_emojis_provider.dart';
+import 'emoji_picker_pane.dart';
 import '../../providers/repository_providers.dart';
 import '../../providers/sticker_send_mode_provider.dart';
 import '../../widgets/clearable_text_field.dart';
@@ -45,10 +47,15 @@ class StickerPickerContent extends ConsumerStatefulWidget {
     this.dismissing,
     this.customEmojis = const {},
     this.onEmojiSelected,
+    this.emojiOnly = false,
     super.key,
   });
 
   final Axis railAxis;
+
+  /// trueなら、ぺったんは出さず、絵文字だけを出す（切り替えも無し）。リアクションの選択用（2026-12-02）。
+  /// [onEmojiSelected]が要る。
+  final bool emojiOnly;
 
   /// この広場のカスタム絵文字（名前→Storageのパス）。[onEmojiSelected]と共に渡された時だけ、
   /// ぺったんと絵文字を切り替えるトグルを出す（2026-12-01）。
@@ -90,6 +97,7 @@ class StickerPickerContent extends ConsumerStatefulWidget {
 class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
   String _query = '';
   final _searchController = TextEditingController();
+  final _emojiController = EmojiPaneController();
   // trueなら、ぺったんではなく、この広場の絵文字を一覧する（2026-12-01）。
   // 利用者が切り替えるまでは、前回開いていた側（全語らい共通の記憶）。記憶の読み込みは
   // 非同期の為、都度読む。
@@ -97,9 +105,10 @@ class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
   bool _emojiModeValue = false;
   bool get _emojiMode =>
       widget.onEmojiSelected != null &&
-      (_emojiModeChosen
-          ? _emojiModeValue
-          : ref.read(stickerPickerEmojiModeProvider));
+      (widget.emojiOnly ||
+          (_emojiModeChosen
+              ? _emojiModeValue
+              : ref.read(stickerPickerEmojiModeProvider)));
   // nullは「全て」タブを表す。[_kRecentTab]は「最近使った」タブ。
   String? _chosenPackId;
   // 利用者がタブを選んだか。選ぶまでは[_selectedPackId]が既定（指定ぺったん、
@@ -227,6 +236,7 @@ class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
   @override
   void dispose() {
     _searchController.dispose();
+    _emojiController.dispose();
     widget.dismissing?.removeListener(_onDismissing);
     // ピッカー自体が閉じられた（ボトムシートのスワイプ・ポップアップ外
     // タップ等）際に、挿入済みのOverlayEntryがルートOverlayに残り続ける
@@ -339,23 +349,9 @@ class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
       top: top,
       width: cardWidth,
       height: previewSize,
-      child: Material(
-        // 劇画UIでは、黒ではなく劇画の背景色（アクセント）にする（2026-10-29）。
-        color: ref.watch(appUiStyleProvider) == AppUiStyle.gekiga
-            ? Theme.of(context).colorScheme.surface
-            : Theme.of(context).colorScheme.surfaceContainerHigh,
-        elevation: ref.watch(appUiStyleProvider) == AppUiStyle.chalk ? 0 : 8,
-        shadowColor: Theme.of(context).colorScheme.shadow,
-        borderRadius: ref.watch(appUiStyleProvider) == AppUiStyle.chalk
-            ? null
-            : BorderRadius.circular(16),
-        shape: ref.watch(appUiStyleProvider) == AppUiStyle.chalk
-            ? ChalkShapeBorder(
-                borderRadius: BorderRadius.circular(16),
-                color: Theme.of(context).colorScheme.onSurface,
-              )
-            : null,
-        clipBehavior: Clip.antiAlias,
+      child: StickerPanelSurface(
+        expand: true,
+        borderRadius: BorderRadius.circular(16),
         // 提案パネルの拡大と同じカルーセル（2026-11-21）。中央が大きく、左右に隣が覗き、
         // 横スワイプ・ホイールで切り替わる。中央のタップ＝「同じぺったんをもう一度タップ」
         // と同義で送信する。
@@ -506,81 +502,71 @@ class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
   );
 
   Widget _buildEmojiGrid(Strings strings) {
-    final query = _query.trim().toLowerCase();
-    // 広場の絵文字（Storage）を先頭、続けて同梱の標準。同名は、広場が標準を上書き済み。
-    final own = <MapEntry<String, String>>[];
-    final standard = <MapEntry<String, String>>[];
-    for (final e in widget.customEmojis.entries) {
-      if (query.isNotEmpty && !e.key.toLowerCase().contains(query)) continue;
-      (isBuiltinEmojiPath(e.value) ? standard : own).add(e);
-    }
-    if (own.isEmpty && standard.isEmpty) {
-      return _withDockDrag(
-        Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(
-              strings.emojiPickerEmpty,
-              style: Theme.of(context).textTheme.bodyMedium,
-              textAlign: TextAlign.center,
-            ),
-          ),
-        ),
-      );
-    }
-    final headerStyle = TextStyle(
-      fontSize: 12,
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    return EmojiPickerPane(
+      customEmojis: widget.customEmojis,
+      recentNames: ref.watch(recentEmojisProvider),
+      query: _query,
+      strings: strings,
+      controller: _emojiController,
+      physics: widget.onGridVerticalDragUpdate == null
+          ? null
+          : widget.scrollLocked
+          ? const NeverScrollableScrollPhysics()
+          : const ClampingScrollPhysics(),
+      wrap: _withDockDrag,
+      onSelected: (name) {
+        ref.read(recentEmojisProvider.notifier).record(name);
+        widget.onEmojiSelected?.call(name);
+      },
     );
-    List<Widget> section(String title, List<MapEntry<String, String>> list) {
-      if (list.isEmpty) return const [];
-      return [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Text(title, style: headerStyle),
-          ),
-        ),
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          sliver: SliverGrid(
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 6,
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-            ),
-            delegate: SliverChildBuilderDelegate((context, index) {
-              final entry = list[index];
-              return InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: () => widget.onEmojiSelected?.call(entry.key),
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: LayoutBuilder(
-                    builder: (context, c) =>
-                        CustomEmojiImage(path: entry.value, size: c.maxWidth),
-                  ),
-                ),
-              );
-            }, childCount: list.length),
-          ),
-        ),
-      ];
-    }
+  }
 
-    return _withDockDrag(
-      CustomScrollView(
-        physics: widget.onGridVerticalDragUpdate == null
-            ? null
-            : widget.scrollLocked
-            ? const NeverScrollableScrollPhysics()
-            : const ClampingScrollPhysics(),
-        slivers: [
-          ...section(strings.emojiSectionGroup, own),
-          ...section(strings.emojiSectionStandard, standard),
-        ],
-      ),
-    );
+  /// 絵文字モードのレール: 最近使った・この広場・Unicodeの9グループ。押すと、その見出しへ動く。
+  List<Widget> _emojiRailIcons() {
+    final hasRecent = ref.read(recentEmojisProvider).isNotEmpty;
+    final hasOwn = EmojiPickerPane.ownOf(widget.customEmojis).isNotEmpty;
+    const groupIcons = <EmojiGroup, IconData>{
+      EmojiGroup.smileys: Icons.sentiment_satisfied_alt_outlined,
+      EmojiGroup.people: Icons.emoji_people_outlined,
+      EmojiGroup.animals: Icons.pets_outlined,
+      EmojiGroup.food: Icons.ramen_dining_outlined,
+      EmojiGroup.travel: Icons.directions_car_outlined,
+      EmojiGroup.activities: Icons.sports_esports_outlined,
+      EmojiGroup.objects: Icons.lightbulb_outline,
+      EmojiGroup.symbols: Icons.favorite_border,
+      EmojiGroup.flags: Icons.flag_outlined,
+    };
+    final entries = <(String, IconData)>[
+      if (hasRecent) (EmojiSectionIds.recent, Icons.history),
+      if (hasOwn) (EmojiSectionIds.own, Icons.groups_outlined),
+      for (final g in EmojiGroup.values)
+        (EmojiSectionIds.group(g), groupIcons[g]!),
+    ];
+    // 検索中は、グループへ動けない（結果の一覧だけが出る）。
+    final searching = _query.trim().isNotEmpty;
+    return [
+      for (final (id, icon) in entries)
+        ListenableBuilder(
+          listenable: _emojiController,
+          builder: (context, _) => _RailIcon(
+            imageUrl: '',
+            icon: icon,
+            isAllTab: false,
+            selected: !searching && _emojiController.active == id,
+            onTap: () {
+              if (searching) {
+                _searchController.clear();
+                setState(() => _query = '');
+                WidgetsBinding.instance.addPostFrameCallback(
+                  (_) => _emojiController.jumpTo(id),
+                );
+              } else {
+                _emojiController.jumpTo(id);
+              }
+            },
+          ),
+        ),
+    ];
   }
 
   Widget _buildRail(List<StickerPack> packs) {
@@ -592,10 +578,15 @@ class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
           (packId: pack.packId, imageUrl: pack.stickers.first.imageUrl),
     ];
     final tabs = _tabIds(packs);
-    final toggle = widget.onEmojiSelected != null ? _buildModeToggle() : null;
+    final toggle = widget.onEmojiSelected != null && !widget.emojiOnly
+        ? _buildModeToggle()
+        : null;
     final railChildren = [
       ?toggle,
-      if (!_emojiMode || toggle == null) ..._packRailIcons(packs, tabs, items),
+      if (_emojiMode)
+        ..._emojiRailIcons()
+      else
+        ..._packRailIcons(packs, tabs, items),
     ];
     return _railScroll(railChildren);
   }

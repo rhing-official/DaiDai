@@ -59,7 +59,9 @@ Decoration popupCardDecoration(
   Brightness brightness,
   AppUiStyle uiStyle, {
   double radius = 16,
+  BorderRadius? borderRadius,
 }) {
+  final corners = borderRadius ?? BorderRadius.circular(radius);
   if (uiStyle == AppUiStyle.kinari) {
     return KinariInsetDecoration(
       color: Theme.of(context).colorScheme.surface,
@@ -70,7 +72,7 @@ Decoration popupCardDecoration(
   if (uiStyle == AppUiStyle.chalk) {
     return ChalkBoxDecoration(
       color: popupCardBackground(brightness, uiStyle),
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: corners,
       lineColor: Theme.of(context).colorScheme.onSurface,
     );
   }
@@ -83,7 +85,7 @@ Decoration popupCardDecoration(
           : popupCardBorder(brightness, uiStyle),
       width: isBlock ? BlockTheme.borderWidth : 1,
     ),
-    borderRadius: BorderRadius.circular(16),
+    borderRadius: corners,
     boxShadow: isBlock
         ? BlockTheme.shadow(Theme.of(context).colorScheme.primary, brightness)
         : null,

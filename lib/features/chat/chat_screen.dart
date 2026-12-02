@@ -45,6 +45,8 @@ import '../../models/chat_layout_style.dart';
 import '../../models/conversation_prefs.dart';
 import '../../models/draft_file.dart';
 import '../../models/group_emoji.dart';
+import '../../models/standard_emoji.dart'
+    show isBuiltinEmojiPath, kStandardAliasNames;
 import '../../models/message.dart';
 import '../../models/message_time_format.dart';
 import '../../models/note.dart';
@@ -109,6 +111,7 @@ import '../../widgets/swipe_gestures.dart' show WheelScrollAbsorber;
 import '../../utils/spam_check.dart';
 import '../../utils/sticker_suggestion.dart';
 import 'sticker_picker_popup.dart';
+import '../../utils/reaction_emoji.dart';
 import '../../widgets/pdf_preview_card.dart';
 import '../../widgets/pdf_viewer_screen.dart';
 import 'message_entrance.dart';
@@ -1035,8 +1038,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
     final lower = word.toLowerCase();
     final matches = [
+      // 全絵文字の英語のコードは除く（普通の英単語の入力に、提案が出続けないため）。
       for (final name in filterEmojiNames(
-        widget.customEmojis.keys,
+        widget.customEmojis.entries
+            .where(
+              (e) =>
+                  !isBuiltinEmojiPath(e.value) ||
+                  kStandardAliasNames.contains(e.key),
+            )
+            .map((e) => e.key),
         word,
         limit: 24,
       ))
@@ -2406,6 +2416,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       currentRows.add(
         _MessageRow(
           key: ValueKey('capture_${message.messageId}'),
+          customEmojis: widget.customEmojis,
           message: message,
           isMe: _isMine(message),
           currentUserId: widget.currentUserId,
@@ -4357,6 +4368,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                   : null,
                               onUnsend: widget.onUnsendMessage,
                               onSetReaction: widget.onSetReaction,
+                              customEmojis: widget.customEmojis,
                               onAddToAlbum:
                                   widget.conversationId != null &&
                                       widget.roomId != null
@@ -4384,9 +4396,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                   : null,
                               pollConversationId: widget.conversationId,
                               pollRoomId: widget.roomId,
-                              onOpenNote:
-                                  widget.conversationId != null &&
-                                      widget.roomId != null
+                              // お触れ（会話・寄合のidを持たない）も、`onOpenNote`が渡されれば開ける
+                              // （2026-12-02）。
+                              onOpenNote: widget.onOpenNote != null
                                   ? _openNote
                                   : null,
                               pinnedMessageIds: widget.pinnedMessageIds,
@@ -5791,6 +5803,7 @@ class _PinnedMessageCard extends StatelessWidget {
 
 class _MessageRow extends ConsumerWidget {
   const _MessageRow({
+    this.customEmojis = const {},
     required this.message,
     required this.isMe,
     required this.currentUserId,
@@ -5980,6 +5993,9 @@ class _MessageRow extends ConsumerWidget {
 
   /// nullならリアクション機能自体を出さない。
   final void Function(String messageId, List<String> emojis)? onSetReaction;
+
+  /// この広場の絵文字（名前→パス）。リアクションの絵文字ピッカーと表示に使う（2026-12-02）。
+  final Map<String, String> customEmojis;
 
   /// ピン留めされたメッセージidの一覧（[ChatScreen.pinnedMessageIds]）。
   /// 長押しメニューの「ピン留め」/「ピン留め解除」表示切り替えに使う。
@@ -6224,7 +6240,11 @@ class _MessageRow extends ConsumerWidget {
                                     ),
                                   ),
                                   const SizedBox(width: 8),
-                                  Text(entry.value),
+                                  _ReactionGlyph(
+                                    emoji: entry.value,
+                                    customEmojis: customEmojis,
+                                    size: 16,
+                                  ),
                                   if (isMine)
                                     IconButton(
                                       icon: const Icon(Icons.close, size: 20),
@@ -7203,6 +7223,7 @@ class _MessageRow extends ConsumerWidget {
           ? () => _confirmUnsend(context, ref, strings)
           : null,
       onReact: onSetReaction == null ? null : _toggleMyReaction,
+      customEmojis: customEmojis,
       isPinned: pinnedMessageIds.contains(message.messageId),
       onTogglePin: (onPinMessage == null && onUnpinMessage == null)
           ? null
@@ -9047,12 +9068,10 @@ class _MessageRow extends ConsumerWidget {
                               ? Border.all(color: colorScheme.primary)
                               : null),
                   ),
-                  child: Text(
-                    emoji,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: isGekiga ? GekigaColors.onPanel : null,
-                    ),
+                  child: _ReactionGlyph(
+                    emoji: emoji,
+                    customEmojis: customEmojis,
+                    color: isGekiga ? GekigaColors.onPanel : null,
                   ),
                 ),
               ),
@@ -9064,6 +9083,7 @@ class _MessageRow extends ConsumerWidget {
                   final emoji = await _pickReactionEmoji(
                     addContext,
                     details.globalPosition,
+                    customEmojis,
                   );
                   if (emoji != null) _toggleMyReaction(emoji);
                 },
@@ -9193,49 +9213,52 @@ enum _MessageMenuAction {
 
 /// 長押し/右クリック位置に開く各種メニューの位置決め（[_MessageBubbleTapArea]・
 /// [_MessageRow]の＋ボタン双方から使う共通ロジック、2026-08-05切り出し）。
-RelativeRect _menuPosition(BuildContext context, Offset globalPosition) {
-  final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
-  return RelativeRect.fromRect(
-    Rect.fromPoints(globalPosition, globalPosition),
-    Offset.zero & overlay.size,
-  );
-}
-
-/// リアクション絵文字ピッカー（[kReactionEmojis]から1つ選ぶポップアップ）。
-/// 長押しメニューの「リアクション」と、リアクション行の＋ボタン双方から
-/// 使う共通ロジック（2026-08-05切り出し）。選ばれなければnullを返す。
+/// リアクション絵文字ピッカー。絵文字のポップアップと同じ部品（検索・区分のレール・最近使った・
+/// 広場の絵文字）で1つ選ぶ（2026-12-02、以前は固定の6種だけのメニュー）。返すのは保存形式
+/// （[reactionKeyFor]。標準は絵文字の文字、広場の絵文字は`:名前:`）。選ばれなければnull。
+/// 長押しメニューの「リアクション」と、リアクション行の＋ボタン双方から使う。
 Future<String?> _pickReactionEmoji(
   BuildContext context,
   Offset globalPosition,
-) {
-  return showAnchoredMenu<String>(
-    context: context,
-    position: _menuPosition(context, globalPosition),
-    items: [
-      PopupMenuItem<String>(
-        // 絵文字は改行させず1行に並べる（2026-11-14、以前はWrapで、メニューの最大幅に
-        // 収まらず最後の1つが2行目に落ちていた）。左右の余白を詰め、それでも幅が足りない
-        // 位置（画面端など）では、はみ出さず縮小して1行に収める。
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final emoji in kReactionEmojis)
-                InkWell(
-                  onTap: () => Navigator.of(context).pop(emoji),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Text(emoji, style: const TextStyle(fontSize: 22)),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    ],
+  Map<String, String> customEmojis,
+) async {
+  String? key;
+  await showStickerPickerPopup(
+    context,
+    anchorRect: Rect.fromPoints(globalPosition, globalPosition),
+    customEmojis: customEmojis,
+    emojiOnly: true,
+    onEmojiSelected: (name) => key = reactionKeyFor(name, customEmojis),
   );
+  return key;
+}
+
+/// リアクションの絵。広場の絵文字（`:名前:`）は画像、それ以外は文字。
+class _ReactionGlyph extends StatelessWidget {
+  const _ReactionGlyph({
+    required this.emoji,
+    required this.customEmojis,
+    this.size = 12,
+    this.color,
+  });
+
+  final String emoji;
+  final Map<String, String> customEmojis;
+  final double size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = customReactionName(emoji);
+    final path = name == null ? null : customEmojis[name];
+    if (path != null) {
+      return CustomEmojiImage(path: path, size: size + 4);
+    }
+    return Text(
+      emoji,
+      style: TextStyle(fontSize: size, color: color),
+    );
+  }
 }
 
 /// 返信先ジャンプ/ピン留めジャンプの着地先だと分かるよう、一瞬だけ左右に
@@ -9311,6 +9334,7 @@ class _JumpHighlightShakeState extends State<_JumpHighlightShake>
 /// 必要があるため`StatefulWidget`化した）。
 class _MessageBubbleTapArea extends StatefulWidget {
   const _MessageBubbleTapArea({
+    this.customEmojis = const {},
     required this.child,
     required this.canSelect,
     required this.strings,
@@ -9337,6 +9361,7 @@ class _MessageBubbleTapArea extends StatefulWidget {
   final VoidCallback? onEdit;
   final VoidCallback? onUnsend;
   final void Function(String emoji)? onReact;
+  final Map<String, String> customEmojis;
 
   /// このメッセージが現在ピン留めされているかどうか。長押しメニューの
   /// 「ピン留め」/「ピン留め解除」表示切り替えに使う（2026-08-30追加）。
@@ -9382,6 +9407,7 @@ class _MessageBubbleTapAreaState extends State<_MessageBubbleTapArea> {
   final _highlightIndex = ValueNotifier<int>(-1);
   TransitionedOverlayHandle? _overlay;
   DragMenuGeometry? _dragMenuGeometry;
+  Offset? _pressStart;
   List<({_MessageMenuAction action, String label, IconData icon})>
   _dragMenuItems = const [];
 
@@ -9514,6 +9540,7 @@ class _MessageBubbleTapAreaState extends State<_MessageBubbleTapArea> {
         final emoji = await _pickReactionEmoji(
           context,
           _reactionAnchorBelowBubble(context) ?? globalPosition,
+          widget.customEmojis,
         );
         if (emoji != null) widget.onReact?.call(emoji);
       case _MessageMenuAction.pin:
@@ -9547,31 +9574,15 @@ class _MessageBubbleTapAreaState extends State<_MessageBubbleTapArea> {
     return Offset(rect.left, rect.bottom + 4);
   }
 
-  /// 右クリック用、従来通りのクリック選択メニュー（変更なし）。
-  Future<void> _openMenu(BuildContext context, Offset globalPosition) async {
-    final items = _buildMenuItems();
-    final action = await showAnchoredMenu<_MessageMenuAction>(
-      context: context,
-      position: _menuPosition(context, globalPosition),
-      items: [
-        for (final item in items)
-          PopupMenuItem(
-            value: item.action,
-            child: Row(
-              children: [
-                Icon(item.icon, size: 20),
-                const SizedBox(width: 12),
-                Flexible(child: Text(item.label)),
-              ],
-            ),
-          ),
-      ],
-    );
-    if (!context.mounted) return;
-    await _handleAction(context, action, globalPosition);
-  }
-
-  void _onLongPressStart(BuildContext context, LongPressStartDetails details) {
+  /// 長押し・右クリックのメニューを開く。「プルダウン」と同じ操作（2026-12-02）: 押したまま項目へ
+  /// なぞって離すと選べる。ほとんど動かさずに離した時、項目の外で離した時は開いたままになり、
+  /// 項目をタップして選ぶ。外側をタップすると閉じる。右クリックは、カーソルの位置から下へ開く。
+  void _openDragMenu(
+    BuildContext context,
+    Offset globalPosition, {
+    bool atPointer = false,
+  }) {
+    _pressStart = globalPosition;
     final items = _buildMenuItems();
     final brightness = Theme.of(context).brightness;
     // 他のポップアップ（アルバム・＋ボタン・語らいの長押しメニュー）と同じ、UIスタイルに
@@ -9611,14 +9622,13 @@ class _MessageBubbleTapAreaState extends State<_MessageBubbleTapArea> {
     // _onPointerDown）と同じく、押した座標より少し上に離して表示する
     // （2026-08-11変更）。
     const screenPad = 8.0;
-    final left = details.globalPosition.dx.clamp(
+    final left = globalPosition.dx.clamp(
       screenPad,
       screenSize.width - menuWidth - screenPad,
     );
-    final top = (details.globalPosition.dy - menuHeight - 8).clamp(
-      screenPad,
-      screenSize.height - menuHeight - screenPad,
-    );
+    final top =
+        (atPointer ? globalPosition.dy : globalPosition.dy - menuHeight - 8)
+            .clamp(screenPad, screenSize.height - menuHeight - screenPad);
 
     // 当たり判定は、項目が並ぶ内側の領域だけで取る。
     final geometry = DragMenuGeometry(
@@ -9637,7 +9647,13 @@ class _MessageBubbleTapAreaState extends State<_MessageBubbleTapArea> {
         children: [
           // メニュー表示中、下のメッセージ一覧が誤って反応しないようにする
           // バリア（showMenuのルートが持つ効果に近づける）。
-          const Positioned.fill(child: ColoredBox(color: Colors.transparent)),
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _removeOverlay,
+              child: const ColoredBox(color: Colors.transparent),
+            ),
+          ),
           Positioned(
             left: left,
             top: top,
@@ -9656,28 +9672,41 @@ class _MessageBubbleTapAreaState extends State<_MessageBubbleTapArea> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       for (var i = 0; i < items.length; i++)
-                        Container(
-                          height: kDragMenuItemHeight,
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(8),
-                            color: i == highlighted
-                                ? accent.withValues(alpha: 0.18)
-                                : Colors.transparent,
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(items[i].icon, color: foreground),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  items[i].label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: textStyle.copyWith(color: foreground),
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            _removeOverlay();
+                            _handleAction(
+                              context,
+                              items[i].action,
+                              globalPosition,
+                            );
+                          },
+                          child: Container(
+                            height: kDragMenuItemHeight,
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              color: i == highlighted
+                                  ? accent.withValues(alpha: 0.18)
+                                  : Colors.transparent,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(items[i].icon, color: foreground),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    items[i].label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: textStyle.copyWith(
+                                      color: foreground,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                     ],
@@ -9700,10 +9729,18 @@ class _MessageBubbleTapAreaState extends State<_MessageBubbleTapArea> {
   void _onLongPressEnd(BuildContext context, LongPressEndDetails details) {
     final geometry = _dragMenuGeometry;
     final items = _dragMenuItems;
-    _removeOverlay();
     if (geometry == null) return;
+    final start = _pressStart;
+    // ほとんど動かさずに離した時は、開いたままにして、項目のタップを待つ。
+    if (start != null && (details.globalPosition - start).distance < 12) {
+      _highlightIndex.value = -1;
+      return;
+    }
     final index = geometry.hitTest(details.globalPosition);
+    _highlightIndex.value = -1;
+    // 項目の外で離した時も、開いたままにする。
     if (index < 0) return;
+    _removeOverlay();
     _handleAction(context, items[index].action, details.globalPosition);
   }
 
@@ -9711,12 +9748,13 @@ class _MessageBubbleTapAreaState extends State<_MessageBubbleTapArea> {
   Widget build(BuildContext context) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onLongPressStart: (details) => _onLongPressStart(context, details),
+      onLongPressStart: (details) =>
+          _openDragMenu(context, details.globalPosition, atPointer: true),
       onLongPressMoveUpdate: _onLongPressMoveUpdate,
       onLongPressEnd: (details) => _onLongPressEnd(context, details),
       onLongPressCancel: _removeOverlay,
       onSecondaryTapDown: (details) =>
-          _openMenu(context, details.globalPosition),
+          _openDragMenu(context, details.globalPosition, atPointer: true),
       child: widget.child,
     );
   }

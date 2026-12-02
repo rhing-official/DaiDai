@@ -143,6 +143,13 @@ export {
   deleteBot,
   rotateBotToken,
 } from "./botFunctions";
+export {
+  adminUnpublishPlaza,
+  removeGroupMember,
+  setGroupPublic,
+  syncPublicPlaza,
+  unbanGroupMember,
+} from "./publicPlazaFunctions";
 import {
   type SkippedTarget,
   classifyTarget,
@@ -680,6 +687,16 @@ async function notifyAndLeaveGroups(
         .get();
       for (const board of boards.docs) {
         await writer.update(board.ref, {
+          memberIds: FieldValue.arrayRemove(userId),
+        });
+      }
+      // お触れ・内お触れからも外す（2026-12-02）。
+      const notices = await group.ref
+        .collection("notices")
+        .where("memberIds", "array-contains", userId)
+        .get();
+      for (const notice of notices.docs) {
+        await writer.update(notice.ref, {
           memberIds: FieldValue.arrayRemove(userId),
         });
       }
@@ -5004,6 +5021,10 @@ async function isBlockedBy(
   return doc.exists;
 }
 
+/** お触れを、寄合と同じ仕組み（未読・ミュート・閲覧中・通知のディープリンク）で扱う為の、
+ * `roomId`の印（2026-12-02）。クライアントの`kNoticeNoteRoomPrefix`と同じ値。 */
+const NOTICE_ROOM_PREFIX = "notice:";
+
 /**
  * 広場の寄合のメッセージの宛先。内寄合（`isPrivate`）なら、その寄合の`memberIds`だけ
  * （広場のメンバーとの積）。普通の寄合は広場の全員（2026-12-02）。
@@ -5013,6 +5034,17 @@ async function groupRoomAudience(
   roomId: string,
   groupMemberIds: string[],
 ): Promise<string[]> {
+  // お触れ（`notice:`＋お触れのid）。内お触れは、そのお触れの`memberIds`だけ（2026-12-02）。
+  if (roomId.startsWith(NOTICE_ROOM_PREFIX)) {
+    const noticeDoc = await db
+      .doc(`groups/${groupId}/notices/${roomId.substring(NOTICE_ROOM_PREFIX.length)}`)
+      .get();
+    const notice = noticeDoc.data();
+    if (!notice) return [];
+    if (notice.isPrivate !== true) return groupMemberIds;
+    const noticeMembers = new Set<string>(notice.memberIds ?? []);
+    return groupMemberIds.filter((id) => noticeMembers.has(id));
+  }
   const roomDoc = await db.doc(`groups/${groupId}/rooms/${roomId}`).get();
   const room = roomDoc.data();
   if (!room || room.isPrivate !== true) return groupMemberIds;
@@ -5026,8 +5058,11 @@ async function sendMessageNotification(params: {
   roomId: string;
   messageId: string;
   message: FirebaseFirestore.DocumentData;
+  /** お触れの投稿の時の、お触れの名前（本文の先頭に付ける、2026-12-02）。 */
+  noticeName?: string;
 }): Promise<void> {
-  const { isDm, conversationId, roomId, messageId, message } = params;
+  const { isDm, conversationId, roomId, messageId, message, noticeName } =
+    params;
   if (message.silent === true) return;
   if (
     message.contentType === "call" ||
@@ -5157,12 +5192,16 @@ async function sendMessageNotification(params: {
   // 一対では、AI連携の投稿の通知の題も持ち主の呼び名にする（BOT名ではなく）。
   const dmAssistantTitle = isDm && botName !== null && botLabel !== botName;
   if (dmAssistantTitle) title = botLabel!;
-  const body =
+  const baseBody =
     dmAssistantTitle
       ? preview.body
       : botName !== null
       ? `${botLabel}: ${preview.body}`
       : withSenderName(preview.body, senderNamePrefix);
+  const body =
+    noticeName !== undefined && noticeName !== ""
+      ? `【${noticeName}】${baseBody}`
+      : baseBody;
   // 送信時刻（epoch ms）。Androidは端末側で表示時点の日時と比べて整形する
   // （日付・年の出し分け）。Webは自動表示のためここで日本時間の時刻を付ける。
   const sentAtMs: number =
@@ -5378,7 +5417,11 @@ export const joinGroup = onCall(
     const groupRef = db.doc(`groups/${groupId}`);
     const groupDoc = await groupRef.get();
     if (!groupDoc.exists) throw new HttpsError("not-found", "広場が見つかりません");
-    const decision = decideJoin(groupDoc.data()!, uid);
+    const banDoc = await groupRef.collection("bans").doc(uid).get();
+    const decision = decideJoin(groupDoc.data()!, uid, banDoc.exists);
+    if (decision === "banned") {
+      throw new HttpsError("permission-denied", "この広場には参加できません");
+    }
     if (decision === "denied") {
       throw new HttpsError(
         "failed-precondition",
@@ -5387,11 +5430,13 @@ export const joinGroup = onCall(
     }
     if (decision === "already-member") return { joined: false };
 
-    const [roomsSnapshot, rolesSnapshot, boardsSnapshot] = await Promise.all([
-      groupRef.collection("rooms").get(),
-      groupRef.collection("roles").get(),
-      groupRef.collection("boards").get(),
-    ]);
+    const [roomsSnapshot, rolesSnapshot, boardsSnapshot, noticesSnapshot] =
+      await Promise.all([
+        groupRef.collection("rooms").get(),
+        groupRef.collection("roles").get(),
+        groupRef.collection("boards").get(),
+        groupRef.collection("notices").get(),
+      ]);
     const permissions = newMemberPermissions(
       rolesSnapshot.docs.map((d) => d.data()),
     );
@@ -5412,6 +5457,11 @@ export const joinGroup = onCall(
     for (const board of boardsSnapshot.docs) {
       if (board.data().isPrivate === true) continue;
       batch.update(board.ref, { memberIds: FieldValue.arrayUnion(uid) });
+    }
+    // お触れ（公開）は広場の全員が見られる。内お触れは個別指定なので足さない（2026-12-02）。
+    for (const notice of noticesSnapshot.docs) {
+      if (notice.data().isPrivate === true) continue;
+      batch.update(notice.ref, { memberIds: FieldValue.arrayUnion(uid) });
     }
     const requestRef = groupRef.collection("joinRequests").doc(uid);
     const requestDoc = await requestRef.get();
@@ -5825,13 +5875,6 @@ async function dispatchScheduledMessage(
         : roomSnap.data()?.memberIds ?? null,
     conversationExists: convSnap.exists,
     roomExists: roomSnap.exists,
-    announceOnly: scope === "group" && roomSnap.data()?.announceOnly === true,
-    senderCanPost:
-      scope === "group" &&
-      (convSnap.data()?.ownerId === senderId ||
-        (convSnap.data()?.memberPermissions?.[senderId as string] ?? []).some(
-          (p: string) => p === "manageRooms" || p === "postAnnouncements",
-        )),
   });
   if (failure) {
     await fail(failure);
@@ -6135,6 +6178,42 @@ export const onGroupMessageCreated = onDocumentCreated(
 );
 
 /**
+ * お触れに投稿された時の、通知と未読の加算（2026-12-02）。お触れは寄合の一種ではないが、
+ * 寄合と同じ仕組み（未読・ミュート・閲覧中・通知のディープリンク）を使えるよう、`roomId`に
+ * `notice:`＋お触れのidを渡す。宛先は、お触れを見られる人（内お触れは、その人だけ）。
+ */
+export const onNoticePostCreated = onDocumentCreated(
+  {
+    document: "groups/{groupId}/notices/{noticeId}/posts/{postId}",
+    region: "asia-northeast1",
+  },
+  async (event) => {
+    const message = event.data?.data();
+    if (!message) return;
+    const { groupId, noticeId, postId } = event.params;
+    const noticeDoc = await db.doc(`groups/${groupId}/notices/${noticeId}`).get();
+    const noticeName = (noticeDoc.data()?.name as string | undefined) ?? "";
+    const roomId = `${NOTICE_ROOM_PREFIX}${noticeId}`;
+    await Promise.all([
+      sendMessageNotification({
+        isDm: false,
+        conversationId: groupId,
+        roomId,
+        messageId: postId,
+        message,
+        noticeName,
+      }),
+      incrementUnreadCounts({
+        isDm: false,
+        conversationId: groupId,
+        roomId,
+        message,
+      }),
+    ]);
+  },
+);
+
+/**
  * メッセージが削除された（送信取消など）時に、出ている通知を閉じる合図を、送信者以外の
  * 参加者の端末（Android・Web）へ送る（2026-11-15）。データだけのFCMで、端末側
  * （`lib/push_notifications.dart`・`web/firebase-messaging-sw.js`）が`messageId`で通知を
@@ -6379,6 +6458,9 @@ export const onGroupDeletedCleanBoards = onDocumentDeleted(
   async (event) => {
     await db.recursiveDelete(
       db.collection("groups").doc(event.params.groupId).collection("boards"),
+    );
+    await db.recursiveDelete(
+      db.collection("groups").doc(event.params.groupId).collection("notices"),
     );
   },
 );
@@ -8185,7 +8267,8 @@ export const submitReport = onCall(
         throw new HttpsError("not-found", "広場が見つかりません");
       }
       const memberIds: string[] = g.memberIds ?? [];
-      if (!memberIds.includes(reporterId)) {
+      // 公開の広場は、参加前の住人も通報できる（2026-12-02、一覧で見つけた広場）。
+      if (g.isPublic !== true && !memberIds.includes(reporterId)) {
         throw new HttpsError("permission-denied", "参加している広場だけ通報できます");
       }
       if (g.ownerId === reporterId) {

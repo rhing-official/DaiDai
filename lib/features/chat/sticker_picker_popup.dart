@@ -1,13 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../models/app_ui_style.dart';
 import '../../models/sticker.dart';
-import '../../providers/app_ui_style_provider.dart';
-import '../../theme/chalk/chalk_paint.dart';
 import '../../widgets/transitioned_overlay.dart';
+import 'sticker_panel_surface.dart';
 import 'sticker_picker_content.dart';
 
 /// デスクトップ幅（`kTalksSplitBreakpoint`以上）でのぺったん送信アイコン
@@ -28,35 +25,34 @@ Future<Sticker?> showStickerPickerPopup(
   String? conversationKey,
   Map<String, String> customEmojis = const {},
   void Function(String name)? onEmojiSelected,
+  bool emojiOnly = false,
 }) {
   final overlayBox =
       Overlay.of(context).context.findRenderObject()! as RenderBox;
   final screenSize = overlayBox.size;
-  final colorScheme = Theme.of(context).colorScheme;
-  // 劇画UIでは、黒いパネルではなく劇画の背景色（アクセント）で表示する（2026-10-29）。
-  final isGekiga =
-      ProviderScope.containerOf(
-        context,
-        listen: false,
-      ).read(appUiStyleProvider) ==
-      AppUiStyle.gekiga;
-  final isChalk =
-      ProviderScope.containerOf(
-        context,
-        listen: false,
-      ).read(appUiStyleProvider) ==
-      AppUiStyle.chalk;
 
   const panelWidth = 360.0;
   const panelHeight = 420.0;
   const screenPad = 8.0;
   // 右下の「最新へジャンプ」ボタンに重ならないよう、右端をその分だけ左へずらす。
   const jumpButtonClearance = 64.0;
-  final left = (anchorRect.right - panelWidth - jumpButtonClearance).clamp(
+  // 絵文字だけの時（リアクション）は、押した位置の左端から開く（ぺったんの送信アイコンは、
+  // 右端をそろえて左へ開く）。
+  final rawLeft = emojiOnly
+      ? anchorRect.left
+      : anchorRect.right - panelWidth - jumpButtonClearance;
+  final left = rawLeft.clamp(
     screenPad,
     screenSize.width - panelWidth - screenPad,
   );
-  final top = (anchorRect.top - panelHeight - 8).clamp(
+  // 絵文字だけの時（リアクション）は、メッセージの下へ出す。
+  // 下に収まらなければ、上へ出す。
+  final fitsBelow =
+      anchorRect.bottom + 8 + panelHeight <= screenSize.height - 8;
+  final rawTop = emojiOnly
+      ? (fitsBelow ? anchorRect.bottom + 8 : anchorRect.top - panelHeight - 8)
+      : anchorRect.top - panelHeight - 8;
+  final top = rawTop.clamp(
     screenPad,
     screenSize.height - panelHeight - screenPad,
   );
@@ -94,24 +90,11 @@ Future<Sticker?> showStickerPickerPopup(
           top: top,
           width: panelWidth,
           height: panelHeight,
-          child: Material(
-            color: isGekiga
-                ? colorScheme.surface
-                : colorScheme.surfaceContainer,
-            elevation: isChalk ? 0 : 8,
-            shadowColor: colorScheme.shadow,
-            borderRadius: isChalk
-                ? null
-                : const BorderRadius.all(Radius.circular(12)),
-            shape: isChalk
-                ? ChalkShapeBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    color: colorScheme.onSurface,
-                  )
-                : null,
-            clipBehavior: Clip.antiAlias,
+          child: StickerPanelSurface(
+            expand: true,
             child: StickerPickerContent(
               railAxis: Axis.vertical,
+              emojiOnly: emojiOnly,
               initialPackId: initialPackId,
               conversationKey: conversationKey,
               customEmojis: customEmojis,

@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import '../../models/app_user.dart';
 import '../../models/direct_message.dart';
 import '../../models/group.dart';
+import '../../providers/chat_navigation_providers.dart';
 import '../../providers/repository_providers.dart';
 import '../../utils/notification_target.dart';
 import '../../utils/open_conversation.dart';
@@ -116,6 +117,14 @@ class _NotificationChatOpenerState
         return;
       }
       ref.read(backStackControllerProvider).bypassGuardsBriefly();
+      // お触れの通知（`roomId`が`notice:`＋お触れのid）は、広場を開いた後、そのお触れを選ぶ
+      // （2026-12-02）。寄合ではないので、寄合としては開かない。
+      final noticeRoomId = widget.roomId;
+      if (noticeRoomId != null && noticeRoomId.startsWith('notice:')) {
+        ref
+            .read(pendingNoticeIdProvider.notifier)
+            .set(noticeRoomId.substring('notice:'.length));
+      }
       await openGroupInTalks(
         ref,
         resolved.group,

@@ -23,7 +23,12 @@ import '../../widgets/ring_list_scope.dart';
 import '../../widgets/unread_badge.dart';
 import 'call_presence_mark.dart';
 import 'room_list_pane.dart'
-    show BoardListEntry, RoomListEntry, promptForRoomName;
+    show
+        BoardListEntry,
+        NoticeListEntry,
+        RoomListEntry,
+        orderedByIds,
+        promptForRoomName;
 import '../../widgets/press_drag_menu.dart';
 
 /// 狭い画面（縦表示）のチャット画面上部に表示する、寄合の一覧タブバー
@@ -69,7 +74,10 @@ class RoomTabBar extends ConsumerStatefulWidget {
     this.onPromptCreateRoom,
     this.onPromptCreateNotice,
     this.privateRoomIds = const {},
-    this.noticeRoomIds = const {},
+    this.notices = const [],
+    this.selectedNoticeId,
+    this.onSelectNotice,
+    this.itemOrder = const [],
     this.onCreateBoard,
     this.boards = const [],
     this.selectedBoardId,
@@ -99,8 +107,13 @@ class RoomTabBar extends ConsumerStatefulWidget {
   /// 内寄合の寄合id。名前の左端に、鍵を出す（2026-12-02）。
   final Set<String> privateRoomIds;
 
-  /// お触れの寄合id。アイコンを吹き出しから拡声器にする（2026-12-02）。
-  final Set<String> noticeRoomIds;
+  /// 談論の後ろに並べるお触れ（2026-12-02追加、寄合の一種ではない独立した機能）。
+  final List<NoticeListEntry> notices;
+  final String? selectedNoticeId;
+  final void Function(NoticeListEntry notice)? onSelectNotice;
+
+  /// 寄合・談論・お触れを、種別をまたいで並べた順（項目id、2026-12-02）。寄合一覧と同じ並びにする。
+  final List<String> itemOrder;
 
   /// 談論を作る（2026-12-02追加）。非nullなら、追加セルで寄合か談論かを選べる
   /// （`RoomListPane.onCreateBoard`と同じ）。
@@ -239,21 +252,41 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
   static const _autoScrollTickInterval = Duration(milliseconds: 16);
 
   static const _boardPrefix = 'board:';
+  static const _noticePrefix = 'notice:';
 
   /// 寄合と談論を、同じ型の項目にして並べる（談論の項目idは'board:' + 談論のid、2026-12-02）。
-  List<RoomListEntry> get _items => [
-    ...widget.rooms,
-    for (final b in widget.boards)
-      (roomId: '$_boardPrefix${b.boardId}', name: b.name, unreadCount: 0),
-  ];
+  List<RoomListEntry> get _items => orderedByIds<RoomListEntry>(
+    [
+      ...widget.rooms,
+      for (final b in widget.boards)
+        (roomId: '$_boardPrefix${b.boardId}', name: b.name, unreadCount: 0),
+      for (final n in widget.notices)
+        (
+          roomId: '$_noticePrefix${n.noticeId}',
+          name: n.name,
+          unreadCount: n.unreadCount,
+        ),
+    ],
+    widget.itemOrder,
+    (e) => e.roomId,
+  );
 
   bool _isBoardItem(RoomListEntry room) => room.roomId.startsWith(_boardPrefix);
+
+  bool _isNoticeItem(RoomListEntry room) =>
+      room.roomId.startsWith(_noticePrefix);
+
+  bool _isPrivateNoticeItem(RoomListEntry room) => widget.notices.any(
+    (n) => n.isPrivate && '$_noticePrefix${n.noticeId}' == room.roomId,
+  );
 
   bool _isPrivateBoardItem(RoomListEntry room) => widget.boards.any(
     (b) => b.isPrivate && '$_boardPrefix${b.boardId}' == room.roomId,
   );
 
-  String get _selectedItemId => widget.selectedBoardId != null
+  String get _selectedItemId => widget.selectedNoticeId != null
+      ? '$_noticePrefix${widget.selectedNoticeId}'
+      : widget.selectedBoardId != null
       ? '$_boardPrefix${widget.selectedBoardId}'
       : widget.selectedRoomId;
 
@@ -261,7 +294,11 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
 
   /// 項目が選ばれた時。談論は[RoomTabBar.onSelectBoard]、寄合は[RoomTabBar.onSelectRoom]へ。
   void _selectItem(RoomListEntry room) {
-    if (_isBoardItem(room)) {
+    if (_isNoticeItem(room)) {
+      final id = room.roomId.substring(_noticePrefix.length);
+      final notice = widget.notices.where((n) => n.noticeId == id).firstOrNull;
+      if (notice != null) widget.onSelectNotice?.call(notice);
+    } else if (_isBoardItem(room)) {
       final id = room.roomId.substring(_boardPrefix.length);
       final board = widget.boards.where((b) => b.boardId == id).firstOrNull;
       if (board != null) widget.onSelectBoard?.call(board);
@@ -274,15 +311,18 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
   /// 小さな丸を重ねる（幅を取らない）。
   Widget _leadingIcon(RoomListEntry room, Color color) {
     final isBoard = _isBoardItem(room);
+    final isNotice = _isNoticeItem(room);
     return PrivateMarkIcon(
-      icon: isBoard
-          ? Icons.view_kanban_outlined
-          : widget.noticeRoomIds.contains(room.roomId)
+      icon: isNotice
           ? Icons.campaign_outlined
+          : isBoard
+          ? Icons.view_kanban_outlined
           : Icons.chat_bubble_outline,
       size: 16,
       color: color,
-      isPrivate: isBoard
+      isPrivate: isNotice
+          ? _isPrivateNoticeItem(room)
+          : isBoard
           ? _isPrivateBoardItem(room)
           : widget.privateRoomIds.contains(room.roomId),
     );
@@ -323,7 +363,9 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
   /// 見積りを変えないよう幅は消費せず、`Stack`で重ねるだけにする
   /// （2026-10-04追加）。選択中の寄合は常に既読のため出さない。
   Widget _withUnreadBadge(RoomListEntry room, bool selected, Widget label) {
-    final conversationId = _isBoardItem(room) ? null : widget.conversationId;
+    final conversationId = _isBoardItem(room) || _isNoticeItem(room)
+        ? null
+        : widget.conversationId;
     final showUnread = !selected && room.unreadCount > 0;
     if (!showUnread && conversationId == null) return label;
     return Stack(

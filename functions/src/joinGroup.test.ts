@@ -29,3 +29,14 @@ test("新規メンバーの権限は基準ロールのもの", () => {
   );
   assert.deepEqual(newMemberPermissions([]), []);
 });
+
+test("BANされた住人は、自由参加の広場にも参加できない", () => {
+  assert.equal(
+    decideJoin({ memberIds: [], requiresApproval: false }, "u1", true),
+    "banned",
+  );
+  assert.equal(
+    decideJoin({ memberIds: [], requiresApproval: false }, "u1", false),
+    "join",
+  );
+});

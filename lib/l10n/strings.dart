@@ -682,6 +682,8 @@ class Strings {
     required this.emojiNameLabel,
     required this.emojiSectionGroup,
     required this.emojiSectionStandard,
+    required this.emojiSectionRecent,
+    required this.emojiGroupNames,
     required this.emojiSearchHint,
     required this.emojiPickerEmpty,
     required this.emojiNameHelp,
@@ -2230,6 +2232,10 @@ class Strings {
   final String emojiNameLabel;
   final String emojiSectionGroup;
   final String emojiSectionStandard;
+  final String emojiSectionRecent;
+
+  /// Unicodeの9グループの名前（`EmojiGroup`の順）。
+  final List<String> emojiGroupNames;
   final String emojiSearchHint;
   final String emojiPickerEmpty;
   final String emojiNameHelp;
@@ -3915,7 +3921,8 @@ class Strings {
       'managePermissions' => '権限の管理',
       'playBgm' => '通話にBGMを流す',
       'manageEmojis' => '絵文字の作成・管理',
-      'postAnnouncements' => 'お触れへの投稿',
+      'manageNotices' => 'お触れの管理',
+      'postNotices' => 'お触れへの投稿',
       'manageBoards' => '談論の管理',
       'editProfileCard' => 'プロフィールカードの編集',
       _ => permission,
@@ -3928,6 +3935,18 @@ class Strings {
     emojiNameLabel: '名前',
     emojiSectionGroup: 'この広場',
     emojiSectionStandard: '標準',
+    emojiSectionRecent: '最近使った絵文字',
+    emojiGroupNames: [
+      '顔と感情',
+      '人と体',
+      '動物と自然',
+      '食べ物と飲み物',
+      '旅行と場所',
+      '活動',
+      '物',
+      '記号',
+      '旗',
+    ],
     emojiSearchHint: '絵文字を検索',
     emojiPickerEmpty: '該当する絵文字が有りません',
     emojiNameHelp: '2〜32文字。本文では:名前:と書きます',
@@ -5503,7 +5522,8 @@ class Strings {
       'editProfileCard' => 'Edit the profile card',
       'playBgm' => 'Play background music in calls',
       'manageEmojis' => 'Create and manage emoji',
-      'postAnnouncements' => 'Post in Notice Rooms',
+      'manageNotices' => 'Manage Notice Rooms',
+      'postNotices' => 'Post in Notice Rooms',
       'manageBoards' => 'Manage Project Boards',
       _ => permission,
     },
@@ -5515,6 +5535,18 @@ class Strings {
     emojiNameLabel: 'Name',
     emojiSectionGroup: 'This plaza',
     emojiSectionStandard: 'Standard',
+    emojiSectionRecent: 'Recently used',
+    emojiGroupNames: [
+      'Smileys & emotion',
+      'People & body',
+      'Animals & nature',
+      'Food & drink',
+      'Travel & places',
+      'Activities',
+      'Objects',
+      'Symbols',
+      'Flags',
+    ],
     emojiSearchHint: 'Search emoji',
     emojiPickerEmpty: 'No matching emoji',
     emojiNameHelp: '2–32 characters. Write :name: in a message',

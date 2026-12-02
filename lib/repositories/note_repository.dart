@@ -13,6 +13,15 @@ import '../models/note_stroke.dart';
 /// リアルタイム反映は[appendNoteOp]/[watchNoteOpsSince]による操作ログ
 /// （`notes/{noteId}/ops`）経由で行う（`note_pane_view.dart`参照）。
 /// [pruneNoteOpsUpTo]はチェックポイント確定後に古い操作ログを間引く。
+/// お触れのノートを、寄合のノートと同じ部品（[NoteRepository]・`NotePaneView`・
+/// `showNotePopup`）で扱う為の、`roomId`の印（2026-12-02）。お触れのidに付けて渡す。
+const kNoticeNoteRoomPrefix = 'notice:';
+
+String noticeNoteRoomId(String noticeId) => '$kNoticeNoteRoomPrefix$noticeId';
+
+bool isNoticeNoteRoomId(String roomId) =>
+    roomId.startsWith(kNoticeNoteRoomPrefix);
+
 abstract class NoteRepository {
   Stream<List<Note>> watchNotes({
     required bool isDm,
@@ -190,6 +199,17 @@ class FirestoreNoteRepository implements NoteRepository {
     required String conversationId,
     required String roomId,
   }) {
+    // お触れのノート（2026-12-02）。`roomId`が[kNoticeNoteRoomPrefix]で始まる時は、寄合ではなく
+    // お触れ（`groups/{id}/notices/{noticeId}/notes`）に置く。寄合のidはFirestoreの自動idで
+    // コロンを含まないので、混ざらない。
+    if (!isDm && isNoticeNoteRoomId(roomId)) {
+      return _firestore
+          .collection('groups')
+          .doc(conversationId)
+          .collection('notices')
+          .doc(roomId.substring(kNoticeNoteRoomPrefix.length))
+          .collection('notes');
+    }
     return _roomsCollection(
       isDm,
       conversationId,

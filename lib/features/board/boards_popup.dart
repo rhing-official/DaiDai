@@ -180,7 +180,7 @@ Future<T?> showBoardDialog<T>(
   );
 }
 
-Future<String?> _promptText(
+Future<String?> promptBoardText(
   BuildContext context, {
   required bool isGlass,
   required BoardStrings s,
@@ -214,7 +214,7 @@ Future<String?> _promptText(
   );
 }
 
-Future<bool> _confirmDelete(
+Future<bool> confirmBoardDelete(
   BuildContext context, {
   required bool isGlass,
   required BoardStrings s,
@@ -853,7 +853,7 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
 
   Future<void> _addCard(String columnId, List<BoardCard> all) async {
     final s = ref.read(boardStringsProvider);
-    final title = await _promptText(
+    final title = await promptBoardText(
       context,
       isGlass: _isGlass,
       s: s,
@@ -908,7 +908,7 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
 
   Future<void> _addColumn() async {
     final s = ref.read(boardStringsProvider);
-    final name = await _promptText(
+    final name = await promptBoardText(
       context,
       isGlass: _isGlass,
       s: s,
@@ -948,7 +948,7 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
     if (i < 0) return;
     switch (action) {
       case 'rename':
-        final name = await _promptText(
+        final name = await promptBoardText(
           context,
           isGlass: _isGlass,
           s: s,
@@ -965,7 +965,7 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
           ).showSnackBar(SnackBar(content: Text(s.lastColumnCannotDelete)));
           return;
         }
-        final ok = await _confirmDelete(
+        final ok = await confirmBoardDelete(
           context,
           isGlass: _isGlass,
           s: s,
@@ -1043,7 +1043,7 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
     final (repo, isDm, parentId, boardId) = _repo;
     switch (action) {
       case 'rename':
-        final name = await _promptText(
+        final name = await promptBoardText(
           context,
           isGlass: _isGlass,
           s: s,
@@ -1095,7 +1095,7 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
           memberIds: {...selected, board.createdBy}.toList(),
         );
       case 'delete':
-        final ok = await _confirmDelete(
+        final ok = await confirmBoardDelete(
           context,
           isGlass: _isGlass,
           s: s,
@@ -2075,7 +2075,7 @@ class BoardCardView extends ConsumerWidget {
                 BoardHeaderIconButton(
                   icon: Icons.delete_outline,
                   onPressed: () async {
-                    final ok = await _confirmDelete(
+                    final ok = await confirmBoardDelete(
                       context,
                       isGlass: isGlass,
                       s: s,

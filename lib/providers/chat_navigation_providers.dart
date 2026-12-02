@@ -57,6 +57,20 @@ class PendingChatFullscreenNotifier extends Notifier<bool> {
   void set(bool value) => state = value;
 }
 
+/// 通知のタップで開くお触れのid（2026-12-02）。広場を開いた後、広場の画面が、一覧にそのお触れが
+/// あれば選択して、nullに戻す。
+class PendingNoticeIdNotifier extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void set(String? value) => state = value;
+}
+
+final pendingNoticeIdProvider =
+    NotifierProvider<PendingNoticeIdNotifier, String?>(
+      PendingNoticeIdNotifier.new,
+    );
+
 final pendingChatFullscreenProvider =
     NotifierProvider<PendingChatFullscreenNotifier, bool>(
       PendingChatFullscreenNotifier.new,
