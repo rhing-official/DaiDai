@@ -716,8 +716,8 @@ class _EditScheduledDialogState extends ConsumerState<_EditScheduledDialog> {
               TextField(
                 controller: _text,
                 enabled: !busy,
-                minLines: 2,
-                maxLines: 8,
+                minLines: 5,
+                maxLines: 5,
                 decoration: InputDecoration(
                   hintText: strings.scheduledEditHint,
                 ),

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/dialog_keyboard_shortcuts.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/strings.dart';
@@ -209,7 +210,8 @@ class _BackgroundPicker extends StatelessWidget {
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setState) {
           final parsed = tryParseHexColor(controller.text);
-          return AlertDialog(
+          return KeyboardAlertDialog(
+            fillWidth: true,
             title: Text(strings.workshopIconBackground),
             content: ClearableTextField(
               controller: controller,

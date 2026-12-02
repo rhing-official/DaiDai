@@ -47,12 +47,13 @@ import '../../utils/auto_dismiss_banner.dart';
 import '../../utils/group_mentions.dart';
 import '../../utils/group_permissions.dart';
 import '../../utils/platform_info.dart';
-import '../../widgets/destructive_label.dart';
 import '../../widgets/gekiga/gekiga_icon_badge.dart';
 import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/glass/glass_icon_badge.dart';
 import '../album/album_pane_view.dart';
 import '../album/album_popup_content.dart';
+import '../../models/board.dart';
+import '../board/boards_popup.dart';
 import '../calendar/calendar_pane_view.dart';
 import '../calendar/calendar_event_detail_dialog.dart';
 import '../calendar/calendar_popup_content.dart';
@@ -69,6 +70,10 @@ import 'dm_settings_popup.dart';
 import 'group_leave_dialog.dart';
 import 'group_role_priority_dialog.dart';
 import 'group_settings_popup.dart';
+import '../../l10n/board_strings.dart';
+import '../../widgets/header_menu_parts.dart';
+import 'private_room_dialogs.dart';
+import 'room_list_pane.dart' show orderedByIds;
 import 'room_tab_bar.dart';
 import 'severance_dialog.dart';
 import '../../providers/group_call_providers.dart';
@@ -88,6 +93,7 @@ enum _GroupMenuAction {
   openGroupSettings,
   roomRolePriority,
   renameRoom,
+  editRoomMembers,
   deleteRoom,
   toggleMute,
   toggleReadReceipts,
@@ -156,6 +162,7 @@ Future<String?> _showRenameRoomDialog(
   final name = await showAppDialog<String>(
     context: context,
     builder: (context) => KeyboardAlertDialog(
+      fillWidth: true,
       title: Text(strings.roomRenameLabel(vocab.textChannel)),
       content: ClearableTextField(
         controller: controller,
@@ -337,6 +344,18 @@ class _DmChatPaneState extends ConsumerState<DmChatPane> {
   /// 狭い画面の`RoomTabBar`から`_switchRoom`で切り替えられる。
   late String _currentRoomId = widget.roomId;
   late String _currentRoomName = widget.roomName;
+
+  /// 寄合タブバーに並べた談論のうち、開いているもの（2026-12-02）。非nullの間は、メッセージ画面の
+  /// 代わりに談論を出す（タブバーは出したまま）。寄合のタブを選ぶと外す。
+  String? _boardId;
+
+  late final Stream<List<Board>> _boardsStream = ref
+      .read(boardRepositoryProvider)
+      .watchBoards(
+        isDm: true,
+        parentId: widget.dm.dmId,
+        userId: widget.currentUser.userId,
+      );
 
   /// この寄合のメッセージ購読・読み込み済みリスト（`ChatRoomMessageCacheEntry`
   /// のdocコメント参照）。[initState]/[_switchRoom]でアタッチし、
@@ -645,9 +664,20 @@ class _DmChatPaneState extends ConsumerState<DmChatPane> {
       roomId,
       (unreadByRoom[roomId] ?? 0) + (otherRoomsUnread == 0 ? totalUnread : 0),
     );
-    final roomTabBarWidget = (!showRoomTabBar || rooms == null)
+    final RoomTabBar Function(List<Board> boards, String? activeBoardId)?
+    roomTabBarBuilder = (!showRoomTabBar || rooms == null)
         ? null
-        : RoomTabBar(
+        : (boards, activeBoardId) => RoomTabBar(
+            boards: [
+              for (final b in orderedByIds(
+                boards,
+                dm.boardOrder,
+                (b) => b.boardId,
+              ))
+                (boardId: b.boardId, name: b.name, isPrivate: b.isPrivate),
+            ],
+            selectedBoardId: activeBoardId,
+            onSelectBoard: (b) => setState(() => _boardId = b.boardId),
             rooms: [
               for (final r in rooms)
                 (
@@ -664,10 +694,26 @@ class _DmChatPaneState extends ConsumerState<DmChatPane> {
                 MediaQuery.paddingOf(context).horizontal,
             textScaler: MediaQuery.textScalerOf(context),
             isGekiga: ref.watch(gekigaBoxedListProvider),
-            onSelectRoom: (room) => _switchRoom(room.roomId, room.name),
+            onSelectRoom: (room) {
+              leaveBoardWithCollapse(ref, _boardId, () {
+                if (!mounted) return;
+                if (_boardId != null) setState(() => _boardId = null);
+                _switchRoom(room.roomId, room.name);
+              });
+            },
             conversationId: dm.dmId,
             onCreateRoom: (name) =>
                 dmRepository.createRoom(dmId: dm.dmId, name: name),
+            onCreateBoard: () => createBoardAndOpen(
+              context,
+              ref,
+              isDm: true,
+              parentId: dm.dmId,
+              currentUser: currentUser,
+              canManage: true,
+              allMemberIds: dm.participants,
+              onCreated: (id) => setState(() => _boardId = id),
+            ),
           );
     final chatScreenCore = ChatScreen(
       key: ValueKey('dm-${dm.dmId}-$roomId'),
@@ -964,6 +1010,13 @@ class _DmChatPaneState extends ConsumerState<DmChatPane> {
           currentUser: currentUser,
           menuAnchorKey: _menuAnchorKey,
         ),
+        _BoardButton(
+          isDm: true,
+          parentId: dm.dmId,
+          currentUser: currentUser,
+          canManage: true,
+          allMemberIds: dm.participants,
+        ),
         TutorialTarget(
           id: TutorialTargetIds.chatCalendarButton,
           child: _CalendarButton(
@@ -1019,35 +1072,45 @@ class _DmChatPaneState extends ConsumerState<DmChatPane> {
       roomId: roomId,
       child: chatScreenCore,
     );
-    if (roomTabBarWidget == null) return chatScreen;
-    // `RoomTabBar`を`ChatScreen`のScaffold.appBarの一部として組み込んでいた
-    // 以前の構成（`ChatScreen.roomTabBar`パラメータ、2026-08-03〜）では、
-    // `ChatScreen`のkeyがroomId込みのため部屋切替のたびに`RoomTabBar`ごと
-    // 作り直されており、指でなぞって寄合を選ぶドラッグ操作の途中でジェス
-    // チャー自体が消滅する問題があった。ここ（`_buildChatScreen`の外側）は
-    // roomId変化ではkeyが変わらず生き続ける為、`RoomTabBar`をこの位置に
-    // 配置することでドラッグ中の部屋切替でも`_RoomTabBarState`が破棄されず、
-    // 連続してなぞり続けられる（2026-09-14変更）。
-    // `ChatScreen`側の`AppBar`は常にステータスバー分の余白を自前で確保する
-    // （`primary: true`が既定）ため、その手前に`RoomTabBar`を独立して置くと
-    // 余白が二重になる。`MediaQuery.removePadding(removeTop: true)`で
-    // `ChatScreen`配下のMediaQuery.padding.topをゼロにし、ステータスバー分の
-    // 余白は`RoomTabBar`自身が内部で確保する（`room_tab_bar.dart`参照）。
-    return Column(
-      children: [
-        roomTabBarWidget,
-        CallPresenceBar(
-          conversationId: dm.dmId,
-          roomIds: {for (final r in rooms ?? const []) r.roomId},
-        ),
-        Expanded(
-          child: MediaQuery.removePadding(
-            context: context,
-            removeTop: true,
-            child: chatScreen,
-          ),
-        ),
-      ],
+    if (roomTabBarBuilder == null) return chatScreen;
+    // 談論（寄合タブバーに並べたもの）を開いている間は、メッセージ画面の代わりに談論を出す
+    // （2026-12-02）。タブバーは出したまま。
+    return StreamBuilder<List<Board>>(
+      stream: _boardsStream,
+      builder: (context, boardSnapshot) {
+        final boards = boardSnapshot.data ?? const <Board>[];
+        final activeBoardId =
+            (_boardId != null && boards.any((b) => b.boardId == _boardId))
+            ? _boardId
+            : null;
+        return Column(
+          children: [
+            roomTabBarBuilder(boards, activeBoardId),
+            CallPresenceBar(
+              conversationId: dm.dmId,
+              roomIds: {for (final r in rooms ?? const []) r.roomId},
+            ),
+            Expanded(
+              child: activeBoardId != null
+                  ? BoardPaneHost(
+                      key: ValueKey('tabbar-board-$activeBoardId'),
+                      boardId: activeBoardId,
+                      isDm: true,
+                      parentId: dm.dmId,
+                      currentUser: currentUser,
+                      canManage: true,
+                      allMemberIds: dm.participants,
+                      onGone: () => setState(() => _boardId = null),
+                    )
+                  : MediaQuery.removePadding(
+                      context: context,
+                      removeTop: true,
+                      child: chatScreen,
+                    ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -1665,6 +1728,58 @@ class _PollButtonState extends ConsumerState<_PollButton> {
   }
 }
 
+/// 談論（プロジェクトボード）のアイコンボタン（2026-12-02追加）。タップで、談論の一覧と
+/// 中身をポップアップで出す（アルバム・ノートと同じ`showAlbumDetailPopup`）。広場・一対
+/// どちらも、単一モード・複数モードのどちらでも同じ入口。
+class _BoardButton extends ConsumerWidget {
+  const _BoardButton({
+    required this.isDm,
+    required this.parentId,
+    required this.currentUser,
+    required this.canManage,
+    required this.allMemberIds,
+  });
+
+  final bool isDm;
+  final String parentId;
+  final AppUser currentUser;
+  final bool canManage;
+  final List<String> allMemberIds;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final uiStyle = ref.watch(appUiStyleProvider);
+    const icon = Icons.view_kanban_outlined;
+    return IconButton(
+      tooltip: '',
+      icon: switch (uiStyle) {
+        AppUiStyle.gekiga => const GekigaIconBadge(
+          icon: icon,
+          size: 32,
+          seed: gekigaToolbarIconSeed,
+        ),
+        AppUiStyle.glass => const GlassIconBadge(
+          icon: icon,
+          size: 32,
+          opaque: true,
+        ),
+        AppUiStyle.block ||
+        AppUiStyle.chalk => const BlockIconBadge(icon: icon),
+        AppUiStyle.flat => FlatIconBadge(icon: icon),
+        AppUiStyle.kinari => KinariIconBadge(icon: icon),
+      },
+      onPressed: () => showBoardsPopup(
+        context,
+        isDm: isDm,
+        parentId: parentId,
+        currentUser: currentUser,
+        canManage: canManage,
+        allMemberIds: allMemberIds,
+      ),
+    );
+  }
+}
+
 /// 共有ノート機能のアイコンボタン（2026-09-06追加）。`_PollButton`と同じ
 /// 「アイコンタップ→真下にポップアップ（一覧＋「＋」で新規作成）」構成だが、
 /// 選ばれた（又は新規作成された）ノートは小さなダイアログではなく、
@@ -1766,54 +1881,7 @@ class _NoteButtonState extends ConsumerState<_NoteButton> {
   }
 }
 
-/// ハンバーガーメニュー等、ボタン直下に開く独自デザインのポップアップ内の
-/// 選択肢1件分。`album_popup_content.dart`の`_AlbumPopupCard`と同じ
-/// `showMenu`＋透明パネル方式を使うハンバーガーメニュー（[_DmMenuButton]/
-/// [_GroupMenuButton]）向けの共通部品（2026-08-31追加、以前はFlutter標準の
-/// `PopupMenuButton`をそのまま使っておりUIスタイル（フラット/劇画/ガラス）に
-/// 一切対応していなかった）。タップすると`Navigator.pop(context, value)`で
-/// メニューを閉じ、選ばれた値を呼び出し元へ返す（`PopupMenuItem`の既定動作と
-/// 同じ）。
-class _MenuTile<T> extends StatelessWidget {
-  const _MenuTile({
-    required this.label,
-    required this.foreground,
-    this.value,
-    this.destructive = false,
-    this.centered = false,
-    this.enabled = true,
-  });
-
-  final String label;
-  final Color foreground;
-  final T? value;
-  final bool destructive;
-
-  /// destructive時のみ有効。trueなら赤ピルを行の中央に置く（既定は左寄せ）。
-  final bool centered;
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) {
-    return Opacity(
-      opacity: enabled ? 1 : 0.4,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: enabled ? () => Navigator.of(context).pop(value) : null,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: destructive
-                ? DestructiveLabel(label, centered: centered)
-                : Text(label, style: TextStyle(color: foreground)),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// [_MenuTile]の区切り線版。
+/// [HeaderMenuTile]の区切り線版。
 class _MenuDivider extends StatelessWidget {
   const _MenuDivider({required this.foreground});
   final Color foreground;
@@ -1824,7 +1892,7 @@ class _MenuDivider extends StatelessWidget {
   }
 }
 
-/// [_MenuTile]のスイッチ付き版。タップでメニューを閉じず、その場で
+/// [HeaderMenuTile]のスイッチ付き版。タップでメニューを閉じず、その場で
 /// [onChanged]を呼ぶ（広場ハンバーガーメニューの「この寄合独自の設定」と
 /// 同じ、値が変わってもメニュー自体は開いたままにする既存の挙動を維持）。
 class _MenuSwitchTile extends StatelessWidget {
@@ -1877,40 +1945,12 @@ class _MenuSwitchTile extends StatelessWidget {
   }
 }
 
-/// ハンバーガーメニューの外枠。`album_popup_content.dart`の
-/// `_AlbumPopupContent`と同じ、`popupCardBackground`の`Container`＋枠線で
-/// UIスタイル（フラット/ガラス/劇画）毎の固定色を出し分ける
-/// （2026-08-31、ガラスは以前`GlassSurface(variant: floating)`を使って
-/// いたが、画面背景と同色のパネルを半透明でぼかすだけで色差が実質無く
-/// 視認性が低かった為、フラット/劇画と同じ不透明パネルに統一した）。
-class _MenuPanel extends ConsumerWidget {
-  const _MenuPanel({required this.children});
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final brightness = Theme.of(context).brightness;
-    final uiStyle = ref.watch(appUiStyleProvider);
-    final content = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Column(mainAxisSize: MainAxisSize.min, children: children),
-    );
-    return SizedBox(
-      width: 260,
-      child: Container(
-        decoration: popupCardDecoration(context, brightness, uiStyle),
-        child: content,
-      ),
-    );
-  }
-}
-
 /// 一対の「通知オフ・ブロック」をまとめたハンバーガーメニュー（2026-07-25追加）。
 /// 見た目は広場のハンバーガーメニュー（[_GroupMenuButton]）から転用し、
 /// ボタン真下に角丸で開く。一対にはメンバー一覧・プロフィールカードのような
 /// サブ画面が無い為、[_GroupMenuButton]と違い単純な構成で足りる。
 /// `PopupMenuButton`標準の見た目のままではUIスタイル（フラット/劇画/ガラス）に
-/// 対応できなかった為、`showMenu`＋透明パネル＋[_MenuPanel]/[_MenuTile]方式に
+/// 対応できなかった為、`showMenu`＋透明パネル＋[HeaderMenuPanel]/[HeaderMenuTile]方式に
 /// 作り直した（2026-08-31、`album_popup_content.dart`と同じ構成に統一）。
 class _DmMenuButton extends ConsumerStatefulWidget {
   const _DmMenuButton({
@@ -2006,21 +2046,21 @@ class _DmMenuButtonState extends ConsumerState<_DmMenuButton> {
         PopupMenuItem<_DmMenuAction>(
           enabled: false,
           padding: EdgeInsets.zero,
-          child: _MenuPanel(
+          child: HeaderMenuPanel(
             children: [
-              _MenuTile(
+              HeaderMenuTile(
                 label: strings.roomRenameLabel(vocabulary.textChannel),
                 foreground: foreground,
                 value: _DmMenuAction.renameRoom,
               ),
-              _MenuTile(
+              HeaderMenuTile(
                 label: strings.roomMenuDeleteLabel(vocabulary.textChannel),
                 foreground: foreground,
                 destructive: true,
                 centered: true,
                 value: _DmMenuAction.deleteRoom,
               ),
-              _MenuTile(
+              HeaderMenuTile(
                 label: strings.dmMenuOpenSettings,
                 foreground: foreground,
                 value: _DmMenuAction.openDmSettings,
@@ -2242,6 +2282,18 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
   /// 狭い画面の`RoomTabBar`から`_switchRoom`で切り替えられる。
   late String _currentRoomId = widget.roomId;
   late String _currentRoomName = widget.roomName;
+
+  /// 寄合タブバーに並べた談論のうち、開いているもの（2026-12-02）。非nullの間は、メッセージ画面の
+  /// 代わりに談論を出す（タブバーは出したまま）。寄合のタブを選ぶと外す。
+  String? _boardId;
+
+  late final Stream<List<Board>> _boardsStream = ref
+      .read(boardRepositoryProvider)
+      .watchBoards(
+        isDm: false,
+        parentId: widget.group.groupId,
+        userId: widget.currentUser.userId,
+      );
 
   /// この寄合のメッセージ購読・読み込み済みリスト（`ChatRoomMessageCacheEntry`
   /// のdocコメント参照）。[initState]/[_switchRoom]でアタッチし、
@@ -2676,6 +2728,11 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
       userId: currentUser.userId,
       permission: GroupPermission.manageRooms,
     );
+    final canManageBoards = hasGroupPermission(
+      group: group,
+      userId: currentUser.userId,
+      permission: GroupPermission.manageBoards,
+    );
     // hiddenForに自分のuserIdが含まれるメッセージ（範囲選択削除で自分が
     // 削除したもの）は、他のメンバーには見えたままここでは表示しない。
     // liveTailMessages（最新の件数窓）・olderMessages（それより古い蓄積分）は
@@ -2715,9 +2772,24 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
       roomId,
       (unreadByRoom[roomId] ?? 0) + (otherRoomsUnread == 0 ? totalUnread : 0),
     );
-    final roomTabBarWidget = !widget.showRoomTabBar || !group.roomsEnabled
+    final RoomTabBar Function(List<Board> boards, String? activeBoardId)?
+    roomTabBarBuilder = !widget.showRoomTabBar || !group.roomsEnabled
         ? null
-        : RoomTabBar(
+        : (boards, activeBoardId) => RoomTabBar(
+            boards: [
+              for (final b in orderedByIds(
+                boards,
+                group.boardOrder,
+                (b) => b.boardId,
+              ))
+                (boardId: b.boardId, name: b.name, isPrivate: b.isPrivate),
+            ],
+            selectedBoardId: activeBoardId,
+            onSelectBoard: (b) => setState(() => _boardId = b.boardId),
+            privateRoomIds: {
+              for (final r in rooms)
+                if (r.isPrivate) r.roomId,
+            },
             rooms: [
               for (final r in rooms)
                 (
@@ -2734,12 +2806,38 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
                 MediaQuery.paddingOf(context).horizontal,
             textScaler: MediaQuery.textScalerOf(context),
             isGekiga: ref.watch(gekigaBoxedListProvider),
-            onSelectRoom: (room) => _switchRoom(room.roomId, room.name),
+            onSelectRoom: (room) {
+              leaveBoardWithCollapse(ref, _boardId, () {
+                if (!mounted) return;
+                if (_boardId != null) setState(() => _boardId = null);
+                _switchRoom(room.roomId, room.name);
+              });
+            },
             conversationId: group.groupId,
             onCreateRoom: canManageRooms
                 ? (name) => groupRepository.createRoom(
                     groupId: group.groupId,
                     name: name,
+                  )
+                : null,
+            onPromptCreateRoom: canManageRooms
+                ? () => promptAndCreateGroupRoom(
+                    context,
+                    ref,
+                    group: group,
+                    creatorId: currentUser.userId,
+                  )
+                : null,
+            onCreateBoard: canManageBoards
+                ? () => createBoardAndOpen(
+                    context,
+                    ref,
+                    isDm: false,
+                    parentId: group.groupId,
+                    currentUser: currentUser,
+                    canManage: true,
+                    allMemberIds: group.memberIds,
+                    onCreated: (id) => setState(() => _boardId = id),
                   )
                 : null,
           );
@@ -3046,6 +3144,17 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
           currentUser: currentUser,
           menuAnchorKey: _menuAnchorKey,
         ),
+        _BoardButton(
+          isDm: false,
+          parentId: group.groupId,
+          currentUser: currentUser,
+          canManage: hasGroupPermission(
+            group: group,
+            userId: currentUser.userId,
+            permission: GroupPermission.manageBoards,
+          ),
+          allMemberIds: group.memberIds,
+        ),
         TutorialTarget(
           id: TutorialTargetIds.chatCalendarButton,
           child: _CalendarButton(
@@ -3076,25 +3185,45 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
       roomId: roomId,
       child: chatScreenCore,
     );
-    if (roomTabBarWidget == null) return chatScreen;
-    // DM側の`_buildChatScreen`と同じ構成（`ChatScreen.roomTabBar`param
-    // 廃止に伴う退避＋`MediaQuery.removePadding`によるステータスバー分の
-    // 余白調整、2026-09-14変更、詳細はDM側のコメント参照）。
-    return Column(
-      children: [
-        roomTabBarWidget,
-        CallPresenceBar(
-          conversationId: group.groupId,
-          roomIds: {for (final r in rooms) r.roomId},
-        ),
-        Expanded(
-          child: MediaQuery.removePadding(
-            context: context,
-            removeTop: true,
-            child: chatScreen,
-          ),
-        ),
-      ],
+    if (roomTabBarBuilder == null) return chatScreen;
+    // 談論（寄合タブバーに並べたもの）を開いている間は、メッセージ画面の代わりに談論を出す
+    // （2026-12-02）。タブバーは出したまま。
+    return StreamBuilder<List<Board>>(
+      stream: _boardsStream,
+      builder: (context, boardSnapshot) {
+        final boards = boardSnapshot.data ?? const <Board>[];
+        final activeBoardId =
+            (_boardId != null && boards.any((b) => b.boardId == _boardId))
+            ? _boardId
+            : null;
+        return Column(
+          children: [
+            roomTabBarBuilder(boards, activeBoardId),
+            CallPresenceBar(
+              conversationId: group.groupId,
+              roomIds: {for (final r in rooms) r.roomId},
+            ),
+            Expanded(
+              child: activeBoardId != null
+                  ? BoardPaneHost(
+                      key: ValueKey('tabbar-board-$activeBoardId'),
+                      boardId: activeBoardId,
+                      isDm: false,
+                      parentId: group.groupId,
+                      currentUser: currentUser,
+                      canManage: canManageBoards,
+                      allMemberIds: group.memberIds,
+                      onGone: () => setState(() => _boardId = null),
+                    )
+                  : MediaQuery.removePadding(
+                      context: context,
+                      removeTop: true,
+                      child: chatScreen,
+                    ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -3265,6 +3394,16 @@ class _GroupMenuButtonState extends ConsumerState<_GroupMenuButton> {
                 roomId: widget.roomId,
                 name: name,
               );
+        case _GroupMenuAction.editRoomMembers:
+          final room = widget.currentRoom;
+          if (!canManageRooms || room == null || !room.isPrivate) return;
+          await editPrivateRoomMembers(
+            context,
+            ref,
+            group: widget.group,
+            room: room,
+            currentUserId: widget.currentUser.userId,
+          );
         case _GroupMenuAction.deleteRoom:
           if (!canManageRooms) return;
           final confirmed = await _confirmDeleteRoom(
@@ -3465,22 +3604,30 @@ class _GroupMenuButtonState extends ConsumerState<_GroupMenuButton> {
           // 閉じない仕様のため（`_MenuSwitchTile`参照）、`StatefulBuilder`で
           // ローカルな再描画経路を用意し、スイッチの見た目とそれに連動する
           // 3項目の表示/非表示をタップと同時に反映させる（2026-09-15追加。
-          // 他の`_MenuTile`はタップと同時にポップアップごと閉じるため
+          // 他の`HeaderMenuTile`はタップと同時にポップアップごと閉じるため
           // 対象外）。
           child: StatefulBuilder(
-            builder: (context, setMenuState) => _MenuPanel(
+            builder: (context, setMenuState) => HeaderMenuPanel(
               children: [
-                _MenuTile(
+                HeaderMenuTile(
                   label: strings.roomRenameLabel(vocabulary.textChannel),
                   foreground: foreground,
                   enabled: canManageRooms,
                   value: _GroupMenuAction.renameRoom,
                 ),
+                // 内寄合の、見られる人を変える（2026-12-02）。
+                if (widget.currentRoom?.isPrivate == true)
+                  HeaderMenuTile(
+                    label: ref.read(boardStringsProvider).membersEdit,
+                    foreground: foreground,
+                    enabled: canManageRooms,
+                    value: _GroupMenuAction.editRoomMembers,
+                  ),
                 // 寄合一覧サイドバーのごみ箱アイコンの代わり
                 // （2026-07-30変更）。最後の1つの寄合は選べても実際には
                 // 削除出来ず、リポジトリがStateErrorを投げてバナーで
                 // 案内する（`handle`参照）。
-                _MenuTile(
+                HeaderMenuTile(
                   label: strings.roomMenuDeleteLabel(vocabulary.textChannel),
                   foreground: foreground,
                   destructive: true,
@@ -3488,7 +3635,7 @@ class _GroupMenuButtonState extends ConsumerState<_GroupMenuButton> {
                   enabled: canManageRooms,
                   value: _GroupMenuAction.deleteRoom,
                 ),
-                _MenuTile(
+                HeaderMenuTile(
                   label: strings.groupMenuLeave,
                   foreground: foreground,
                   enabled: !isOwner,
@@ -3501,7 +3648,7 @@ class _GroupMenuButtonState extends ConsumerState<_GroupMenuButton> {
                 // フラット化していたが、単一モードでもこの項目から同じ設定
                 // 画面へ到達出来るようになったため重複表示をやめた）。広い
                 // 画面ではサイドバーの歯車アイコンとも重複するが実害は無い。
-                _MenuTile(
+                HeaderMenuTile(
                   label: strings.groupMenuOpenSettings,
                   foreground: foreground,
                   value: _GroupMenuAction.openGroupSettings,
@@ -3512,7 +3659,7 @@ class _GroupMenuButtonState extends ConsumerState<_GroupMenuButton> {
                   // 既定値は`GroupSettingsPopup`から編集する）。単一モードには
                   // 寄合固有設定という概念自体が無い。
                   if (customSettingsEnabled) ...[
-                    _MenuTile(
+                    HeaderMenuTile(
                       label: strings.groupRoomRolePriorityMenuItem,
                       foreground: foreground,
                       enabled: canManageRoles,

@@ -143,6 +143,7 @@ class KeyboardAlertDialog extends StatelessWidget {
     this.actions,
     this.scrollable = false,
     this.constraints,
+    this.fillWidth = false,
     super.key,
   });
 
@@ -152,16 +153,32 @@ class KeyboardAlertDialog extends StatelessWidget {
   final bool scrollable;
   final BoxConstraints? constraints;
 
+  /// 入力欄付きのダイアログで、最初から最大幅に固定する（2026-12-02）。素の`AlertDialog`は
+  /// 内容の固有幅で幅を決める為、入力欄の文字が増えるほど、幅が最小から最大へ伸びてしまう。
+  /// trueなら、内容を最大幅まで広げ、幅の上限（未指定なら400）・下限（未指定なら280）を補う。
+  final bool fillWidth;
+
   @override
   Widget build(BuildContext context) {
+    var effectiveConstraints = constraints;
+    var effectiveContent = content;
+    if (fillWidth) {
+      final base = constraints ?? const BoxConstraints(maxWidth: 400);
+      effectiveConstraints = base.minWidth > 0
+          ? base
+          : base.copyWith(minWidth: 280);
+      if (content != null) {
+        effectiveContent = SizedBox(width: double.maxFinite, child: content);
+      }
+    }
     return DialogKeyboardShortcuts(
       actions: actions,
       child: AlertDialog(
         title: title,
-        content: content,
+        content: effectiveContent,
         actions: actions,
         scrollable: scrollable,
-        constraints: constraints,
+        constraints: effectiveConstraints,
       ),
     );
   }

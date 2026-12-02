@@ -23,6 +23,7 @@ import '../repositories/group_repository.dart';
 import '../models/group_profile_card.dart';
 import '../models/link_preview.dart';
 import '../repositories/link_preview_repository.dart';
+import '../repositories/board_repository.dart';
 import '../repositories/note_repository.dart';
 import '../repositories/passcode_repository.dart';
 import '../repositories/poll_repository.dart';
@@ -205,6 +206,11 @@ final webhookRepositoryProvider = Provider<WebhookRepository>((ref) {
 
 final noteRepositoryProvider = Provider<NoteRepository>((ref) {
   return FirestoreNoteRepository();
+});
+
+/// 談論（プロジェクトボード、2026-12-02追加）。
+final boardRepositoryProvider = Provider<BoardRepository>((ref) {
+  return FirestoreBoardRepository();
 });
 
 final pushNotificationRepositoryProvider = Provider<PushNotificationRepository>(

@@ -672,6 +672,16 @@ async function notifyAndLeaveGroups(
       await writer.update(roomRef, {
         memberIds: FieldValue.arrayRemove(userId),
       });
+      // 談論・内談論からも外す（2026-12-02）。
+      const boards = await group.ref
+        .collection("boards")
+        .where("memberIds", "array-contains", userId)
+        .get();
+      for (const board of boards.docs) {
+        await writer.update(board.ref, {
+          memberIds: FieldValue.arrayRemove(userId),
+        });
+      }
     }
   }
 }
@@ -4990,6 +5000,22 @@ async function isBlockedBy(
   return doc.exists;
 }
 
+/**
+ * 広場の寄合のメッセージの宛先。内寄合（`isPrivate`）なら、その寄合の`memberIds`だけ
+ * （広場のメンバーとの積）。普通の寄合は広場の全員（2026-12-02）。
+ */
+async function groupRoomAudience(
+  groupId: string,
+  roomId: string,
+  groupMemberIds: string[],
+): Promise<string[]> {
+  const roomDoc = await db.doc(`groups/${groupId}/rooms/${roomId}`).get();
+  const room = roomDoc.data();
+  if (!room || room.isPrivate !== true) return groupMemberIds;
+  const roomMembers = new Set<string>(room.memberIds ?? []);
+  return groupMemberIds.filter((id) => roomMembers.has(id));
+}
+
 async function sendMessageNotification(params: {
   isDm: boolean;
   conversationId: string;
@@ -5063,7 +5089,12 @@ async function sendMessageNotification(params: {
     }
   } else {
     const groupDoc = await db.doc(`groups/${conversationId}`).get();
-    const memberIds: string[] = groupDoc.data()?.memberIds ?? [];
+    // 内寄合は、その寄合のメンバーだけに届ける（通知から内容が漏れないように、2026-12-02）。
+    const memberIds: string[] = await groupRoomAudience(
+      conversationId,
+      roomId,
+      groupDoc.data()?.memberIds ?? [],
+    );
     recipientIds = memberIds.filter((id) => id !== senderId);
     if (botName === null) {
       const groupData = groupDoc.data() ?? {};
@@ -5352,9 +5383,10 @@ export const joinGroup = onCall(
     }
     if (decision === "already-member") return { joined: false };
 
-    const [roomsSnapshot, rolesSnapshot] = await Promise.all([
+    const [roomsSnapshot, rolesSnapshot, boardsSnapshot] = await Promise.all([
       groupRef.collection("rooms").get(),
       groupRef.collection("roles").get(),
+      groupRef.collection("boards").get(),
     ]);
     const permissions = newMemberPermissions(
       rolesSnapshot.docs.map((d) => d.data()),
@@ -5368,7 +5400,14 @@ export const joinGroup = onCall(
       [`memberPermissions.${uid}`]: permissions,
     });
     for (const room of roomsSnapshot.docs) {
+      // 内寄合は、長が選んだ人だけが見られる為、新しいメンバーは足さない（2026-12-02）。
+      if (room.data().isPrivate === true) continue;
       batch.update(room.ref, { memberIds: FieldValue.arrayUnion(uid) });
+    }
+    // 談論（公開）は広場の全員が見られる。内談論は個別に指定した人だけなので足さない（2026-12-02）。
+    for (const board of boardsSnapshot.docs) {
+      if (board.data().isPrivate === true) continue;
+      batch.update(board.ref, { memberIds: FieldValue.arrayUnion(uid) });
     }
     const requestRef = groupRef.collection("joinRequests").doc(uid);
     const requestDoc = await requestRef.get();
@@ -5659,7 +5698,12 @@ async function incrementUnreadCounts(params: {
     );
   } else {
     const groupDoc = await db.doc(`groups/${conversationId}`).get();
-    const memberIds: string[] = groupDoc.data()?.memberIds ?? [];
+    // 内寄合は、その寄合のメンバーだけの未読にする（2026-12-02）。
+    const memberIds: string[] = await groupRoomAudience(
+      conversationId,
+      roomId,
+      groupDoc.data()?.memberIds ?? [],
+    );
     recipientIds = memberIds.filter((id) => id !== senderId);
   }
   // AIエージェント連携（bot API）の投稿は、所有者本人の未読にしない（2026-11-09）。
@@ -6311,6 +6355,20 @@ export const onDmMessageDeleted = onDocumentDeleted(
       roomId: event.params.roomId,
       messageId: event.params.messageId,
     });
+  },
+);
+
+/**
+ * 広場が削除されたら、談論・内談論（`groups/{id}/boards`）を、カード・返信ごと消す（2026-12-02）。
+ * 内談論は、長が閲覧メンバーに入っていないことがあり、クライアントからは消せない
+ * （読めないので列挙できない）。Admin SDKで、権限に関係なく消す。
+ */
+export const onGroupDeletedCleanBoards = onDocumentDeleted(
+  { document: "groups/{groupId}", region: "asia-northeast1" },
+  async (event) => {
+    await db.recursiveDelete(
+      db.collection("groups").doc(event.params.groupId).collection("boards"),
+    );
   },
 );
 

@@ -435,6 +435,7 @@ class _EmojiNameDialogState extends State<EmojiNameDialog> {
                 actions: actions,
               )
             : KeyboardAlertDialog(
+                fillWidth: true,
                 title: titleWidget,
                 content: content,
                 actions: actions,

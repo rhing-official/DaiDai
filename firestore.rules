@@ -640,6 +640,53 @@ service cloud.firestore {
       // 親directMessagesドキュメントをget()すると未コミット状態を見て
       // permission-deniedになるのを避けるため）。一対には長・モデレーターの
       // 概念が無いため、参加者2人はどちらも対等に作成・更新・削除できる。
+      // boards/{boardId}: 談論（2026-12-02追加）。一対は参加者2人が対等で、`memberIds`は
+      // 参加者2人。カードの作成・移動・返信・談論の作成・削除は、どちらも可能。
+      match /boards/{boardId} {
+        function isDmBoardMember() {
+          return request.auth != null
+            && request.auth.uid in get(/databases/$(database)/documents/directMessages/$(dmId)/boards/$(boardId)).data.memberIds;
+        }
+
+        allow read: if request.auth != null
+          && request.auth.uid in resource.data.memberIds;
+        allow create: if request.auth != null
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.parentId == dmId
+          && request.auth.uid in request.resource.data.memberIds
+          && request.auth.uid in get(/databases/$(database)/documents/directMessages/$(dmId)).data.participants;
+        allow update: if request.auth != null
+          && request.auth.uid in resource.data.memberIds
+          && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['name', 'columns', 'positions']);
+        allow delete: if request.auth != null
+          && request.auth.uid in resource.data.memberIds;
+
+        match /cards/{cardId} {
+          allow read: if isDmBoardMember();
+          allow create: if isDmBoardMember()
+            && request.resource.data.createdBy == request.auth.uid
+            && request.resource.data.replyCount == 0;
+          allow update: if isDmBoardMember()
+            && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['title', 'columnId', 'order', 'replyCount', 'lastReplyAt']);
+          allow delete: if isDmBoardMember();
+
+          match /replies/{replyId} {
+            allow read: if isDmBoardMember();
+            allow create: if isDmBoardMember()
+              && request.resource.data.senderId == request.auth.uid;
+            allow update: if isDmBoardMember()
+              && (
+                resource.data.senderId == request.auth.uid
+                || request.resource.data.diff(resource.data).affectedKeys()
+                    .hasOnly(['readBy', 'reactions', 'customReactions'])
+              );
+            allow delete: if isDmBoardMember();
+          }
+        }
+      }
+
       match /rooms/{roomId} {
         allow read: if request.auth != null
           && request.auth.uid in resource.data.participants;
@@ -1255,6 +1302,12 @@ service cloud.firestore {
               || 'manageRooms' in resource.data.memberPermissions[request.auth.uid])
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['roomOrder'])
           )
+          // 談論・内談論の並べ替え（manageBoards権限、2026-12-02追加）。
+          || (
+            (request.auth.uid == resource.data.ownerId
+              || 'manageBoards' in resource.data.memberPermissions[request.auth.uid])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['boardOrder'])
+          )
           // メッセージ送信時のlastMessageAt/lastMessageSenderId/
           // lastMessageContentType/lastMessagePreviewの非正規化更新
           // （語らい一覧の並べ替え・未読件数/簡易表示用、2026-09-02追加、
@@ -1406,6 +1459,91 @@ service cloud.firestore {
       // 寄合の作成・削除はmanageRooms権限を持つメンバーのみ（2026-07-28、
       // 複数寄合対応で追加。それまではメンバーなら誰でも作成でき削除は
       // 常に不可という未整備な状態だった）。
+      // boards/{boardId}: 談論（プロジェクトボード）・内談論（2026-12-02追加）。
+      // `memberIds`は、談論は広場の全員、内談論は個別に指定した人（寄合のmemberIdsと同じ
+      // 非正規化。`list`のクエリにも`arrayContains`が要る）。作成・削除・列の編集・
+      // 内談論のメンバー指定はmanageBoards権限を持つメンバーのみ。カードの作成・移動・
+      // 返信は、その談論のメンバーなら誰でもできる。
+      match /boards/{boardId} {
+        function isBoardMember() {
+          return request.auth != null
+            && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/boards/$(boardId)).data.memberIds;
+        }
+
+        allow read: if request.auth != null
+          && request.auth.uid in resource.data.memberIds;
+        allow create: if request.auth != null
+          && hasGroupPermission(groupId, 'manageBoards')
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.parentId == groupId
+          && request.auth.uid in request.resource.data.memberIds;
+        // 談論（公開）のmemberIdsだけの変更（参加承認・退会の同期）はメンバーなら可。
+        // 内談論のmemberIdsと、名前・列の変更はmanageBoardsのみ。親・種別・作成者は不変。
+        // 看板の面での箱の位置（positions）だけの更新は、談論のメンバーなら誰でもできる
+        // （2026-12-02）。
+        allow update: if request.auth != null
+          && request.auth.uid in resource.data.memberIds
+          && (
+            (
+              request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly(['name', 'columns', 'memberIds'])
+              && (
+                hasGroupPermission(groupId, 'manageBoards')
+                || (
+                  resource.data.isPrivate == false
+                  && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds'])
+                )
+                // 退会する本人が、自分だけを外す（内談論も。外れた人が読み続けないように）。
+                || (
+                  request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds'])
+                  && request.resource.data.memberIds.toSet()
+                      == resource.data.memberIds.toSet().difference([request.auth.uid].toSet())
+                )
+              )
+            )
+            || (
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['positions'])
+              && request.resource.data.positions is map
+            )
+          );
+        allow delete: if request.auth != null
+          && hasGroupPermission(groupId, 'manageBoards');
+
+        match /cards/{cardId} {
+          allow read: if isBoardMember();
+          allow create: if isBoardMember()
+            && request.resource.data.createdBy == request.auth.uid
+            && request.resource.data.replyCount == 0;
+          allow update: if isBoardMember()
+            && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['title', 'columnId', 'order', 'replyCount', 'lastReplyAt']);
+          allow delete: if isBoardMember()
+            && (
+              resource.data.createdBy == request.auth.uid
+              || hasGroupPermission(groupId, 'manageBoards')
+            );
+
+          // 返信は`Message`。サブコレクション名を`messages`にしないのは、
+          // collectionGroup("messages")の索引・期限切れ・通知の処理に巻き込まない為。
+          match /replies/{replyId} {
+            allow read: if isBoardMember();
+            allow create: if isBoardMember()
+              && request.resource.data.senderId == request.auth.uid;
+            allow update: if isBoardMember()
+              && (
+                resource.data.senderId == request.auth.uid
+                || request.resource.data.diff(resource.data).affectedKeys()
+                    .hasOnly(['readBy', 'reactions', 'customReactions'])
+              );
+            allow delete: if isBoardMember()
+              && (
+                resource.data.senderId == request.auth.uid
+                || hasGroupPermission(groupId, 'manageBoards')
+              );
+          }
+        }
+      }
+
       match /rooms/{roomId} {
         allow read: if request.auth != null
           && request.auth.uid in resource.data.memberIds;
@@ -1422,10 +1560,20 @@ service cloud.firestore {
         // pinnedMessageIds（メッセージのピン留め、2026-08-30追加）は権限
         // チェック無しで全メンバーに許可する（ユーザー判断、リアクションと
         // 同様に誰でも触れる軽量な操作として扱う）。
+        // 内寄合（`isPrivate`、2026-12-02追加）のmemberIdsは、manageRoomsを持つメンバーが
+        // 指定する。それ以外のメンバーが変えられるのは、退会する本人が自分だけを外す時だけ
+        // （他人を足して、見られる人を増やせないように）。
         allow update: if request.auth != null
           && request.auth.uid in resource.data.memberIds
           && (
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds'])
+            (
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds'])
+              && (
+                resource.data.get('isPrivate', false) == false
+                || request.resource.data.memberIds.toSet()
+                    == resource.data.memberIds.toSet().difference([request.auth.uid].toSet())
+              )
+            )
             || hasGroupPermission(groupId, 'manageRooms')
             || (
               request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readReceiptsEnabledOverride', 'readReceiptsCountOnlyOverride'])

@@ -41,9 +41,12 @@ class LastMessageUpdate {
       'lastMessageAt': latest.sentAt,
       'lastMessageSenderId': latest.senderId,
       'lastMessageContentType': latest.contentType,
+      // ぺったんは、画像のURLを入れる（語らい一覧で絵にする為、2026-12-02）。
       'lastMessagePreview': hasPreview
           ? messageSnippetOf(latest.content)
-          : null,
+          : (latest.contentType == 'sticker'
+                ? latest.stickerData?.stickerUrl
+                : null),
     };
   }
 

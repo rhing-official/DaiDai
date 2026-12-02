@@ -1145,6 +1145,7 @@ class Strings {
     required this.noteTitleFieldHint,
     required this.noteTypeMarkdownLabel,
     required this.noteTypeDrawLabel,
+    required this.noteTypeJamLabel,
     required this.noteDrawToolPen,
     required this.noteDrawToolEraser,
     required this.noteDrawToolPan,
@@ -2911,6 +2912,7 @@ class Strings {
   final String noteTitleFieldHint;
   final String noteTypeMarkdownLabel;
   final String noteTypeDrawLabel;
+  final String noteTypeJamLabel;
   final String noteDrawToolPen;
   final String noteDrawToolEraser;
   final String noteDrawToolPan;
@@ -3916,6 +3918,7 @@ class Strings {
       'managePermissions' => '権限の管理',
       'playBgm' => '通話にBGMを流す',
       'manageEmojis' => '絵文字の作成・管理',
+      'manageBoards' => '談論の管理',
       'editProfileCard' => 'プロフィールカードの編集',
       _ => permission,
     },
@@ -4419,6 +4422,7 @@ class Strings {
     noteTitleFieldHint: 'タイトル',
     noteTypeMarkdownLabel: 'マークダウン',
     noteTypeDrawLabel: 'ドロー',
+    noteTypeJamLabel: 'jam',
     noteDrawToolPen: 'ペン',
     noteDrawToolEraser: '消しゴム',
     noteDrawToolPan: '移動・拡大縮小',
@@ -5503,6 +5507,7 @@ class Strings {
       'editProfileCard' => 'Edit the profile card',
       'playBgm' => 'Play background music in calls',
       'manageEmojis' => 'Create and manage emoji',
+      'manageBoards' => 'Manage Project Boards',
       _ => permission,
     },
     groupMenuEmojis: 'Emoji',
@@ -6062,6 +6067,7 @@ class Strings {
     noteTitleFieldHint: 'Title',
     noteTypeMarkdownLabel: 'Markdown',
     noteTypeDrawLabel: 'Draw',
+    noteTypeJamLabel: 'Jam',
     noteDrawToolPen: 'Pen',
     noteDrawToolEraser: 'Eraser',
     noteDrawToolPan: 'Move / zoom',

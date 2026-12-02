@@ -64,7 +64,7 @@ class ProfileCardComposer extends ConsumerWidget {
     final field = TextField(
       controller: controller,
       enabled: enabled,
-      minLines: 1,
+      minLines: 3,
       maxLines: 3,
       maxLength: maxLength,
       textInputAction: TextInputAction.done,
@@ -210,7 +210,7 @@ class _GekigaComposer extends StatelessWidget {
           TextField(
             controller: controller,
             enabled: enabled,
-            minLines: 1,
+            minLines: 3,
             maxLines: 3,
             maxLength: maxLength,
             textInputAction: TextInputAction.done,

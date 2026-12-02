@@ -433,8 +433,8 @@ class _CalendarEventFormDialogState
             const SizedBox(height: 8),
             TextField(
               controller: _descriptionController,
-              minLines: 2,
-              maxLines: 4,
+              minLines: 3,
+              maxLines: 3,
               decoration: InputDecoration(
                 hintText: strings.calendarDescriptionFieldHint,
               ),

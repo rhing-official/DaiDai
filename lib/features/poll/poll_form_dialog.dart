@@ -294,8 +294,8 @@ class _PollFormDialogState extends ConsumerState<_PollFormDialog> {
             TextField(
               controller: _questionController,
               autofocus: true,
-              minLines: 1,
-              maxLines: 3,
+              minLines: 2,
+              maxLines: 2,
               decoration: InputDecoration(
                 hintText: strings.pollQuestionFieldHint,
               ),

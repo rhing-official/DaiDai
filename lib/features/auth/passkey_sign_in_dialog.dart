@@ -194,6 +194,11 @@ class _PasskeySignInDialogState extends ConsumerState<PasskeySignInDialog> {
 
     return isGlass
         ? GlassAlertDialog(title: title, content: content, actions: actions)
-        : KeyboardAlertDialog(title: title, content: content, actions: actions);
+        : KeyboardAlertDialog(
+            fillWidth: true,
+            title: title,
+            content: content,
+            actions: actions,
+          );
   }
 }

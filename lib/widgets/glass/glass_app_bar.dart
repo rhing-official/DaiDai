@@ -21,6 +21,7 @@ class GlassAppBar extends ConsumerWidget implements PreferredSizeWidget {
     this.automaticallyImplyLeading = true,
     this.bottom,
     this.systemOverlayStyle,
+    this.showBottomEdge = true,
     super.key,
   });
 
@@ -29,6 +30,9 @@ class GlassAppBar extends ConsumerWidget implements PreferredSizeWidget {
   final List<Widget>? actions;
   final bool automaticallyImplyLeading;
   final PreferredSizeWidget? bottom;
+
+  /// 下端の光彩線を描くか。上に別の線が有る画面に埋め込む時はfalse（2026-12-02）。
+  final bool showBottomEdge;
 
   /// 上部のOSの表示の色（未指定なら、背景の明るさから`systemOverlayStyleOf`で決める）。
   final SystemUiOverlayStyle? systemOverlayStyle;
@@ -75,14 +79,16 @@ class GlassAppBar extends ConsumerWidget implements PreferredSizeWidget {
               color: colorScheme.surface.withValues(
                 alpha: extras.chromeTintAlpha,
               ),
-              border: Border(
-                bottom: BorderSide(
-                  color: accent.withValues(
-                    alpha: extras.edgeBorderHighlightAlpha,
-                  ),
-                  width: 1,
-                ),
-              ),
+              border: showBottomEdge
+                  ? Border(
+                      bottom: BorderSide(
+                        color: accent.withValues(
+                          alpha: extras.edgeBorderHighlightAlpha,
+                        ),
+                        width: 1,
+                      ),
+                    )
+                  : null,
             ),
           ),
         ),

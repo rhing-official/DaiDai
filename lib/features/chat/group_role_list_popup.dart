@@ -327,6 +327,7 @@ class GroupRoleListPopup extends ConsumerWidget {
                   actions: actions,
                 )
               : KeyboardAlertDialog(
+                  fillWidth: true,
                   title: title,
                   content: content,
                   actions: actions,

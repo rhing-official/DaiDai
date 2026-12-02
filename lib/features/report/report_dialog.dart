@@ -179,6 +179,7 @@ class _ReportDialogState extends ConsumerState<ReportDialog> {
             )
           : TextField(
               controller: _note,
+              minLines: 3,
               maxLines: 3,
               inputFormatters: [
                 LengthLimitingTextInputFormatter(kReportNoteMaxLength),
@@ -263,6 +264,7 @@ class _ReportDialogState extends ConsumerState<ReportDialog> {
             ),
           )
         : KeyboardAlertDialog(
+            fillWidth: _phase == _Phase.form,
             constraints: const BoxConstraints(maxWidth: 420),
             title: title,
             content: content,

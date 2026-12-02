@@ -397,7 +397,7 @@ class _NotePaneViewState extends ConsumerState<NotePaneView>
     _createdBy = note?.createdBy;
     _savedTitle = note?.title ?? '';
     _lastAppliedOpCreatedAt = note?.updatedAt;
-    if (note?.type == noteTypeDraw) {
+    if (note?.type == noteTypeDraw || note?.type == noteTypeJam) {
       // ドローノートはappflowyエディタ・操作ログを使わない（線は
       // `DrawCanvasView`が`strokes`サブコレクションで同期する）。
       setState(() {
@@ -1494,6 +1494,7 @@ class _NotePaneViewState extends ConsumerState<NotePaneView>
         return isGlass
             ? GlassAlertDialog(title: title, content: content, actions: actions)
             : KeyboardAlertDialog(
+                fillWidth: true,
                 title: title,
                 content: content,
                 actions: actions,

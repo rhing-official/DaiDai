@@ -23,6 +23,7 @@ class Group {
     this.memberPermissions = const {},
     this.roomsEnabled = true,
     this.roomOrder = const [],
+    this.boardOrder = const [],
     this.historyVisibleToNewMembers = false,
     this.memberJoinedAt = const {},
     this.requiresApproval = true,
@@ -118,6 +119,9 @@ class Group {
   /// 削除済みの寄合idは単に無視される。
   final List<String> roomOrder;
 
+  /// 談論・内談論の並び順（談論idの並び、2026-12-02追加）。含まれない談論は、作成順で末尾に並ぶ。
+  final List<String> boardOrder;
+
   /// 新しく加入したメンバーに、加入前のメッセージを見せるか（2026-10-08追加、
   /// 既定false）。寄合毎に[Room.historyVisibleOverride]で上書き出来る
   /// （`effectiveHistoryVisible`参照）。対象はメッセージ（添付含む）のみで、
@@ -166,6 +170,7 @@ class Group {
       ),
       roomsEnabled: json['roomsEnabled'] as bool? ?? true,
       roomOrder: List<String>.from(json['roomOrder'] as List? ?? const []),
+      boardOrder: List<String>.from(json['boardOrder'] as List? ?? const []),
       historyVisibleToNewMembers:
           json['historyVisibleToNewMembers'] as bool? ?? false,
       memberJoinedAt: {
@@ -197,6 +202,8 @@ class Group {
       'memberPermissions': memberPermissions,
       'roomsEnabled': roomsEnabled,
       'roomOrder': roomOrder,
+
+      'boardOrder': boardOrder,
       'historyVisibleToNewMembers': historyVisibleToNewMembers,
       'memberJoinedAt': memberJoinedAt,
       'requiresApproval': requiresApproval,
@@ -236,11 +243,16 @@ class Room {
     this.readReceiptsCountOnlyOverride,
     this.historyVisibleOverride,
     this.pinnedMessageIds = const [],
+    this.isPrivate = false,
   });
 
   final String roomId;
   final String groupId;
   final String name;
+
+  /// 内寄合（鍵付きの寄合、2026-12-02追加）。trueの間、[memberIds]は広場の全員ではなく、
+  /// 長が選んだ人だけ。広場への参加承認でも、新しいメンバーは自動では足されない。
+  final bool isPrivate;
 
   /// 広場のmemberIdsを非正規化して保持（セキュリティルールでの参照を単純化する為）。
   final List<String> memberIds;
@@ -312,6 +324,7 @@ class Room {
       readReceiptsCountOnlyOverride:
           json['readReceiptsCountOnlyOverride'] as bool?,
       historyVisibleOverride: json['historyVisibleOverride'] as bool?,
+      isPrivate: json['isPrivate'] as bool? ?? false,
       pinnedMessageIds: pinnedJson is List
           ? List<String>.from(pinnedJson)
           : const [],
@@ -332,6 +345,7 @@ class Room {
       'readReceiptsCountOnlyOverride': readReceiptsCountOnlyOverride,
       'historyVisibleOverride': historyVisibleOverride,
       'pinnedMessageIds': pinnedMessageIds,
+      'isPrivate': isPrivate,
     };
   }
 }

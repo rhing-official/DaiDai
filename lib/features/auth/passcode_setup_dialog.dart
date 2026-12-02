@@ -125,7 +125,12 @@ class _PasscodeSetupDialogState extends ConsumerState<PasscodeSetupDialog> {
     ];
     return isGlass
         ? GlassAlertDialog(title: title, content: content, actions: actions)
-        : KeyboardAlertDialog(title: title, content: content, actions: actions);
+        : KeyboardAlertDialog(
+            fillWidth: true,
+            title: title,
+            content: content,
+            actions: actions,
+          );
   }
 }
 
@@ -212,6 +217,11 @@ class _PasscodeVerifyDialogState extends ConsumerState<PasscodeVerifyDialog> {
     ];
     return isGlass
         ? GlassAlertDialog(title: title, content: content, actions: actions)
-        : KeyboardAlertDialog(title: title, content: content, actions: actions);
+        : KeyboardAlertDialog(
+            fillWidth: true,
+            title: title,
+            content: content,
+            actions: actions,
+          );
   }
 }

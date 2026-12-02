@@ -22,6 +22,7 @@ class Vocabulary {
     required this.category,
     required this.privateCategory,
     required this.projectBoard,
+    required this.privateProjectBoard,
     required this.nickname,
     required this.statusMessage,
     required this.friendConnect,
@@ -35,10 +36,10 @@ class Vocabulary {
   /// サーバー全体の場（広場／Plaza）。
   final String plaza;
 
-  /// 不特定多数のサーバー（表広場／Public Plaza）。
+  /// 不特定多数のサーバー（広場／Public Plaza）。
   final String publicPlaza;
 
-  /// 友人のみのサーバー（裏広場／Private Plaza）。
+  /// 友人のみのサーバー（内広場／Private Plaza）。
   final String privatePlaza;
 
   /// プロフィールの保存庫（蔵／Material Box）。
@@ -50,17 +51,20 @@ class Vocabulary {
   /// 通常のチャット（寄合／Text Channel）。
   final String textChannel;
 
-  /// 非公開チャット（密談／Private Channel）。
+  /// 非公開チャット（内寄合／Private Channel）。
   final String privateChannel;
 
-  /// 通常のカテゴリ（表組／Category）。
+  /// 通常のカテゴリ（組／Category）。
   final String category;
 
-  /// 非公開カテゴリ（裏組／Private Category）。
+  /// 非公開カテゴリ（内組／Private Category）。
   final String privateCategory;
 
   /// 目的達成・進行型のフォーラム（談論／Project Board）。
   final String projectBoard;
+
+  /// 鍵付きの談論（内談論／Private Project Board）。
+  final String privateProjectBoard;
 
   /// 友達に表示する呼び名（呼び名／ニックネーム、Englishは共通でNickname）。
   final String nickname;
@@ -80,15 +84,16 @@ class Vocabulary {
   static const japanese = Vocabulary._(
     dm: '一対',
     plaza: '広場',
-    publicPlaza: '表広場',
-    privatePlaza: '裏広場',
+    publicPlaza: '広場',
+    privatePlaza: '内広場',
     profileStorage: '蔵',
     profileCreator: '仕立て',
     textChannel: '寄合',
-    privateChannel: '密談',
-    category: '表組',
-    privateCategory: '裏組',
+    privateChannel: '内寄合',
+    category: '組',
+    privateCategory: '内組',
     projectBoard: '談論',
+    privateProjectBoard: '内談論',
     nickname: '呼び名',
     statusMessage: '一言',
     friendConnect: '縁結び',
@@ -99,7 +104,7 @@ class Vocabulary {
   static const english = Vocabulary._(
     dm: 'Direct',
     plaza: 'Plaza',
-    publicPlaza: 'Public Plaza',
+    publicPlaza: 'Plaza',
     privatePlaza: 'Private Plaza',
     profileStorage: 'Profile library',
     profileCreator: 'Profile editor',
@@ -108,6 +113,7 @@ class Vocabulary {
     category: 'Category',
     privateCategory: 'Private Category',
     projectBoard: 'Project Board',
+    privateProjectBoard: 'Private Project Board',
     nickname: 'Nickname',
     statusMessage: 'Status',
     friendConnect: 'Add friends',
@@ -121,7 +127,7 @@ class Vocabulary {
   static const french = Vocabulary._(
     dm: 'Duo',
     plaza: 'Place',
-    publicPlaza: 'Place publique',
+    publicPlaza: 'Place',
     privatePlaza: 'Place privée',
     profileStorage: 'Bibliothèque de profils',
     profileCreator: 'Éditeur de profil',
@@ -130,6 +136,7 @@ class Vocabulary {
     category: 'Catégorie',
     privateCategory: 'Catégorie privée',
     projectBoard: 'Tableau de projet',
+    privateProjectBoard: 'Tableau de projet privé',
     nickname: 'Pseudo',
     statusMessage: 'Statut',
     friendConnect: 'Ajouter des amis',

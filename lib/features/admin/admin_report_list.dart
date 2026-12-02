@@ -343,6 +343,7 @@ class _ReportDetailDialogState extends ConsumerState<_ReportDetailDialog> {
               const SizedBox(height: 12),
               TextField(
                 controller: _note,
+                minLines: 2,
                 maxLines: 2,
                 decoration: const InputDecoration(hintText: '処理のメモ（任意）'),
               ),

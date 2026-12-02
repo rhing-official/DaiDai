@@ -217,7 +217,11 @@ class _GroupProfileCardPopupState extends ConsumerState<GroupProfileCardPopup> {
         );
         return isGlass
             ? GlassAlertDialog(title: title, content: content)
-            : KeyboardAlertDialog(title: title, content: content);
+            : KeyboardAlertDialog(
+                fillWidth: true,
+                title: title,
+                content: content,
+              );
       },
     );
     final newValue = _editController.text.trim();

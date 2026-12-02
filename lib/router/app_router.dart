@@ -12,6 +12,7 @@ import '../features/auth/auth_gate.dart';
 import '../features/call/active_call_session.dart';
 import '../features/call/call_screen.dart';
 import '../features/call/group_call_screen.dart';
+import '../features/board/board_screen.dart';
 import '../features/chat/chat_panes.dart';
 import '../features/chat/join_group_screen.dart';
 import '../features/chat/notification_chat_opener.dart';
@@ -105,6 +106,26 @@ class GroupChatArgs {
 
   /// [DmChatArgs.instant]と同じ理由（2026-09-14追加）。
   final bool instant;
+}
+
+/// 談論の全画面（`/chat/board`、狭い画面、2026-12-02）。
+class BoardArgs {
+  const BoardArgs({
+    required this.currentUser,
+    required this.isDm,
+    required this.parentId,
+    required this.boardId,
+    required this.canManage,
+    required this.allMemberIds,
+  });
+  final AppUser currentUser;
+  final bool isDm;
+
+  /// 広場のid、または一対のid。
+  final String parentId;
+  final String boardId;
+  final bool canManage;
+  final List<String> allMemberIds;
 }
 
 class CallArgs {
@@ -335,6 +356,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
   // （2026-10-07追加。リロードでは消えるので、その場合は下のredirectでホームへ）。
   DmChatArgs? lastDmArgs;
   GroupChatArgs? lastGroupArgs;
+  BoardArgs? lastBoardArgs;
   router = GoRouter(
     initialLocation: '/',
     observers: [BackStackObserver(backStack)],
@@ -357,6 +379,11 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       if (path == '/chat/group' &&
           state.extra == null &&
           lastGroupArgs == null) {
+        return '/';
+      }
+      if (path == '/chat/board' &&
+          state.extra == null &&
+          lastBoardArgs == null) {
         return '/';
       }
       return null;
@@ -435,6 +462,34 @@ final goRouterProvider = Provider<GoRouter>((ref) {
                   consumeBack: backStack.closeTopLayer,
                   transition: buildPopSlideTransition,
                 );
+        },
+      ),
+      GoRoute(
+        // 談論（プロジェクトボード）の全画面（2026-12-02）。寄合と同じく右からスライドして入る。
+        path: '/chat/board',
+        onExit: (context, state) => !backStack.closeTopLayer(),
+        pageBuilder: (context, state) {
+          final args = (state.extra as BoardArgs?) ?? lastBoardArgs;
+          if (args == null) {
+            return slideDetailPage(
+              state,
+              const SizedBox.shrink(),
+              consumeBack: backStack.closeTopLayer,
+            );
+          }
+          lastBoardArgs = args;
+          return slideDetailPage(
+            state,
+            BoardScreen(
+              boardId: args.boardId,
+              isDm: args.isDm,
+              parentId: args.parentId,
+              currentUser: args.currentUser,
+              canManage: args.canManage,
+              allMemberIds: args.allMemberIds,
+            ),
+            consumeBack: backStack.closeTopLayer,
+          );
         },
       ),
       GoRoute(

@@ -74,6 +74,12 @@ abstract class DirectMessageRepository {
     required List<String> roomIds,
   });
 
+  /// 談論の表示順を設定する（談論idの並び、参加者ならどちらでも、2026-12-02追加）。
+  Future<void> setBoardOrder({
+    required String dmId,
+    required List<String> boardIds,
+  });
+
   /// 寄合を削除する。全メッセージも物理削除する。この一対の最後の1つの
   /// 寄合は削除出来ない（[StateError]を投げる）。
   Future<void> deleteRoom({
@@ -617,6 +623,14 @@ class FirestoreDirectMessageRepository implements DirectMessageRepository {
   }
 
   @override
+  Future<void> setBoardOrder({
+    required String dmId,
+    required List<String> boardIds,
+  }) async {
+    await _directMessages.doc(dmId).update({'boardOrder': boardIds});
+  }
+
+  @override
   Future<void> deleteRoom({
     required String dmId,
     required String roomId,
@@ -1002,7 +1016,9 @@ class FirestoreDirectMessageRepository implements DirectMessageRepository {
       message: message,
       senderId: senderId,
       lastMessageContentType: 'sticker',
-      lastMessagePreview: null,
+      // 語らい一覧で、ぺったんを絵で出す為に、画像のURLを入れる（2026-12-02。メッセージの
+      // `stickerData.stickerUrl`と同じ値）。無い古いデータは、文字の「[ぺったん]」で出す。
+      lastMessagePreview: stickerUrl,
     );
   }
 
@@ -1471,9 +1487,42 @@ class FirestoreDirectMessageRepository implements DirectMessageRepository {
       await roomDoc.reference.delete();
     }
 
+    await _deleteAllBoards(dmRef, userId: currentUserId);
+
     // 一対自体は、上記全ての削除を許可する根拠（severanceRequestedBy）を
     // 持っている為、最後に削除する。
     await dmRef.delete();
+  }
+
+  /// 一対の談論（カード・返信ごと）を全て消す（2026-12-02）。絶縁・アカウント削除で
+  /// 履歴を消す時に、談論だけが残らないようにする。where句は`list`のルール要求のため。
+  Future<void> _deleteAllBoards(
+    DocumentReference<Map<String, dynamic>> dmRef, {
+    required String userId,
+  }) async {
+    final boards = await dmRef
+        .collection('boards')
+        .where('memberIds', arrayContains: userId)
+        .get();
+    for (final board in boards.docs) {
+      final cards = await board.reference.collection('cards').get();
+      for (final card in cards.docs) {
+        while (true) {
+          final replies = await card.reference
+              .collection('replies')
+              .limit(400)
+              .get();
+          if (replies.docs.isEmpty) break;
+          final batch = _firestore.batch();
+          for (final doc in replies.docs) {
+            batch.delete(doc.reference);
+          }
+          await batch.commit();
+        }
+        await card.reference.delete();
+      }
+      await board.reference.delete();
+    }
   }
 
   @override
@@ -1557,6 +1606,7 @@ class FirestoreDirectMessageRepository implements DirectMessageRepository {
       await roomDoc.reference.delete();
     }
 
+    await _deleteAllBoards(dmRef, userId: userId);
     await dmRef.delete();
   }
 

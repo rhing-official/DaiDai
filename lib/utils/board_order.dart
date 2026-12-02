@@ -1,0 +1,42 @@
+import '../models/board.dart';
+
+/// 看板・一覧の並びの計算（2026-12-02、談論）。Firestoreに依存しない純関数。
+
+/// 列の中のカードの`order`の間隔。末尾に足す時はこの分だけ後ろへ置く。
+const double kBoardOrderStep = 1024;
+
+/// [columnId]の列の末尾に置く`order`。列が空なら[kBoardOrderStep]。
+double orderForAppend(Iterable<BoardCard> cards, String columnId) {
+  var max = 0.0;
+  for (final card in cards) {
+    if (card.columnId == columnId && card.order > max) max = card.order;
+  }
+  return max + kBoardOrderStep;
+}
+
+/// 並べ済みの[column]のカード（`order`の昇順）の、[index]の位置へ入れる時の`order`。
+/// [index]は、動かすカードを除いた並びでの位置。前後の中間値を返す。
+double orderForInsert(List<BoardCard> column, int index) {
+  if (column.isEmpty) return kBoardOrderStep;
+  if (index <= 0) return column.first.order - kBoardOrderStep;
+  if (index >= column.length) return column.last.order + kBoardOrderStep;
+  return (column[index - 1].order + column[index].order) / 2;
+}
+
+/// 存在する列にカードを振り分ける。列が消えている（または空の）カードは先頭の列に寄せる。
+/// 各列の中は`order`の昇順。列が無い時は空のまま。
+Map<String, List<BoardCard>> groupCardsByColumn(
+  List<BoardColumn> columns,
+  Iterable<BoardCard> cards,
+) {
+  final result = {for (final c in columns) c.id: <BoardCard>[]};
+  if (columns.isEmpty) return result;
+  final first = columns.first.id;
+  for (final card in cards) {
+    (result[card.columnId] ?? result[first])!.add(card);
+  }
+  for (final list in result.values) {
+    list.sort((a, b) => a.order.compareTo(b.order));
+  }
+  return result;
+}

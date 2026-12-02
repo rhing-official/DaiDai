@@ -211,6 +211,7 @@ class ChatScreen extends ConsumerStatefulWidget {
     this.isLoadingOlderMessages = false,
     this.hasMoreHistory = true,
     this.disabled = false,
+    this.hideToolbarRule = false,
     this.roomId,
     this.forceShowSenderInfo = false,
     this.onOpenNote,
@@ -430,6 +431,11 @@ class ChatScreen extends ConsumerStatefulWidget {
   /// 一対・広場を開いた時など、実際には送信・既読取得が出来ない状態を
   /// 見せる為、2026-08-05追加）。
   final bool disabled;
+
+  /// 上部バーの下端の線（ガラスの光彩線）を描かない。談論のカードの返信のように、上に別の線
+  /// （`StyledPaneRule`）を引いてから埋め込む時に、線が2本にならないようにする（2026-12-02）。
+  /// 版画の太線は、この指定に関係なく、メッセージ画面では常に描かない。
+  final bool hideToolbarRule;
 
   /// 寄合単位の下書き同期（`draftSyncEnabledProvider`、2026-08-13追加）の
   /// キーに使う現在表示中の寄合id。[conversationId]が一対のdmId/広場の
@@ -3748,6 +3754,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         scrolledUnderElevation: 0,
         shadowColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
+        // 版画のテーマは、全ての上部バーの下端に太線を引くが、メッセージ画面は背景を透明にして
+        // アイコンだけを浮かせているので、線は引かない（ユーザー指示、2026-12-02）。
+        shape: const Border(),
         automaticallyImplyLeading: false,
         leading: _selecting
             ? IconButton(
@@ -3942,6 +3951,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         leading: bar.leading,
         actions: bar.actions,
         automaticallyImplyLeading: bar.automaticallyImplyLeading,
+        showBottomEdge: !widget.hideToolbarRule,
       );
     }
 

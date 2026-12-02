@@ -208,6 +208,7 @@ class _Dialog extends StatelessWidget {
     required this.content,
     required this.actions,
     this.constraints,
+    this.fillWidth = false,
   });
 
   final bool isGlass;
@@ -217,6 +218,9 @@ class _Dialog extends StatelessWidget {
 
   /// 幅の上限（テーマの既定は400）。広げたい時だけ渡す。
   final BoxConstraints? constraints;
+
+  /// 入力欄付きは、最初から最大幅に固定する（2026-12-02）。
+  final bool fillWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -228,6 +232,7 @@ class _Dialog extends StatelessWidget {
             constraints: constraints,
           )
         : KeyboardAlertDialog(
+            fillWidth: fillWidth,
             title: title,
             content: content,
             actions: actions,
@@ -261,6 +266,7 @@ class _NameDialogState extends State<_NameDialog> {
     final strings = widget.strings;
     return _Dialog(
       isGlass: widget.isGlass,
+      fillWidth: true,
       title: Text(strings.assistantCreate),
       content: ClearableTextField(
         controller: _controller,

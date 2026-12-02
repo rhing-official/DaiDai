@@ -129,6 +129,7 @@ class _AlbumPickerSheetState extends ConsumerState<_AlbumPickerSheet> {
         return isGlass
             ? GlassAlertDialog(title: title, content: content, actions: actions)
             : KeyboardAlertDialog(
+                fillWidth: true,
                 title: title,
                 content: content,
                 actions: actions,

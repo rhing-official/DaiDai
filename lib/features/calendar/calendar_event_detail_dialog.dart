@@ -545,8 +545,8 @@ class _CalendarEventDetailDialogState
               TextField(
                 controller: _noteController,
                 enabled: !deadlinePassed,
-                minLines: 2,
-                maxLines: 4,
+                minLines: 3,
+                maxLines: 3,
                 decoration: InputDecoration(
                   hintText: strings.calendarRsvpNoteFieldHint,
                 ),

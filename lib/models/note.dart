@@ -14,6 +14,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 const noteTypeMarkdown = 'markdown';
 const noteTypeDraw = 'draw';
 
+/// jam（ドローの発展、2026-12-02追加）。仕様は未確定で、当面はドローと同じ
+/// キャンバス・`strokes`を使う。
+const noteTypeJam = 'jam';
+
 class Note {
   const Note({
     required this.noteId,

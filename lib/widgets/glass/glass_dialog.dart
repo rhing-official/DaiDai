@@ -13,6 +13,7 @@ class GlassAlertDialog extends StatelessWidget {
     this.actions,
     this.scrollable = false,
     this.constraints,
+    this.fillWidth = false,
     super.key,
   });
 
@@ -23,6 +24,10 @@ class GlassAlertDialog extends StatelessWidget {
 
   /// 幅の上限などの制約（省略時はテーマの`dialogTheme`の値）。
   final BoxConstraints? constraints;
+
+  /// [KeyboardAlertDialog.fillWidth]と同じ呼び出しにする為の引数。ガラスは元から、内容の固有幅
+  /// ではなく、最大幅まで広がるので、何もしない（2026-12-02）。
+  final bool fillWidth;
 
   @override
   Widget build(BuildContext context) {

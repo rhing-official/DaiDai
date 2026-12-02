@@ -4,12 +4,15 @@ import '../../widgets/liquid_tile_group.dart';
 import '../../providers/selection_motion_provider.dart';
 import '../../widgets/ring_list_scope.dart';
 import '../../widgets/pick_zone.dart';
+import '../../widgets/press_drag_menu.dart';
 import '../../theme/block/block_theme.dart';
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../widgets/private_mark_icon.dart';
+import '../../l10n/board_strings.dart';
 import '../../l10n/strings.dart';
 import '../../l10n/vocabulary.dart';
 import '../../models/app_ui_style.dart';
@@ -28,6 +31,29 @@ import '../../widgets/clearable_text_field.dart';
 /// 寄合（テキストチャンネル）1件分の一覧表示用の軽量データ。
 /// 広場の`Room`・一対の`DmRoom`どちらもこの形にマッピングして渡す。
 typedef RoomListEntry = ({String roomId, String name, int unreadCount});
+
+/// 談論（プロジェクトボード）1件分の一覧表示用の軽量データ（2026-12-02）。寄合の下に並べる。
+typedef BoardListEntry = ({String boardId, String name, bool isPrivate});
+
+/// [items]を[order]（idの並び）に従って並べる。[order]に無い項目は、元の順で末尾に付ける。
+/// [order]にあって[items]に無いidは無視する（談論の並び順、2026-12-02）。
+List<T> orderedByIds<T>(
+  List<T> items,
+  List<String> order,
+  String Function(T item) idOf,
+) {
+  final byId = {for (final i in items) idOf(i): i};
+  final ordered = [
+    for (final id in order)
+      if (byId.containsKey(id)) byId[id]!,
+  ];
+  final seen = ordered.map(idOf).toSet();
+  ordered.addAll(items.where((i) => !seen.contains(idOf(i))));
+  return ordered;
+}
+
+/// 一覧の中で、談論の項目を寄合と見分けるための、項目idの接頭辞。
+const _kBoardItemPrefix = 'board:';
 
 /// 友達一覧・広場一覧のサイドバーの右隣に表示する、選択中の会話の寄合
 /// （テキストチャンネル）一覧サイドバー。広場・一対どちらでも使えるよう
@@ -56,8 +82,15 @@ class RoomListPane extends ConsumerStatefulWidget {
     required this.selectedRoomId,
     required this.onSelectRoom,
     this.onCreateRoom,
+    this.onPromptCreateRoom,
+    this.privateRoomIds = const {},
+    this.onCreateBoard,
+    this.boards = const [],
+    this.selectedBoardId,
+    this.onSelectBoard,
     this.onOpenConversationSettings,
     this.onReorderRooms,
+    this.onReorderBoards,
     this.headerZoneHeight,
     this.listTopPadding = 12,
     this.conversationId,
@@ -80,6 +113,26 @@ class RoomListPane extends ConsumerStatefulWidget {
   final void Function(RoomListEntry room) onSelectRoom;
   final Future<void> Function(String name)? onCreateRoom;
 
+  /// 渡すと、「＋」から寄合を作る時に、名前だけのダイアログの代わりにこちらを呼ぶ
+  /// （内寄合にするか・見られる人を選ぶダイアログ、2026-12-02）。[onCreateRoom]は、
+  /// 作成できる権限があるかの判定に使うため、引き続き渡す。
+  final Future<void> Function()? onPromptCreateRoom;
+
+  /// 内寄合の寄合id。名前の左に、左端の鍵を出す（2026-12-02）。
+  final Set<String> privateRoomIds;
+
+  /// 談論を作る（2026-12-02追加）。非nullなら、「＋」で寄合か談論かを選べる。名前などの入力は
+  /// 呼び出し側（談論の作成フォーム）が行う。広場で`manageBoards`権限を持たないメンバーには
+  /// 渡さない。[onCreateRoom]がnullでもこちらが非nullなら「＋」を出し、押すと談論を作る。
+  final Future<void> Function()? onCreateBoard;
+
+  /// 寄合の下に並べる談論（2026-12-02追加）。タップは[onSelectBoard]。選択中の談論は
+  /// [selectedBoardId]で示し、その間は寄合を選択中にしない（呼び出し側が[selectedRoomId]を
+  /// nullにする）。並べ替えの対象ではない。
+  final List<BoardListEntry> boards;
+  final String? selectedBoardId;
+  final void Function(BoardListEntry board)? onSelectBoard;
+
   /// 「広場自体の設定」/「一対の設定」を開く（サイドバーの歯車アイコン、
   /// 2026-07-28追加、2026-09-13に一対にも配線）。広場は長・モデレーターにのみ
   /// 渡す。nullなら歯車アイコン自体を出さない。
@@ -89,6 +142,10 @@ class RoomListPane extends ConsumerStatefulWidget {
   /// 並べ替え後の寄合idの並びを渡す。nullなら並べ替え機能自体を出さない
   /// （広場で`manageRooms`権限を持たないメンバーには渡さない）。
   final Future<void> Function(List<String> roomIds)? onReorderRooms;
+
+  /// 談論・内談論の並べ替え（2026-12-02）。nullなら、談論にはドラッグの持ち手を出さない。
+  /// 談論は寄合の後ろの区画の中だけで動かせる（寄合の間へは動かせない）。
+  final Future<void> Function(List<String> boardIds)? onReorderBoards;
 
   /// ヘッダー（会話名・設定・＋の行）の領域の高さを固定する（2026-11-09）。
   /// 語らい一覧の項目と寄合一覧の項目の上端を揃える為、横画面で検索欄を長く
@@ -113,6 +170,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
   /// 次にid集合が変わるタイミング＝寄合の追加・削除時まで反映が遅れる
   /// 既知の制約として許容する）。
   late List<RoomListEntry> _rooms = List.of(widget.rooms);
+  late List<BoardListEntry> _boards = List.of(widget.boards);
 
   @override
   void didUpdateWidget(covariant RoomListPane oldWidget) {
@@ -127,6 +185,15 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
       final latest = {for (final r in widget.rooms) r.roomId: r};
       _rooms = [for (final r in _rooms) latest[r.roomId]!];
     }
+    // 談論も同じ。並びは、ドラッグ中の見た目を保ち、増減・名前の変更は反映する（2026-12-02）。
+    final boardIds = _boards.map((b) => b.boardId).toSet();
+    final incomingBoardIds = widget.boards.map((b) => b.boardId).toSet();
+    if (!setEquals(boardIds, incomingBoardIds)) {
+      _boards = List.of(widget.boards);
+    } else {
+      final latest = {for (final b in widget.boards) b.boardId: b};
+      _boards = [for (final b in _boards) latest[b.boardId]!];
+    }
   }
 
   Future<void> _createRoom(
@@ -136,23 +203,42 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
     bool isGekiga,
     bool isGlass,
   ) async {
+    if (widget.onPromptCreateRoom != null) {
+      await widget.onPromptCreateRoom!.call();
+      return;
+    }
     final name = await promptForRoomName(
       context,
       strings,
       vocab,
       isGekiga,
       isGlass,
+      ref.read(boardStringsProvider).nameRequired,
     );
     if (name == null || name.isEmpty) return;
     await widget.onCreateRoom?.call(name);
   }
 
+  /// 寄合と談論は1つの並べ替え一覧に入っているが、動かせるのは、それぞれの区画の中だけ
+  /// （寄合の間へ談論は入れない。2026-12-02）。区画をまたぐ位置は、区画の端に丸める。
   void _handleReorder(int index, int newIndex) {
-    setState(() {
-      final room = _rooms.removeAt(index);
-      _rooms.insert(newIndex, room);
-    });
-    widget.onReorderRooms?.call([for (final r in _rooms) r.roomId]);
+    final roomCount = _rooms.length;
+    if (index < roomCount) {
+      final to = newIndex.clamp(0, roomCount - 1);
+      setState(() {
+        final room = _rooms.removeAt(index);
+        _rooms.insert(to, room);
+      });
+      widget.onReorderRooms?.call([for (final r in _rooms) r.roomId]);
+    } else {
+      final from = index - roomCount;
+      final to = (newIndex - roomCount).clamp(0, _boards.length - 1);
+      setState(() {
+        final board = _boards.removeAt(from);
+        _boards.insert(to, board);
+      });
+      widget.onReorderBoards?.call([for (final b in _boards) b.boardId]);
+    }
   }
 
   /// ドラッグ中の「浮いている」演出（2026-09-26追加）。`ReorderableListView`
@@ -263,6 +349,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
 
     // 寄合のブロックの右端: 通話を始めた寄合なら通話中の標、未読があれば件数（2026-11-18）。
     Widget? trailingOf(RoomListEntry room, Color fg) {
+      if (room.roomId.startsWith(_kBoardItemPrefix)) return null;
       final conversationId = widget.conversationId;
       final unread = room.unreadCount > 0;
       if (conversationId == null && !unread) return null;
@@ -286,6 +373,34 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
       );
     }
 
+    // 談論を、寄合と同じ型の項目にして、寄合の後ろに並べる（2026-12-02）。項目idは
+    // 'board:' + 談論のid。
+    final boardItems = <RoomListEntry>[
+      for (final b in _boards)
+        (
+          roomId: '$_kBoardItemPrefix${b.boardId}',
+          name: b.name,
+          unreadCount: 0,
+        ),
+    ];
+    final privateBoardItemIds = <String>{
+      for (final b in _boards)
+        if (b.isPrivate) '$_kBoardItemPrefix${b.boardId}',
+    };
+    final allItems = <RoomListEntry>[..._rooms, ...boardItems];
+    final selectedItemId = widget.selectedBoardId != null
+        ? '$_kBoardItemPrefix${widget.selectedBoardId}'
+        : widget.selectedRoomId;
+    void selectItem(RoomListEntry item) {
+      if (item.roomId.startsWith(_kBoardItemPrefix)) {
+        final id = item.roomId.substring(_kBoardItemPrefix.length);
+        final board = widget.boards.where((b) => b.boardId == id).firstOrNull;
+        if (board != null) widget.onSelectBoard?.call(board);
+      } else {
+        widget.onSelectRoom(item);
+      }
+    }
+
     // [index]は並べ替え有効時（[RoomListPane.onReorderRooms]非null）のみ
     // 渡され、`leading`にドラッグハンドルを追加する（2026-09-08追加）。
     Widget buildRoomTileBody(
@@ -294,27 +409,54 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
       bool isSelected, {
       int? index,
     }) {
-      // 寄合の名前には`#`もアイコンも付けない（2026-11-28）。並べ替え中だけ、
-      // 左にドラッグハンドルを出す。
-      final Widget? tagIcon = index == null
-          ? null
-          : ReorderableDragStartListener(
-              index: index,
-              child: const Icon(Icons.drag_indicator, size: 18),
-            );
+      // 左のアイコン（2026-12-02）。寄合は吹き出し、談論は看板。内寄合・内談論は、アイコンの
+      // 角に「内」の小さな丸を重ねる（幅を取らない）。2026-11-28に寄合のアイコンを外したが、
+      // 寄合と談論を区別するため、ユーザーが明示的に戻した。並べ替えが有効な時は、ドラッグ
+      // ハンドルを出す。
+      Widget? leadingFor({Color? color}) {
+        final isBoard = room.roomId.startsWith(_kBoardItemPrefix);
+        final isPrivate = isBoard
+            ? privateBoardItemIds.contains(room.roomId)
+            : widget.privateRoomIds.contains(room.roomId);
+        final iconColor = color ?? Theme.of(tileContext).colorScheme.onSurface;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (index != null) ...[
+              ReorderableDragStartListener(
+                index: index,
+                child: Icon(Icons.drag_indicator, size: 18, color: color),
+              ),
+              const SizedBox(width: 6),
+            ],
+            PrivateMarkIcon(
+              icon: isBoard
+                  ? Icons.view_kanban_outlined
+                  : Icons.chat_bubble_outline,
+              size: 18,
+              color: iconColor,
+              isPrivate: isPrivate,
+            ),
+          ],
+        );
+      }
+
+      final Widget? tagIcon = leadingFor();
 
       if (gekigaBoxed) {
         // 外枠は呼び出し側（下の`GekigaJointedTileList`）が寄合一覧全体を
         // まとめて描くため、ここでは内容だけを返す（2026-08-04変更）。
         return GekigaTileContent(
           selected: isSelected,
-          leading: tagIcon,
+          leading: leadingFor(
+            color: isSelected ? GekigaColors.panel : GekigaColors.onPanel,
+          ),
           title: Text(room.name, maxLines: 1, overflow: TextOverflow.ellipsis),
           trailing: trailingOf(
             room,
             isSelected ? GekigaColors.panel : GekigaColors.onPanel,
           ),
-          onTap: () => widget.onSelectRoom(room),
+          onTap: () => selectItem(room),
         );
       }
 
@@ -332,7 +474,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
             room,
             Theme.of(tileContext).colorScheme.onSurface,
           ),
-          onTap: () => widget.onSelectRoom(room),
+          onTap: () => selectItem(room),
         );
         return isSelected
             ? RingSelectedMarker(
@@ -365,7 +507,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
                   overflow: TextOverflow.ellipsis,
                 ),
                 trailing: trailingOf(room, colorScheme.onSurfaceVariant),
-                onTap: () => widget.onSelectRoom(room),
+                onTap: () => selectItem(room),
               ),
             ),
           ),
@@ -395,7 +537,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
                   overflow: TextOverflow.ellipsis,
                 ),
                 trailing: trailingOf(room, fg),
-                onTap: () => widget.onSelectRoom(room),
+                onTap: () => selectItem(room),
               ),
             ),
           ),
@@ -419,7 +561,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
                 overflow: TextOverflow.ellipsis,
               ),
               trailing: trailingOf(room, fg),
-              onTap: () => widget.onSelectRoom(room),
+              onTap: () => selectItem(room),
             ),
           ),
         );
@@ -455,14 +597,21 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
               room,
               isSelected ? colorScheme.onPrimary : colorScheme.onSurface,
             ),
-            onTap: () => widget.onSelectRoom(room),
+            onTap: () => selectItem(room),
           ),
         ),
       );
     }
 
+    // 並べ替えの持ち手を出す項目か（寄合は寄合の並べ替え、談論は談論の並べ替えが
+    // できる時だけ）。出す時は、一覧の中の位置を返す。
+    int? handleIndexFor(int index) => index < _rooms.length
+        ? (widget.onReorderRooms != null ? index : null)
+        : (widget.onReorderBoards != null ? index : null);
+    final reorderEnabled =
+        widget.onReorderRooms != null || widget.onReorderBoards != null;
     Widget buildRoomTile(RoomListEntry room, {int? index}) => DrawSelectionTile(
-      selected: room.roomId == widget.selectedRoomId,
+      selected: room.roomId == selectedItemId,
       builder: (context, sel) =>
           buildRoomTileBody(context, room, sel, index: index),
     );
@@ -470,13 +619,13 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
     // 囲みの時は、大きなブロックを、寄合の有る所までで区切る（2026-11-26）。
     final ringFit = ref.watch(navBandMergedProvider);
     // 囲みでない時は、選択色を、並びの動き（液体・描き・滑り）で移す（2026-11-27）。
-    final selectedRoomIndex = _rooms.indexWhere(
-      (r) => r.roomId == widget.selectedRoomId,
+    final selectedRoomIndex = allItems.indexWhere(
+      (r) => r.roomId == selectedItemId,
     );
     Widget liquidWrap(Widget list) => ringFit
         ? list
         : LiquidTileGroup(
-            itemCount: _rooms.length,
+            itemCount: allItems.length,
             selectedIndex: selectedRoomIndex < 0 ? null : selectedRoomIndex,
             ringRadius: kRingListOutlineRadius,
             child: list,
@@ -527,22 +676,67 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
                     ),
                   ),
                 ],
-                if (widget.onCreateRoom != null) ...[
+                if (widget.onCreateRoom != null ||
+                    widget.onCreateBoard != null) ...[
                   const SizedBox(width: 8),
-                  PickZone(
-                    onCommit: () =>
-                        _createRoom(context, strings, vocab, isGekiga, isGlass),
-                    child: TalksControlButton(
-                      icon: Icons.add,
-                      onPressed: () => _createRoom(
-                        context,
-                        strings,
-                        vocab,
-                        isGekiga,
-                        isGlass,
+                  if (widget.onCreateRoom != null &&
+                      widget.onCreateBoard != null)
+                    // 寄合か談論かを、プルダウンで選ぶ（2026-12-02）。押したまま項目へなぞって離しても選べる。
+                    PickZone(
+                      slideFrom: false,
+                      child: PressDragMenuButton<String>(
+                        onSelected: (v) => v == 'board'
+                            ? widget.onCreateBoard!.call()
+                            : _createRoom(
+                                context,
+                                strings,
+                                vocab,
+                                isGekiga,
+                                isGlass,
+                              ),
+                        items: [
+                          PressDragMenuItem(
+                            value: 'room',
+                            icon: Icons.chat_bubble_outline,
+                            label: vocab.textChannel,
+                          ),
+                          PressDragMenuItem(
+                            value: 'board',
+                            icon: Icons.view_kanban_outlined,
+                            label: vocab.projectBoard,
+                          ),
+                        ],
+                        // 押下はPressDragMenuButton（Listener）が受ける。
+                        child: TalksControlButton(
+                          icon: Icons.add,
+                          onPressed: () {},
+                        ),
+                      ),
+                    )
+                  else
+                    PickZone(
+                      onCommit: () => widget.onCreateRoom != null
+                          ? _createRoom(
+                              context,
+                              strings,
+                              vocab,
+                              isGekiga,
+                              isGlass,
+                            )
+                          : widget.onCreateBoard!.call(),
+                      child: TalksControlButton(
+                        icon: Icons.add,
+                        onPressed: () => widget.onCreateRoom != null
+                            ? _createRoom(
+                                context,
+                                strings,
+                                vocab,
+                                isGekiga,
+                                isGlass,
+                              )
+                            : widget.onCreateBoard!.call(),
                       ),
                     ),
-                  ),
                 ],
               ],
             ),
@@ -550,7 +744,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
         ),
         const Divider(height: 1),
         Expanded(
-          child: gekigaBoxed && widget.onReorderRooms == null
+          child: gekigaBoxed && !reorderEnabled
               ? SingleChildScrollView(
                   // 上下端で跳ね返らないようにする（2026-11-23追加）。
                   physics: const ClampingScrollPhysics(),
@@ -564,15 +758,17 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
                     0,
                   ),
                   child: GekigaJointedTileList(
-                    seeds: [for (final room in _rooms) room.roomId.hashCode],
+                    seeds: [for (final room in allItems) room.roomId.hashCode],
                     selectedFlags: [
-                      for (final room in _rooms)
-                        room.roomId == widget.selectedRoomId,
+                      for (final room in allItems)
+                        room.roomId == selectedItemId,
                     ],
-                    children: [for (final room in _rooms) buildRoomTile(room)],
+                    children: [
+                      for (final room in allItems) buildRoomTile(room),
+                    ],
                   ),
                 )
-              : !gekigaBoxed && widget.onReorderRooms == null
+              : !gekigaBoxed && !reorderEnabled
               ? liquidWrap(
                   RingListBlock(
                     fitContent: true,
@@ -590,7 +786,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
                         top: widget.listTopPadding,
                       ),
                       children: [
-                        for (final (i, room) in _rooms.indexed)
+                        for (final (i, room) in allItems.indexed)
                           LiquidRowIndex(index: i, child: buildRoomTile(room)),
                       ],
                     ),
@@ -636,23 +832,31 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
                               gekigaBoxed,
                               showOutline: !uiStyle.isBoxed,
                             ),
+                      // 寄合の後ろに談論を続ける。持ち手は、並べ替えできる区画の項目にだけ出す
+                      // （談論の並べ替え、2026-12-02）。
                       children: [
-                        for (final (index, room) in _rooms.indexed)
+                        for (final (index, room) in allItems.indexed)
                           KeyedSubtree(
                             key: ValueKey(room.roomId),
                             child: gekigaBoxed
                                 ? GekigaJointedTileList(
                                     seeds: [room.roomId.hashCode],
                                     selectedFlags: [
-                                      room.roomId == widget.selectedRoomId,
+                                      room.roomId == selectedItemId,
                                     ],
                                     children: [
-                                      buildRoomTile(room, index: index),
+                                      buildRoomTile(
+                                        room,
+                                        index: handleIndexFor(index),
+                                      ),
                                     ],
                                   )
                                 : LiquidRowIndex(
                                     index: index,
-                                    child: buildRoomTile(room, index: index),
+                                    child: buildRoomTile(
+                                      room,
+                                      index: handleIndexFor(index),
+                                    ),
                                   ),
                           ),
                       ],
@@ -683,29 +887,68 @@ Future<String?> promptForRoomName(
   Vocabulary vocab, [
   bool isGekiga = false,
   bool isGlass = false,
+  String nameRequiredText = '',
 ]) {
   final controller = TextEditingController();
+  // 名前が空のまま確定されたら閉じず、入力欄の下に赤字で案内する。
+  final showError = ValueNotifier<bool>(false);
+  void submit(BuildContext ctx) {
+    final name = controller.text.trim();
+    if (name.isEmpty) {
+      showError.value = true;
+      return;
+    }
+    Navigator.of(ctx).pop(name);
+  }
+
   final title = Text(strings.roomListAddDialogTitle(vocab.textChannel));
-  final content = isGekiga
-      ? GekigaTextField(
-          controller: controller,
-          autofocus: true,
-          hintText: vocab.textChannel,
-          onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
-        )
-      : ClearableTextField(
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(hintText: vocab.textChannel),
-          onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
-        );
+  final content = ValueListenableBuilder<bool>(
+    valueListenable: showError,
+    builder: (_, error, _) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (isGekiga)
+          GekigaTextField(
+            controller: controller,
+            autofocus: true,
+            hintText: vocab.textChannel,
+            onChanged: (_) {
+              if (showError.value) showError.value = false;
+            },
+            onSubmitted: (_) => submit(context),
+          )
+        else
+          ClearableTextField(
+            controller: controller,
+            autofocus: true,
+            decoration: InputDecoration(
+              hintText: vocab.textChannel,
+              errorText: error ? nameRequiredText : null,
+            ),
+            onChanged: (_) {
+              if (showError.value) showError.value = false;
+            },
+            onSubmitted: (_) => submit(context),
+          ),
+        if (isGekiga && error)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              nameRequiredText,
+              style: TextStyle(color: Colors.red.shade700, fontSize: 12),
+            ),
+          ),
+      ],
+    ),
+  );
   final actions = [
     TextButton(
       onPressed: () => Navigator.of(context).pop(),
       child: Text(strings.cancel),
     ),
     FilledButton(
-      onPressed: () => Navigator.of(context).pop(controller.text.trim()),
+      onPressed: () => submit(context),
       child: Text(strings.roomListAddButton),
     ),
   ];
@@ -727,6 +970,7 @@ Future<String?> promptForRoomName(
             ),
           )
         : KeyboardAlertDialog(
+            fillWidth: true,
             constraints: const BoxConstraints(maxWidth: 400),
             title: title,
             content: content,

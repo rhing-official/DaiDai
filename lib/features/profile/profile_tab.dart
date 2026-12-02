@@ -3888,7 +3888,7 @@ class _NicknameDialogState extends ConsumerState<_NicknameDialog> {
     );
     return isGlass
         ? GlassAlertDialog(title: title, content: content)
-        : KeyboardAlertDialog(title: title, content: content);
+        : KeyboardAlertDialog(fillWidth: true, title: title, content: content);
   }
 }
 
@@ -4136,7 +4136,7 @@ class _StatusMessageDialogState extends ConsumerState<_StatusMessageDialog> {
     );
     return isGlass
         ? GlassAlertDialog(title: title, content: content)
-        : KeyboardAlertDialog(title: title, content: content);
+        : KeyboardAlertDialog(fillWidth: true, title: title, content: content);
   }
 }
 
@@ -4215,7 +4215,7 @@ class _SnsLinkDialogState extends ConsumerState<_SnsLinkDialog> {
     );
     return isGlass
         ? GlassAlertDialog(title: title, content: content)
-        : KeyboardAlertDialog(title: title, content: content);
+        : KeyboardAlertDialog(fillWidth: true, title: title, content: content);
   }
 }
 

@@ -85,6 +85,7 @@ Future<String?> promptContactAlias(
             ),
           )
         : KeyboardAlertDialog(
+            fillWidth: true,
             constraints: const BoxConstraints(maxWidth: 400),
             title: title,
             content: content,

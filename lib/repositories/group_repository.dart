@@ -80,8 +80,23 @@ abstract class GroupRepository {
     required String userId,
   });
 
-  /// 新しい寄合を作成する（長・モデレーターのみ、firestore.rulesで強制）。
-  Future<Room> createRoom({required String groupId, required String name});
+  /// 新しい寄合を作成する（manageRooms権限を持つメンバーのみ、firestore.rulesで強制）。
+  /// [isPrivate]がtrueなら内寄合で、[memberIds]に入れた人（作成者を含める）だけが見られる
+  /// （2026-12-02追加）。falseの時は広場の全員。
+  Future<Room> createRoom({
+    required String groupId,
+    required String name,
+    bool isPrivate = false,
+    List<String>? memberIds,
+  });
+
+  /// 内寄合の、見られる人を置き換える（manageRooms権限を持つメンバーのみ、2026-12-02追加）。
+  /// 広場のメンバーでない人は取り除く。
+  Future<void> setRoomMembers({
+    required String groupId,
+    required String roomId,
+    required List<String> memberIds,
+  });
 
   /// 寄合の名前を変更する（manageRooms権限を持つメンバーのみ、
   /// firestore.rulesで強制）。
@@ -185,6 +200,13 @@ abstract class GroupRepository {
   Future<void> setRoomOrder({
     required String groupId,
     required List<String> roomIds,
+  });
+
+  /// 談論・内談論の表示順を設定する（談論idの並び、`GroupPermission.manageBoards`が
+  /// 必要、2026-12-02追加）。
+  Future<void> setBoardOrder({
+    required String groupId,
+    required List<String> boardIds,
   });
 
   /// 「この寄合独自の設定」トグルを切り替える（`GroupPermission.manageRooms`
@@ -652,6 +674,7 @@ class FirestoreGroupRepository implements GroupRepository {
           GroupPermission.createInvite,
           GroupPermission.playBgm,
           GroupPermission.editProfileCard,
+          GroupPermission.manageBoards,
         },
         isEveryone: true,
       ).toJson(),
@@ -766,6 +789,8 @@ class FirestoreGroupRepository implements GroupRepository {
   Future<Room> createRoom({
     required String groupId,
     required String name,
+    bool isPrivate = false,
+    List<String>? memberIds,
   }) async {
     final group = await getGroup(groupId);
     if (group == null) throw StateError('広場が見つかりません');
@@ -774,10 +799,32 @@ class FirestoreGroupRepository implements GroupRepository {
       roomId: roomRef.id,
       groupId: groupId,
       name: name,
-      memberIds: group.memberIds,
+      isPrivate: isPrivate,
+      memberIds: isPrivate
+          ? [
+              for (final id in memberIds ?? const <String>[])
+                if (group.memberIds.contains(id)) id,
+            ]
+          : group.memberIds,
     );
     await roomRef.set(room.toJson());
     return room;
+  }
+
+  @override
+  Future<void> setRoomMembers({
+    required String groupId,
+    required String roomId,
+    required List<String> memberIds,
+  }) async {
+    final group = await getGroup(groupId);
+    if (group == null) throw StateError('広場が見つかりません');
+    await _roomRef(groupId, roomId).update({
+      'memberIds': [
+        for (final id in memberIds.toSet())
+          if (group.memberIds.contains(id)) id,
+      ],
+    });
   }
 
   @override
@@ -1258,7 +1305,9 @@ class FirestoreGroupRepository implements GroupRepository {
       message: message,
       senderId: senderId,
       lastMessageContentType: 'sticker',
-      lastMessagePreview: null,
+      // 語らい一覧で、ぺったんを絵で出す為に、画像のURLを入れる（2026-12-02。メッセージの
+      // `stickerData.stickerUrl`と同じ値）。無い古いデータは、文字の「[ぺったん]」で出す。
+      lastMessagePreview: stickerUrl,
     );
   }
 
@@ -1975,7 +2024,22 @@ class FirestoreGroupRepository implements GroupRepository {
       'memberJoinedAt.${request.requesterId}': FieldValue.serverTimestamp(),
     });
     for (final roomDoc in roomsSnapshot.docs) {
+      // 内寄合は、長が選んだ人だけが見られる為、新しいメンバーは足さない（2026-12-02）。
+      if (roomDoc.data()['isPrivate'] == true) continue;
       batch.update(roomDoc.reference, {
+        'memberIds': FieldValue.arrayUnion([request.requesterId]),
+      });
+    }
+    // 談論（公開）も、広場の全員が見られる。内談論は個別に指定した人だけなので足さない
+    // （2026-12-02）。
+    final boardsSnapshot = await _groups
+        .doc(request.groupId)
+        .collection('boards')
+        .where('memberIds', arrayContains: respondedBy)
+        .get();
+    for (final boardDoc in boardsSnapshot.docs) {
+      if (boardDoc.data()['isPrivate'] == true) continue;
+      batch.update(boardDoc.reference, {
         'memberIds': FieldValue.arrayUnion([request.requesterId]),
       });
     }
@@ -2016,6 +2080,16 @@ class FirestoreGroupRepository implements GroupRepository {
     });
     for (final roomDoc in roomsSnapshot.docs) {
       batch.update(roomDoc.reference, {
+        'memberIds': FieldValue.arrayRemove([userId]),
+      });
+    }
+    // 談論・内談論からも外れる（2026-12-02）。外れないと、退会後も読めてしまう。
+    final boardsSnapshot = await groupRef
+        .collection('boards')
+        .where('memberIds', arrayContains: userId)
+        .get();
+    for (final boardDoc in boardsSnapshot.docs) {
+      batch.update(boardDoc.reference, {
         'memberIds': FieldValue.arrayRemove([userId]),
       });
     }
@@ -2176,6 +2250,14 @@ class FirestoreGroupRepository implements GroupRepository {
     required List<String> roomIds,
   }) async {
     await _groups.doc(groupId).update({'roomOrder': roomIds});
+  }
+
+  @override
+  Future<void> setBoardOrder({
+    required String groupId,
+    required List<String> boardIds,
+  }) async {
+    await _groups.doc(groupId).update({'boardOrder': boardIds});
   }
 
   @override

@@ -43,6 +43,12 @@ class GroupPermission {
   /// 含め、基準ロール（全員）には含めない。長が、権限の管理で信頼するロールに付ける。
   static const manageEmojis = 'manageEmojis';
 
+  /// 談論・内談論の作成・削除、列の編集、内談論の閲覧メンバーの指定（2026-12-02追加）。
+  /// 基準ロール（全員）に初期で含める（ユーザー決定）。既存の広場は含まれていないので、
+  /// 長が権限の管理の「全員」列で付ける。カードの作成・返信・移動は、その談論の
+  /// メンバーなら権限なしでできる。
+  static const manageBoards = 'manageBoards';
+
   static const all = {
     manageRooms,
     manageRoles,
@@ -54,6 +60,7 @@ class GroupPermission {
     playBgm,
     editProfileCard,
     manageEmojis,
+    manageBoards,
   };
 }
 

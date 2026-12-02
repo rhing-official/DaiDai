@@ -358,6 +358,11 @@ class _CreateWebhookDialogState extends State<_CreateWebhookDialog> {
     ];
     return widget.isGlass
         ? GlassAlertDialog(title: title, content: content, actions: actions)
-        : KeyboardAlertDialog(title: title, content: content, actions: actions);
+        : KeyboardAlertDialog(
+            fillWidth: true,
+            title: title,
+            content: content,
+            actions: actions,
+          );
   }
 }

@@ -19,6 +19,7 @@ class DirectMessage {
     this.accountDeletedUserId,
     this.roomsEnabled = false,
     this.roomOrder = const [],
+    this.boardOrder = const [],
   });
 
   /// 承認前の友達申請を、語らい一覧に普段の一対と同じ箱で出すための表示用の一対
@@ -109,6 +110,9 @@ class DirectMessage {
   /// 削除済みの寄合idは単に無視される。
   final List<String> roomOrder;
 
+  /// 談論・内談論の並び順（談論idの並び、2026-12-02追加）。含まれない談論は、作成順で末尾に並ぶ。
+  final List<String> boardOrder;
+
   /// 自分以外の参加者のuserId。
   String otherUserId(String currentUserId) {
     return participants.firstWhere((id) => id != currentUserId);
@@ -138,6 +142,7 @@ class DirectMessage {
       accountDeletedUserId: json['accountDeletedUserId'] as String?,
       roomsEnabled: json['roomsEnabled'] as bool? ?? false,
       roomOrder: List<String>.from(json['roomOrder'] as List? ?? const []),
+      boardOrder: List<String>.from(json['boardOrder'] as List? ?? const []),
     );
   }
 
@@ -156,6 +161,8 @@ class DirectMessage {
       'accountDeletedUserId': accountDeletedUserId,
       'roomsEnabled': roomsEnabled,
       'roomOrder': roomOrder,
+
+      'boardOrder': boardOrder,
     };
   }
 

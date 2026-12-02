@@ -5,6 +5,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../widgets/private_mark_icon.dart';
+import '../../l10n/board_strings.dart';
 import '../../l10n/strings.dart';
 import '../../l10n/vocabulary.dart';
 import '../../models/app_ui_style.dart';
@@ -19,7 +21,9 @@ import '../../widgets/liquid_tile_group.dart';
 import '../../widgets/ring_list_scope.dart';
 import '../../widgets/unread_badge.dart';
 import 'call_presence_mark.dart';
-import 'room_list_pane.dart' show RoomListEntry, promptForRoomName;
+import 'room_list_pane.dart'
+    show BoardListEntry, RoomListEntry, promptForRoomName;
+import '../../widgets/press_drag_menu.dart';
 
 /// 狭い画面（縦表示）のチャット画面上部に表示する、寄合の一覧タブバー
 /// （2026-08-03追加、2026-09-07に複数行折り返し対応）。広い画面のサイドバー
@@ -61,6 +65,12 @@ class RoomTabBar extends ConsumerStatefulWidget {
     required this.isGekiga,
     this.textScaler = TextScaler.noScaling,
     this.onCreateRoom,
+    this.onPromptCreateRoom,
+    this.privateRoomIds = const {},
+    this.onCreateBoard,
+    this.boards = const [],
+    this.selectedBoardId,
+    this.onSelectBoard,
     this.conversationId,
     super.key,
   });
@@ -75,6 +85,23 @@ class RoomTabBar extends ConsumerStatefulWidget {
   /// nullなら追加セル自体を出さない（`RoomListPane.onCreateRoom`と同じく、
   /// 権限が無いメンバーには呼び出し側がnullを渡す）。
   final Future<void> Function(String name)? onCreateRoom;
+
+  /// 渡すと、追加で寄合を作る時に、名前だけのダイアログの代わりにこちらを呼ぶ
+  /// （内寄合にするか・見られる人を選ぶ、2026-12-02）。
+  final Future<void> Function()? onPromptCreateRoom;
+
+  /// 内寄合の寄合id。名前の左端に、鍵を出す（2026-12-02）。
+  final Set<String> privateRoomIds;
+
+  /// 談論を作る（2026-12-02追加）。非nullなら、追加セルで寄合か談論かを選べる
+  /// （`RoomListPane.onCreateBoard`と同じ）。
+  final Future<void> Function()? onCreateBoard;
+
+  /// 寄合の後ろ、「＋」の前に並べる談論（2026-12-02追加）。タップは[onSelectBoard]。
+  /// 選択中の談論は[selectedBoardId]で示す（その間、寄合は選択中にならない）。
+  final List<BoardListEntry> boards;
+  final String? selectedBoardId;
+  final void Function(BoardListEntry board)? onSelectBoard;
 
   /// バーが使える横幅（呼び出し元の`MediaQuery.sizeOf(context).width`相当）。
   /// 行の折り返し判定にのみ使う。
@@ -96,6 +123,9 @@ class RoomTabBar extends ConsumerStatefulWidget {
   static const int _maxVisibleRows = 2;
   static const double _cellHPad = 14;
   static const double _cellMinWidth = 64;
+
+  /// 名前の左のアイコンと隙間の幅。
+  static const double _iconSlot = 22;
   static const double _dividerWidth = 8;
 
   /// フラット/ガラス/版画のチップ列の左右の余白（折り返し判定の幅から引く）。
@@ -117,7 +147,8 @@ class RoomTabBar extends ConsumerStatefulWidget {
       textDirection: TextDirection.ltr,
       textScaler: textScaler,
     )..layout();
-    return math.max(_cellMinWidth, painter.width + _cellHPad * 2);
+    // 左のアイコン（寄合は吹き出し、談論は看板、2026-12-02）の分を足す。
+    return math.max(_cellMinWidth, painter.width + _cellHPad * 2 + _iconSlot);
   }
 
   /// [rooms]（＋[hasAddCell]なら末尾に「＋」追加セル、`null`で表す）を、
@@ -198,8 +229,70 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
   static const _autoScrollStepPerTick = 6.0;
   static const _autoScrollTickInterval = Duration(milliseconds: 16);
 
-  String get _effectiveSelectedRoomId =>
-      _dragHoverRoomId ?? widget.selectedRoomId;
+  static const _boardPrefix = 'board:';
+
+  /// 寄合と談論を、同じ型の項目にして並べる（談論の項目idは'board:' + 談論のid、2026-12-02）。
+  List<RoomListEntry> get _items => [
+    ...widget.rooms,
+    for (final b in widget.boards)
+      (roomId: '$_boardPrefix${b.boardId}', name: b.name, unreadCount: 0),
+  ];
+
+  bool _isBoardItem(RoomListEntry room) => room.roomId.startsWith(_boardPrefix);
+
+  bool _isPrivateBoardItem(RoomListEntry room) => widget.boards.any(
+    (b) => b.isPrivate && '$_boardPrefix${b.boardId}' == room.roomId,
+  );
+
+  String get _selectedItemId => widget.selectedBoardId != null
+      ? '$_boardPrefix${widget.selectedBoardId}'
+      : widget.selectedRoomId;
+
+  String get _effectiveSelectedRoomId => _dragHoverRoomId ?? _selectedItemId;
+
+  /// 項目が選ばれた時。談論は[RoomTabBar.onSelectBoard]、寄合は[RoomTabBar.onSelectRoom]へ。
+  void _selectItem(RoomListEntry room) {
+    if (_isBoardItem(room)) {
+      final id = room.roomId.substring(_boardPrefix.length);
+      final board = widget.boards.where((b) => b.boardId == id).firstOrNull;
+      if (board != null) widget.onSelectBoard?.call(board);
+    } else {
+      widget.onSelectRoom(room);
+    }
+  }
+
+  /// 名前の左に付けるアイコン。寄合は吹き出し、談論は看板。内寄合・内談論は、角に「内」の
+  /// 小さな丸を重ねる（幅を取らない）。
+  Widget _leadingIcon(RoomListEntry room, Color color) {
+    final isBoard = _isBoardItem(room);
+    return PrivateMarkIcon(
+      icon: isBoard ? Icons.view_kanban_outlined : Icons.chat_bubble_outline,
+      size: 16,
+      color: color,
+      isPrivate: isBoard
+          ? _isPrivateBoardItem(room)
+          : widget.privateRoomIds.contains(room.roomId),
+    );
+  }
+
+  /// アイコン付きの名前（セルの中身）。
+  Widget _labelWithIcon(RoomListEntry room, Color color, TextStyle textStyle) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _leadingIcon(room, color),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            room.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: textStyle,
+          ),
+        ),
+      ],
+    );
+  }
 
   Rect? _rectFor(String roomId) {
     final box = _cellKeys[roomId]?.currentContext?.findRenderObject();
@@ -217,7 +310,7 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
   /// 見積りを変えないよう幅は消費せず、`Stack`で重ねるだけにする
   /// （2026-10-04追加）。選択中の寄合は常に既読のため出さない。
   Widget _withUnreadBadge(RoomListEntry room, bool selected, Widget label) {
-    final conversationId = widget.conversationId;
+    final conversationId = _isBoardItem(room) ? null : widget.conversationId;
     final showUnread = !selected && room.unreadCount > 0;
     if (!showUnread && conversationId == null) return label;
     return Stack(
@@ -257,7 +350,7 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: () => widget.onSelectRoom(room),
+        onTap: () => _selectItem(room),
         child: Container(
           // `maxWidth`は行全体の幅ではなく、`_chunkIntoRows`がこのセル分
           // として見積もった幅そのものにする（2026-09-08修正）。以前は
@@ -275,11 +368,10 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
           child: _withUnreadBadge(
             room,
             selected,
-            Text(
-              room.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
+            _labelWithIcon(
+              room,
+              fg,
+              TextStyle(
                 color: fg,
                 fontWeight: selected ? FontWeight.bold : FontWeight.normal,
               ),
@@ -322,13 +414,13 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
   /// 実際の切り替えも即座に行うよう変更した。1回のドラッグで複数の寄合を
   /// 連続してなぞった場合、その都度この場で切り替えが起きる。
   void _updateHoverHighlight(Offset globalPosition) {
-    for (final room in widget.rooms) {
+    for (final room in _items) {
       final rect = _rectFor(room.roomId);
       if (rect == null || !rect.contains(globalPosition)) continue;
       if (room.roomId != _effectiveSelectedRoomId) {
         setState(() => _dragHoverRoomId = room.roomId);
-        if (room.roomId != widget.selectedRoomId) {
-          widget.onSelectRoom(room);
+        if (room.roomId != _selectedItemId) {
+          _selectItem(room);
         }
       }
       return;
@@ -402,6 +494,8 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
     }
   }
 
+  /// 追加セルを押した時（寄合だけ、または談論だけを作れる場合。両方作れる時は、
+  /// プルダウン[_addMenu]が選ばせる）。
   Future<void> _createRoom(
     BuildContext context,
     Strings strings,
@@ -409,15 +503,57 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
     bool isGekiga,
     bool isGlass,
   ) async {
+    if (widget.onCreateRoom == null && widget.onCreateBoard != null) {
+      await widget.onCreateBoard!.call();
+      return;
+    }
+    if (widget.onPromptCreateRoom != null) {
+      await widget.onPromptCreateRoom!.call();
+      return;
+    }
     final name = await promptForRoomName(
       context,
       strings,
       vocab,
       isGekiga,
       isGlass,
+      ref.read(boardStringsProvider).nameRequired,
     );
     if (name == null || name.isEmpty) return;
     await widget.onCreateRoom?.call(name);
+  }
+
+  bool get _addIsMenu =>
+      widget.onCreateRoom != null && widget.onCreateBoard != null;
+
+  /// 寄合と談論の両方を作れる時は、追加セルを押したまま（または押して離した後）、プルダウンで
+  /// 選ぶ（2026-12-02）。片方だけなら、そのまま[child]。
+  Widget _addMenu(
+    Widget child,
+    Strings strings,
+    Vocabulary vocab,
+    bool isGekiga,
+    bool isGlass,
+  ) {
+    if (!_addIsMenu) return child;
+    return PressDragMenuButton<String>(
+      onSelected: (v) => v == 'board'
+          ? widget.onCreateBoard!.call()
+          : _createRoom(context, strings, vocab, isGekiga, isGlass),
+      items: [
+        PressDragMenuItem(
+          value: 'room',
+          icon: Icons.chat_bubble_outline,
+          label: vocab.textChannel,
+        ),
+        PressDragMenuItem(
+          value: 'board',
+          icon: Icons.view_kanban_outlined,
+          label: vocab.projectBoard,
+        ),
+      ],
+      child: child,
+    );
   }
 
   @override
@@ -446,8 +582,8 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
     final borderColor = foregroundColor.withValues(alpha: 0.35);
 
     final rows = RoomTabBar._chunkIntoRows(
-      rooms: widget.rooms,
-      hasAddCell: widget.onCreateRoom != null,
+      rooms: _items,
+      hasAddCell: widget.onCreateRoom != null || widget.onCreateBoard != null,
       maxWidth: gekigaBoxed
           ? widget.maxWidth
           : widget.maxWidth - RoomTabBar._chipSidePad * 2,
@@ -490,11 +626,10 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
           : _withUnreadBadge(
               room,
               selected,
-              Text(
-                room.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
+              _labelWithIcon(
+                room,
+                fg,
+                TextStyle(
                   color: fg,
                   fontWeight: selected ? FontWeight.bold : FontWeight.normal,
                 ),
@@ -502,9 +637,12 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
             );
       final inner = InkWell(
         borderRadius: BorderRadius.circular(12),
+        // 両方作れる時は、押下をプルダウン（Listener）が受ける。
         onTap: isAdd
-            ? () => _createRoom(context, strings, vocab, false, isGlass)
-            : () => widget.onSelectRoom(room),
+            ? (_addIsMenu
+                  ? () {}
+                  : () => _createRoom(context, strings, vocab, false, isGlass))
+            : () => _selectItem(room),
         child: Container(
           height: 36,
           constraints: BoxConstraints(
@@ -516,14 +654,17 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
           child: label,
         ),
       );
+      final Widget chipInner = isAdd
+          ? _addMenu(inner, strings, vocab, false, isGlass)
+          : inner;
       final Widget chip;
       if (ringed) {
-        chip = Material(type: MaterialType.transparency, child: inner);
+        chip = Material(type: MaterialType.transparency, child: chipInner);
       } else if (isKinari) {
         // 生成り: 選択中はアクセントカラーのへこんだ面、他は紙のへこんだ面。
         chip = KinariTileFrame(
           selected: selected,
-          child: Material(type: MaterialType.transparency, child: inner),
+          child: Material(type: MaterialType.transparency, child: chipInner),
         );
       } else if (isBlock) {
         chip = blockMaterialBox(
@@ -533,7 +674,7 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
               : (Theme.of(ctx).brightness == Brightness.light
                     ? Colors.white
                     : scheme.surface),
-          child: Material(type: MaterialType.transparency, child: inner),
+          child: Material(type: MaterialType.transparency, child: chipInner),
         );
       } else if (isGlass) {
         chip = GlassSurface(
@@ -544,7 +685,7 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
             color: selected
                 ? scheme.primary.withValues(alpha: 0.45)
                 : Colors.transparent,
-            child: inner,
+            child: chipInner,
           ),
         );
       } else {
@@ -554,7 +695,7 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
               : scheme.onSurface.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(12),
           clipBehavior: Clip.antiAlias,
-          child: inner,
+          child: chipInner,
         );
       }
       // 版画の硬い影が右・下へはみ出す分、余白を多めに取る。
@@ -568,7 +709,7 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
 
     // 寄合の通し番号（折り返した行をまたぐ並び順）。選択の動きが、この番号で動く。
     final indexOfRoom = <String, int>{
-      for (final (i, r) in widget.rooms.indexed) r.roomId: i,
+      for (final (i, r) in _items.indexed) r.roomId: i,
     };
     final selectedIndex = indexOfRoom[_effectiveSelectedRoomId];
 
@@ -641,20 +782,33 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
               ),
               if (hasAdd) ...[
                 VerticalDivider(width: 1, color: borderColor),
-                Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: () =>
-                        _createRoom(context, strings, vocab, true, false),
-                    child: Container(
-                      constraints: const BoxConstraints(
-                        minWidth: RoomTabBar._cellMinWidth,
+                _addMenu(
+                  Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: _addIsMenu
+                          ? () {}
+                          : () => _createRoom(
+                              context,
+                              strings,
+                              vocab,
+                              true,
+                              false,
+                            ),
+                      child: Container(
+                        constraints: const BoxConstraints(
+                          minWidth: RoomTabBar._cellMinWidth,
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        alignment: Alignment.center,
+                        child: const GekigaIconBadge(icon: Icons.add, size: 28),
                       ),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      alignment: Alignment.center,
-                      child: const GekigaIconBadge(icon: Icons.add, size: 28),
                     ),
                   ),
+                  strings,
+                  vocab,
+                  true,
+                  false,
                 ),
               ],
             ],
@@ -718,7 +872,7 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
             horizontal: ringBlock ? RoomTabBar._chipSidePad : 0,
           ),
           child: LiquidTileGroup(
-            itemCount: widget.rooms.length,
+            itemCount: _items.length,
             selectedIndex: selectedIndex,
             child: Column(
               children: [
