@@ -1,11 +1,13 @@
 import 'dart:ui';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:daidai/models/note_object.dart';
 import 'package:daidai/utils/note_export.dart';
 
 void main() {
+  sortTests();
   test('NoteObjectのJSON読み込みと当たり判定', () {
     final o = NoteObject.fromJson('o1', {
       'kind': 'sticky',
@@ -40,5 +42,32 @@ void main() {
     );
     expect(await renderStrokesToPng(const [], objects: const [o]), isNotNull);
     expect(await renderStrokesToPng(const []), isNull);
+  });
+}
+
+void sortTests() {
+  test('最後に触った物ほど手前（後ろ）に並ぶ', () {
+    NoteObject make(String id, int created, [int? updated]) => NoteObject(
+      objectId: id,
+      kind: NoteObject.kindSticky,
+      x: 0,
+      y: 0,
+      w: 10,
+      h: 10,
+      text: '',
+      color: 0xFFFFFFFF,
+      fontSize: 20,
+      authorId: 'u',
+      createdAt: Timestamp.fromMicrosecondsSinceEpoch(created),
+      updatedAt: updated == null
+          ? null
+          : Timestamp.fromMicrosecondsSinceEpoch(updated),
+    );
+    final sorted = sortNoteObjectsForPaint([
+      make('a', 1, 10),
+      make('b', 2),
+      make('c', 3),
+    ]);
+    expect([for (final o in sorted) o.objectId], ['b', 'c', 'a']);
   });
 }

@@ -129,6 +129,13 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
   int _resizeCorner = 0;
   Rect _resizeBase = Rect.zero;
 
+  /// 付箋・テキストの上で直接文字を入力している間の状態（2026-12-02、ポップアップ
+  /// から変更）。入力欄は、その付箋・テキストの位置に重ねる。
+  String? _editingId;
+  NoteObject? _editingObject;
+  final _editController = TextEditingController();
+  final _editFocus = FocusNode(debugLabel: 'jam-edit');
+
   static const _minStickySide = 48.0;
   static const _minTextWidth = 60.0;
   static const _minTextHeight = 32.0;
@@ -179,7 +186,7 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
   double _pinchStartZoom = 1;
   double _panZoomStartZoom = 1;
 
-  _DrawTool _tool = _DrawTool.pen;
+  _DrawTool _tool = _DrawTool.select;
   int _color = 0xFF000000;
   double _width = 5;
 
@@ -195,6 +202,9 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
   @override
   void initState() {
     super.initState();
+    _editFocus.addListener(() {
+      if (!_editFocus.hasFocus) _commitEdit();
+    });
     _sub = ref
         .read(noteRepositoryProvider)
         .watchStrokes(
@@ -223,7 +233,7 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
         .listen((objects) {
           if (!mounted) return;
           setState(() {
-            _objects = objects;
+            _objects = sortNoteObjectsForPaint(objects);
             final ids = {for (final o in objects) o.objectId};
             _erasedObjectIds.removeWhere((id) => !ids.contains(id));
             if (_selectedId != null && !ids.contains(_selectedId)) {
@@ -237,6 +247,8 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
   void dispose() {
     _sub?.cancel();
     _objectsSub?.cancel();
+    _editController.dispose();
+    _editFocus.dispose();
     _dragDelta.dispose();
     _liveRect.dispose();
     _focusNode.dispose();
@@ -452,8 +464,10 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
   void _onPointerDown(PointerDownEvent event, double scale, Offset origin) {
     if (_pinching || _pointers.length >= 2) return;
     if (_tool == _DrawTool.pan || _drawingPointer != null) return;
-    _drawingPointer = event.pointer;
     final point = _toLogical(event.localPosition, scale, origin);
+    // 入力中の付箋・テキストの上は、入力欄が受ける（ドラッグ等を始めない）。
+    if (_editingObject?.rect.contains(point) ?? false) return;
+    _drawingPointer = event.pointer;
     _tapDownLocal = event.localPosition;
     switch (_tool) {
       case _DrawTool.pen:
@@ -641,7 +655,7 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
       _tool = _DrawTool.select;
       _selectedId = id;
     });
-    await _editObjectText(object, id: id);
+    _startEditing(object.copyWith(objectId: id));
   }
 
   void _selectAt(Offset logical, double scale) {
@@ -721,7 +735,7 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
           now.difference(_lastTapAt) < const Duration(milliseconds: 400);
       _lastTapId = doubleTap ? null : id;
       _lastTapAt = now;
-      if (doubleTap) await _editObjectText(object);
+      if (doubleTap) _startEditing(object);
       return;
     }
     final x = _round(object.x + delta.dx);
@@ -744,62 +758,124 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
     if (mounted) setState(() => _pendingRects.remove(id));
   }
 
-  Future<void> _editObjectText(NoteObject object, {String? id}) async {
-    final objectId = id ?? object.objectId;
-    final text = await _askText(object.text);
-    if (text == null || !mounted || text == object.text) return;
-    final fields = <String, dynamic>{'text': text};
-    if (!object.isSticky) {
-      fields['h'] = measureNoteTextHeight(text, object.w, object.fontSize);
-    }
+  void _startEditing(NoteObject object) {
+    _editController.text = object.text;
+    _editController.selection = TextSelection.collapsed(
+      offset: object.text.length,
+    );
+    setState(() {
+      _editingId = object.objectId;
+      _editingObject = object;
+      _selectedId = object.objectId;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _editingId == object.objectId) _editFocus.requestFocus();
+    });
+  }
+
+  /// 入力を確定して保存する（欄の外のタップ・Esc・フォーカスが外れた時）。
+  /// テキストが空のままなら、見えない物が残らないよう削除する。付箋は空でも残す。
+  Future<void> _commitEdit() async {
+    final object = _editingObject;
+    if (object == null || _editingId == null) return;
+    final text = _editController.text;
+    setState(() {
+      _editingId = null;
+      _editingObject = null;
+    });
+    final repo = ref.read(noteRepositoryProvider);
     try {
-      await ref
-          .read(noteRepositoryProvider)
-          .updateObject(
-            isDm: widget.isDm,
-            conversationId: widget.conversationId,
-            roomId: widget.roomId,
-            noteId: widget.noteId,
-            objectId: objectId,
-            fields: fields,
-          );
+      if (!object.isSticky && text.trim().isEmpty) {
+        setState(() {
+          _erasedObjectIds.add(object.objectId);
+          _selectedId = null;
+        });
+        await repo.deleteObjects(
+          isDm: widget.isDm,
+          conversationId: widget.conversationId,
+          roomId: widget.roomId,
+          noteId: widget.noteId,
+          objectIds: [object.objectId],
+        );
+        return;
+      }
+      if (text == object.text) return;
+      final fields = <String, dynamic>{'text': text};
+      if (!object.isSticky) {
+        fields['h'] = measureNoteTextHeight(text, object.w, object.fontSize);
+      }
+      await repo.updateObject(
+        isDm: widget.isDm,
+        conversationId: widget.conversationId,
+        roomId: widget.roomId,
+        noteId: widget.noteId,
+        objectId: object.objectId,
+        fields: fields,
+      );
     } catch (e) {
-      debugPrint('[note-jam] updateObject(text) failed: $e');
+      debugPrint('[note-jam] commit text failed: $e');
     }
   }
 
-  /// 文字を入力するダイアログ。キャンセルならnull。
-  Future<String?> _askText(String initial) async {
-    final strings = ref.read(appStringsProvider);
-    final controller = TextEditingController(text: initial);
-    final result = await showAppDialog<String>(
-      context: context,
-      builder: (context) => KeyboardAlertDialog(
-        content: SizedBox(
-          width: 320,
-          child: TextField(
-            controller: controller,
-            autofocus: true,
-            minLines: 3,
-            maxLines: 8,
-            maxLength: NoteObject.maxTextLength,
-            decoration: InputDecoration(hintText: strings.noteJamTextHint),
+  /// 付箋・テキストの上に重ねる、文字の入力欄。描画（[paintNoteObject]）と同じ
+  /// 文字の大きさ・余白・行間にして、入力中も見た目が変わらないようにする。
+  Widget _buildEditor(Strings strings, double scale, Offset origin) {
+    final o = _editingObject!;
+    final color = o.isSticky ? const Color(0xFF222222) : Color(o.color);
+    final style = TextStyle(
+      inherit: false,
+      textBaseline: TextBaseline.alphabetic,
+      color: color,
+      fontSize: o.fontSize * scale,
+      height: 1.35,
+    );
+    final pad = (o.isSticky ? 12.0 : 0.0) * scale;
+    const none = InputBorder.none;
+    // アプリの文字サイズ設定（textScaler）を受けると、描画（拡大縮小なし）と文字の
+    // 大きさが変わる為、入力欄では無効にする。
+    final field = MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
+      child: Focus(
+        onKeyEvent: (node, event) {
+          if (event is KeyDownEvent &&
+              event.logicalKey == LogicalKeyboardKey.escape) {
+            _commitEdit();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: TextField(
+          controller: _editController,
+          focusNode: _editFocus,
+          style: style,
+          cursorColor: color,
+          maxLines: null,
+          expands: o.isSticky,
+          textAlignVertical: TextAlignVertical.top,
+          inputFormatters: [
+            LengthLimitingTextInputFormatter(NoteObject.maxTextLength),
+          ],
+          onTapOutside: (_) => _commitEdit(),
+          decoration: InputDecoration(
+            isCollapsed: true,
+            filled: false,
+            border: none,
+            enabledBorder: none,
+            focusedBorder: none,
+            contentPadding: EdgeInsets.all(pad),
+            hintText: strings.noteJamTextHint,
+            hintStyle: style.copyWith(color: color.withValues(alpha: 0.4)),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(strings.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(controller.text),
-            child: Text(strings.done),
-          ),
-        ],
       ),
     );
-    controller.dispose();
-    return result;
+    return Positioned(
+      left: (o.x - origin.dx) * scale,
+      top: (o.y - origin.dy) * scale,
+      width: o.w * scale,
+      height: o.isSticky ? o.h * scale : null,
+      child: field,
+    );
   }
 
   Future<void> _deleteSelected() async {
@@ -1164,7 +1240,9 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
               return Focus(
                 focusNode: _focusNode,
                 onKeyEvent: (node, event) {
-                  if (event is! KeyDownEvent || _selectedId == null) {
+                  if (event is! KeyDownEvent ||
+                      _selectedId == null ||
+                      _editingId != null) {
                     return KeyEventResult.ignored;
                   }
                   final key = event.logicalKey;
@@ -1242,6 +1320,7 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
                                               _dragDelta,
                                               _liveRect,
                                               _resizeId,
+                                              _editingId,
                                               _tool == _DrawTool.text
                                                   ? Color(
                                                       _color,
@@ -1274,6 +1353,12 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
                                               origin,
                                             ),
                                           ),
+                                          if (_editingObject != null)
+                                            _buildEditor(
+                                              strings,
+                                              scale,
+                                              origin,
+                                            ),
                                         ],
                                       ),
                                     ),
@@ -1372,6 +1457,7 @@ class _ObjectsPainter extends CustomPainter {
     this.dragDelta,
     this.liveRect,
     this.resizeId,
+    this.editingId,
     this.createColor,
     this.creating,
     this.selectionColor,
@@ -1385,6 +1471,7 @@ class _ObjectsPainter extends CustomPainter {
   final ValueNotifier<Offset> dragDelta;
   final ValueNotifier<Rect?> liveRect;
   final String? resizeId;
+  final String? editingId;
   final Color createColor;
   final bool creating;
   final Color selectionColor;
@@ -1416,7 +1503,11 @@ class _ObjectsPainter extends CustomPainter {
           h: live.height,
         );
       }
-      paintNoteObject(canvas, shown);
+      // 入力中は、文字を入力欄が描く（二重に出さない）。
+      paintNoteObject(
+        canvas,
+        o.objectId == editingId ? shown.copyWith(text: '') : shown,
+      );
       if (o.objectId == selectedId) {
         final r = shown.rect;
         canvas.drawRect(
@@ -1462,6 +1553,7 @@ class _ObjectsPainter extends CustomPainter {
       old.selectedId != selectedId ||
       old.dragId != dragId ||
       old.resizeId != resizeId ||
+      old.editingId != editingId ||
       old.createColor != createColor ||
       old.creating != creating ||
       !identical(old.objects, objects);

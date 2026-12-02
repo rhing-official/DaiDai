@@ -29,6 +29,46 @@ Color yokochoBackgroundColor(ThemeData theme) {
   return c.a < 1 ? theme.colorScheme.surface : c;
 }
 
+/// [yokochoBackgroundColor]を、横丁のURLへ渡す`RRGGBB`にする（2026-12-02）。
+@visibleForTesting
+String yokochoBackgroundHex(ThemeData theme) {
+  final c = yokochoBackgroundColor(theme);
+  int ch(double v) => (v * 255).round().clamp(0, 255);
+  String two(double v) => ch(v).toRadixString(16).padLeft(2, '0');
+  return '${two(c.r)}${two(c.g)}${two(c.b)}';
+}
+
+/// 横丁の面の下端（メニューチップの帯との境）を、背景色へ滲ませる（2026-12-02）。WebView・iframeは
+/// 別の層で、Flutterのマスクでは抜けない為、背景色への濃淡（透明→不透明）を上に重ねる。
+/// 触れる操作は、下の横丁へ通す。
+class YokochoBottomFade extends StatelessWidget {
+  const YokochoBottomFade({super.key});
+
+  static const double height = 32;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = yokochoBackgroundColor(Theme.of(context));
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: 0,
+      height: height,
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [color.withValues(alpha: 0), color],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// ホームの「横丁」タブ（2026-11-28）。Android・iOSでは、横丁のWeb（HomePage）を
 /// WebViewでそのまま開く。見た目・機能は横丁と同じで、横丁を直せばアプリの更新無しで反映される。
 /// Web版のアプリはWebViewが使えないので、このタブは出さない。
@@ -67,12 +107,14 @@ class _YokochoIframeTabState extends ConsumerState<_YokochoIframeTab> {
   bool _loaded = false;
   bool _starting = false;
   Brightness? _brightness;
+  String? _bg;
   String? _userId;
 
-  Future<void> _start(Brightness brightness) async {
+  Future<void> _start(Brightness brightness, String bg) async {
     if (_starting) return;
     _starting = true;
     _brightness = brightness;
+    _bg = bg;
     _userId = widget.currentUser.userId;
     if (mounted) {
       setState(() {
@@ -97,6 +139,7 @@ class _YokochoIframeTabState extends ConsumerState<_YokochoIframeTab> {
           'embed': '1',
           'platform': 'web',
           'theme': brightness == Brightness.dark ? 'dark' : 'light',
+          'bg': bg,
         },
         fragment: token == null ? null : 'token=$token',
       );
@@ -106,6 +149,7 @@ class _YokochoIframeTabState extends ConsumerState<_YokochoIframeTab> {
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
+    final bg = yokochoBackgroundHex(Theme.of(context));
     final selected =
         ref.watch(homeSelectedTabProvider) == HomeTabId.yokocho.index;
     // 初めて開いた時に読み込む。明るさ・アカウントが変わったら読み込み直す。
@@ -113,9 +157,10 @@ class _YokochoIframeTabState extends ConsumerState<_YokochoIframeTab> {
         !_starting &&
         (_uri == null && _brightness == null ||
             _brightness != brightness ||
+            _bg != bg ||
             _userId != widget.currentUser.userId)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _start(brightness);
+        if (mounted) _start(brightness, bg);
       });
     }
     final uri = _uri;
@@ -140,6 +185,7 @@ class _YokochoIframeTabState extends ConsumerState<_YokochoIframeTab> {
                     },
                   ),
                 ),
+              if (bottomInset > 0) const YokochoBottomFade(),
               Positioned.fill(
                 child: IgnorePointer(
                   child: AnimatedSwitcher(
@@ -265,12 +311,7 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
 
   /// アプリの背景色（設定>背景、UIスタイル、ダークの種類を全て反映した、今の画面の背景）を、
   /// `RRGGBB`で返す。横丁の背景だけを、これに合わせる（2026-11-29）。
-  String _backgroundHex() {
-    final c = yokochoBackgroundColor(Theme.of(context));
-    int ch(double v) => (v * 255).round().clamp(0, 255);
-    String two(double v) => ch(v).toRadixString(16).padLeft(2, '0');
-    return '${two(c.r)}${two(c.g)}${two(c.b)}';
-  }
+  String _backgroundHex() => yokochoBackgroundHex(Theme.of(context));
 
   /// ページ移動の動き（2026-11-29）。設定の「画面遷移」（[SlideTransitionStyle]）を、横丁の中の
   /// ページ移動にも当てる。新しいページの内容（`main`）が、設定の動きで現れる。戻る（右スワイプ・
@@ -388,6 +429,8 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
   ///   `DaidaiYokochoMenu.tsx`。狭い画面では、元の区切りが横線（`h-px w-6`）になる為、縦線に直す。
   ///   見た目は、ホームページのヘッダーのバー（半透明の面・細い縁・影・ぼかし・丸いボタン）に揃える。
   ///   ホームページのバーに入っているハンバーガーとモード切り替えは、入れない。
+  /// - 背景: 横丁側が埋め込みでは隠している粒子（`#particles-bg`、`embed-hide`）を、このタブでは表示する
+  ///   （2026-12-02、ユーザー指示）。
   static const _injectedCss = r'''
 main{padding-top:4.5rem!important}
 nav[aria-label="お気に入り・カート・アカウント"]{flex-direction:row!important;background:color-mix(in srgb,var(--color-surface) 80%,transparent)!important;border:1px solid color-mix(in srgb,var(--color-outline-variant) 60%,transparent)!important;box-shadow:var(--shadow-elevation-3)!important;-webkit-backdrop-filter:blur(12px)!important;backdrop-filter:blur(12px)!important;border-radius:9999px!important}
@@ -395,6 +438,7 @@ nav[aria-label="お気に入り・カート・アカウント"]>span[aria-hidden
 nav[aria-label="お気に入り・カート・アカウント"] a,nav[aria-label="お気に入り・カート・アカウント"] button{border-radius:9999px!important}
 .recede-hide.fixed{top:.75rem!important;right:.75rem!important;left:auto!important}
 #daidai-app-home{position:absolute;top:.75rem;left:1rem;height:48px;display:flex;align-items:center;z-index:50;font-family:var(--font-sans),sans-serif;font-size:1.25rem;font-weight:500;letter-spacing:.15em;color:var(--color-on-surface);text-decoration:none;-webkit-tap-highlight-color:transparent}
+html[data-embed] #particles-bg.embed-hide{display:block!important}
 ''';
 
   /// 背景をアプリの設定に合わせ、[_injectedCss]を差し込む。何度呼んでも同じ結果になる。
@@ -510,6 +554,7 @@ $_transitionJs
 
   Future<void> _start() async {
     final brightness = Theme.of(context).brightness;
+    final bg = yokochoBackgroundHex(Theme.of(context));
     _loadedBrightness = brightness;
     final platform = Theme.of(context).platform == TargetPlatform.iOS
         ? 'ios'
@@ -537,6 +582,7 @@ $_transitionJs
         'embed': '1',
         'platform': platform,
         'theme': brightness == Brightness.dark ? 'dark' : 'light',
+        'bg': bg,
       },
       fragment: token == null ? null : 'token=$token',
     );
@@ -608,6 +654,8 @@ $_transitionJs
                 child: Stack(
                   children: [
                     if (_activated) WebViewWidget(controller: _controller),
+                    // 下端（チップの帯との境）を背景色へ滲ませる。
+                    if (bottomInset > 0) const YokochoBottomFade(),
                     // 読み込みが終わるまで骨組みを出し、終わると薄れて消える。
                     Positioned.fill(
                       child: IgnorePointer(

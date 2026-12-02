@@ -19,6 +19,7 @@ class NoteObject {
     required this.fontSize,
     required this.authorId,
     this.createdAt,
+    this.updatedAt,
   });
 
   static const kindSticky = 'sticky';
@@ -48,6 +49,9 @@ class NoteObject {
   final String authorId;
   final Timestamp? createdAt;
 
+  /// 最後に移動・大きさの変更・文字の編集をした時刻。大きいほど手前に描く。
+  final Timestamp? updatedAt;
+
   bool get isSticky => kind == kindSticky;
 
   Rect get rect => Rect.fromLTWH(x, y, w, h);
@@ -56,6 +60,7 @@ class NoteObject {
   bool hitTest(Offset position) => rect.contains(position);
 
   NoteObject copyWith({
+    String? objectId,
     double? x,
     double? y,
     double? w,
@@ -63,7 +68,7 @@ class NoteObject {
     String? text,
   }) {
     return NoteObject(
-      objectId: objectId,
+      objectId: objectId ?? this.objectId,
       kind: kind,
       x: x ?? this.x,
       y: y ?? this.y,
@@ -74,6 +79,7 @@ class NoteObject {
       fontSize: fontSize,
       authorId: authorId,
       createdAt: createdAt,
+      updatedAt: updatedAt,
     );
   }
 
@@ -90,6 +96,7 @@ class NoteObject {
       fontSize: (json['fontSize'] as num?)?.toDouble() ?? defaultStickyFontSize,
       authorId: json['authorId'] as String? ?? '',
       createdAt: json['createdAt'] as Timestamp?,
+      updatedAt: json['updatedAt'] as Timestamp?,
     );
   }
 
@@ -106,4 +113,20 @@ class NoteObject {
     'createdAt': createdAt ?? FieldValue.serverTimestamp(),
     'updatedAt': FieldValue.serverTimestamp(),
   };
+}
+
+/// 描く順（奥から手前）に並べる。最後に触った物ほど手前に来る。サーバーに反映される
+/// 前（時刻がnull）の物は、今触った物なので最も手前に置く。
+List<NoteObject> sortNoteObjectsForPaint(List<NoteObject> objects) {
+  int key(NoteObject o) {
+    final t = o.updatedAt ?? o.createdAt;
+    return t?.microsecondsSinceEpoch ?? (1 << 62);
+  }
+
+  final indexed = [for (var i = 0; i < objects.length; i++) (i, objects[i])];
+  indexed.sort((a, b) {
+    final c = key(a.$2).compareTo(key(b.$2));
+    return c != 0 ? c : a.$1.compareTo(b.$1);
+  });
+  return [for (final e in indexed) e.$2];
 }

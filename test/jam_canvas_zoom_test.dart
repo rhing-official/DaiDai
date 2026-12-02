@@ -76,6 +76,9 @@ Future<_FakeNotes> _pump(WidgetTester tester) async {
     ),
   );
   await tester.pumpAndSettle();
+  // 既定は選択ツール（2026-12-02）。ペンで描くテスト用に切り替える。
+  await tester.tap(find.byIcon(Icons.edit));
+  await tester.pump();
   return notes;
 }
 
