@@ -374,7 +374,10 @@ class PracticeStickerRepository implements StickerRepository {
   Stream<List<StickerRole>> watchRoles() => Stream.value(const []);
 
   @override
-  Future<String?> findPackIdForSticker(String stickerId) async => null;
+  Future<String?> findPackIdForSticker(
+    String stickerId, {
+    String? userId,
+  }) async => null;
 
   @override
   Future<bool> ownsPack(String userId, String packId) async => false;

@@ -310,6 +310,7 @@ class Strings {
     required this.passkeySignInDialogRhingSeedLabel,
     required this.passkeySignInDialogSubmitButton,
     required this.passkeySignInDialogError,
+    required this.loginLockedMessage,
     required this.passkeySignInDialogErrorNotFound,
     required this.passkeySignInDialogErrorNoPasskey,
     required this.qrLoginScanConfirmTitle,
@@ -1753,6 +1754,7 @@ class Strings {
   final String passkeySignInDialogRhingSeedLabel;
   final String passkeySignInDialogSubmitButton;
   final String passkeySignInDialogError;
+  final String Function(int minutes) loginLockedMessage;
   final String passkeySignInDialogErrorNotFound;
   final String passkeySignInDialogErrorNoPasskey;
   final String qrLoginScanConfirmTitle;
@@ -3524,6 +3526,8 @@ class Strings {
     passkeySignInDialogRhingSeedLabel: 'Rhing Seed（空欄でもOK）',
     passkeySignInDialogSubmitButton: 'ログイン',
     passkeySignInDialogError: 'ログインに失敗しました。Rhing Seed又はパスキーをご確認ください。',
+    loginLockedMessage: (minutes) =>
+        'ログインの失敗が続いた為、一時的に止めています。あと$minutes分ほど待ってから、やり直してください。',
     passkeySignInDialogErrorNotFound: 'そのRhing Seedのアカウントが見つかりません。',
     passkeySignInDialogErrorNoPasskey:
         'このアカウントにはパスキーが登録されていません。Googleでログイン後、設定＞セキュリティからパスキーを追加出来ます。',
@@ -5059,6 +5063,8 @@ class Strings {
     passkeySignInDialogSubmitButton: 'Sign in',
     passkeySignInDialogError:
         'Sign-in failed. Please check your Rhing Seed or passkey.',
+    loginLockedMessage: (minutes) =>
+        'Sign-in has been paused for a while because of repeated failures. Please wait about $minutes min and try again.',
     passkeySignInDialogErrorNotFound:
         'No account was found for that Rhing Seed.',
     passkeySignInDialogErrorNoPasskey:

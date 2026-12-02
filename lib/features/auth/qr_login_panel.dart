@@ -1,3 +1,4 @@
+import '../../utils/login_lock.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -118,7 +119,11 @@ class _QrLoginPanelState extends ConsumerState<QrLoginPanel> {
       if (!mounted) return;
       setState(() {
         _isClaiming = false;
-        _errorMessage = ref.read(appStringsProvider).qrLoginSignInError;
+        final strings = ref.read(appStringsProvider);
+        final lockSec = loginLockRetryAfterSec(e);
+        _errorMessage = lockSec != null
+            ? strings.loginLockedMessage(loginLockMinutes(lockSec))
+            : strings.qrLoginSignInError;
       });
     }
   }

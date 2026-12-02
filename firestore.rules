@@ -344,8 +344,17 @@ service cloud.firestore {
     // カタログを見せる必要があるため、認証不要で誰でも参照可能。
     // 投入・更新はFirebaseコンソール/Admin SDK・Cloud Functions経由のみで、
     // クライアントからの書き込みは禁止する。
+    //
+    // 限定公開（2026-12-02、`visibility == "unlisted"`）: 一覧・検索・出品者ページには
+    // 出さず、URLを知る人だけがgetで開ける。listは公開の物か自分の出品物だけ許可し
+    // （クエリ側にも同じ条件が要る）、SDKから全件を列挙しても限定公開は見えない。
+    // `visibility`の無い旧データはlistに出ない為、先に移行
+    // （backfillStickerPackVisibilityOnce）で`public`を入れてからデプロイすること。
     match /stickerPacks/{packId} {
-      allow read: if true;
+      allow get: if true;
+      allow list: if resource.data.visibility == "public"
+                  || (request.auth != null
+                      && resource.data.creatorId == request.auth.uid);
       allow write: if false;
     }
 
@@ -489,6 +498,13 @@ service cloud.firestore {
     // （functions/src/index.ts）のAdmin SDKのみが書き込み・参照する。
     // クライアントからの読み書きは一切許可しない（2026-09-07追加）。
     match /friendRequestAttempts/{attemptId} {
+      allow read, write: if false;
+    }
+
+    // loginAttempts/{id}: ログインの失敗回数の制限（2026-12-02）。対象のアカウントと
+    // 呼び出し元のIP（HMACのハッシュ）ごとの失敗の記録。`functions/src/index.ts`の
+    // `LoginGuard`（Admin SDK）のみが読み書きし、クライアントからは一切許可しない。
+    match /loginAttempts/{attemptId} {
       allow read, write: if false;
     }
 

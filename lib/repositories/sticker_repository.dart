@@ -27,7 +27,10 @@ abstract class StickerRepository {
   /// 引く（他人が送信済みのぺったんをタップした際、`MessageStickerData`
   /// が`stickerId`しか持たないため使う、2026-08-14追加）。見つからなければ
   /// null（ぺったん削除済み等）。
-  Future<String?> findPackIdForSticker(String stickerId);
+  ///
+  /// 限定公開（`visibility == 'unlisted'`）のぺったんは一覧に出ない為、
+  /// [userId]を渡すと、そのユーザーが所有している物も探す（2026-12-02）。
+  Future<String?> findPackIdForSticker(String stickerId, {String? userId});
 
   /// [userId]が[packId]のぺったんを所有しているか。
   Future<bool> ownsPack(String userId, String packId);
@@ -55,6 +58,21 @@ class FirestoreStickerRepository implements StickerRepository {
   CollectionReference<Map<String, dynamic>> get _stickerPacks =>
       _firestore.collection('stickerPacks');
 
+  Query<Map<String, dynamic>> get _publicPacks =>
+      _stickerPacks.where('visibility', isEqualTo: 'public');
+
+  /// 所有しているぺったんを、idごとの単発取得で引く。限定公開は一覧クエリに
+  /// 出ない為、`get`（全員許可）で個別に読む。削除済み等で無い物は飛ばす。
+  Future<List<StickerPack>> _packsByIds(Iterable<String> ids) async {
+    final docs = await Future.wait(
+      ids.map((id) => _stickerPacks.doc(id).get()),
+    );
+    return [
+      for (final doc in docs)
+        if (doc.exists) StickerPack.fromJson(doc.id, doc.data()!),
+    ];
+  }
+
   List<StickerPack> _packsFromSnapshot(
     QuerySnapshot<Map<String, dynamic>> snapshot,
   ) {
@@ -65,7 +83,8 @@ class FirestoreStickerRepository implements StickerRepository {
 
   @override
   Stream<List<StickerPack>> watchPacks() {
-    return _stickerPacks.snapshots().map(_packsFromSnapshot);
+    // 限定公開は一覧に出さない（firestore.rulesのlistも公開か自作の物だけ許可）。
+    return _publicPacks.snapshots().map(_packsFromSnapshot);
   }
 
   @override
@@ -79,10 +98,7 @@ class FirestoreStickerRepository implements StickerRepository {
 
     return ownedIds.asyncMap((ids) async {
       if (ids.isEmpty) return <StickerPack>[];
-      final catalog = await _stickerPacks.get();
-      return _packsFromSnapshot(
-        catalog,
-      ).where((pack) => ids.contains(pack.packId)).toList();
+      return _packsByIds(ids);
     });
   }
 
@@ -94,12 +110,24 @@ class FirestoreStickerRepository implements StickerRepository {
   }
 
   @override
-  Future<String?> findPackIdForSticker(String stickerId) async {
-    final catalog = await _stickerPacks.get();
+  Future<String?> findPackIdForSticker(
+    String stickerId, {
+    String? userId,
+  }) async {
+    bool has(StickerPack pack) =>
+        pack.stickers.any((sticker) => sticker.stickerId == stickerId);
+    final catalog = await _publicPacks.get();
     for (final pack in _packsFromSnapshot(catalog)) {
-      if (pack.stickers.any((sticker) => sticker.stickerId == stickerId)) {
-        return pack.packId;
-      }
+      if (has(pack)) return pack.packId;
+    }
+    if (userId == null) return null;
+    final owned = await _firestore
+        .collection('users')
+        .doc(userId)
+        .collection('ownedStickerPacks')
+        .get();
+    for (final pack in await _packsByIds(owned.docs.map((d) => d.id))) {
+      if (has(pack)) return pack.packId;
     }
     return null;
   }

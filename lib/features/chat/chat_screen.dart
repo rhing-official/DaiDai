@@ -8363,6 +8363,7 @@ class _MessageRow extends ConsumerWidget {
     final stickerRepository = ref.read(stickerRepositoryProvider);
     final packId = await stickerRepository.findPackIdForSticker(
       stickerData.stickerId,
+      userId: currentUserId,
     );
     if (!context.mounted) return;
     if (packId == null) {

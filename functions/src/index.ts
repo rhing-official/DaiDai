@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "crypto";
+import { createHash, createHmac, randomUUID } from "crypto";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -204,6 +204,14 @@ import {
   withSentTime,
 } from "./notificationFormat";
 import { resolveEmojiInText } from "./notificationEmoji";
+import {
+  EMPTY_LOGIN_LIMIT_STATE,
+  LOGIN_ACCOUNT_MAX_FAILURES,
+  LOGIN_IP_MAX_FAILURES,
+  LoginLimitState,
+  lockRemainingSec,
+  recordLoginFailure,
+} from "./loginLimit";
 
 if (ffmpegPath) ffmpeg.setFfmpegPath(ffmpegPath);
 
@@ -221,6 +229,9 @@ const stripeWebhookSecret = defineSecret("STRIPE_WEBHOOK_SECRET");
 // `firebase functions:secrets:set TURN_KEY_ID` / `TURN_KEY_API_TOKEN`で個別に設定する。
 const turnKeyId = defineSecret("TURN_KEY_ID");
 const turnKeyApiToken = defineSecret("TURN_KEY_API_TOKEN");
+
+/** ログインの失敗回数の制限用の塩（2026-12-02）。IPを生のまま保存せず、HMACにして持つ。 */
+const loginLimitSalt = defineSecret("LOGIN_LIMIT_SALT");
 
 let stripeClient: Stripe | null = null;
 function getStripeClient(): Stripe {
@@ -756,14 +767,19 @@ export const approveQrLoginSession = onCall(
  * なったセッションを検知したら呼ぶ。カスタムトークンを発行して返す。
  */
 export const claimQrLoginSession = onCall(
-  { region: "asia-northeast1" },
+  { region: "asia-northeast1", secrets: [loginLimitSalt] },
   async (request) => {
     const sessionId = request.data?.sessionId;
     if (typeof sessionId !== "string" || !sessionId) {
       throw new HttpsError("invalid-argument", "sessionIdが必要です");
     }
     const ref = db.collection("qrLoginSessions").doc(sessionId);
-    const customToken = await db.runTransaction(async (tx) => {
+    // sessionIdの総当たり対策（2026-12-02）。「まだ承認されていません」は、待つ画面の
+    // 通常のポーリングなので数えない。数えるのは、見つからない・期限切れだけ。
+    const guard = await LoginGuard.begin(request, []);
+    let customToken: string;
+    try {
+      customToken = await db.runTransaction(async (tx) => {
       const doc = await tx.get(ref);
       if (!doc.exists) {
         throw new HttpsError("not-found", "セッションが見つかりません");
@@ -783,7 +799,16 @@ export const claimQrLoginSession = onCall(
       // createCustomTokenはローカルなJWT署名処理でネットワークI/Oを伴わないため、
       // トランザクションのリトライ内で呼んでも副作用が重複しない。
       return getAuth().createCustomToken(data.approvedUid as string);
-    });
+      });
+    } catch (e) {
+      if (
+        e instanceof HttpsError &&
+        (e.code === "not-found" || e.code === "deadline-exceeded")
+      ) {
+        await guard.fail();
+      }
+      throw e;
+    }
     return { customToken };
   },
 );
@@ -927,7 +952,7 @@ export const createSwitchSession = onCall(
  * 同時に使っても壊れないように、更新はしない）。
  */
 export const redeemSwitchSession = onCall(
-  { region: "asia-northeast1" },
+  { region: "asia-northeast1", secrets: [loginLimitSalt] },
   async (request) => {
     const { uid, sessionId, secret } = request.data ?? {};
     if (
@@ -940,6 +965,9 @@ export const redeemSwitchSession = onCall(
     ) {
       throw new HttpsError("invalid-argument", "uid・sessionId・secretが必要です");
     }
+    // 失敗の回数の制限（2026-12-02）。セッションごとの「失敗5回で失効」とは別に、
+    // 対象のアカウントと呼び出し元のIPで数える。
+    const guard = await LoginGuard.begin(request, [["uid", uid]]);
     const userRef = db.collection("users").doc(uid);
     const sessionRef = userRef.collection("switchSessions").doc(sessionId);
     const nowMs = Date.now();
@@ -982,11 +1010,13 @@ export const redeemSwitchSession = onCall(
       throw new HttpsError(outcome.code as "permission-denied", outcome.message);
     }
     if (outcome.kind === "badSecret") {
+      await guard.fail();
       throw new HttpsError(
         "permission-denied",
         "切り替えできません。もう一度ログインしてください",
       );
     }
+    await guard.succeed();
     return { customToken: await getAuth().createCustomToken(uid) };
   },
 );
@@ -1224,6 +1254,153 @@ function normalizePasskeyName(value: unknown): string | null {
 const PASSKEY_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 
 /**
+ * ログインの失敗回数の制限（2026-12-02）。対象のアカウントと呼び出し元のIPごとに、
+ * `loginAttempts/{scope_ハッシュ}`へ失敗を数える（判定は`loginLimit.ts`）。
+ * 失敗だけを数え、ロック中は`resource-exhausted`で、待つ時間（`retryAfterSec`）を返す。
+ * 制限の仕組み自体が止まっても、ログインは止めない（確認・記録の失敗は無視して続ける）。
+ * Google・Apple・2段階認証はFirebase Authに直接つなぐため、ここでは数えられない。
+ */
+class LoginGuard {
+  private constructor(
+    private readonly keys: { ref: FirebaseFirestore.DocumentReference; max: number; isIp: boolean }[],
+  ) {}
+
+  private static ref(scope: string, raw: string) {
+    const hash = createHmac("sha256", loginLimitSalt.value())
+      .update(raw)
+      .digest("hex")
+      .slice(0, 40);
+    return db.collection("loginAttempts").doc(`${scope}_${hash}`);
+  }
+
+  /** [accounts]は（種別, id）の並び。IPは呼び出し元から取る。 */
+  static async begin(
+    request: { rawRequest?: { ip?: string; headers?: Record<string, unknown> } },
+    accounts: [string, string][],
+  ): Promise<LoginGuard> {
+    const forwarded = request.rawRequest?.headers?.["x-forwarded-for"];
+    const ip =
+      request.rawRequest?.ip ||
+      (typeof forwarded === "string" ? forwarded.split(",")[0].trim() : "");
+    const keys: { ref: FirebaseFirestore.DocumentReference; max: number; isIp: boolean }[] = [];
+    if (ip) {
+      keys.push({ ref: LoginGuard.ref("ip", ip), max: LOGIN_IP_MAX_FAILURES, isIp: true });
+    }
+    for (const [scope, id] of accounts) {
+      keys.push({
+        ref: LoginGuard.ref(scope, id.trim().toLowerCase()),
+        max: LOGIN_ACCOUNT_MAX_FAILURES,
+        isIp: false,
+      });
+    }
+    const guard = new LoginGuard(keys);
+    await guard.assertNotLocked();
+    return guard;
+  }
+
+  /** 後からわかった対象（チャレンジから取れた`uid`など）を足して、ロックを確認する。 */
+  async addAccount(scope: string, id: string): Promise<void> {
+    this.keys.push({
+      ref: LoginGuard.ref(scope, id.trim().toLowerCase()),
+      max: LOGIN_ACCOUNT_MAX_FAILURES,
+      isIp: false,
+    });
+    await this.assertNotLocked();
+  }
+
+  private async assertNotLocked(): Promise<void> {
+    let remaining = 0;
+    try {
+      const nowMs = Date.now();
+      const docs = await Promise.all(this.keys.map((k) => k.ref.get()));
+      for (const doc of docs) {
+        remaining = Math.max(
+          remaining,
+          lockRemainingSec(LoginGuard.stateOf(doc.data()), nowMs),
+        );
+      }
+    } catch (e) {
+      logger.warn("ログイン制限の確認に失敗（制限なしで続ける）", e);
+      return;
+    }
+    if (remaining > 0) {
+      throw new HttpsError(
+        "resource-exhausted",
+        `ログインの失敗が続いた為、一時的に止めています。あと${Math.ceil(remaining / 60)}分ほど待ってから、やり直してください`,
+        { retryAfterSec: remaining },
+      );
+    }
+  }
+
+  private static stateOf(
+    data: FirebaseFirestore.DocumentData | undefined,
+  ): LoginLimitState {
+    if (!data) return EMPTY_LOGIN_LIMIT_STATE;
+    return {
+      windowStartMs: typeof data.windowStartMs === "number" ? data.windowStartMs : null,
+      failures: typeof data.failures === "number" ? data.failures : 0,
+      lockedUntilMs: typeof data.lockedUntilMs === "number" ? data.lockedUntilMs : null,
+    };
+  }
+
+  /** 失敗を、全てのキーに1件ずつ記録する。 */
+  async fail(): Promise<void> {
+    const nowMs = Date.now();
+    await Promise.all(
+      this.keys.map(async (k) => {
+        try {
+          await db.runTransaction(async (tx) => {
+            const next = recordLoginFailure(
+              LoginGuard.stateOf((await tx.get(k.ref)).data()),
+              nowMs,
+              k.max,
+            );
+            tx.set(k.ref, { ...next, updatedAt: FieldValue.serverTimestamp() });
+          });
+        } catch (e) {
+          logger.warn("ログインの失敗の記録に失敗", e);
+        }
+      }),
+    );
+  }
+
+  /** 成功したら、対象のアカウントの失敗を消す。IPの失敗は残す。 */
+  async succeed(): Promise<void> {
+    await Promise.all(
+      this.keys
+        .filter((k) => !k.isIp)
+        .map((k) => k.ref.delete().catch((e) => logger.warn("ログイン制限の消去に失敗", e))),
+    );
+  }
+}
+
+/** ログインの失敗として数える`HttpsError`の種類。 */
+const LOGIN_FAILURE_CODES = new Set([
+  "not-found",
+  "invalid-argument",
+  "failed-precondition",
+  "deadline-exceeded",
+  "permission-denied",
+]);
+
+/** 毎日、24時間以上更新の無い失敗の記録を消す（`cleanupPasskeyChallenges`と同じ型）。 */
+export const cleanupLoginAttempts = onSchedule(
+  { schedule: "every 24 hours", region: "asia-northeast1" },
+  async () => {
+    const cutoff = Timestamp.fromMillis(Date.now() - 24 * 60 * 60 * 1000);
+    const snapshot = await db
+      .collection("loginAttempts")
+      .where("updatedAt", "<", cutoff)
+      .get();
+    const writer = new ChunkedWriter();
+    for (const doc of snapshot.docs) {
+      await writer.delete(doc.ref);
+    }
+    await writer.commit();
+  },
+);
+
+/**
  * チャレンジドキュメントを取得し、種別とTTLを検証したうえで即座に削除する
  * （検証前に消費することで、同じchallengeIdでの二重呼び出し・リプレイの
  * 余地を最小化する）。戻り値はチャレンジに紐づく`uid`と`challenge`文字列。
@@ -1384,7 +1561,7 @@ export const finishPasskeyRegistration = onCall(
  * challengeを発行する。
  */
 export const beginPasskeyAuthentication = onCall(
-  { region: "asia-northeast1" },
+  { region: "asia-northeast1", secrets: [loginLimitSalt] },
   async (request) => {
     // rhingId→rhingSeedへの改名に伴う移行期間シム（2026-09-23追加）。
     // クライアント（Web）のデプロイが完了するまでの一瞬、旧キー`rhingId`で
@@ -1394,12 +1571,16 @@ export const beginPasskeyAuthentication = onCall(
     if (typeof rhingSeed !== "string" || !rhingSeed) {
       throw new HttpsError("invalid-argument", "rhingSeedが必要です");
     }
+    // 失敗の回数の制限（2026-12-02）。存在しないSeedにも同じ制限をかけ、制限の有無から
+    // Seedの存在を推測できないようにする。
+    const guard = await LoginGuard.begin(request, [["seed", rhingSeed]]);
     const usersSnapshot = await db
       .collection("users")
       .where("rhingSeed", "==", rhingSeed.trim().toLowerCase())
       .limit(1)
       .get();
     if (usersSnapshot.empty) {
+      await guard.fail();
       throw new HttpsError(
         "not-found",
         "そのRhing Seedのアカウントが見つかりません",
@@ -1412,6 +1593,7 @@ export const beginPasskeyAuthentication = onCall(
       .collection("passkeyCredentials")
       .get();
     if (credentialsSnapshot.empty) {
+      await guard.fail();
       throw new HttpsError(
         "failed-precondition",
         "このアカウントにはパスキーが登録されていません",
@@ -1442,7 +1624,7 @@ export const beginPasskeyAuthentication = onCall(
  * 返す。
  */
 export const finishPasskeyAuthentication = onCall(
-  { region: "asia-northeast1" },
+  { region: "asia-northeast1", secrets: [loginLimitSalt] },
   async (request) => {
     const challengeId = request.data?.challengeId;
     const assertionResponse = request.data?.assertionResponse;
@@ -1456,12 +1638,21 @@ export const finishPasskeyAuthentication = onCall(
         "challengeId/assertionResponseが必要です",
       );
     }
-    const { uid, challenge } = await consumePasskeyChallenge(
-      challengeId,
-      "authentication",
-    );
+    const guard = await LoginGuard.begin(request, []);
+    let consumed: { uid: string; challenge: string };
+    try {
+      consumed = await consumePasskeyChallenge(challengeId, "authentication");
+    } catch (e) {
+      if (e instanceof HttpsError && LOGIN_FAILURE_CODES.has(e.code)) {
+        await guard.fail();
+      }
+      throw e;
+    }
+    const { uid, challenge } = consumed;
+    await guard.addAccount("uid", uid);
     const credentialId = assertionResponse.id as string | undefined;
     if (!credentialId) {
+      await guard.fail();
       throw new HttpsError("invalid-argument", "不正なパスキー応答です");
     }
     const credentialRef = db
@@ -1471,6 +1662,7 @@ export const finishPasskeyAuthentication = onCall(
       .doc(credentialId);
     const credentialDoc = await credentialRef.get();
     if (!credentialDoc.exists) {
+      await guard.fail();
       throw new HttpsError("not-found", "パスキーが見つかりません");
     }
     const credentialData = credentialDoc.data()!;
@@ -1492,9 +1684,11 @@ export const finishPasskeyAuthentication = onCall(
       });
     } catch (error) {
       logger.warn("パスキー認証の検証に失敗", error);
+      await guard.fail();
       throw new HttpsError("invalid-argument", "パスキーの検証に失敗しました");
     }
     if (!verification.verified) {
+      await guard.fail();
       throw new HttpsError("invalid-argument", "パスキーの検証に失敗しました");
     }
 
@@ -1503,6 +1697,7 @@ export const finishPasskeyAuthentication = onCall(
       lastUsedAt: FieldValue.serverTimestamp(),
     });
 
+    await guard.succeed();
     const customToken = await getAuth().createCustomToken(uid);
     return { customToken };
   },
@@ -1539,7 +1734,7 @@ export const beginPasskeyAuthenticationDiscoverable = onCall(
  * base64urlデコードしてuidを復元し、そのアカウントのパスキーとして検証する。
  */
 export const finishPasskeyAuthenticationDiscoverable = onCall(
-  { region: "asia-northeast1" },
+  { region: "asia-northeast1", secrets: [loginLimitSalt] },
   async (request) => {
     const challengeId = request.data?.challengeId;
     const assertionResponse = request.data?.assertionResponse;
@@ -1553,18 +1748,27 @@ export const finishPasskeyAuthenticationDiscoverable = onCall(
         "challengeId/assertionResponseが必要です",
       );
     }
-    const { challenge } = await consumeDiscoverablePasskeyChallenge(
-      challengeId,
-    );
+    const guard = await LoginGuard.begin(request, []);
+    let challenge: string;
+    try {
+      ({ challenge } = await consumeDiscoverablePasskeyChallenge(challengeId));
+    } catch (e) {
+      if (e instanceof HttpsError && LOGIN_FAILURE_CODES.has(e.code)) {
+        await guard.fail();
+      }
+      throw e;
+    }
 
     const credentialId = assertionResponse.id as string | undefined;
     const rawUserHandle = assertionResponse.response?.userHandle as
       | string
       | undefined;
     if (!credentialId || !rawUserHandle) {
+      await guard.fail();
       throw new HttpsError("invalid-argument", "不正なパスキー応答です");
     }
     const uid = Buffer.from(rawUserHandle, "base64url").toString("utf8");
+    await guard.addAccount("uid", uid);
 
     const credentialRef = db
       .collection("users")
@@ -1573,6 +1777,7 @@ export const finishPasskeyAuthenticationDiscoverable = onCall(
       .doc(credentialId);
     const credentialDoc = await credentialRef.get();
     if (!credentialDoc.exists) {
+      await guard.fail();
       throw new HttpsError("not-found", "パスキーが見つかりません");
     }
     const credentialData = credentialDoc.data()!;
@@ -1594,9 +1799,11 @@ export const finishPasskeyAuthenticationDiscoverable = onCall(
       });
     } catch (error) {
       logger.warn("パスキー認証（Conditional UI）の検証に失敗", error);
+      await guard.fail();
       throw new HttpsError("invalid-argument", "パスキーの検証に失敗しました");
     }
     if (!verification.verified) {
+      await guard.fail();
       throw new HttpsError("invalid-argument", "パスキーの検証に失敗しました");
     }
 
@@ -1605,6 +1812,7 @@ export const finishPasskeyAuthenticationDiscoverable = onCall(
       lastUsedAt: FieldValue.serverTimestamp(),
     });
 
+    await guard.succeed();
     const customToken = await getAuth().createCustomToken(uid);
     return { customToken };
   },
@@ -1909,6 +2117,26 @@ function assertValidPrice(value: unknown): number {
 }
 
 /**
+ * ぺったんの公開範囲（2026-12-02）。`public`は一覧・検索に出る。`unlisted`（限定公開）は
+ * 一覧・検索・出品者ページに出さず、URLを知る人だけが開いて無料で入手できる。
+ */
+type StickerPackVisibility = "public" | "unlisted";
+
+function assertValidVisibility(value: unknown): StickerPackVisibility {
+  if (value !== "public" && value !== "unlisted") {
+    throw new HttpsError("invalid-argument", "visibilityはpublicかunlistedが必要です");
+  }
+  return value;
+}
+
+/** 限定公開は無料のみ（有料は一覧で見つけてもらう前提の為）。 */
+function assertUnlistedIsFree(visibility: StickerPackVisibility, price: number): void {
+  if (visibility === "unlisted" && price !== 0) {
+    throw new HttpsError("failed-precondition", "限定公開のぺったんは無料のみです");
+  }
+}
+
+/**
  * `users/{uid}`ドキュメントから、daidai横丁で公開してよい最小限の
  * クリエイター情報を算出する。「工房カード」(profileCards)ごとの
  * 呼び名/アイコン切り替えは再現せず、蔵のアクティブ素材（activeNicknameId/
@@ -1988,6 +2216,11 @@ export const createStickerPack = onCall(
     if (price > 0 && !PAID_PACKS_ENABLED) {
       throw new HttpsError("failed-precondition", PAID_PACKS_DISABLED_MESSAGE);
     }
+    const visibility =
+      request.data?.visibility === undefined
+        ? "public"
+        : assertValidVisibility(request.data.visibility);
+    assertUnlistedIsFree(visibility, price);
     const stickers = assertValidStickers(request.data?.stickers, MIN_STICKERS_PER_PACK, uid);
     const category = typeof request.data?.category === "string" ? request.data.category : "";
     const tags: string[] = Array.isArray(request.data?.tags)
@@ -2008,6 +2241,7 @@ export const createStickerPack = onCall(
       creatorId: uid,
       name: name.trim(),
       price,
+      visibility,
       stickers,
       category,
       tags,
@@ -2674,6 +2908,7 @@ export const updateStickerPackMeta = onCall(
       name?: string;
       price?: number;
       coverStickerId?: string;
+      visibility?: StickerPackVisibility;
       updatedAt?: FirebaseFirestore.FieldValue;
     } = {};
     if (request.data?.name !== undefined) {
@@ -2708,8 +2943,20 @@ export const updateStickerPackMeta = onCall(
       }
       update.coverStickerId = coverStickerId;
     }
+    if (request.data?.visibility !== undefined) {
+      update.visibility = assertValidVisibility(request.data.visibility);
+    }
+    // 限定公開は無料のみ。更新後の公開範囲と価格の組み合わせで検証する。
+    const finalVisibility =
+      update.visibility ?? (doc.data()?.visibility === "unlisted" ? "unlisted" : "public");
+    const finalPrice =
+      update.price ?? (typeof doc.data()?.price === "number" ? doc.data()!.price : 0);
+    assertUnlistedIsFree(finalVisibility, finalPrice);
     if (Object.keys(update).length === 0) {
-      throw new HttpsError("invalid-argument", "name・price・coverStickerIdのいずれかが必要です");
+      throw new HttpsError(
+        "invalid-argument",
+        "name・price・coverStickerId・visibilityのいずれかが必要です",
+      );
     }
     update.updatedAt = FieldValue.serverTimestamp();
     await ref.update(update);

@@ -1,3 +1,4 @@
+import '../../utils/login_lock.dart';
 import '../../services/app_functions.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -132,6 +133,10 @@ class _PasskeySignInDialogState extends ConsumerState<PasskeySignInDialog> {
   }
 
   String _errorMessageFor(Object error, Strings strings) {
+    final lockSec = loginLockRetryAfterSec(error);
+    if (lockSec != null) {
+      return strings.loginLockedMessage(loginLockMinutes(lockSec));
+    }
     if (error is AppFunctionsException) {
       switch (error.code) {
         case 'not-found':

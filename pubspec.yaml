@@ -170,11 +170,16 @@ flutter_launcher_icons:
 # #EE7800 を背景に敷く。
 flutter_native_splash:
   color: "#FFF8F0"
+  # 端末がダークの時は暗い背景（アプリのダークの背景と同じ、2026-12-02）。
+  color_dark: "#121212"
   image: "assets/branding/app_icon_foreground.png"
   android_12:
     color: "#FFF8F0"
+    color_dark: "#121212"
     image: "assets/branding/app_icon_foreground.png"
-  web: true
+  # Webは生成しない。index.htmlを書き換え、拡大を禁じるviewportを足し、消すには実行時の依存も要る為、
+  # 別途判断する（2026-12-02）。
+  web: false
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

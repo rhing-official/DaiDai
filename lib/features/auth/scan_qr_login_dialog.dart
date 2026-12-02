@@ -1,3 +1,4 @@
+import '../../utils/login_lock.dart';
 import '../../utils/auto_dismiss_banner.dart';
 import 'dart:async';
 
@@ -148,11 +149,15 @@ class _ScanQrLoginDialogState extends ConsumerState<ScanQrLoginDialog> {
           .claimQrLoginSession(widget.sessionId);
       if (!mounted) return;
       Navigator.of(context).pop(true);
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
       setState(() {
         _claiming = false;
-        _message = ref.read(appStringsProvider).qrLoginSignInError;
+        final strings = ref.read(appStringsProvider);
+        final lockSec = loginLockRetryAfterSec(e);
+        _message = lockSec != null
+            ? strings.loginLockedMessage(loginLockMinutes(lockSec))
+            : strings.qrLoginSignInError;
       });
     }
   }

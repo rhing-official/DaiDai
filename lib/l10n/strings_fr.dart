@@ -365,6 +365,8 @@ final Strings _stringsFr = Strings._(
   passkeySignInDialogSubmitButton: 'Se connecter',
   passkeySignInDialogError:
       'Échec de la connexion. Vérifiez votre Rhing Seed ou votre clé d’accès.',
+  loginLockedMessage: (minutes) =>
+      'La connexion est suspendue un moment après plusieurs échecs. Réessayez dans environ $minutes min.',
   passkeySignInDialogErrorNotFound:
       'Aucun compte n’a été trouvé pour ce Rhing Seed.',
   passkeySignInDialogErrorNoPasskey:

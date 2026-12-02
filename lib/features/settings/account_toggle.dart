@@ -1,3 +1,4 @@
+import '../../utils/login_lock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -30,6 +31,9 @@ String switchAccountFailureMessage(
   SwitchAccountFailure.kiwamiRequired => strings.switchAccountsKiwamiLapsed,
   SwitchAccountFailure.reloginNeeded => strings.switchAccountsReloginNeeded,
   SwitchAccountFailure.limitReached => strings.switchAccountsLimit,
+  SwitchAccountFailure.loginLocked => strings.loginLockedMessage(
+    loginLockMinutes(error.retryAfterSec ?? 60),
+  ),
   SwitchAccountFailure.other => fallback,
 };
 
