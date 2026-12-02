@@ -1,7 +1,8 @@
-import 'package:daidai/features/note/draw_canvas_view.dart';
+import 'package:daidai/features/note/jam_canvas_view.dart';
 import 'package:daidai/l10n/app_locale.dart';
 import 'package:daidai/models/app_ui_style.dart';
 import 'package:daidai/models/app_user.dart';
+import 'package:daidai/models/note_object.dart';
 import 'package:daidai/models/note_stroke.dart';
 import 'package:daidai/providers/app_locale_provider.dart';
 import 'package:daidai/providers/app_ui_style_provider.dart';
@@ -16,6 +17,14 @@ class _FakeNotes implements NoteRepository {
 
   @override
   Stream<List<NoteStroke>> watchStrokes({
+    required bool isDm,
+    required String conversationId,
+    required String roomId,
+    required String noteId,
+  }) => Stream.value(const []);
+
+  @override
+  Stream<List<NoteObject>> watchObjects({
     required bool isDm,
     required String conversationId,
     required String roomId,
@@ -53,7 +62,7 @@ Future<_FakeNotes> _pump(WidgetTester tester) async {
       ],
       child: MaterialApp(
         home: Scaffold(
-          body: DrawCanvasView(
+          body: JamCanvasView(
             isDm: true,
             conversationId: 'dm1',
             roomId: 'room1',
@@ -131,7 +140,7 @@ void main() {
     Future<void> drawAndCheck(double zoom) async {
       final origin = tester.getTopLeft(canvasFinder());
       // 領域は原点が負の側まで広がっている為、画面内（ビューポートの中央付近）の点を描く。
-      final start = tester.getCenter(find.byType(DrawCanvasView));
+      final start = tester.getCenter(find.byType(JamCanvasView));
       final gesture = await tester.startGesture(start);
       await gesture.moveBy(const Offset(20, 0));
       await gesture.up();
@@ -163,7 +172,7 @@ void main() {
 
   testWidgets('2本指のピンチで倍率が変わり、描画中の線は破棄される', (tester) async {
     final notes = await _pump(tester);
-    final center = tester.getCenter(find.byType(DrawCanvasView));
+    final center = tester.getCenter(find.byType(JamCanvasView));
 
     final first = await tester.startGesture(center - const Offset(20, 0));
     await first.moveBy(const Offset(0, 10));

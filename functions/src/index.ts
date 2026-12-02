@@ -202,6 +202,7 @@ import {
 import {
   withSenderName,
   withSentTime,
+  createdNoticeBody,
 } from "./notificationFormat";
 import { resolveEmojiInText } from "./notificationEmoji";
 import {
@@ -4951,7 +4952,10 @@ function buildBaseMessagePreview(
       };
     }
     default:
-      return { body: "", previewUrl: null };
+      return {
+        body: createdNoticeBody(message.contentType, message.content) ?? "",
+        previewUrl: null,
+      };
   }
 }
 

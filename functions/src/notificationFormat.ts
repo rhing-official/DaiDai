@@ -21,3 +21,21 @@ export function withSentTime(body: string, ms: number): string {
 export function withSenderName(body: string, senderName: string): string {
   return senderName ? `${senderName}: ${body}` : body;
 }
+
+/** 作成通知（ノート・予定・日程調整・投票）の通知本文。タイトルが空ならラベルだけ。
+ * 対象外の種類は`null`を返す。 */
+export function createdNoticeBody(
+  contentType: unknown,
+  content: unknown,
+): string | null {
+  const labels: Record<string, string> = {
+    noteCreated: "[ノート]",
+    calendarEventCreated: "[予定]",
+    scheduleCoordinationCreated: "[日程調整]",
+    pollCreated: "[投票]",
+  };
+  if (typeof contentType !== "string" || !(contentType in labels)) return null;
+  const label = labels[contentType];
+  const title = typeof content === "string" ? content.trim().slice(0, 60) : "";
+  return title === "" ? label : `${label} ${title}`;
+}

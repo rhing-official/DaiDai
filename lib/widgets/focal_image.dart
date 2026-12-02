@@ -142,9 +142,22 @@ Future<Size?> resolveImageSize(ImageProvider provider) {
   return completer.future;
 }
 
+/// 画像のピクセルサイズを、URL単位で覚えておく（2026-12-02）。一覧の行は、選択を変えるたびに
+/// 作り直される為、作り直しのたびにサイズを調べ直すと、その間だけ`cover`の中央で出て、サイズが
+/// 分かった時に焦点の位置へ跳ぶ（焦点を調整した広場のアイコンだけが跳ねた不具合）。
+final _sizeCache = <String, Size>{};
+
+/// テスト用: 画像の大きさが既に分かっている状態にする（作り直した直後のフレームの確認）。
+@visibleForTesting
+void debugSeedFocalImageSize(String url, Size size) => _sizeCache[url] = size;
+
+/// テスト用: 覚えた大きさを消す。
+@visibleForTesting
+void debugClearFocalImageSizes() => _sizeCache.clear();
+
 /// カードの背景・円形アイコンとして画像を表示する。[focal]がnull（又は既定）
 /// なら従来の`BoxFit.cover`＋中央と同じ。位置が指定されている場合、画像の
-/// サイズが分かるまでは`BoxFit.cover`で仮表示する。
+/// サイズが分かるまでは何も描かない（仮の位置で描くと、分かった時に跳ぶ為）。
 class FocalImage extends StatefulWidget {
   const FocalImage({required this.url, this.focal, super.key});
 
@@ -156,7 +169,7 @@ class FocalImage extends StatefulWidget {
 }
 
 class _FocalImageState extends State<FocalImage> {
-  Size? _imageSize;
+  late Size? _imageSize = _sizeCache[widget.url];
   bool _resolving = false;
   late NetworkImage _provider = NetworkImage(widget.url);
 
@@ -167,26 +180,34 @@ class _FocalImageState extends State<FocalImage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.url != widget.url) {
       _provider = NetworkImage(widget.url);
-      _imageSize = null;
+      _imageSize = _sizeCache[widget.url];
     }
   }
 
   void _resolveSize() {
     if (_resolving) return;
     _resolving = true;
+    final url = widget.url;
     resolveImageSize(_provider).then((size) {
       _resolving = false;
+      if (size != null) _sizeCache[url] = size;
       if (mounted && size != null) setState(() => _imageSize = size);
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!_hasFocal) return Image(image: _provider, fit: BoxFit.cover);
+    if (!_hasFocal) {
+      return Image(
+        image: _provider,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+      );
+    }
     final size = _imageSize;
     if (size == null) {
       _resolveSize();
-      return Image(image: _provider, fit: BoxFit.cover);
+      return const SizedBox.expand();
     }
     final focal = widget.focal!;
     return LayoutBuilder(
@@ -201,7 +222,11 @@ class _FocalImageState extends State<FocalImage> {
             children: [
               Positioned.fromRect(
                 rect: rect,
-                child: Image(image: _provider, fit: BoxFit.fill),
+                child: Image(
+                  image: _provider,
+                  fit: BoxFit.fill,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
               ),
             ],
           ),

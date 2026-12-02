@@ -240,16 +240,6 @@ class _NotePopupContentState extends ConsumerState<_NotePopupContent> {
                         ),
                       ),
                       PopupMenuItem<String>(
-                        value: noteTypeDraw,
-                        child: Row(
-                          children: [
-                            const Icon(Icons.brush_outlined),
-                            const SizedBox(width: 12),
-                            Text(strings.noteTypeDrawLabel),
-                          ],
-                        ),
-                      ),
-                      PopupMenuItem<String>(
                         value: noteTypeJam,
                         child: Row(
                           children: [
@@ -376,10 +366,8 @@ class _NotePopupCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(6),
             ),
             child: Icon(
-              note.type == noteTypeJam
+              note.type == noteTypeJam || note.type == noteTypeDraw
                   ? Icons.dashboard_customize_outlined
-                  : note.type == noteTypeDraw
-                  ? Icons.brush_outlined
                   : Icons.note_alt_outlined,
               color: onInverse,
             ),

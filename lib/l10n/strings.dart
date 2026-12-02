@@ -1144,14 +1144,8 @@ class Strings {
     required this.noteUntitledLabel,
     required this.noteTitleFieldHint,
     required this.noteTypeMarkdownLabel,
-    required this.noteTypeDrawLabel,
     required this.noteTypeJamLabel,
-    required this.noteDrawToolPen,
-    required this.noteDrawToolEraser,
-    required this.noteDrawToolPan,
-    required this.noteDrawUndo,
-    required this.noteDrawRedo,
-    required this.noteDrawClearAll,
+    required this.noteJamTextHint,
     required this.noteDrawClearConfirm,
     required this.noteDrawClearConfirmButton,
     required this.noteDrawNothingToExport,
@@ -2911,14 +2905,8 @@ class Strings {
   final String noteUntitledLabel;
   final String noteTitleFieldHint;
   final String noteTypeMarkdownLabel;
-  final String noteTypeDrawLabel;
   final String noteTypeJamLabel;
-  final String noteDrawToolPen;
-  final String noteDrawToolEraser;
-  final String noteDrawToolPan;
-  final String noteDrawUndo;
-  final String noteDrawRedo;
-  final String noteDrawClearAll;
+  final String noteJamTextHint;
   final String noteDrawClearConfirm;
   final String noteDrawClearConfirmButton;
   final String noteDrawNothingToExport;
@@ -4421,14 +4409,8 @@ class Strings {
     noteUntitledLabel: '無題のノート',
     noteTitleFieldHint: 'タイトル',
     noteTypeMarkdownLabel: 'マークダウン',
-    noteTypeDrawLabel: 'ドロー',
     noteTypeJamLabel: 'jam',
-    noteDrawToolPen: 'ペン',
-    noteDrawToolEraser: '消しゴム',
-    noteDrawToolPan: '移動・拡大縮小',
-    noteDrawUndo: '元に戻す',
-    noteDrawRedo: 'やり直し',
-    noteDrawClearAll: '全て消去',
+    noteJamTextHint: '文字を入力',
     noteDrawClearConfirm: '描いた線を全て消しますか？',
     noteDrawClearConfirmButton: '消去する',
     noteDrawNothingToExport: '描画が有りません',
@@ -6066,14 +6048,8 @@ class Strings {
     noteUntitledLabel: 'Untitled note',
     noteTitleFieldHint: 'Title',
     noteTypeMarkdownLabel: 'Markdown',
-    noteTypeDrawLabel: 'Draw',
     noteTypeJamLabel: 'Jam',
-    noteDrawToolPen: 'Pen',
-    noteDrawToolEraser: 'Eraser',
-    noteDrawToolPan: 'Move / zoom',
-    noteDrawUndo: 'Undo',
-    noteDrawRedo: 'Redo',
-    noteDrawClearAll: 'Clear all',
+    noteJamTextHint: 'Type here',
     noteDrawClearConfirm: 'Erase everything on this canvas?',
     noteDrawClearConfirmButton: 'Erase',
     noteDrawNothingToExport: 'Nothing drawn yet',

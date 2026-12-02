@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart' show Size;
 
 import 'kiwami.dart';
 
@@ -24,14 +25,24 @@ Uri yokochoUri({String? packId, String? platform}) {
       : uri.replace(queryParameters: {'platform': platform});
 }
 
-/// アプリ内の横丁タブ（メニューチップ）を出すか（2026-11-28）。Android・iOSのアプリだけ。
-/// 横丁のWebをWebViewで開くので、WebViewの使えないWeb版のアプリには出さない
-/// （2026-11-29、Dart版の画面を削除。ブラウザからは横丁のサイトを直接開く）。
-/// デスクトップも、ブラウザの横丁で足りるので出さない。
-bool yokochoTabAvailable() =>
-    !kIsWeb &&
-    (defaultTargetPlatform == TargetPlatform.android ||
-        defaultTargetPlatform == TargetPlatform.iOS);
+/// Web版で横丁のタブを出す、画面の幅の上限（dp、2026-12-02）。ブラウザの端末表示や狭い窓で、
+/// スマホ・タブレットの解像度にした時だけ出す（横向きのタブレットの1024まで。ノートPCの幅は含めない）。
+const kYokochoWebMaxWidth = 1024.0;
+
+/// Web版で横丁のタブを出す画面か。画面の幅（短辺）だけで決める。
+@visibleForTesting
+bool yokochoTabAvailableOnWeb(Size size) =>
+    size.width <= kYokochoWebMaxWidth;
+
+/// アプリ内の横丁タブ（メニューチップ）を出すか（2026-11-28）。Android・iOSのアプリは常に出し、
+/// 横丁のWebをWebViewで開く。Web版は、画面の幅が[kYokochoWebMaxWidth]以下の時だけ出し、
+/// iframeで開く（2026-12-02、仮想環境での確認用）。デスクトップのアプリは、ブラウザの横丁で
+/// 足りるので出さない。
+bool yokochoTabAvailable(Size size) {
+  if (kIsWeb) return yokochoTabAvailableOnWeb(size);
+  return defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
+}
 
 /// 横丁のトップの一覧か（2026-11-29）。道筋が横丁のトップと一致し、検索語などの絞り込みが
 /// 無い時だけ真。アプリが付ける`embed`・`platform`・`theme`と、ぺったん・意匠の切り替え`kind`は、絞り込みに数えない。

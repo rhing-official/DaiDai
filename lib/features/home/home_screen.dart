@@ -91,7 +91,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   /// 「横丁」のチップを出すか。出せる環境で、設定（端末ごと）がオンの時だけ（2026-11-29）。
   /// スワイプ・なぞりのタブ移動も、画面のチップと同じ並びで数える為、ここを1つの出所にする。
   bool _yokochoChipShown() =>
-      yokochoTabAvailable() &&
+      yokochoTabAvailable(MediaQuery.sizeOf(context)) &&
       ref.read(navChipLayoutProvider).yokochoChipEnabled;
 
   /// ドラッグの単位はタブ数（画面幅1つ分＝1タブ）。画面幅を超えて引けば2つ以上先へ進める。
@@ -593,7 +593,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final displayOrder = visibleNavChipIndexes(
       chipLayout.order,
       showAccount: showAccount,
-      showYokocho: yokochoTabAvailable() && chipLayout.yokochoChipEnabled,
+      showYokocho:
+          yokochoTabAvailable(MediaQuery.sizeOf(context)) &&
+          chipLayout.yokochoChipEnabled,
     );
     // 「アカウント」のチップが消えた時（保存が2つ未満に戻った・画面が横表示になった）、
     // そのタブを開いていたら語らいへ戻す（2026-11-11）。

@@ -56,7 +56,7 @@ import 'blocks/code_block.dart';
 import 'blocks/video_embed_block.dart';
 import 'blocks/link_embed_block.dart';
 import 'block_move_drag.dart';
-import 'draw_canvas_view.dart';
+import 'jam_canvas_view.dart';
 import 'note_table_delete.dart';
 import 'blocks/table_of_contents_block.dart';
 import '../../widgets/confirm_download_dialog.dart';
@@ -399,7 +399,7 @@ class _NotePaneViewState extends ConsumerState<NotePaneView>
     _lastAppliedOpCreatedAt = note?.updatedAt;
     if (note?.type == noteTypeDraw || note?.type == noteTypeJam) {
       // ドローノートはappflowyエディタ・操作ログを使わない（線は
-      // `DrawCanvasView`が`strokes`サブコレクションで同期する）。
+      // `JamCanvasView`が`strokes`サブコレクションで同期する）。
       setState(() {
         _isDraw = true;
         _noteLoaded = true;
@@ -1667,7 +1667,16 @@ class _NotePaneViewState extends ConsumerState<NotePaneView>
             noteId: widget.noteId,
           )
           .first;
-      final png = await renderStrokesToPng(strokes);
+      final objects = await ref
+          .read(noteRepositoryProvider)
+          .watchObjects(
+            isDm: widget.isDm,
+            conversationId: widget.conversationId,
+            roomId: widget.roomId,
+            noteId: widget.noteId,
+          )
+          .first;
+      final png = await renderStrokesToPng(strokes, objects: objects);
       if (!mounted) return null;
       if (png == null) {
         showAutoDismissBanner(
@@ -1983,7 +1992,7 @@ class _NotePaneViewState extends ConsumerState<NotePaneView>
               // ペンで下へなぞって誤って閉じるのを防ぐ）。
               enabled: !_isDraw,
               child: _isDraw
-                  ? DrawCanvasView(
+                  ? JamCanvasView(
                       isDm: widget.isDm,
                       conversationId: widget.conversationId,
                       roomId: widget.roomId,

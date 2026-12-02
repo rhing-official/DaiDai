@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/painting.dart';
 
+import '../models/note_object.dart';
 import '../models/note_stroke.dart';
 
 /// 線[stroke]を[canvas]へ描く（キャンバス表示とPNG書き出しで共有）。
@@ -29,18 +30,83 @@ void paintNoteStroke(Canvas canvas, NoteStroke stroke) {
   canvas.drawPath(path, paint);
 }
 
-/// 全ての線を白背景・外接矩形＋余白でPNGにする。線が無ければnull。
+const _stickyPadding = 12.0;
+const _stickyTextColor = Color(0xFF222222);
+
+TextPainter _objectTextPainter(NoteObject o, double maxWidth) {
+  return TextPainter(
+    text: TextSpan(
+      text: o.text,
+      style: TextStyle(
+        color: o.isSticky ? _stickyTextColor : Color(o.color),
+        fontSize: o.fontSize,
+        height: 1.35,
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+  )..layout(maxWidth: maxWidth);
+}
+
+/// テキスト（枠の無い文字）の高さ。幅[width]で折り返した時の文字の高さ。
+double measureNoteTextHeight(String text, double width, double fontSize) {
+  final painter = TextPainter(
+    text: TextSpan(
+      text: text.isEmpty ? ' ' : text,
+      style: TextStyle(fontSize: fontSize, height: 1.35),
+    ),
+    textDirection: TextDirection.ltr,
+  )..layout(maxWidth: width);
+  final h = painter.height;
+  painter.dispose();
+  return h;
+}
+
+/// 付箋・テキスト[o]を[canvas]へ描く（キャンバス表示とPNG書き出しで共有）。
+void paintNoteObject(Canvas canvas, NoteObject o) {
+  final rect = o.rect;
+  if (o.isSticky) {
+    final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(8));
+    canvas.drawRRect(rrect, Paint()..color = Color(o.color));
+    canvas.drawRRect(
+      rrect,
+      Paint()
+        ..color = const Color(0x26000000)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+    canvas.save();
+    canvas.clipRect(rect);
+    final painter = _objectTextPainter(o, o.w - _stickyPadding * 2);
+    painter.paint(
+      canvas,
+      rect.topLeft + const Offset(_stickyPadding, _stickyPadding),
+    );
+    painter.dispose();
+    canvas.restore();
+  } else {
+    final painter = _objectTextPainter(o, o.w);
+    painter.paint(canvas, rect.topLeft);
+    painter.dispose();
+  }
+}
+
+/// 全ての線・付箋・テキストを白背景・外接矩形＋余白でPNGにする。何も無ければnull。
 Future<Uint8List?> renderStrokesToPng(
   List<NoteStroke> strokes, {
+  List<NoteObject> objects = const [],
   double margin = 40,
   double pixelRatio = 2,
 }) async {
   final drawable = strokes.where((s) => s.pointCount > 0).toList();
-  if (drawable.isEmpty) return null;
-  var bounds = drawable.first.bounds;
-  for (final s in drawable.skip(1)) {
-    bounds = bounds.expandToInclude(s.bounds);
+  if (drawable.isEmpty && objects.isEmpty) return null;
+  Rect? bounds;
+  for (final s in drawable) {
+    bounds = bounds == null ? s.bounds : bounds.expandToInclude(s.bounds);
   }
+  for (final o in objects) {
+    bounds = bounds == null ? o.rect : bounds.expandToInclude(o.rect);
+  }
+  bounds = bounds!;
   bounds = bounds.inflate(margin);
   // 極端に大きな画像でメモリを使い切らないよう、一辺の上限を決めて縮小する。
   const maxSide = 8000.0;
@@ -60,6 +126,9 @@ Future<Uint8List?> renderStrokesToPng(
   );
   canvas.scale(ratio);
   canvas.translate(-bounds.left, -bounds.top);
+  for (final o in objects) {
+    paintNoteObject(canvas, o);
+  }
   for (final s in drawable) {
     paintNoteStroke(canvas, s);
   }

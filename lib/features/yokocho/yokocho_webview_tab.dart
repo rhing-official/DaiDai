@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -15,6 +16,7 @@ import '../../router/back_stack.dart';
 import '../../services/app_functions.dart';
 import '../../utils/yokocho.dart';
 import '../../widgets/nav_chip.dart';
+import 'yokocho_iframe.dart';
 import 'yokocho_skeleton.dart';
 
 /// 横丁に写す、アプリの背景色（2026-11-29）。チョークと、背景画像を持つ意匠は、画面の塗り
@@ -41,7 +43,118 @@ class YokochoTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Web版はWebViewが使えない為、iframeで開く（2026-12-02）。
+    if (kIsWeb) return _YokochoIframeTab(currentUser: currentUser);
     return _YokochoWebViewTab(currentUser: currentUser);
+  }
+}
+
+/// Web版（狭い画面だけ、[yokochoTabAvailable]）の横丁タブ。横丁をiframeで開く。横丁とは
+/// ドメインが違い、中へCSS・JSを差し込めない為、背景色の同期・左上の「daidai横丁」・
+/// 右上バーの位置・横スワイプ・画面遷移の動きは、アプリ（WebView）と違って効かない。
+/// `embed`・`platform`・`theme`とログイン用のトークンだけを渡す。
+class _YokochoIframeTab extends ConsumerStatefulWidget {
+  const _YokochoIframeTab({required this.currentUser});
+
+  final AppUser currentUser;
+
+  @override
+  ConsumerState<_YokochoIframeTab> createState() => _YokochoIframeTabState();
+}
+
+class _YokochoIframeTabState extends ConsumerState<_YokochoIframeTab> {
+  Uri? _uri;
+  bool _loaded = false;
+  bool _starting = false;
+  Brightness? _brightness;
+  String? _userId;
+
+  Future<void> _start(Brightness brightness) async {
+    if (_starting) return;
+    _starting = true;
+    _brightness = brightness;
+    _userId = widget.currentUser.userId;
+    if (mounted) {
+      setState(() {
+        _uri = null;
+        _loaded = false;
+      });
+    }
+    String? token;
+    try {
+      final result = await AppFunctions.instanceFor(
+        region: 'asia-northeast1',
+      ).httpsCallable('createWebSignInToken').call();
+      token = (result.data as Map)['customToken'] as String?;
+    } catch (_) {
+      // トークンを受け取れなくても、横丁は未ログインで見られる。
+    }
+    _starting = false;
+    if (!mounted) return;
+    setState(() {
+      _uri = Uri.parse(kYokochoUrl).replace(
+        queryParameters: {
+          'embed': '1',
+          'platform': 'web',
+          'theme': brightness == Brightness.dark ? 'dark' : 'light',
+        },
+        fragment: token == null ? null : 'token=$token',
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final selected =
+        ref.watch(homeSelectedTabProvider) == HomeTabId.yokocho.index;
+    // 初めて開いた時に読み込む。明るさ・アカウントが変わったら読み込み直す。
+    if (selected &&
+        !_starting &&
+        (_uri == null && _brightness == null ||
+            _brightness != brightness ||
+            _userId != widget.currentUser.userId)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _start(brightness);
+      });
+    }
+    final uri = _uri;
+    final bottomInset =
+        MediaQuery.sizeOf(context).width >= kNavChipWideBreakpoint
+        ? 0.0
+        : kNavChipSize + kNavChipMargin * 2;
+    return ColoredBox(
+      color: yokochoBackgroundColor(Theme.of(context)),
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: bottomInset),
+          child: Stack(
+            children: [
+              if (uri != null)
+                Positioned.fill(
+                  child: yokochoIframe(
+                    uri,
+                    onLoaded: () {
+                      if (mounted && !_loaded) setState(() => _loaded = true);
+                    },
+                  ),
+                ),
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    child: !_loaded
+                        ? const YokochoSkeleton(key: ValueKey('skeleton'))
+                        : const SizedBox.shrink(key: ValueKey('none')),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

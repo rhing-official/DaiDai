@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/note.dart';
+import '../models/note_object.dart';
 import '../models/note_op.dart';
 import '../models/note_stroke.dart';
 
@@ -118,6 +119,42 @@ abstract class NoteRepository {
     required String roomId,
     required String noteId,
     required List<String> strokeIds,
+  });
+
+  /// jamの付箋・テキストをライブ購読する（作成順）。
+  Stream<List<NoteObject>> watchObjects({
+    required bool isDm,
+    required String conversationId,
+    required String roomId,
+    required String noteId,
+  });
+
+  /// 付箋・テキストを1件追加する。生成した[NoteObject.objectId]を返す。
+  Future<String> addObject({
+    required bool isDm,
+    required String conversationId,
+    required String roomId,
+    required String noteId,
+    required NoteObject object,
+  });
+
+  /// 付箋・テキストの位置・大きさ・文字を上書きする。
+  Future<void> updateObject({
+    required bool isDm,
+    required String conversationId,
+    required String roomId,
+    required String noteId,
+    required String objectId,
+    required Map<String, dynamic> fields,
+  });
+
+  /// [objectIds]の付箋・テキストを削除する。
+  Future<void> deleteObjects({
+    required bool isDm,
+    required String conversationId,
+    required String roomId,
+    required String noteId,
+    required List<String> objectIds,
   });
 
   /// [upToCreatedAtInclusive]以前の操作ログを削除する（チェックポイント確定後
@@ -445,6 +482,100 @@ class FirestoreNoteRepository implements NoteRepository {
     for (var i = 0; i < strokeIds.length; i += 400) {
       final batch = _firestore.batch();
       for (final id in strokeIds.skip(i).take(400)) {
+        batch.delete(collection.doc(id));
+      }
+      await batch.commit();
+    }
+  }
+
+  CollectionReference<Map<String, dynamic>> _objectsCollection({
+    required bool isDm,
+    required String conversationId,
+    required String roomId,
+    required String noteId,
+  }) {
+    return _noteRef(
+      isDm: isDm,
+      conversationId: conversationId,
+      roomId: roomId,
+      noteId: noteId,
+    ).collection('objects');
+  }
+
+  @override
+  Stream<List<NoteObject>> watchObjects({
+    required bool isDm,
+    required String conversationId,
+    required String roomId,
+    required String noteId,
+  }) {
+    return _objectsCollection(
+      isDm: isDm,
+      conversationId: conversationId,
+      roomId: roomId,
+      noteId: noteId,
+    ).orderBy('createdAt').snapshots().map((snapshot) {
+      return snapshot.docs
+          .map((doc) => NoteObject.fromJson(doc.id, doc.data()))
+          .toList();
+    });
+  }
+
+  @override
+  Future<String> addObject({
+    required bool isDm,
+    required String conversationId,
+    required String roomId,
+    required String noteId,
+    required NoteObject object,
+  }) async {
+    final ref = await _objectsCollection(
+      isDm: isDm,
+      conversationId: conversationId,
+      roomId: roomId,
+      noteId: noteId,
+    ).add(object.toJson());
+    return ref.id;
+  }
+
+  @override
+  Future<void> updateObject({
+    required bool isDm,
+    required String conversationId,
+    required String roomId,
+    required String noteId,
+    required String objectId,
+    required Map<String, dynamic> fields,
+  }) {
+    return _objectsCollection(
+      isDm: isDm,
+      conversationId: conversationId,
+      roomId: roomId,
+      noteId: noteId,
+    ).doc(objectId).update({
+      ...fields,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  @override
+  Future<void> deleteObjects({
+    required bool isDm,
+    required String conversationId,
+    required String roomId,
+    required String noteId,
+    required List<String> objectIds,
+  }) async {
+    if (objectIds.isEmpty) return;
+    final collection = _objectsCollection(
+      isDm: isDm,
+      conversationId: conversationId,
+      roomId: roomId,
+      noteId: noteId,
+    );
+    for (var i = 0; i < objectIds.length; i += 400) {
+      final batch = _firestore.batch();
+      for (final id in objectIds.skip(i).take(400)) {
         batch.delete(collection.doc(id));
       }
       await batch.commit();

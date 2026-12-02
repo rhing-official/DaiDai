@@ -5034,11 +5034,11 @@ class NavChipLayoutFolder extends ConsumerWidget {
     HomeTabId.yokocho: Icons.storefront_outlined,
   };
 
-  /// 並べ替えに出すタブか。「アカウント」は縦画面だけ、「横丁」はAndroid・iOS・Webだけ。
+  /// 並べ替えに出すタブか。「アカウント」は縦画面だけ、「横丁」はAndroid・iOSと、Webの狭い画面（幅1024以下）だけ。
   /// 表示のトグルを行に持つ為、切ったタブも一覧に残す（戻す場所が分からなくなる為）。
-  bool _navChipListed(HomeTabId tab, bool narrow) => switch (tab) {
+  bool _navChipListed(HomeTabId tab, bool narrow, Size size) => switch (tab) {
     HomeTabId.account => narrow,
-    HomeTabId.yokocho => yokochoTabAvailable(),
+    HomeTabId.yokocho => yokochoTabAvailable(size),
     _ => true,
   };
 
@@ -5199,14 +5199,14 @@ class NavChipLayoutFolder extends ConsumerWidget {
             // では出ないので、並べ替えの対象にもしない。
             order: [
               for (final t in layout.order)
-                if (_navChipListed(t, narrow)) t,
+                if (_navChipListed(t, narrow, MediaQuery.sizeOf(context))) t,
             ],
             onReorder: (list) {
               // 並べ替えの対象外のタブ（横表示の「アカウント」、デスクトップの「横丁」）は、
               // 今の位置を残したまま、対象のタブだけを入れ替える。
               final hidden = [
                 for (final t in layout.order)
-                  if (!_navChipListed(t, narrow)) t,
+                  if (!_navChipListed(t, narrow, MediaQuery.sizeOf(context))) t,
               ];
               if (hidden.isEmpty) {
                 notifier.setOrder(list);
@@ -5396,7 +5396,7 @@ class NavChipLayoutFolder extends ConsumerWidget {
         ),
         orderControl,
         // 行のトグルの説明。
-        if (yokochoTabAvailable())
+        if (yokochoTabAvailable(MediaQuery.sizeOf(context)))
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
             child: Text(

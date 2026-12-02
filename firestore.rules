@@ -1148,6 +1148,31 @@ service cloud.firestore {
             allow delete: if request.auth != null
               && request.auth.uid in get(/databases/$(database)/documents/directMessages/$(dmId)/rooms/$(roomId)).data.participants;
           }
+
+          // objects/{objectId}: jamの付箋・テキスト（2026-12-02追加）。1件1ドキュメント。
+          // 参加者なら誰の物でも移動・編集・削除できる（strokesと同水準）。
+          // 作成者（authorId）と作成日時は変更できない。
+          match /objects/{objectId} {
+            allow read: if request.auth != null
+              && request.auth.uid in get(/databases/$(database)/documents/directMessages/$(dmId)/rooms/$(roomId)).data.participants;
+            allow create: if request.auth != null
+              && request.auth.uid in get(/databases/$(database)/documents/directMessages/$(dmId)/rooms/$(roomId)).data.participants
+              && request.auth.uid == request.resource.data.authorId
+              && request.resource.data.kind in ['sticky', 'text']
+              && request.resource.data.text is string
+              && request.resource.data.text.size() <= 2000
+              && request.resource.data.keys().hasOnly(['kind', 'x', 'y', 'w', 'h', 'text', 'color', 'fontSize', 'authorId', 'createdAt', 'updatedAt']);
+            allow update: if request.auth != null
+              && request.auth.uid in get(/databases/$(database)/documents/directMessages/$(dmId)/rooms/$(roomId)).data.participants
+              && request.resource.data.authorId == resource.data.authorId
+              && request.resource.data.createdAt == resource.data.createdAt
+              && request.resource.data.kind == resource.data.kind
+              && request.resource.data.text is string
+              && request.resource.data.text.size() <= 2000
+              && request.resource.data.keys().hasOnly(['kind', 'x', 'y', 'w', 'h', 'text', 'color', 'fontSize', 'authorId', 'createdAt', 'updatedAt']);
+            allow delete: if request.auth != null
+              && request.auth.uid in get(/databases/$(database)/documents/directMessages/$(dmId)/rooms/$(roomId)).data.participants;
+          }
         }
       }
     }
@@ -1969,6 +1994,31 @@ service cloud.firestore {
               && request.auth.uid == request.resource.data.authorId
               && request.resource.data.keys().hasOnly(['points', 'color', 'width', 'authorId', 'createdAt']);
             allow update: if false;
+            allow delete: if request.auth != null
+              && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/rooms/$(roomId)).data.memberIds;
+          }
+
+          // objects/{objectId}: jamの付箋・テキスト（2026-12-02追加）。1件1ドキュメント。
+          // 参加者なら誰の物でも移動・編集・削除できる（strokesと同水準）。
+          // 作成者（authorId）と作成日時は変更できない。
+          match /objects/{objectId} {
+            allow read: if request.auth != null
+              && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/rooms/$(roomId)).data.memberIds;
+            allow create: if request.auth != null
+              && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/rooms/$(roomId)).data.memberIds
+              && request.auth.uid == request.resource.data.authorId
+              && request.resource.data.kind in ['sticky', 'text']
+              && request.resource.data.text is string
+              && request.resource.data.text.size() <= 2000
+              && request.resource.data.keys().hasOnly(['kind', 'x', 'y', 'w', 'h', 'text', 'color', 'fontSize', 'authorId', 'createdAt', 'updatedAt']);
+            allow update: if request.auth != null
+              && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/rooms/$(roomId)).data.memberIds
+              && request.resource.data.authorId == resource.data.authorId
+              && request.resource.data.createdAt == resource.data.createdAt
+              && request.resource.data.kind == resource.data.kind
+              && request.resource.data.text is string
+              && request.resource.data.text.size() <= 2000
+              && request.resource.data.keys().hasOnly(['kind', 'x', 'y', 'w', 'h', 'text', 'color', 'fontSize', 'authorId', 'createdAt', 'updatedAt']);
             allow delete: if request.auth != null
               && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/rooms/$(roomId)).data.memberIds;
           }
