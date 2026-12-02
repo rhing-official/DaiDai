@@ -1,3 +1,4 @@
+import '../theme/backdrop_base.dart';
 import 'dart:math' as math;
 
 import 'kinari_nav_bar.dart' show paintKinariRecess;
@@ -538,7 +539,7 @@ class LiquidChipScope extends InheritedWidget {
 /// ガラスの選択中のチップの色。背景にアクセント色を45%で重ねた、不透明な色。
 Color glassSelectedChipFill(BuildContext context) => Color.alphaBlend(
   Theme.of(context).colorScheme.primary.withValues(alpha: 0.45),
-  Theme.of(context).scaffoldBackgroundColor,
+  Theme.of(context).opaqueScaffoldBackground,
 );
 
 /// ガラスのチップの中で、水を描く。選択色の塗り（半透明）と同じ場所・同じ重ね方になる。

@@ -8,6 +8,7 @@ import 'package:daidai/providers/app_locale_provider.dart';
 import 'package:daidai/providers/app_ui_style_provider.dart';
 import 'package:daidai/providers/repository_providers.dart';
 import 'package:daidai/repositories/note_repository.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -171,6 +172,33 @@ void main() {
     await tester.pumpAndSettle();
     await drawAndCheck(1 / kDrawZoomStep);
     expect(notes.added.length, 3);
+  });
+
+  testWidgets('ピンチ（拡大率の直接指定）で拡大したフレームで、スクロール位置も同時に決まる', (tester) async {
+    // 以前は、倍率だけが変わった1フレームを描いた後にスクロール位置を補正していた為、
+    // 拡大のたびに2回描かれてカクついていた（2026-12-02）。
+    await _pump(tester);
+    for (var i = 0; i < 5; i++) {
+      await tester.tap(find.byIcon(Icons.zoom_in));
+      await tester.pumpAndSettle();
+    }
+    List<double> offsets() => tester
+        .stateList<ScrollableState>(find.byType(Scrollable))
+        .map((s) => s.position.pixels)
+        .toList();
+    final at =
+        tester.getCenter(find.byType(JamCanvasView)) + const Offset(80, 60);
+    // 画面に描かれる時点（そのフレームの終わり）のスクロール位置を控える。
+    // 先に登録するので、アプリ側の後処理より前に呼ばれる。
+    var afterOneFrame = <double>[];
+    tester.binding.addPostFrameCallback((_) => afterOneFrame = offsets());
+    await tester.sendEventToBinding(
+      PointerScaleEvent(position: at, scale: 1.3),
+    );
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(offsets(), afterOneFrame);
+    expect(afterOneFrame.any((v) => v > 0), isTrue);
   });
 
   testWidgets('2本指のピンチで倍率が変わり、描画中の線は破棄される', (tester) async {

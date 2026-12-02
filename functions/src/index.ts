@@ -5825,6 +5825,13 @@ async function dispatchScheduledMessage(
         : roomSnap.data()?.memberIds ?? null,
     conversationExists: convSnap.exists,
     roomExists: roomSnap.exists,
+    announceOnly: scope === "group" && roomSnap.data()?.announceOnly === true,
+    senderCanPost:
+      scope === "group" &&
+      (convSnap.data()?.ownerId === senderId ||
+        (convSnap.data()?.memberPermissions?.[senderId as string] ?? []).some(
+          (p: string) => p === "manageRooms" || p === "postAnnouncements",
+        )),
   });
   if (failure) {
     await fail(failure);

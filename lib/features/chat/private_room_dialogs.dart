@@ -17,6 +17,7 @@ Future<String?> promptAndCreateGroupRoom(
   WidgetRef ref, {
   required Group group,
   required String creatorId,
+  bool announceOnly = false,
 }) async {
   final s = ref.read(boardStringsProvider);
   final vocab = ref.read(vocabularyProvider);
@@ -30,6 +31,7 @@ Future<String?> promptAndCreateGroupRoom(
       vocab: vocab,
       group: group,
       creatorId: creatorId,
+      fixedAnnounce: announceOnly,
     ),
     actions: const [],
   );
@@ -40,6 +42,7 @@ Future<String?> promptAndCreateGroupRoom(
         groupId: group.groupId,
         name: result.name,
         isPrivate: result.isPrivate,
+        announceOnly: result.announceOnly,
         memberIds: result.isPrivate
             ? {...result.memberIds, creatorId}.toList()
             : null,
@@ -100,7 +103,8 @@ Future<void> editPrivateRoomMembers(
 }
 
 class _NewRoom {
-  const _NewRoom(this.name, this.isPrivate, this.memberIds);
+  const _NewRoom(this.name, this.isPrivate, this.memberIds, this.announceOnly);
+  final bool announceOnly;
   final String name;
   final bool isPrivate;
   final List<String> memberIds;
@@ -112,8 +116,11 @@ class _NewRoomForm extends StatefulWidget {
     required this.vocab,
     required this.group,
     required this.creatorId,
+    this.fixedAnnounce = false,
   });
 
+  /// trueなら、お触れとして作る（スイッチを出さない）。
+  final bool fixedAnnounce;
   final BoardStrings s;
   final Vocabulary vocab;
   final Group group;
@@ -126,6 +133,7 @@ class _NewRoomForm extends StatefulWidget {
 class _NewRoomFormState extends State<_NewRoomForm> {
   final _name = TextEditingController();
   bool _private = false;
+  late bool _announce = widget.fixedAnnounce;
   late final Set<String> _selected = {widget.creatorId};
 
   @override
@@ -143,7 +151,9 @@ class _NewRoomFormState extends State<_NewRoomForm> {
       setState(() => _showNameError = true);
       return;
     }
-    Navigator.of(context).pop(_NewRoom(name, _private, _selected.toList()));
+    Navigator.of(
+      context,
+    ).pop(_NewRoom(name, _private, _selected.toList(), _announce));
   }
 
   @override
@@ -177,6 +187,15 @@ class _NewRoomFormState extends State<_NewRoomForm> {
               value: _private,
               onChanged: (v) => setState(() => _private = v),
             ),
+            if (!widget.fixedAnnounce)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                secondary: const Icon(Icons.campaign_outlined),
+                title: Text(s.announceSwitch),
+                subtitle: Text(s.announceHint),
+                value: _announce,
+                onChanged: (v) => setState(() => _announce = v),
+              ),
             if (_private)
               ViewerPicker(
                 groupId: widget.group.groupId,

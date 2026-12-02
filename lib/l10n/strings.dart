@@ -162,6 +162,8 @@ class Strings {
     required this.settingsIconSplitAdjustNote,
     required this.settingsIconSplitAdjustTitle,
     required this.settingsIconSplitAdjustButton,
+    required this.settingsBackgroundParticlesTitle,
+    required this.settingsBackgroundParticlesSubtitle,
     required this.settingsSlidePickTitle,
     required this.settingsSlidePickSubtitle,
     required this.settingsWaterMotionTitle,
@@ -1147,6 +1149,7 @@ class Strings {
     required this.noteTypeJamLabel,
     required this.noteJamTextHint,
     required this.noteDrawClearConfirm,
+    required this.noteDrawClearStrokesConfirm,
     required this.noteDrawClearConfirmButton,
     required this.noteDrawNothingToExport,
     required this.noteDrawColorHint,
@@ -1593,6 +1596,8 @@ class Strings {
   final String settingsIconSplitAdjustNote;
   final String settingsIconSplitAdjustTitle;
   final String settingsIconSplitAdjustButton;
+  final String settingsBackgroundParticlesTitle;
+  final String settingsBackgroundParticlesSubtitle;
   final String settingsSlidePickTitle;
   final String settingsSlidePickSubtitle;
   final String settingsWaterMotionTitle;
@@ -2908,6 +2913,7 @@ class Strings {
   final String noteTypeJamLabel;
   final String noteJamTextHint;
   final String noteDrawClearConfirm;
+  final String noteDrawClearStrokesConfirm;
   final String noteDrawClearConfirmButton;
   final String noteDrawNothingToExport;
   final String noteDrawColorHint;
@@ -3349,6 +3355,9 @@ class Strings {
     settingsIconSplitAdjustButton: '幅を調整する',
     settingsIconSplitAdjustNote:
         '語らい一覧の幅は、下のブロックを押すと区切り線をドラッグして変えられます（ダブルタップで元の幅、タップで終了）。\nこの端末だけに保存されます。',
+    settingsBackgroundParticlesTitle: '背景の粒子',
+    settingsBackgroundParticlesSubtitle:
+        '背景に、粒子と線を表示します。マウスや指の近くで、線が伸びます。\nこの端末だけに保存されます。',
     settingsSlidePickTitle: '押したまま滑らせて選ぶ',
     settingsSlidePickSubtitle:
         'メニューチップや語らいのボタンを押したまま指を滑らせ、離した所を選びます。\nオフにすると、1回ずつタップして操作します。',
@@ -3906,6 +3915,7 @@ class Strings {
       'managePermissions' => '権限の管理',
       'playBgm' => '通話にBGMを流す',
       'manageEmojis' => '絵文字の作成・管理',
+      'postAnnouncements' => 'お触れへの投稿',
       'manageBoards' => '談論の管理',
       'editProfileCard' => 'プロフィールカードの編集',
       _ => permission,
@@ -4411,7 +4421,8 @@ class Strings {
     noteTypeMarkdownLabel: 'マークダウン',
     noteTypeJamLabel: 'jam',
     noteJamTextHint: '文字を入力',
-    noteDrawClearConfirm: '描いた線を全て消しますか？',
+    noteDrawClearConfirm: '描いた線に加えて、付箋とテキストも全て消えます。消しますか？',
+    noteDrawClearStrokesConfirm: '描いた線だけを消します。付箋とテキストは残ります。消しますか？',
     noteDrawClearConfirmButton: '消去する',
     noteDrawNothingToExport: '描画が有りません',
     noteDrawColorHint: '#RRGGBB',
@@ -4861,6 +4872,9 @@ class Strings {
     settingsIconSplitAdjustButton: 'Adjust widths',
     settingsIconSplitAdjustNote:
         'Press the block below, then drag the divider lines in the talks list to change its width (double-tap to reset, tap to finish). Saved on this device only.',
+    settingsBackgroundParticlesTitle: 'Background particles',
+    settingsBackgroundParticlesSubtitle:
+        'Shows drifting particles and lines in the background. Lines reach out towards your pointer or finger. Saved on this device only.',
     settingsSlidePickTitle: 'Press and slide to choose',
     settingsSlidePickSubtitle:
         'Press a menu chip or a talks button and slide your finger, then lift it over your choice. Turn this off to tap once at a time.',
@@ -5489,6 +5503,7 @@ class Strings {
       'editProfileCard' => 'Edit the profile card',
       'playBgm' => 'Play background music in calls',
       'manageEmojis' => 'Create and manage emoji',
+      'postAnnouncements' => 'Post in Notice Rooms',
       'manageBoards' => 'Manage Project Boards',
       _ => permission,
     },
@@ -6050,7 +6065,10 @@ class Strings {
     noteTypeMarkdownLabel: 'Markdown',
     noteTypeJamLabel: 'Jam',
     noteJamTextHint: 'Type here',
-    noteDrawClearConfirm: 'Erase everything on this canvas?',
+    noteDrawClearConfirm:
+        'This erases all drawn lines as well as every sticky note and text box. Continue?',
+    noteDrawClearStrokesConfirm:
+        'This erases the drawn lines only. Sticky notes and text boxes stay. Continue?',
     noteDrawClearConfirmButton: 'Erase',
     noteDrawNothingToExport: 'Nothing drawn yet',
     noteDrawColorHint: '#RRGGBB',

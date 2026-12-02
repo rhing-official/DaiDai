@@ -16,6 +16,11 @@ class BoardStrings {
     required this.nameRequired,
     required this.backToBoard,
     required this.privateRoomSwitch,
+    required this.announceSwitch,
+    required this.announceHint,
+    required this.announceBanner,
+    required this.announceOff,
+    required this.noticeName,
     required this.rolesTitle,
     required this.membersSection,
     required this.membersTitle,
@@ -56,6 +61,15 @@ class BoardStrings {
   /// 内寄合にするスイッチ（2026-12-02）。
   final String privateRoomSwitch;
 
+  /// お触れ（2026-12-02）。
+  final String announceSwitch;
+  final String announceHint;
+  final String announceBanner;
+  final String announceOff;
+
+  /// 「＋」のプルダウンに出す、お触れの名前。
+  final String noticeName;
+
   /// 見られる人を選ぶ一覧の見出し（ロール・メンバー）。
   final String rolesTitle;
   final String membersSection;
@@ -92,6 +106,11 @@ class BoardStrings {
     nameRequired: '名前を入力してください',
     backToBoard: '看板へ戻る',
     privateRoomSwitch: '内寄合にする',
+    announceSwitch: 'お触れにする',
+    announceHint: '投稿できる人を限ります。他の人は読むことと、リアクションだけ出来ます',
+    announceBanner: 'この寄合は、投稿できる人が限られています',
+    announceOff: '通常の寄合に戻す',
+    noticeName: 'お触れ',
     rolesTitle: 'ロール',
     membersSection: 'メンバー',
     membersTitle: '見られる人',
@@ -126,6 +145,12 @@ class BoardStrings {
     nameRequired: 'Please enter a name',
     backToBoard: 'Back to board',
     privateRoomSwitch: 'Make it a Private Room',
+    announceSwitch: 'Make it a Notice Room',
+    announceHint:
+        'Only people with permission can post. Everyone else can read and react',
+    announceBanner: 'Only people with permission can post in this room',
+    announceOff: 'Make it a regular Room',
+    noticeName: 'Notice Room',
     rolesTitle: 'Roles',
     membersSection: 'Members',
     membersTitle: 'Who can see it',
@@ -160,6 +185,13 @@ class BoardStrings {
     nameRequired: 'Veuillez saisir un nom',
     backToBoard: 'Retour au tableau',
     privateRoomSwitch: 'En faire un salon privé',
+    announceSwitch: 'En faire un salon d’avis',
+    announceHint:
+        'Seules les personnes autorisées peuvent publier. Les autres peuvent lire et réagir',
+    announceBanner:
+        'Seules les personnes autorisées peuvent publier dans ce salon',
+    announceOff: 'Revenir à un salon ordinaire',
+    noticeName: 'Salon d’avis',
     rolesTitle: 'Rôles',
     membersSection: 'Membres',
     membersTitle: 'Qui peut le voir',

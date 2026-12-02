@@ -1,3 +1,4 @@
+import '../../theme/backdrop_base.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -50,7 +51,7 @@ class _YokochoSkeletonState extends State<YokochoSkeleton>
     final color = Theme.of(context).colorScheme.onSurface;
     final still = reduceMotion(context);
     return ColoredBox(
-      color: Theme.of(context).scaffoldBackgroundColor,
+      color: Theme.of(context).opaqueScaffoldBackground,
       child: SafeArea(
         bottom: false,
         child: AnimatedBuilder(

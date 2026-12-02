@@ -20,6 +20,23 @@ bool hasGroupPermission({
   return group.memberPermissions[userId]?.contains(permission) ?? false;
 }
 
+/// [userId]がこの寄合へ投稿できるか（2026-12-02追加）。お触れ
+/// （[Room.announceOnly]）以外は常にtrue。お触れでは、長・`manageRooms`・
+/// `postAnnouncements`の権限者だけ。firestore.rulesのメッセージcreateと同じ条件にしておくこと。
+bool canPostInRoom({required Group group, Room? room, required String userId}) {
+  if (!(room?.announceOnly ?? false)) return true;
+  return hasGroupPermission(
+        group: group,
+        userId: userId,
+        permission: GroupPermission.manageRooms,
+      ) ||
+      hasGroupPermission(
+        group: group,
+        userId: userId,
+        permission: GroupPermission.postAnnouncements,
+      );
+}
+
 /// この寄合で実際に使う既読機能のオン/オフを解決する。[room]の
 /// `customSettingsEnabled`がtrueかつ`readReceiptsEnabledOverride`が
 /// 設定されていればそちらを、それ以外は[group]全体の`readReceiptsEnabled`

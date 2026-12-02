@@ -51,6 +51,7 @@ import 'models/dark_variant.dart';
 import 'providers/custom_appearance_provider.dart';
 import 'providers/custom_background_colors_provider.dart';
 import 'providers/selection_motion_provider.dart';
+import 'providers/background_particles_provider.dart';
 import 'providers/slide_pick_enabled_provider.dart';
 import 'providers/slide_transition_style_provider.dart';
 import 'providers/conversation_sort_order_provider.dart';
@@ -87,6 +88,8 @@ import 'utils/android_notification_sound_sync.dart';
 import 'theme/app_theme.dart';
 import 'theme/block/block_theme.dart';
 import 'theme/chalk/chalk_paint.dart';
+import 'theme/backdrop_base.dart';
+import 'widgets/background_particles.dart';
 import 'theme/chalk/chalk_theme.dart';
 import 'theme/kinari/kinari_theme.dart';
 import 'theme/gekiga/gekiga_theme.dart';
@@ -209,6 +212,8 @@ Future<void> _launchApp({required bool firstLaunch}) async {
   final initialJoinVideoCameraOn = await loadInitialJoinVideoCameraOn();
   final initialIconSplitMirrored = await loadInitialIconSplitMirrored();
   final initialSlidePickEnabled = await loadInitialSlidePickEnabled();
+  final initialBackgroundParticlesEnabled =
+      await loadInitialBackgroundParticlesEnabled();
   final initialSelectionMotion = await loadInitialSelectionMotion();
   final initialCustomAppearance = await loadInitialCustomAppearance();
   final initialCustomBackgroundColors =
@@ -313,6 +318,9 @@ Future<void> _launchApp({required bool firstLaunch}) async {
         ),
         initialSlidePickEnabledProvider.overrideWithValue(
           initialSlidePickEnabled,
+        ),
+        initialBackgroundParticlesEnabledProvider.overrideWithValue(
+          initialBackgroundParticlesEnabled,
         ),
         initialAppTextSizeProvider.overrideWithValue(initialAppTextSize),
         initialIconSplitLayoutProvider.overrideWithValue(
@@ -557,21 +565,30 @@ class DaiDaiApp extends ConsumerWidget {
     // 背景画像を持つ意匠は、画面の塗りを透明にして、後ろの画像を見せる。
     final packImage = activePack?.backgroundImage;
     // 画面の下に、背景の層（意匠の画像・チョークの粉）を敷く時は、画面の塗りを透明にする。
-    final hasBackdropLayer = packImage != null || uiStyle == AppUiStyle.chalk;
+    // 背景の粒子（設定>使い心地）を出す時も、画面の塗りを透明にして、粒子を見せる（2026-12-02）。
+    final particles = ref.watch(backgroundParticlesEnabledProvider);
+    final hasBackdropLayer =
+        packImage != null || uiStyle == AppUiStyle.chalk || particles;
+    // 粒子だけの時は、本来の画面の塗りを持たせる（`BackdropBase`）。意匠・チョークは従来どおり。
+    ThemeData transparentScaffold(ThemeData t) {
+      if (!hasBackdropLayer) return t;
+      final keepBase =
+          particles && packImage == null && uiStyle != AppUiStyle.chalk;
+      return t.copyWith(
+        scaffoldBackgroundColor: Colors.transparent,
+        extensions: [
+          ...t.extensions.values,
+          if (keepBase) BackdropBase(t.scaffoldBackgroundColor),
+        ],
+      );
+    }
+
     return MaterialApp.router(
       title: 'DaiDai',
       debugShowCheckedModeBanner: false,
       scrollBehavior: const NoVerticalOverscrollBehavior(),
-      theme: _withoutHover(
-        !hasBackdropLayer
-            ? theme
-            : theme.copyWith(scaffoldBackgroundColor: Colors.transparent),
-      ),
-      darkTheme: _withoutHover(
-        !hasBackdropLayer
-            ? darkTheme
-            : darkTheme.copyWith(scaffoldBackgroundColor: Colors.transparent),
-      ),
+      theme: _withoutHover(transparentScaffold(theme)),
+      darkTheme: _withoutHover(transparentScaffold(darkTheme)),
       themeMode:
           activePack?.forcedThemeMode ??
           (custom.enabled
@@ -617,29 +634,11 @@ class DaiDaiApp extends ConsumerWidget {
                   // 対応付ける為、下の本体の木（設定画面の「今のカテゴリ」等の状態）が作り直されて
                   // 設定>アカウントへ戻ってしまう。常に同じ位置に1つの層を置き、中身だけ替える。
                   Positioned.fill(
-                    child: packImage == null
-                        // チョーク: 黒板に残った粉は、画面の中身の下に敷く。上に重ねると、白いアイコンや
-                        // 文字が粉で灰色になる（2026-11-27）。画面の塗りは透明にしてある。
-                        ? (uiStyle == AppUiStyle.chalk
-                              ? Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    ColoredBox(
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.surface,
-                                    ),
-                                    ChalkBoardDust(
-                                      color: ChalkTheme.inkFor(
-                                        custom.enabled
-                                            ? custom.color
-                                            : ChalkColors.board,
-                                      ),
-                                    ),
-                                  ],
-                                )
-                              : const SizedBox.shrink())
-                        : Stack(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (packImage != null)
+                          Stack(
                             fit: StackFit.expand,
                             children: [
                               ColoredBox(
@@ -654,7 +653,33 @@ class DaiDaiApp extends ConsumerWidget {
                                 ),
                               ),
                             ],
+                          )
+                        else if (uiStyle == AppUiStyle.chalk)
+                          // チョーク: 黒板に残った粉は、画面の中身の下に敷く。上に重ねると、白いアイコンや
+                          // 文字が粉で灰色になる（2026-11-27）。画面の塗りは透明にしてある。
+                          Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              ColoredBox(
+                                color: Theme.of(context).colorScheme.surface,
+                              ),
+                              ChalkBoardDust(
+                                color: ChalkTheme.inkFor(
+                                  custom.enabled
+                                      ? custom.color
+                                      : ChalkColors.board,
+                                ),
+                              ),
+                            ],
+                          )
+                        else if (particles)
+                          // 画面の塗りを透明にした分の、本来の背景色（テーマの画面の塗り）を敷く。
+                          ColoredBox(
+                            color: Theme.of(context).opaqueScaffoldBackground,
                           ),
+                        if (particles) const BackgroundParticles(),
+                      ],
+                    ),
                   ),
                   Positioned.fill(
                     child: MouseBackForwardListener(

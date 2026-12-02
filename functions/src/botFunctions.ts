@@ -702,6 +702,18 @@ export const botApi = onRequest(
     }
 
     // postMessage
+    // お触れ（2026-12-02）: 持ち主に投稿権が無ければ、botも書けない。
+    if (
+      scope === "group" &&
+      room.announceOnly === true &&
+      conv.ownerId !== ownerId &&
+      !(conv.memberPermissions?.[ownerId] ?? []).some(
+        (p: string) => p === "manageRooms" || p === "postAnnouncements",
+      )
+    ) {
+      res.status(403).json({ error: "forbidden" });
+      return;
+    }
     const contentLength = Number(req.headers["content-length"] ?? 0);
     if (contentLength > 10 * 1024) {
       res.status(413).json({ error: "payload_too_large" });

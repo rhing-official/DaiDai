@@ -1,3 +1,4 @@
+import '../../theme/backdrop_base.dart';
 import '../../widgets/flat_icon_badge.dart';
 import '../../utils/user_activity.dart';
 import '../../theme/kinari/kinari_theme.dart';
@@ -1491,14 +1492,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           decoration: framedCardDecoration(
             context,
             borderRadius: BorderRadius.circular(BlockTheme.radius),
-            color: theme.scaffoldBackgroundColor,
+            color: theme.opaqueScaffoldBackground,
           ),
           child: content,
         );
       } else {
         card = Container(
           decoration: BoxDecoration(
-            color: theme.scaffoldBackgroundColor,
+            color: theme.opaqueScaffoldBackground,
             borderRadius: BorderRadius.circular(24),
             // フラットは、他の箱と同じアクセントカラーの線（2026-11-27）。
             border: Border.all(
@@ -2329,7 +2330,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final timeFormat = ref.read(messageTimeFormatProvider);
     final locale = ref.read(appLocaleProvider);
     final vocabulary = ref.read(vocabularyProvider);
-    final scaffoldBackground = Theme.of(context).scaffoldBackgroundColor;
+    final scaffoldBackground = Theme.of(context).opaqueScaffoldBackground;
     // 高DPI環境（devicePixelRatio 3〜4等）では物理ピクセル数が過大になり
     // 重くなる/失敗しやすくなるため上限を設ける（2026-09-15追加）。
     final devicePixelRatio = MediaQuery.devicePixelRatioOf(
@@ -4824,7 +4825,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                                                       ),
                                                                   Theme.of(
                                                                     context,
-                                                                  ).scaffoldBackgroundColor,
+                                                                  ).opaqueScaffoldBackground,
                                                                 ),
                                                           // ガラスUIでは、既に入力欄
                                                           // コンテナ自体がすりガラス
@@ -6313,7 +6314,7 @@ class _MessageRow extends ConsumerWidget {
             strength: bubbleStrength,
           )
         : chatBubbleFill(
-            background: Theme.of(context).scaffoldBackgroundColor,
+            background: Theme.of(context).opaqueScaffoldBackground,
             accent: colorScheme.primary,
             isMe: isMe,
             strength: bubbleStrength,
@@ -6356,7 +6357,7 @@ class _MessageRow extends ConsumerWidget {
         // 重ねると下地が違って灰茶色に濁るので、一覧と同じ下地を見積もって
         // 先に合成した色を、メンション部分だけに塗る（1件あたり色の合成が
         // 2回だけで、描画の負担にはならない）。
-        final pageBackground = Theme.of(context).scaffoldBackgroundColor;
+        final pageBackground = Theme.of(context).opaqueScaffoldBackground;
         final tintAlpha = _isGlassStyle
             ? (Theme.of(context).extension<GlassThemeExtras>()?.cardTintAlpha ??
                   0.6)

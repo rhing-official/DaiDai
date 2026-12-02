@@ -1,3 +1,4 @@
+import '../theme/backdrop_base.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/motion.dart';
@@ -243,6 +244,6 @@ class OpaqueScreenBackdrop extends StatelessWidget {
 /// 見せる為、そのまま使うと一覧が透けて見える。透明な時だけ、面の色（`colorScheme.surface`）で
 /// 不透明に塗る（他のデザインは従来どおり画面の塗り）。
 Color _opaqueBackdrop(ThemeData theme) {
-  final color = theme.scaffoldBackgroundColor;
+  final color = theme.opaqueScaffoldBackground;
   return color.a < 1 ? theme.colorScheme.surface : color;
 }

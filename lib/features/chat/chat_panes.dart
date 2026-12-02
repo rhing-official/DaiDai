@@ -94,6 +94,7 @@ enum _GroupMenuAction {
   roomRolePriority,
   renameRoom,
   editRoomMembers,
+  toggleAnnounce,
   deleteRoom,
   toggleMute,
   toggleReadReceipts,
@@ -2733,6 +2734,12 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
       userId: currentUser.userId,
       permission: GroupPermission.manageBoards,
     );
+    // お触れでは、投稿権の無い人は読む・リアクションだけ（2026-12-02）。
+    final canPost = canPostInRoom(
+      group: group,
+      room: currentRoom,
+      userId: currentUser.userId,
+    );
     // hiddenForに自分のuserIdが含まれるメッセージ（範囲選択削除で自分が
     // 削除したもの）は、他のメンバーには見えたままここでは表示しない。
     // liveTailMessages（最新の件数窓）・olderMessages（それより古い蓄積分）は
@@ -2790,6 +2797,10 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
               for (final r in rooms)
                 if (r.isPrivate) r.roomId,
             },
+            noticeRoomIds: {
+              for (final r in rooms)
+                if (r.announceOnly) r.roomId,
+            },
             rooms: [
               for (final r in rooms)
                 (
@@ -2826,6 +2837,15 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
                     ref,
                     group: group,
                     creatorId: currentUser.userId,
+                  )
+                : null,
+            onPromptCreateNotice: canManageRooms
+                ? () => promptAndCreateGroupRoom(
+                    context,
+                    ref,
+                    group: group,
+                    creatorId: currentUser.userId,
+                    announceOnly: true,
                   )
                 : null,
             onCreateBoard: canManageBoards
@@ -2881,6 +2901,14 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
             onJoin: (isVideo) => _handleCallPressed(context, isVideo: isVideo),
           ),
           JoinRequestBanner(group: group, currentUser: currentUser),
+          if (!canPost)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Text(
+                ref.watch(boardStringsProvider).announceBanner,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
           ChatTaskBanner(
             isDm: false,
             conversationId: group.groupId,
@@ -2892,74 +2920,79 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
         ],
       ),
       messagesStream: _messagesController.stream,
-      scheduledSendEnabled: true,
+      scheduledSendEnabled: canPost,
       onLoadOlderMessages: _loadOlderMessages,
       isLoadingOlderMessages: _cacheEntry.isLoadingOlder,
       hasMoreHistory: _cacheEntry.hasMoreHistory,
-      onSend:
-          (
-            content, {
-            silent = false,
-            replyTo,
-            mentions = MessageMentions.none,
-            sendAt,
-          }) => groupRepository.sendRoomMessage(
-            groupId: group.groupId,
-            roomId: roomId,
-            senderId: currentUser.userId,
-            senderRhingSeed: currentUser.rhingSeed,
-            content: content,
-            silent: silent,
-            replyTo: replyTo,
-            mentions: mentions,
-            sendAt: sendAt,
-          ),
-      onSendAttachment: (attachment, {onProgress, caption, replyTo, sendAt}) =>
-          groupRepository.sendAttachmentMessage(
-            groupId: group.groupId,
-            roomId: roomId,
-            senderId: currentUser.userId,
-            senderRhingSeed: currentUser.rhingSeed,
-            bytes: attachment.bytes,
-            fileName: attachment.fileName,
-            contentType: attachment.contentType,
-            onProgress: onProgress,
-            caption: caption,
-            replyTo: replyTo,
-            sendAt: sendAt,
-          ),
-      onSendMultiAttachment:
-          (attachments, {onProgress, caption, replyTo, sendAt}) =>
-              groupRepository.sendMultiAttachmentMessage(
-                groupId: group.groupId,
-                roomId: roomId,
-                senderId: currentUser.userId,
-                senderRhingSeed: currentUser.rhingSeed,
-                items: [
-                  for (final a in attachments)
-                    AttachmentUploadInput(
-                      bytes: a.bytes,
-                      fileName: a.fileName,
-                      contentType: a.contentType,
-                    ),
-                ],
-                onProgress: onProgress,
-                caption: caption,
-                replyTo: replyTo,
-                sendAt: sendAt,
-              ),
-      onSendSticker: (sticker, {sendAt, replyTo}) =>
-          groupRepository.sendStickerMessage(
-            groupId: group.groupId,
-            roomId: roomId,
-            senderId: currentUser.userId,
-            senderRhingSeed: currentUser.rhingSeed,
-            stickerId: sticker.stickerId,
-            stickerName: sticker.name,
-            stickerUrl: sticker.imageUrl,
-            sendAt: sendAt,
-            replyTo: replyTo,
-          ),
+      onSend: !canPost
+          ? null
+          : (
+              content, {
+              silent = false,
+              replyTo,
+              mentions = MessageMentions.none,
+              sendAt,
+            }) => groupRepository.sendRoomMessage(
+              groupId: group.groupId,
+              roomId: roomId,
+              senderId: currentUser.userId,
+              senderRhingSeed: currentUser.rhingSeed,
+              content: content,
+              silent: silent,
+              replyTo: replyTo,
+              mentions: mentions,
+              sendAt: sendAt,
+            ),
+      onSendAttachment: !canPost
+          ? null
+          : (attachment, {onProgress, caption, replyTo, sendAt}) =>
+                groupRepository.sendAttachmentMessage(
+                  groupId: group.groupId,
+                  roomId: roomId,
+                  senderId: currentUser.userId,
+                  senderRhingSeed: currentUser.rhingSeed,
+                  bytes: attachment.bytes,
+                  fileName: attachment.fileName,
+                  contentType: attachment.contentType,
+                  onProgress: onProgress,
+                  caption: caption,
+                  replyTo: replyTo,
+                  sendAt: sendAt,
+                ),
+      onSendMultiAttachment: !canPost
+          ? null
+          : (attachments, {onProgress, caption, replyTo, sendAt}) =>
+                groupRepository.sendMultiAttachmentMessage(
+                  groupId: group.groupId,
+                  roomId: roomId,
+                  senderId: currentUser.userId,
+                  senderRhingSeed: currentUser.rhingSeed,
+                  items: [
+                    for (final a in attachments)
+                      AttachmentUploadInput(
+                        bytes: a.bytes,
+                        fileName: a.fileName,
+                        contentType: a.contentType,
+                      ),
+                  ],
+                  onProgress: onProgress,
+                  caption: caption,
+                  replyTo: replyTo,
+                  sendAt: sendAt,
+                ),
+      onSendSticker: !canPost
+          ? null
+          : (sticker, {sendAt, replyTo}) => groupRepository.sendStickerMessage(
+              groupId: group.groupId,
+              roomId: roomId,
+              senderId: currentUser.userId,
+              senderRhingSeed: currentUser.rhingSeed,
+              stickerId: sticker.stickerId,
+              stickerName: sticker.name,
+              stickerUrl: sticker.imageUrl,
+              sendAt: sendAt,
+              replyTo: replyTo,
+            ),
       // 進行中の通話がある間は、音声・ビデオの2つのボタンを「参加」の1つにまとめ、
       // 参加人数を出す（2026-10-21）。映像のオン・オフは参加者毎に独立で、通話の
       // 種別を選ぶ意味が無く、人数をどちらに出すか迷うため。通話が無い時は、
@@ -3404,6 +3437,16 @@ class _GroupMenuButtonState extends ConsumerState<_GroupMenuButton> {
             room: room,
             currentUserId: widget.currentUser.userId,
           );
+        case _GroupMenuAction.toggleAnnounce:
+          final room = widget.currentRoom;
+          if (!canManageRooms || room == null) return;
+          await ref
+              .read(groupRepositoryProvider)
+              .setRoomAnnounceOnly(
+                groupId: widget.group.groupId,
+                roomId: widget.roomId,
+                announceOnly: !room.announceOnly,
+              );
         case _GroupMenuAction.deleteRoom:
           if (!canManageRooms) return;
           final confirmed = await _confirmDeleteRoom(
@@ -3622,6 +3665,16 @@ class _GroupMenuButtonState extends ConsumerState<_GroupMenuButton> {
                     foreground: foreground,
                     enabled: canManageRooms,
                     value: _GroupMenuAction.editRoomMembers,
+                  ),
+                // お触れの切り替え（2026-12-02）。
+                if (widget.currentRoom != null)
+                  HeaderMenuTile(
+                    label: widget.currentRoom!.announceOnly
+                        ? ref.read(boardStringsProvider).announceOff
+                        : ref.read(boardStringsProvider).announceSwitch,
+                    foreground: foreground,
+                    enabled: canManageRooms,
+                    value: _GroupMenuAction.toggleAnnounce,
                   ),
                 // 寄合一覧サイドバーのごみ箱アイコンの代わり
                 // （2026-07-30変更）。最後の1つの寄合は選べても実際には

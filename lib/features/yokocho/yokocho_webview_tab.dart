@@ -1,3 +1,4 @@
+import '../../theme/backdrop_base.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -9,12 +10,14 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../models/app_user.dart';
 import '../../models/nav_chip_layout.dart';
+import '../../providers/background_particles_provider.dart';
 import '../../providers/home_shell_providers.dart';
 import '../../providers/nav_chip_layout_provider.dart';
 import '../../providers/slide_transition_style_provider.dart';
 import '../../router/back_stack.dart';
 import '../../services/app_functions.dart';
 import '../../utils/yokocho.dart';
+import '../../widgets/background_particles.dart';
 import '../../widgets/nav_chip.dart';
 import 'yokocho_iframe.dart';
 import 'yokocho_skeleton.dart';
@@ -25,7 +28,7 @@ import 'yokocho_skeleton.dart';
 /// 透明な時は`surface`を使う。
 @visibleForTesting
 Color yokochoBackgroundColor(ThemeData theme) {
-  final c = theme.scaffoldBackgroundColor;
+  final c = theme.opaqueScaffoldBackground;
   return c.a < 1 ? theme.colorScheme.surface : c;
 }
 
@@ -36,37 +39,6 @@ String yokochoBackgroundHex(ThemeData theme) {
   int ch(double v) => (v * 255).round().clamp(0, 255);
   String two(double v) => ch(v).toRadixString(16).padLeft(2, '0');
   return '${two(c.r)}${two(c.g)}${two(c.b)}';
-}
-
-/// 横丁の面の下端（メニューチップの帯との境）を、背景色へ滲ませる（2026-12-02）。WebView・iframeは
-/// 別の層で、Flutterのマスクでは抜けない為、背景色への濃淡（透明→不透明）を上に重ねる。
-/// 触れる操作は、下の横丁へ通す。
-class YokochoBottomFade extends StatelessWidget {
-  const YokochoBottomFade({super.key});
-
-  static const double height = 32;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = yokochoBackgroundColor(Theme.of(context));
-    return Positioned(
-      left: 0,
-      right: 0,
-      bottom: 0,
-      height: height,
-      child: IgnorePointer(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [color.withValues(alpha: 0), color],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// ホームの「横丁」タブ（2026-11-28）。Android・iOSでは、横丁のWeb（HomePage）を
@@ -149,6 +121,7 @@ class _YokochoIframeTabState extends ConsumerState<_YokochoIframeTab> {
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
+    final particles = ref.watch(backgroundParticlesEnabledProvider);
     final bg = yokochoBackgroundHex(Theme.of(context));
     final selected =
         ref.watch(homeSelectedTabProvider) == HomeTabId.yokocho.index;
@@ -168,12 +141,13 @@ class _YokochoIframeTabState extends ConsumerState<_YokochoIframeTab> {
         MediaQuery.sizeOf(context).width >= kNavChipWideBreakpoint
         ? 0.0
         : kNavChipSize + kNavChipMargin * 2;
-    return ColoredBox(
-      color: yokochoBackgroundColor(Theme.of(context)),
-      child: SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: EdgeInsets.only(bottom: bottomInset),
+    // 下のチップの帯の裏は塗らず、アプリの背景（粒子を含む）をそのまま見せる。
+    return SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: bottomInset),
+        child: ColoredBox(
+          color: yokochoBackgroundColor(Theme.of(context)),
           child: Stack(
             children: [
               if (uri != null)
@@ -185,7 +159,9 @@ class _YokochoIframeTabState extends ConsumerState<_YokochoIframeTab> {
                     },
                   ),
                 ),
-              if (bottomInset > 0) const YokochoBottomFade(),
+              // 背景の粒子を、横丁の上にも重ねる（チップの帯の裏の粒子と、1つの群れで続く）。
+              if (particles)
+                const Positioned.fill(child: BackgroundParticlesOverlay()),
               Positioned.fill(
                 child: IgnorePointer(
                   child: AnimatedSwitcher(
@@ -429,8 +405,6 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
   ///   `DaidaiYokochoMenu.tsx`。狭い画面では、元の区切りが横線（`h-px w-6`）になる為、縦線に直す。
   ///   見た目は、ホームページのヘッダーのバー（半透明の面・細い縁・影・ぼかし・丸いボタン）に揃える。
   ///   ホームページのバーに入っているハンバーガーとモード切り替えは、入れない。
-  /// - 背景: 横丁側が埋め込みでは隠している粒子（`#particles-bg`、`embed-hide`）を、このタブでは表示する
-  ///   （2026-12-02、ユーザー指示）。
   static const _injectedCss = r'''
 main{padding-top:4.5rem!important}
 nav[aria-label="お気に入り・カート・アカウント"]{flex-direction:row!important;background:color-mix(in srgb,var(--color-surface) 80%,transparent)!important;border:1px solid color-mix(in srgb,var(--color-outline-variant) 60%,transparent)!important;box-shadow:var(--shadow-elevation-3)!important;-webkit-backdrop-filter:blur(12px)!important;backdrop-filter:blur(12px)!important;border-radius:9999px!important}
@@ -438,7 +412,6 @@ nav[aria-label="お気に入り・カート・アカウント"]>span[aria-hidden
 nav[aria-label="お気に入り・カート・アカウント"] a,nav[aria-label="お気に入り・カート・アカウント"] button{border-radius:9999px!important}
 .recede-hide.fixed{top:.75rem!important;right:.75rem!important;left:auto!important}
 #daidai-app-home{position:absolute;top:.75rem;left:1rem;height:48px;display:flex;align-items:center;z-index:50;font-family:var(--font-sans),sans-serif;font-size:1.25rem;font-weight:500;letter-spacing:.15em;color:var(--color-on-surface);text-decoration:none;-webkit-tap-highlight-color:transparent}
-html[data-embed] #particles-bg.embed-hide{display:block!important}
 ''';
 
   /// 背景をアプリの設定に合わせ、[_injectedCss]を差し込む。何度呼んでも同じ結果になる。
@@ -595,6 +568,7 @@ $_transitionJs
     // （2026-11-29）。タブを先に開いた場合は、その場で始める。チップを消している間は読まない。
     // 画面遷移の設定が変わったら、差し込み直す（`_injectionScript`の中身が変わる）。
     ref.watch(slideTransitionStyleProvider);
+    final particles = ref.watch(backgroundParticlesEnabledProvider);
     final selected =
         ref.watch(homeSelectedTabProvider) == HomeTabId.yokocho.index;
     final chipEnabled = ref.watch(
@@ -638,24 +612,27 @@ $_transitionJs
       scope: BackScope.yokocho,
       onBack: () => _controller.goBack(),
       onForward: () => _controller.goForward(),
-      child: ColoredBox(
-        color: yokochoBackgroundColor(Theme.of(context)),
-        child: SafeArea(
-          bottom: false,
-          child: Stack(
-            children: [
-              // 横丁の面（背景色）は、下のチップの帯の裏まで広げる（帯との境目で背景が切り替わって
-              // 見えないように）。WebView本体は、帯に内容が潜らないよう、帯の上までにする。
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 0,
-                bottom: bottomInset,
+      child: SafeArea(
+        bottom: false,
+        child: Stack(
+          children: [
+            // 横丁の面（背景色）とWebViewは、下のチップの帯の上までにする。帯の裏は塗らず、
+            // アプリの背景（粒子を含む）をそのまま見せる（2026-12-02）。
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              bottom: bottomInset,
+              child: ColoredBox(
+                color: yokochoBackgroundColor(Theme.of(context)),
                 child: Stack(
                   children: [
                     if (_activated) WebViewWidget(controller: _controller),
-                    // 下端（チップの帯との境）を背景色へ滲ませる。
-                    if (bottomInset > 0) const YokochoBottomFade(),
+                    // 背景の粒子を、横丁の上にも重ねる（チップの帯の裏の粒子と、1つの群れで続く）。
+                    if (particles)
+                      const Positioned.fill(
+                        child: BackgroundParticlesOverlay(),
+                      ),
                     // 読み込みが終わるまで骨組みを出し、終わると薄れて消える。
                     Positioned.fill(
                       child: IgnorePointer(
@@ -670,19 +647,19 @@ $_transitionJs
                   ],
                 ),
               ),
-              if (_failed)
-                Center(
-                  child: GestureDetector(
-                    onTap: _start,
-                    child: Icon(
-                      Icons.refresh,
-                      size: 32,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+            ),
+            if (_failed)
+              Center(
+                child: GestureDetector(
+                  onTap: _start,
+                  child: Icon(
+                    Icons.refresh,
+                    size: 32,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );

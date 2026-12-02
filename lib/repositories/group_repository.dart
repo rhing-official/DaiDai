@@ -83,10 +83,18 @@ abstract class GroupRepository {
   /// 新しい寄合を作成する（manageRooms権限を持つメンバーのみ、firestore.rulesで強制）。
   /// [isPrivate]がtrueなら内寄合で、[memberIds]に入れた人（作成者を含める）だけが見られる
   /// （2026-12-02追加）。falseの時は広場の全員。
+  /// お触れの切り替え（`manageRooms`権限者のみ、rulesで強制）。
+  Future<void> setRoomAnnounceOnly({
+    required String groupId,
+    required String roomId,
+    required bool announceOnly,
+  });
+
   Future<Room> createRoom({
     required String groupId,
     required String name,
     bool isPrivate = false,
+    bool announceOnly = false,
     List<String>? memberIds,
   });
 
@@ -790,6 +798,7 @@ class FirestoreGroupRepository implements GroupRepository {
     required String groupId,
     required String name,
     bool isPrivate = false,
+    bool announceOnly = false,
     List<String>? memberIds,
   }) async {
     final group = await getGroup(groupId);
@@ -800,6 +809,7 @@ class FirestoreGroupRepository implements GroupRepository {
       groupId: groupId,
       name: name,
       isPrivate: isPrivate,
+      announceOnly: announceOnly,
       memberIds: isPrivate
           ? [
               for (final id in memberIds ?? const <String>[])
@@ -2242,6 +2252,15 @@ class FirestoreGroupRepository implements GroupRepository {
     required List<String>? roleIds,
   }) async {
     await _roomRef(groupId, roomId).update({'rolePriorityOverride': roleIds});
+  }
+
+  @override
+  Future<void> setRoomAnnounceOnly({
+    required String groupId,
+    required String roomId,
+    required bool announceOnly,
+  }) async {
+    await _roomRef(groupId, roomId).update({'announceOnly': announceOnly});
   }
 
   @override

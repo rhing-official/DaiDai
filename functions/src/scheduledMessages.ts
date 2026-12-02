@@ -14,6 +14,7 @@ export const SCHEDULED_BATCH_LIMIT = 100;
 export type ScheduledFailReason =
   | "notMember"
   | "conversationMissing"
+  | "cannotPost"
   | "invalid";
 
 export interface ScheduledSendContext {
@@ -28,6 +29,10 @@ export interface ScheduledSendContext {
   /** 会話本体・寄合のドキュメントが存在するか。 */
   conversationExists: boolean;
   roomExists: boolean;
+  /** お触れ（投稿できる人を限る寄合）か。 */
+  announceOnly?: boolean;
+  /** 広場で、送信者が投稿権（長・manageRooms・postAnnouncements）を持つか。 */
+  senderCanPost?: boolean;
 }
 
 /** 予定した本人が、まだその会話・寄合に参加しているかを確かめ、送れなければ理由を返す。 */
@@ -42,6 +47,7 @@ export function scheduledSendFailure(
   }
   if (!ctx.groupMemberIds?.includes(ctx.senderId)) return "notMember";
   if (!ctx.roomMemberIds?.includes(ctx.senderId)) return "notMember";
+  if (ctx.announceOnly && !ctx.senderCanPost) return "cannotPost";
   return null;
 }
 

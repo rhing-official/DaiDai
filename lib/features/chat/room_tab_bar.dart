@@ -1,3 +1,4 @@
+import '../../theme/backdrop_base.dart';
 import '../../theme/block/block_theme.dart';
 import 'dart:async';
 import 'dart:math' as math;
@@ -66,7 +67,9 @@ class RoomTabBar extends ConsumerStatefulWidget {
     this.textScaler = TextScaler.noScaling,
     this.onCreateRoom,
     this.onPromptCreateRoom,
+    this.onPromptCreateNotice,
     this.privateRoomIds = const {},
+    this.noticeRoomIds = const {},
     this.onCreateBoard,
     this.boards = const [],
     this.selectedBoardId,
@@ -90,8 +93,14 @@ class RoomTabBar extends ConsumerStatefulWidget {
   /// （内寄合にするか・見られる人を選ぶ、2026-12-02）。
   final Future<void> Function()? onPromptCreateRoom;
 
+  /// お触れを作る（2026-12-02）。非nullなら、「＋」のプルダウンに「お触れ」が出る。
+  final Future<void> Function()? onPromptCreateNotice;
+
   /// 内寄合の寄合id。名前の左端に、鍵を出す（2026-12-02）。
   final Set<String> privateRoomIds;
+
+  /// お触れの寄合id。アイコンを吹き出しから拡声器にする（2026-12-02）。
+  final Set<String> noticeRoomIds;
 
   /// 談論を作る（2026-12-02追加）。非nullなら、追加セルで寄合か談論かを選べる
   /// （`RoomListPane.onCreateBoard`と同じ）。
@@ -266,7 +275,11 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
   Widget _leadingIcon(RoomListEntry room, Color color) {
     final isBoard = _isBoardItem(room);
     return PrivateMarkIcon(
-      icon: isBoard ? Icons.view_kanban_outlined : Icons.chat_bubble_outline,
+      icon: isBoard
+          ? Icons.view_kanban_outlined
+          : widget.noticeRoomIds.contains(room.roomId)
+          ? Icons.campaign_outlined
+          : Icons.chat_bubble_outline,
       size: 16,
       color: color,
       isPrivate: isBoard
@@ -524,7 +537,8 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
   }
 
   bool get _addIsMenu =>
-      widget.onCreateRoom != null && widget.onCreateBoard != null;
+      widget.onCreateRoom != null &&
+      (widget.onCreateBoard != null || widget.onPromptCreateNotice != null);
 
   /// 寄合と談論の両方を作れる時は、追加セルを押したまま（または押して離した後）、プルダウンで
   /// 選ぶ（2026-12-02）。片方だけなら、そのまま[child]。
@@ -539,6 +553,8 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
     return PressDragMenuButton<String>(
       onSelected: (v) => v == 'board'
           ? widget.onCreateBoard!.call()
+          : v == 'notice'
+          ? widget.onPromptCreateNotice!.call()
           : _createRoom(context, strings, vocab, isGekiga, isGlass),
       items: [
         PressDragMenuItem(
@@ -546,11 +562,18 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
           icon: Icons.chat_bubble_outline,
           label: vocab.textChannel,
         ),
-        PressDragMenuItem(
-          value: 'board',
-          icon: Icons.view_kanban_outlined,
-          label: vocab.projectBoard,
-        ),
+        if (widget.onPromptCreateNotice != null)
+          PressDragMenuItem(
+            value: 'notice',
+            icon: Icons.campaign_outlined,
+            label: ref.read(boardStringsProvider).noticeName,
+          ),
+        if (widget.onCreateBoard != null)
+          PressDragMenuItem(
+            value: 'board',
+            icon: Icons.view_kanban_outlined,
+            label: vocab.projectBoard,
+          ),
       ],
       child: child,
     );
@@ -938,7 +961,7 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
             // 不透明に見えていた。ここは寄合切り替えタブの為、今回の「上部の
             // アイコン行の背景を消す」変更の対象外として現状の見た目を保つ）。
             decoration: BoxDecoration(
-              color: Theme.of(context).scaffoldBackgroundColor,
+              color: Theme.of(context).opaqueScaffoldBackground,
               // 版画は、上端の横線を引かない（2026-11-27、ユーザー指示）。チョークは
               // 従来どおり。
               border: Theme.of(context).extension<BlockThemeMarker>() != null

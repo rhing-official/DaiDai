@@ -80,6 +80,7 @@ import '../../providers/custom_appearance_provider.dart';
 import '../../providers/custom_background_colors_provider.dart';
 import '../../providers/selection_motion_provider.dart';
 import '../../widgets/ring_list_scope.dart';
+import '../../providers/background_particles_provider.dart';
 import '../../providers/slide_pick_enabled_provider.dart';
 import '../../providers/slide_transition_style_provider.dart';
 import '../../providers/talks_list_layout_style_provider.dart';
@@ -2721,6 +2722,8 @@ class _ApplicationPage extends ConsumerWidget {
                 NavChipLayoutFolder(strings: strings),
                 const Divider(height: 24),
                 _SlidePickSwitch(strings: strings),
+                const Divider(height: 24),
+                _BackgroundParticlesSwitch(strings: strings),
               ],
             ),
           ),
@@ -3783,7 +3786,13 @@ class _AccentColorFolderState extends ConsumerState<AccentColorFolder> {
                   ],
                   // 8桁のカラーコードと「＋」が収まる幅に絞る（2026-11-01、以前は行いっぱいに
                   // 広がっていた）。
-                  SizedBox(width: 296, child: accentColorField),
+                  // 縦画面（狭い幅）では丸と合わせて画面を超えるため、上限296で残りの幅に収める。
+                  Flexible(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 296),
+                      child: accentColorField,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -7041,6 +7050,50 @@ class _MirrorSwitch extends ConsumerWidget {
       title: Text(strings.settingsTalksListMirrorTitle),
       subtitle: Text(strings.settingsTalksListMirrorSubtitle),
       onChanged: setMirrored,
+    );
+  }
+}
+
+/// 背景の粒子のオン/オフ（2026-12-02、標準オン、端末ごと）。
+class _BackgroundParticlesSwitch extends ConsumerWidget {
+  const _BackgroundParticlesSwitch({required this.strings});
+
+  final Strings strings;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final enabled = ref.watch(backgroundParticlesEnabledProvider);
+    final isGekiga = ref.watch(appUiStyleProvider) == AppUiStyle.gekiga;
+    void setEnabled(bool value) =>
+        ref.read(backgroundParticlesEnabledProvider.notifier).setEnabled(value);
+
+    if (isGekiga) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: GekigaJointedTileList(
+          seeds: const [1],
+          selectedFlags: const [false],
+          children: [
+            GekigaTileContent(
+              selected: false,
+              title: Text(strings.settingsBackgroundParticlesTitle),
+              subtitle: Text(strings.settingsBackgroundParticlesSubtitle),
+              trailing: AppSwitch(
+                value: enabled,
+                onChanged: setEnabled,
+                onDarkSurface: true,
+              ),
+              onTap: () => setEnabled(!enabled),
+            ),
+          ],
+        ),
+      );
+    }
+    return AppSwitchListTile(
+      value: enabled,
+      title: Text(strings.settingsBackgroundParticlesTitle),
+      subtitle: Text(strings.settingsBackgroundParticlesSubtitle),
+      onChanged: setEnabled,
     );
   }
 }

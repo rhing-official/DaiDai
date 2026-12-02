@@ -1,3 +1,4 @@
+import '../theme/backdrop_base.dart';
 import '../theme/appearance_roles.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -314,7 +315,7 @@ class RingFill extends StatelessWidget {
               )?.selectionFill(scheme.primary, alpha: 0.45) ??
               Color.alphaBlend(
                 scheme.primary.withValues(alpha: 0.45),
-                Theme.of(context).scaffoldBackgroundColor,
+                Theme.of(context).opaqueScaffoldBackground,
               ),
           borderRadius: r,
         ),

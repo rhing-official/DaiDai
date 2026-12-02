@@ -7495,6 +7495,10 @@ class _GroupDetailWithRoomsState extends ConsumerState<_GroupDetailWithRooms> {
                 for (final r in rooms)
                   if (r.isPrivate) r.roomId,
               },
+              noticeRoomIds: {
+                for (final r in rooms)
+                  if (r.announceOnly) r.roomId,
+              },
               boards: [
                 for (final b in orderedByIds(
                   boards,
@@ -7551,6 +7555,15 @@ class _GroupDetailWithRoomsState extends ConsumerState<_GroupDetailWithRooms> {
                       ref,
                       group: group,
                       creatorId: currentUser.userId,
+                    )
+                  : null,
+              onPromptCreateNotice: canManageRooms
+                  ? () => promptAndCreateGroupRoom(
+                      context,
+                      ref,
+                      group: group,
+                      creatorId: currentUser.userId,
+                      announceOnly: true,
                     )
                   : null,
               onCreateBoard: canManageBoards

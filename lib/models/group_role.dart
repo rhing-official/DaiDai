@@ -49,6 +49,9 @@ class GroupPermission {
   /// メンバーなら権限なしでできる。
   static const manageBoards = 'manageBoards';
 
+  /// お触れへの投稿（2026-12-02追加）。基準ロールには含めない。
+  static const postAnnouncements = 'postAnnouncements';
+
   static const all = {
     manageRooms,
     manageRoles,
@@ -61,6 +64,7 @@ class GroupPermission {
     editProfileCard,
     manageEmojis,
     manageBoards,
+    postAnnouncements,
   };
 }
 

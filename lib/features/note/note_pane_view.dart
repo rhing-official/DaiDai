@@ -1658,6 +1658,7 @@ class _NotePaneViewState extends ConsumerState<NotePaneView>
       strings.noteDownloadDefaultName,
     );
     if (_isDraw) {
+      final fontFamily = Theme.of(context).textTheme.bodyMedium?.fontFamily;
       final strokes = await ref
           .read(noteRepositoryProvider)
           .watchStrokes(
@@ -1676,7 +1677,11 @@ class _NotePaneViewState extends ConsumerState<NotePaneView>
             noteId: widget.noteId,
           )
           .first;
-      final png = await renderStrokesToPng(strokes, objects: objects);
+      final png = await renderStrokesToPng(
+        strokes,
+        objects: objects,
+        fontFamily: fontFamily,
+      );
       if (!mounted) return null;
       if (png == null) {
         showAutoDismissBanner(

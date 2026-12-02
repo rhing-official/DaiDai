@@ -244,6 +244,7 @@ class Room {
     this.historyVisibleOverride,
     this.pinnedMessageIds = const [],
     this.isPrivate = false,
+    this.announceOnly = false,
   });
 
   final String roomId;
@@ -253,6 +254,10 @@ class Room {
   /// 内寄合（鍵付きの寄合、2026-12-02追加）。trueの間、[memberIds]は広場の全員ではなく、
   /// 長が選んだ人だけ。広場への参加承認でも、新しいメンバーは自動では足されない。
   final bool isPrivate;
+
+  /// お触れ（2026-12-02追加）。trueの間、投稿できるのは長・`manageRooms`・
+  /// `postAnnouncements`の権限者だけ。他のメンバーは読む・リアクションのみ。
+  final bool announceOnly;
 
   /// 広場のmemberIdsを非正規化して保持（セキュリティルールでの参照を単純化する為）。
   final List<String> memberIds;
@@ -325,6 +330,7 @@ class Room {
           json['readReceiptsCountOnlyOverride'] as bool?,
       historyVisibleOverride: json['historyVisibleOverride'] as bool?,
       isPrivate: json['isPrivate'] as bool? ?? false,
+      announceOnly: json['announceOnly'] as bool? ?? false,
       pinnedMessageIds: pinnedJson is List
           ? List<String>.from(pinnedJson)
           : const [],
@@ -346,6 +352,7 @@ class Room {
       'historyVisibleOverride': historyVisibleOverride,
       'pinnedMessageIds': pinnedMessageIds,
       'isPrivate': isPrivate,
+      'announceOnly': announceOnly,
     };
   }
 }

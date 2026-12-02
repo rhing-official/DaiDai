@@ -1622,7 +1622,12 @@ service cloud.firestore {
             && request.resource.data.get('botName', null) == null
             // 複数添付（contentType='multi'）は最大10件（2026-10-16追加）。
             && request.resource.data.get('attachments', []).size() <= 10
-            && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/rooms/$(roomId)).data.memberIds;
+            && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/rooms/$(roomId)).data.memberIds
+            // アナウンス寄合（2026-12-02追加）: 長・manageRooms・postAnnouncementsの
+            // 権限者だけが投稿できる。`canPostInRoom`（Dart）と同じ条件にすること。
+            && (get(/databases/$(database)/documents/groups/$(groupId)/rooms/$(roomId)).data.get('announceOnly', false) == false
+              || hasGroupPermission(groupId, 'manageRooms')
+              || hasGroupPermission(groupId, 'postAnnouncements'));
           // 既読機能: メンバー本人がreadByフィールドのみを更新できる。
           // 範囲選択削除（2026-07-27追加）: メンバー本人がhiddenForに
           // 自分のuidだけを追加する更新も許可する（一対のmessagesと同じ設計、

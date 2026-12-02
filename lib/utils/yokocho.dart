@@ -31,8 +31,7 @@ const kYokochoWebMaxWidth = 1024.0;
 
 /// Web版で横丁のタブを出す画面か。画面の幅（短辺）だけで決める。
 @visibleForTesting
-bool yokochoTabAvailableOnWeb(Size size) =>
-    size.width <= kYokochoWebMaxWidth;
+bool yokochoTabAvailableOnWeb(Size size) => size.width <= kYokochoWebMaxWidth;
 
 /// アプリ内の横丁タブ（メニューチップ）を出すか（2026-11-28）。Android・iOSのアプリは常に出し、
 /// 横丁のWebをWebViewで開く。Web版は、画面の幅が[kYokochoWebMaxWidth]以下の時だけ出し、

@@ -7,6 +7,10 @@ import 'package:flutter/painting.dart';
 import '../models/note_object.dart';
 import '../models/note_stroke.dart';
 
+/// 線の`Path`。線は作った後に変わらない為、一度だけ作って使い回す（拡縮の度に
+/// 全ての点から作り直すと、縮小した時にカクつく、2026-12-02）。
+final _strokePathCache = Expando<Path>();
+
 /// 線[stroke]を[canvas]へ描く（キャンバス表示とPNG書き出しで共有）。
 void paintNoteStroke(Canvas canvas, NoteStroke stroke) {
   final paint = Paint()
@@ -23,9 +27,13 @@ void paintNoteStroke(Canvas canvas, NoteStroke stroke) {
     );
     return;
   }
-  final path = Path()..moveTo(stroke.points[0], stroke.points[1]);
-  for (var i = 1; i < stroke.pointCount; i++) {
-    path.lineTo(stroke.points[i * 2], stroke.points[i * 2 + 1]);
+  var path = _strokePathCache[stroke];
+  if (path == null) {
+    path = Path()..moveTo(stroke.points[0], stroke.points[1]);
+    for (var i = 1; i < stroke.pointCount; i++) {
+      path.lineTo(stroke.points[i * 2], stroke.points[i * 2 + 1]);
+    }
+    _strokePathCache[stroke] = path;
   }
   canvas.drawPath(path, paint);
 }
@@ -33,11 +41,45 @@ void paintNoteStroke(Canvas canvas, NoteStroke stroke) {
 const _stickyPadding = 12.0;
 const _stickyTextColor = Color(0xFF222222);
 
-TextPainter _objectTextPainter(NoteObject o, double maxWidth) {
+/// 付箋・テキストの文字の配置。文字の配置（折り返し）は、拡縮では変わらない為、
+/// 内容が同じ間は使い回す。描く度に作って配置し直すと、拡縮でカクつく（2026-12-02）。
+final _objectTextCache = <String, TextPainter>{};
+const _objectTextCacheLimit = 300;
+
+TextPainter _objectTextPainter(
+  NoteObject o,
+  double maxWidth,
+  String? fontFamily,
+) {
+  final key =
+      '${o.isSticky ? 's' : o.color}|${o.fontSize}|$maxWidth|$fontFamily|${o.text}';
+  final cached = _objectTextCache[key];
+  if (cached != null) return cached;
+  if (_objectTextCache.length >= _objectTextCacheLimit) {
+    for (final p in _objectTextCache.values) {
+      p.dispose();
+    }
+    _objectTextCache.clear();
+  }
+  return _objectTextCache[key] = _buildObjectTextPainter(
+    o,
+    maxWidth,
+    fontFamily,
+  );
+}
+
+TextPainter _buildObjectTextPainter(
+  NoteObject o,
+  double maxWidth,
+  String? fontFamily,
+) {
   return TextPainter(
     text: TextSpan(
       text: o.text,
       style: TextStyle(
+        // アプリの設定フォントを使う。指定が無いと日本語を持たない既定のフォントで描き、
+        // 開いた直後に字が□になる。
+        fontFamily: fontFamily,
         color: o.isSticky ? _stickyTextColor : Color(o.color),
         fontSize: o.fontSize,
         height: 1.35,
@@ -48,11 +90,20 @@ TextPainter _objectTextPainter(NoteObject o, double maxWidth) {
 }
 
 /// テキスト（枠の無い文字）の高さ。幅[width]で折り返した時の文字の高さ。
-double measureNoteTextHeight(String text, double width, double fontSize) {
+double measureNoteTextHeight(
+  String text,
+  double width,
+  double fontSize, {
+  String? fontFamily,
+}) {
   final painter = TextPainter(
     text: TextSpan(
       text: text.isEmpty ? ' ' : text,
-      style: TextStyle(fontSize: fontSize, height: 1.35),
+      style: TextStyle(
+        fontFamily: fontFamily,
+        fontSize: fontSize,
+        height: 1.35,
+      ),
     ),
     textDirection: TextDirection.ltr,
   )..layout(maxWidth: width);
@@ -61,8 +112,21 @@ double measureNoteTextHeight(String text, double width, double fontSize) {
   return h;
 }
 
+/// 文字が収まるのに必要な高さ。付箋は上下の余白込み。付箋は、これより低くしない
+/// （文字が縦に収まらなくなったら、スクロールせず高さを伸ばす為）。
+double noteObjectContentHeight(NoteObject o, {String? fontFamily}) {
+  final inner = o.isSticky ? o.w - _stickyPadding * 2 : o.w;
+  final h = measureNoteTextHeight(
+    o.text,
+    inner,
+    o.fontSize,
+    fontFamily: fontFamily,
+  );
+  return o.isSticky ? h + _stickyPadding * 2 : h;
+}
+
 /// 付箋・テキスト[o]を[canvas]へ描く（キャンバス表示とPNG書き出しで共有）。
-void paintNoteObject(Canvas canvas, NoteObject o) {
+void paintNoteObject(Canvas canvas, NoteObject o, {String? fontFamily}) {
   final rect = o.rect;
   if (o.isSticky) {
     final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(8));
@@ -76,17 +140,15 @@ void paintNoteObject(Canvas canvas, NoteObject o) {
     );
     canvas.save();
     canvas.clipRect(rect);
-    final painter = _objectTextPainter(o, o.w - _stickyPadding * 2);
+    final painter = _objectTextPainter(o, o.w - _stickyPadding * 2, fontFamily);
     painter.paint(
       canvas,
       rect.topLeft + const Offset(_stickyPadding, _stickyPadding),
     );
-    painter.dispose();
     canvas.restore();
   } else {
-    final painter = _objectTextPainter(o, o.w);
+    final painter = _objectTextPainter(o, o.w, fontFamily);
     painter.paint(canvas, rect.topLeft);
-    painter.dispose();
   }
 }
 
@@ -94,6 +156,7 @@ void paintNoteObject(Canvas canvas, NoteObject o) {
 Future<Uint8List?> renderStrokesToPng(
   List<NoteStroke> strokes, {
   List<NoteObject> objects = const [],
+  String? fontFamily,
   double margin = 40,
   double pixelRatio = 2,
 }) async {
@@ -127,7 +190,7 @@ Future<Uint8List?> renderStrokesToPng(
   canvas.scale(ratio);
   canvas.translate(-bounds.left, -bounds.top);
   for (final o in objects) {
-    paintNoteObject(canvas, o);
+    paintNoteObject(canvas, o, fontFamily: fontFamily);
   }
   for (final s in drawable) {
     paintNoteStroke(canvas, s);

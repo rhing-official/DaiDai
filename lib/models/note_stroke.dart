@@ -35,8 +35,14 @@ class NoteStroke {
 
   Offset pointAt(int index) => Offset(points[index * 2], points[index * 2 + 1]);
 
+  /// 外接矩形の使い回し。線は作った後に変わらず、描画の度に全ての点を数え直すと
+  /// 拡大した時にカクつく為（2026-12-02）。
+  static final _boundsCache = Expando<Rect>();
+
   /// 線の外接矩形（太さ分の余白込み）。
-  Rect get bounds {
+  Rect get bounds => _boundsCache[this] ??= _computeBounds();
+
+  Rect _computeBounds() {
     var minX = double.infinity, minY = double.infinity;
     var maxX = -double.infinity, maxY = -double.infinity;
     for (var i = 0; i < pointCount; i++) {

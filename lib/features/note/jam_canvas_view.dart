@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -19,7 +20,7 @@ import '../../widgets/honeycomb_color_picker.dart';
 import '../../widgets/copy_link_row.dart';
 import '../../widgets/clearable_text_field.dart';
 
-enum _DrawTool { pen, eraser, pan, select, sticky, text }
+enum _DrawTool { pen, eraser, select, sticky, text }
 
 /// ズーム倍率の範囲（2026-10-10追加。縮小側は2026-11-05に実質無制限へ変更）。
 /// 倍率が0や負になると描画が壊れる為、下限は極小の正の値にとどめる。
@@ -83,7 +84,8 @@ class JamCanvasView extends ConsumerStatefulWidget {
   ConsumerState<JamCanvasView> createState() => _JamCanvasViewState();
 }
 
-class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
+class _JamCanvasViewState extends ConsumerState<JamCanvasView>
+    with SingleTickerProviderStateMixin {
   /// 線の外接矩形の外側に常に確保する余白（論理座標）。縦横とも、描いた範囲の外へさらに
   /// この分だけ動ける（iOSのメモのように、描き進めるほど領域が広がる、2026-11-05）。
   static const _pad = 1000.0;
@@ -125,9 +127,16 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
   /// ハンドルで大きさを変えている間の矩形。どちらもローカルだけで、離した時に保存する。
   final _liveRect = ValueNotifier<Rect?>(null);
   Offset _createStart = Offset.zero;
+
+  /// 選択ツールで、付箋・テキストの無い所からドラッグを始めた間は、キャンバスを動かす
+  /// （移動ツールと統合、2026-12-02）。
+  bool _panning = false;
   String? _resizeId;
   int _resizeCorner = 0;
   Rect _resizeBase = Rect.zero;
+
+  /// アプリの設定フォント（日本語を含む）。描画・入力欄・高さの計測で揃える。
+  String? get _fontFamily => Theme.of(context).textTheme.bodyMedium?.fontFamily;
 
   /// 付箋・テキストの上で直接文字を入力している間の状態（2026-12-02、ポップアップ
   /// から変更）。入力欄は、その付箋・テキストの位置に重ねる。
@@ -166,6 +175,12 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
   Offset _tapDownLocal = Offset.zero;
   final _scrollController = ScrollController();
 
+  /// スクロールの度に、画面に見えている範囲の描画をやり直す為の通知。
+  late final Listenable _scrollRepaint = Listenable.merge([
+    _scrollController,
+    _hController,
+  ]);
+
   /// 拡大で幅が画面幅を超えた時の横スクロール。`NeverScrollableScrollPhysics`で、
   /// 「移動」ツールのドラッグ・トラックパッドの横スクロール・ピンチの焦点補正だけが
   /// `jumpTo`で動かす（2026-10-10追加）。
@@ -202,6 +217,10 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
   @override
   void initState() {
     super.initState();
+    _editController.addListener(() {
+      // 入力中に付箋の高さが伸びる分を、描画へ反映する。
+      if (_editingId != null && mounted) setState(() {});
+    });
     _editFocus.addListener(() {
       if (!_editFocus.hasFocus) _commitEdit();
     });
@@ -247,6 +266,7 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
   void dispose() {
     _sub?.cancel();
     _objectsSub?.cancel();
+    _zoomTicker?.dispose();
     _editController.dispose();
     _editFocus.dispose();
     _dragDelta.dispose();
@@ -264,14 +284,36 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
   ];
 
   /// 表示する付箋・テキスト（削除済みを除き、離した直後の位置を反映する）。
-  List<NoteObject> get _visibleObjects => [
-    for (final o in _objects)
-      if (!_erasedObjectIds.contains(o.objectId))
-        if (_pendingRects[o.objectId] case final r?)
-          o.copyWith(x: r.left, y: r.top, w: r.width, h: r.height)
-        else
-          o,
-  ];
+  List<NoteObject> get _visibleObjects {
+    final list = [
+      for (final o in _objects)
+        if (!_erasedObjectIds.contains(o.objectId))
+          if (_pendingRects[o.objectId] case final r?)
+            o.copyWith(x: r.left, y: r.top, w: r.width, h: r.height)
+          else
+            o,
+    ];
+    // 選択中の物は、常に最前面（描画も、当たり判定も）。
+    final index = list.indexWhere((o) => o.objectId == _selectedId);
+    if (index >= 0 && index != list.length - 1) {
+      list.add(list.removeAt(index));
+    }
+    return list;
+  }
+
+  /// 画面に見えている範囲（論理座標）。見えていない線・付箋は描かない（拡大した時に
+  /// 全てを描くとカクつく為、2026-12-02）。縁に余白を持たせて、端の描き残しを防ぐ。
+  Rect _visibleLogical(double scale, Offset origin) {
+    final h = _hController.hasClients ? _hController.offset : 0.0;
+    final v = _scrollController.hasClients ? _scrollController.offset : 0.0;
+    final margin = 100 / scale;
+    return Rect.fromLTWH(
+      origin.dx + h / scale - margin,
+      origin.dy + v / scale - margin,
+      _viewportSize.width / scale + margin * 2,
+      _viewportSize.height / scale + margin * 2,
+    );
+  }
 
   /// スクロール出来る全領域（論理座標）。基準の領域と全ての線の外接矩形を含み、外側に
   /// [_pad]の余白を足したもの。左・上へ描き進むと左上（原点）が負の側へ広がる。
@@ -342,31 +384,77 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
     if ((newZoom - oldZoom).abs() < 0.0001) return;
     final h = _hController.hasClients ? _hController.offset : 0.0;
     final v = _scrollController.hasClients ? _scrollController.offset : 0.0;
+    // 拡大後のスクロール範囲を、レイアウトを待たずに計算し、スクロール位置を
+    // 倍率の変更と同じフレームで動かす（2026-12-02）。以前は、倍率だけが変わった
+    // 1フレームを描いた後に位置を補正していた為、拡大のたびに「位置のずれた画面」
+    // →「補正後の画面」と2回描かれ、キャンバスが画面より大きい倍率（約30%以上）
+    // でカクつきの原因になっていた。
+    final scale = _viewportSize.width / NoteStroke.canvasWidth * newZoom;
+    final bounds = _contentBounds();
+    final maxH = math.max(0.0, bounds.width * scale - _viewportSize.width);
+    final maxV = math.max(0.0, bounds.height * scale - _viewportSize.height);
     final newH = zoomedScrollOffset(
       offset: h,
       focal: focal.dx,
       oldZoom: oldZoom,
       newZoom: newZoom,
-    );
+    ).clamp(0.0, maxH);
     final newV = zoomedScrollOffset(
       offset: v,
       focal: focal.dy,
       oldZoom: oldZoom,
       newZoom: newZoom,
-    );
+    ).clamp(0.0, maxV);
+    if (_hController.hasClients) _hController.jumpTo(newH);
+    if (_scrollController.hasClients) _scrollController.jumpTo(newV);
     setState(() => _zoom = newZoom);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _jumpClamped(_hController, newH);
-      _jumpClamped(_scrollController, newV);
-    });
   }
 
   /// ツールバーの＋／−（ビューポートの中心を焦点にする）。
-  void _zoomByStep(double factor) => _applyZoom(
-    _zoom * factor,
+  void _zoomByStep(double factor) => _animateZoom(
+    _zoomBase * factor,
     Offset(_viewportSize.width / 2, _viewportSize.height / 2),
   );
+
+  /// ホイール・ボタンの拡縮は、1目盛りで倍率が飛ばないよう、目標の倍率へなめらかに
+  /// 近づける（2026-12-02）。連続して回した時は、目標の倍率に掛け合わせていく。
+  Ticker? _zoomTicker;
+  double _zoomTarget = 1.0;
+  Offset _zoomFocal = Offset.zero;
+  Duration _lastZoomTick = Duration.zero;
+
+  /// 次の目盛りの基準。アニメーション中は目標の倍率、止まっていれば今の倍率。
+  double get _zoomBase =>
+      (_zoomTicker?.isActive ?? false) ? _zoomTarget : _zoom;
+
+  void _animateZoom(double target, Offset focal) {
+    _zoomTarget = clampDrawZoom(target);
+    _zoomFocal = focal;
+    final ticker = _zoomTicker ??= createTicker(_onZoomTick);
+    if (!ticker.isActive) {
+      _lastZoomTick = Duration.zero;
+      ticker.start();
+    }
+  }
+
+  void _stopZoomAnimation() {
+    if (_zoomTicker?.isActive ?? false) _zoomTicker!.stop();
+  }
+
+  void _onZoomTick(Duration elapsed) {
+    var dt = (elapsed - _lastZoomTick).inMicroseconds / 1e6;
+    _lastZoomTick = elapsed;
+    if (dt <= 0) dt = 1 / 60;
+    final ratio = _zoomTarget / _zoom;
+    if (math.log(ratio).abs() < 0.003) {
+      _stopZoomAnimation();
+      _applyZoom(_zoomTarget, _zoomFocal);
+      return;
+    }
+    // 倍率の対数で、指数的に目標へ近づく（時定数は約60ms）。
+    final k = 1 - math.exp(-dt / 0.06);
+    _applyZoom(_zoom * math.pow(ratio, k), _zoomFocal);
+  }
 
   void _startPinch() {
     // 描画中の線は破棄する（ピンチの1本目の動きを線として残さない）。
@@ -375,6 +463,7 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
     _dragId = null;
     _dragDelta.value = Offset.zero;
     _resizeId = null;
+    _panning = false;
     _liveRect.value = null;
     final points = _pointers.values.take(2).toList();
     _pinchStartDistance = math.max((points[0] - points[1]).distance, 1);
@@ -383,6 +472,7 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
   }
 
   void _updatePinch() {
+    _stopZoomAnimation();
     final points = _pointers.values.take(2).toList();
     if (points.length < 2) return;
     final distance = (points[0] - points[1]).distance;
@@ -404,7 +494,7 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
     _pointers[event.pointer] = event.position;
     if (_pinching) {
       _updatePinch();
-    } else if (_tool == _DrawTool.pan && _pointers.length == 1) {
+    } else if (_panning && _pointers.length == 1) {
       // 縦横とも自前で動かす（2026-11-05）。標準のドラッグスクロールは、マウスでは
       // 効かない（`ScrollBehavior.dragDevices`にマウスが含まれない）ため、縦も含めて
       // ここで`jumpTo`する。そのため縦の`SingleChildScrollView`は常にユーザー操作を
@@ -423,6 +513,7 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
 
   void _onViewportPointerEnd(PointerEvent event) {
     _pointers.remove(event.pointer);
+    _panning = false;
     // 全ての指が離れるまでは描画を再開しない。
     if (_pointers.isEmpty && _pinching) setState(() => _pinching = false);
   }
@@ -431,6 +522,7 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
     final focal = _toViewport(signal.position);
     if (signal is PointerScaleEvent) {
       // Webでは、トラックパッドのピンチ・Ctrl＋ホイールがこの形で届く。
+      _stopZoomAnimation();
       _applyZoom(_zoom * signal.scale, focal);
     } else if (signal is PointerScrollEvent) {
       final keyboard = HardwareKeyboard.instance;
@@ -438,7 +530,7 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
       // ホイールだけが拡縮で、ホイールだけは縦スクロールだった）。ホイールの1目盛りで
       // 約2割変わる。スクロールはShift＋ホイール（縦）に移した。
       if (!keyboard.isShiftPressed) {
-        _applyZoom(_zoom * math.exp(-signal.scrollDelta.dy / 500), focal);
+        _animateZoom(_zoomBase * math.exp(-signal.scrollDelta.dy / 500), focal);
         return;
       }
       // Shift＋ホイール: ペン/消しゴム中でもスクロール出来る。ブラウザはShift＋ホイールを
@@ -458,12 +550,13 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
 
   void _onPanZoomUpdate(PointerPanZoomUpdateEvent event) {
     // ネイティブ（デスクトップ）のトラックパッドのピンチ。
+    _stopZoomAnimation();
     _applyZoom(_panZoomStartZoom * event.scale, _toViewport(event.position));
   }
 
   void _onPointerDown(PointerDownEvent event, double scale, Offset origin) {
     if (_pinching || _pointers.length >= 2) return;
-    if (_tool == _DrawTool.pan || _drawingPointer != null) return;
+    if (_drawingPointer != null) return;
     final point = _toLogical(event.localPosition, scale, origin);
     // 入力中の付箋・テキストの上は、入力欄が受ける（ドラッグ等を始めない）。
     if (_editingObject?.rect.contains(point) ?? false) return;
@@ -480,8 +573,6 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
       case _DrawTool.sticky || _DrawTool.text:
         _createStart = point;
         _liveRect.value = null;
-      case _DrawTool.pan:
-        break;
     }
   }
 
@@ -507,8 +598,6 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
         if ((event.localPosition - _tapDownLocal).distance >= 8) {
           _liveRect.value = _boxRect(_createStart, point);
         }
-      case _DrawTool.pan:
-        break;
     }
   }
 
@@ -527,7 +616,7 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
           isTap: isTap,
           end: _toLogical(event.localPosition, scale, origin),
         );
-      case _DrawTool.eraser || _DrawTool.pan:
+      case _DrawTool.eraser:
         break;
     }
   }
@@ -567,15 +656,31 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
     final object = _objects.where((o) => o.objectId == _resizeId).firstOrNull;
     final isSticky = object?.isSticky ?? true;
     final minW = isSticky ? _minStickySide : _minTextWidth;
-    final minH = isSticky ? _minStickySide : 0.0;
     var dx = point.dx - fixed.dx;
     var dy = point.dy - fixed.dy;
     if (dx.abs() < minW) dx = dx < 0 ? -minW : minW;
+    // 付箋は、文字が縦に収まる高さより低くしない（幅を狭めると、その分だけ高くなる）。
+    final minH = isSticky
+        ? math.max(
+            _minStickySide,
+            object == null
+                ? 0.0
+                : noteObjectContentHeight(
+                    object.copyWith(w: dx.abs()),
+                    fontFamily: _fontFamily,
+                  ),
+          )
+        : 0.0;
     if (dy.abs() < minH) dy = dy < 0 ? -minH : minH;
     final rect = Rect.fromPoints(fixed, fixed + Offset(dx, dy));
     if (isSticky || object == null) return rect;
     // テキストは幅だけを変え、高さは文字に合わせる。
-    final h = measureNoteTextHeight(object.text, rect.width, object.fontSize);
+    final h = measureNoteTextHeight(
+      object.text,
+      rect.width,
+      object.fontSize,
+      fontFamily: _fontFamily,
+    );
     return Rect.fromLTWH(rect.left, base.top, rect.width, h);
   }
 
@@ -618,6 +723,7 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
           '',
           NoteObject.defaultTextWidth,
           NoteObject.defaultTextFontSize,
+          fontFamily: _fontFamily,
         ),
       );
     }
@@ -659,6 +765,7 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
   }
 
   void _selectAt(Offset logical, double scale) {
+    _panning = false;
     final corner = _handleAt(logical, scale);
     if (corner >= 0) {
       final o = _visibleObjects.firstWhere((o) => o.objectId == _selectedId);
@@ -677,6 +784,7 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
     setState(() => _selectedId = hit?.objectId);
     if (hit == null) {
       _dragId = null;
+      _panning = true;
       return;
     }
     _dragId = hit.objectId;
@@ -801,8 +909,20 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
       }
       if (text == object.text) return;
       final fields = <String, dynamic>{'text': text};
-      if (!object.isSticky) {
-        fields['h'] = measureNoteTextHeight(text, object.w, object.fontSize);
+      if (object.isSticky) {
+        // 文字が縦に収まらなければ、高さだけを伸ばす（幅は変えない、縮めもしない）。
+        final needed = noteObjectContentHeight(
+          object.copyWith(text: text),
+          fontFamily: _fontFamily,
+        );
+        if (needed > object.h) fields['h'] = _round(needed);
+      } else {
+        fields['h'] = measureNoteTextHeight(
+          text,
+          object.w,
+          object.fontSize,
+          fontFamily: _fontFamily,
+        );
       }
       await repo.updateObject(
         isDm: widget.isDm,
@@ -817,6 +937,19 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
     }
   }
 
+  /// 入力中の付箋の高さ。枠の高さと、今の文字が収まる高さの大きい方。
+  double? _editingHeight() {
+    final o = _editingObject;
+    if (o == null || !o.isSticky) return null;
+    return math.max(
+      o.h,
+      noteObjectContentHeight(
+        o.copyWith(text: _editController.text),
+        fontFamily: _fontFamily,
+      ),
+    );
+  }
+
   /// 付箋・テキストの上に重ねる、文字の入力欄。描画（[paintNoteObject]）と同じ
   /// 文字の大きさ・余白・行間にして、入力中も見た目が変わらないようにする。
   Widget _buildEditor(Strings strings, double scale, Offset origin) {
@@ -824,6 +957,7 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
     final color = o.isSticky ? const Color(0xFF222222) : Color(o.color);
     final style = TextStyle(
       inherit: false,
+      fontFamily: _fontFamily,
       textBaseline: TextBaseline.alphabetic,
       color: color,
       fontSize: o.fontSize * scale,
@@ -850,7 +984,6 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
           style: style,
           cursorColor: color,
           maxLines: null,
-          expands: o.isSticky,
           textAlignVertical: TextAlignVertical.top,
           inputFormatters: [
             LengthLimitingTextInputFormatter(NoteObject.maxTextLength),
@@ -873,8 +1006,11 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
       left: (o.x - origin.dx) * scale,
       top: (o.y - origin.dy) * scale,
       width: o.w * scale,
-      height: o.isSticky ? o.h * scale : null,
-      child: field,
+      // 付箋は枠の高さ以上で、文字が増えれば下へ伸びる（スクロールしない）。
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: o.isSticky ? o.h * scale : 0),
+        child: field,
+      ),
     );
   }
 
@@ -985,11 +1121,17 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
     if (id != null && mounted) setState(() => _myStrokeIds.add(id));
   }
 
-  Future<void> _clearAll(Strings strings) async {
+  /// 全て消去（線と付箋・テキスト）か、線だけの消去か。確認ダイアログの文言で、
+  /// 何が消えるかを区別して示す。
+  Future<void> _clearAll(Strings strings, {required bool linesOnly}) async {
     final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (context) => KeyboardAlertDialog(
-        content: Text(strings.noteDrawClearConfirm),
+        content: Text(
+          linesOnly
+              ? strings.noteDrawClearStrokesConfirm
+              : strings.noteDrawClearConfirm,
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -1008,15 +1150,18 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
     );
     if (confirmed != true || !mounted) return;
     final ids = [for (final s in _strokes) s.strokeId];
-    final objectIds = [for (final o in _objects) o.objectId];
+    final objectIds = linesOnly
+        ? <String>[]
+        : [for (final o in _objects) o.objectId];
     setState(() {
       _erasedIds.addAll(ids);
       _erasedObjectIds.addAll(objectIds);
-      _selectedId = null;
+      if (!linesOnly) _selectedId = null;
       _myStrokeIds.clear();
       _redoStack.clear();
     });
     await _deleteStrokes(ids);
+    if (objectIds.isEmpty) return;
     await ref
         .read(noteRepositoryProvider)
         .deleteObjects(
@@ -1127,7 +1272,6 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
           children: [
             toolButton(_DrawTool.pen, Icons.edit),
             toolButton(_DrawTool.eraser, Icons.auto_fix_normal),
-            toolButton(_DrawTool.pan, Icons.pan_tool_alt_outlined),
             toolButton(_DrawTool.select, Icons.near_me_outlined),
             toolButton(_DrawTool.sticky, Icons.sticky_note_2_outlined),
             toolButton(_DrawTool.text, Icons.text_fields),
@@ -1187,7 +1331,14 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
               tooltip: '',
               onPressed: _visibleStrokes.isEmpty && _visibleObjects.isEmpty
                   ? null
-                  : () => _clearAll(strings),
+                  : () => _clearAll(strings, linesOnly: false),
+            ),
+            IconButton(
+              icon: Icon(Icons.gesture, color: fg),
+              tooltip: '',
+              onPressed: _visibleStrokes.isEmpty
+                  ? null
+                  : () => _clearAll(strings, linesOnly: true),
             ),
             const SizedBox(width: 6),
             // ズーム（2026-10-10追加）。ピンチ・Ctrl＋ホイールでも操作出来る。
@@ -1200,7 +1351,10 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
             ),
             TextButton(
               // 倍率表示。タップで100%（画面幅フィット）へ戻す。
-              onPressed: () => _applyZoom(1.0, Offset.zero),
+              onPressed: () {
+                _stopZoomAnimation();
+                _applyZoom(1.0, Offset.zero);
+              },
               child: Text(
                 '${(_zoom * 100).round()}%',
                 style: TextStyle(color: fg),
@@ -1311,26 +1465,35 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
                                       color: Colors.white,
                                       child: Stack(
                                         children: [
-                                          CustomPaint(
-                                            size: Size.infinite,
-                                            painter: _ObjectsPainter(
-                                              visibleObjects,
-                                              _selectedId,
-                                              _dragId,
-                                              _dragDelta,
-                                              _liveRect,
-                                              _resizeId,
-                                              _editingId,
-                                              _tool == _DrawTool.text
-                                                  ? Color(
-                                                      _color,
-                                                    ).withValues(alpha: 0.4)
-                                                  : Color(_stickyColor),
-                                              _tool == _DrawTool.sticky ||
-                                                  _tool == _DrawTool.text,
-                                              widget.foreground,
-                                              scale,
-                                              origin,
+                                          RepaintBoundary(
+                                            child: CustomPaint(
+                                              size: Size.infinite,
+                                              painter: _ObjectsPainter(
+                                                visibleObjects,
+                                                _selectedId,
+                                                _dragId,
+                                                _dragDelta,
+                                                _liveRect,
+                                                _resizeId,
+                                                _editingId,
+                                                _editingHeight(),
+                                                _fontFamily,
+                                                () => _visibleLogical(
+                                                  scale,
+                                                  origin,
+                                                ),
+                                                _scrollRepaint,
+                                                _tool == _DrawTool.text
+                                                    ? Color(
+                                                        _color,
+                                                      ).withValues(alpha: 0.4)
+                                                    : Color(_stickyColor),
+                                                _tool == _DrawTool.sticky ||
+                                                    _tool == _DrawTool.text,
+                                                widget.foreground,
+                                                scale,
+                                                origin,
+                                              ),
                                             ),
                                           ),
                                           RepaintBoundary(
@@ -1340,6 +1503,11 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
                                                 visible,
                                                 scale,
                                                 origin,
+                                                () => _visibleLogical(
+                                                  scale,
+                                                  origin,
+                                                ),
+                                                _scrollRepaint,
                                               ),
                                             ),
                                           ),
@@ -1382,7 +1550,15 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView> {
 }
 
 class _StrokesPainter extends CustomPainter {
-  _StrokesPainter(this.strokes, this.scale, this.origin);
+  _StrokesPainter(
+    this.strokes,
+    this.scale,
+    this.origin,
+    this.visibleRect,
+    Listenable scrollRepaint,
+  ) : super(repaint: scrollRepaint);
+
+  final Rect Function() visibleRect;
 
   final List<NoteStroke> strokes;
   final double scale;
@@ -1394,7 +1570,9 @@ class _StrokesPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.scale(scale);
     canvas.translate(-origin.dx, -origin.dy);
+    final visible = visibleRect();
     for (final s in strokes) {
+      if (!s.bounds.overlaps(visible)) continue;
       paintNoteStroke(canvas, s);
     }
   }
@@ -1458,12 +1636,16 @@ class _ObjectsPainter extends CustomPainter {
     this.liveRect,
     this.resizeId,
     this.editingId,
+    this.editingHeight,
+    this.fontFamily,
+    this.visibleRect,
+    Listenable scrollRepaint,
     this.createColor,
     this.creating,
     this.selectionColor,
     this.scale,
     this.origin,
-  ) : super(repaint: Listenable.merge([dragDelta, liveRect]));
+  ) : super(repaint: Listenable.merge([dragDelta, liveRect, scrollRepaint]));
 
   final List<NoteObject> objects;
   final String? selectedId;
@@ -1472,6 +1654,11 @@ class _ObjectsPainter extends CustomPainter {
   final ValueNotifier<Rect?> liveRect;
   final String? resizeId;
   final String? editingId;
+
+  /// 入力中の付箋の高さ（文字に合わせて伸びた分を含む）。
+  final double? editingHeight;
+  final String? fontFamily;
+  final Rect Function() visibleRect;
   final Color createColor;
   final bool creating;
   final Color selectionColor;
@@ -1483,6 +1670,7 @@ class _ObjectsPainter extends CustomPainter {
     canvas.scale(scale);
     canvas.translate(-origin.dx, -origin.dy);
     final live = liveRect.value;
+    final visible = visibleRect();
     final handlePaint = Paint()..color = const Color(0xFFFFFFFF);
     final handleBorder = Paint()
       ..color = selectionColor
@@ -1503,10 +1691,16 @@ class _ObjectsPainter extends CustomPainter {
           h: live.height,
         );
       }
+      if (!shown.rect.inflate(4).overlaps(visible) && o.objectId != editingId) {
+        continue;
+      }
       // 入力中は、文字を入力欄が描く（二重に出さない）。
       paintNoteObject(
         canvas,
-        o.objectId == editingId ? shown.copyWith(text: '') : shown,
+        o.objectId == editingId
+            ? shown.copyWith(text: '', h: editingHeight)
+            : shown,
+        fontFamily: fontFamily,
       );
       if (o.objectId == selectedId) {
         final r = shown.rect;
@@ -1554,6 +1748,8 @@ class _ObjectsPainter extends CustomPainter {
       old.dragId != dragId ||
       old.resizeId != resizeId ||
       old.editingId != editingId ||
+      old.editingHeight != editingHeight ||
+      old.fontFamily != fontFamily ||
       old.createColor != createColor ||
       old.creating != creating ||
       !identical(old.objects, objects);

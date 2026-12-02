@@ -176,6 +176,9 @@ final Strings _stringsFr = Strings._(
   settingsIconSplitAdjustButton: 'Ajuster les largeurs',
   settingsIconSplitAdjustNote:
       'Appuyez sur le bloc ci-dessous, puis faites glisser les lignes de séparation pour changer la largeur (double appui pour réinitialiser, appui simple pour terminer). Enregistré sur cet appareil uniquement.',
+  settingsBackgroundParticlesTitle: 'Particules en arrière-plan',
+  settingsBackgroundParticlesSubtitle:
+      'Affiche des particules et des lignes en arrière-plan. Les lignes s’étirent vers votre pointeur ou votre doigt. Enregistré sur cet appareil uniquement.',
   settingsSlidePickTitle: 'Appuyer et glisser pour choisir',
   settingsSlidePickSubtitle:
       'Appuyez sur une pastille du menu ou un bouton des discussions, faites glisser le doigt, puis relâchez sur votre choix. Désactivez pour toucher une fois à la fois.',
@@ -808,6 +811,7 @@ final Strings _stringsFr = Strings._(
       'Gérer les autorisations (modifier les autorisations des rôles)',
     'playBgm' => 'Diffuser de la musique de fond dans les appels',
     'manageEmojis' => 'Créer et gérer les émojis',
+    'postAnnouncements' => 'Publier dans les salons d’avis',
     'manageBoards' => 'Gérer les tableaux de projet',
     'editProfileCard' => 'Modifier la carte de profil',
     _ => permission,
@@ -1374,7 +1378,10 @@ final Strings _stringsFr = Strings._(
   noteTypeMarkdownLabel: 'Markdown',
   noteTypeJamLabel: 'Jam',
   noteJamTextHint: 'Saisissez du texte',
-  noteDrawClearConfirm: 'Effacer tout ce qui est sur ce canevas ?',
+  noteDrawClearConfirm:
+      'Cela efface tous les traits ainsi que tous les post-it et zones de texte. Continuer ?',
+  noteDrawClearStrokesConfirm:
+      'Cela efface uniquement les traits. Les post-it et zones de texte restent. Continuer ?',
   noteDrawClearConfirmButton: 'Effacer',
   noteDrawNothingToExport: 'Rien n’a encore été dessiné',
   noteDrawColorHint: '#RRGGBB',
