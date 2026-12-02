@@ -8,6 +8,7 @@ import {
   LOGIN_LOCK_MS,
   LOGIN_WINDOW_MS,
   lockRemainingSec,
+  pickClientIp,
   recordLoginFailure,
 } from "./loginLimit";
 
@@ -56,4 +57,16 @@ test("ロックが明けた後は、窓が切れていれば数え直す", () =>
 test("IPは上限が別（20回）", () => {
   assert.equal(lockRemainingSec(fail(19, T0, 1000, LOGIN_IP_MAX_FAILURES), T0 + 20_000), 0);
   assert.ok(lockRemainingSec(fail(20, T0, 1000, LOGIN_IP_MAX_FAILURES), T0 + 20_000) > 0);
+});
+
+test("IPは、X-Forwarded-Forの末尾を使う（先頭は呼び出し元が書ける）", () => {
+  assert.equal(pickClientIp("1.1.1.1, 2.2.2.2, 3.3.3.3", "9.9.9.9"), "3.3.3.3");
+  assert.equal(pickClientIp("3.3.3.3", undefined), "3.3.3.3");
+  assert.equal(pickClientIp(["1.1.1.1", "4.4.4.4"], undefined), "4.4.4.4");
+});
+
+test("X-Forwarded-Forが無い・空の時は、req.ipにする。どちらも無ければ空文字", () => {
+  assert.equal(pickClientIp(undefined, "9.9.9.9"), "9.9.9.9");
+  assert.equal(pickClientIp(" , ", "9.9.9.9"), "9.9.9.9");
+  assert.equal(pickClientIp(undefined, undefined), "");
 });

@@ -210,6 +210,7 @@ import {
   LOGIN_IP_MAX_FAILURES,
   LoginLimitState,
   lockRemainingSec,
+  pickClientIp,
   recordLoginFailure,
 } from "./loginLimit";
 
@@ -1007,6 +1008,11 @@ export const redeemSwitchSession = onCall(
     });
 
     if (outcome.kind === "deny") {
+      // 存在しない・失効・期限切れ・失敗の上限は、同じ文言（permission-denied）で拒否する
+      // 組。uidとsessionIdの当て推量なので、IPにだけ数える（uidに数えると第三者が本人を
+      // ロックできる）。アカウントの状態・極みの条件による拒否（failed-precondition）は
+      // 正しい合言葉の後なので数えない。
+      if (outcome.code === "permission-denied") await guard.fail(true);
       throw new HttpsError(outcome.code as "permission-denied", outcome.message);
     }
     if (outcome.kind === "badSecret") {
@@ -1278,17 +1284,20 @@ class LoginGuard {
     request: { rawRequest?: { ip?: string; headers?: Record<string, unknown> } },
     accounts: [string, string][],
   ): Promise<LoginGuard> {
-    const forwarded = request.rawRequest?.headers?.["x-forwarded-for"];
-    const ip =
-      request.rawRequest?.ip ||
-      (typeof forwarded === "string" ? forwarded.split(",")[0].trim() : "");
+    const ip = pickClientIp(
+      request.rawRequest?.headers?.["x-forwarded-for"],
+      request.rawRequest?.ip,
+    );
+    if (!ip) {
+      logger.warn("ログイン制限: 呼び出し元のIPが取れない（IPの制限なしで続ける）");
+    }
     const keys: { ref: FirebaseFirestore.DocumentReference; max: number; isIp: boolean }[] = [];
     if (ip) {
       keys.push({ ref: LoginGuard.ref("ip", ip), max: LOGIN_IP_MAX_FAILURES, isIp: true });
     }
     for (const [scope, id] of accounts) {
       keys.push({
-        ref: LoginGuard.ref(scope, id.trim().toLowerCase()),
+        ref: LoginGuard.ref(scope, id.trim()),
         max: LOGIN_ACCOUNT_MAX_FAILURES,
         isIp: false,
       });
@@ -1301,7 +1310,7 @@ class LoginGuard {
   /** 後からわかった対象（チャレンジから取れた`uid`など）を足して、ロックを確認する。 */
   async addAccount(scope: string, id: string): Promise<void> {
     this.keys.push({
-      ref: LoginGuard.ref(scope, id.trim().toLowerCase()),
+      ref: LoginGuard.ref(scope, id.trim()),
       max: LOGIN_ACCOUNT_MAX_FAILURES,
       isIp: false,
     });
@@ -1343,11 +1352,19 @@ class LoginGuard {
     };
   }
 
-  /** 失敗を、全てのキーに1件ずつ記録する。 */
-  async fail(): Promise<void> {
+  /**
+   * 失敗を、全てのキーに1件ずつ記録する。[ipOnly]が真なら、IPのキーだけに記録する。
+   * アカウントのキー（uid）へ数えてよいのは、**本人しか持たない情報**（登録済みの
+   * パスキーの認証情報id・切り替えの合言葉）まで辿り着いた上での失敗だけ。それ以外を
+   * アカウントへ数えると、公開されているRhing Seed・uidを知るだけの第三者が、
+   * 失敗を送り続けて本人をロックできてしまう（2026-12-02のレビュー）。
+   */
+  async fail(ipOnly = false): Promise<void> {
     const nowMs = Date.now();
     await Promise.all(
-      this.keys.map(async (k) => {
+      this.keys
+        .filter((k) => !ipOnly || k.isIp)
+        .map(async (k) => {
         try {
           await db.runTransaction(async (tx) => {
             const next = recordLoginFailure(
@@ -1571,16 +1588,18 @@ export const beginPasskeyAuthentication = onCall(
     if (typeof rhingSeed !== "string" || !rhingSeed) {
       throw new HttpsError("invalid-argument", "rhingSeedが必要です");
     }
-    // 失敗の回数の制限（2026-12-02）。存在しないSeedにも同じ制限をかけ、制限の有無から
-    // Seedの存在を推測できないようにする。
-    const guard = await LoginGuard.begin(request, [["seed", rhingSeed]]);
+    // 失敗の回数の制限（2026-12-02）。Rhing Seedは公開されているので、Seedごとのロックは
+    // 作らない（第三者が失敗を送って本人のログインを止められる）。IPだけで数える。
+    // 注意: 存在しない・パスキー未登録は、エラーの種類で区別できる。Seedの存在の推測を
+    // 防げているわけではない（IPごとの速度の制限だけ）。
+    const guard = await LoginGuard.begin(request, []);
     const usersSnapshot = await db
       .collection("users")
       .where("rhingSeed", "==", rhingSeed.trim().toLowerCase())
       .limit(1)
       .get();
     if (usersSnapshot.empty) {
-      await guard.fail();
+      await guard.fail(true);
       throw new HttpsError(
         "not-found",
         "そのRhing Seedのアカウントが見つかりません",
@@ -1593,7 +1612,7 @@ export const beginPasskeyAuthentication = onCall(
       .collection("passkeyCredentials")
       .get();
     if (credentialsSnapshot.empty) {
-      await guard.fail();
+      await guard.fail(true);
       throw new HttpsError(
         "failed-precondition",
         "このアカウントにはパスキーが登録されていません",
@@ -1652,7 +1671,7 @@ export const finishPasskeyAuthentication = onCall(
     await guard.addAccount("uid", uid);
     const credentialId = assertionResponse.id as string | undefined;
     if (!credentialId) {
-      await guard.fail();
+      await guard.fail(true);
       throw new HttpsError("invalid-argument", "不正なパスキー応答です");
     }
     const credentialRef = db
@@ -1662,7 +1681,8 @@ export const finishPasskeyAuthentication = onCall(
       .doc(credentialId);
     const credentialDoc = await credentialRef.get();
     if (!credentialDoc.exists) {
-      await guard.fail();
+      // 認証情報が無い（削除済みの候補が出続ける場合など）は、本人のロックにしない。
+      await guard.fail(true);
       throw new HttpsError("not-found", "パスキーが見つかりません");
     }
     const credentialData = credentialDoc.data()!;
@@ -1764,7 +1784,7 @@ export const finishPasskeyAuthenticationDiscoverable = onCall(
       | string
       | undefined;
     if (!credentialId || !rawUserHandle) {
-      await guard.fail();
+      await guard.fail(true);
       throw new HttpsError("invalid-argument", "不正なパスキー応答です");
     }
     const uid = Buffer.from(rawUserHandle, "base64url").toString("utf8");
@@ -1777,7 +1797,8 @@ export const finishPasskeyAuthenticationDiscoverable = onCall(
       .doc(credentialId);
     const credentialDoc = await credentialRef.get();
     if (!credentialDoc.exists) {
-      await guard.fail();
+      // 認証情報が無い（削除済みの候補が出続ける場合など）は、本人のロックにしない。
+      await guard.fail(true);
       throw new HttpsError("not-found", "パスキーが見つかりません");
     }
     const credentialData = credentialDoc.data()!;

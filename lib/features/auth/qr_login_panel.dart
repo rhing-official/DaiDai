@@ -117,8 +117,13 @@ class _QrLoginPanelState extends ConsumerState<QrLoginPanel> {
       widget.onClaimed?.call();
     } catch (e) {
       if (!mounted) return;
+      // 失敗したQRは、状態が承認済みのまま変わらず、再び取り込まれない（2026-12-02）。
+      // 古いQRとエラーだけが残らないよう、監視とタイマーを止めて、再試行の画面へ移す。
+      _statusSubscription?.cancel();
+      _expiryTimer?.cancel();
       setState(() {
         _isClaiming = false;
+        _failed = true;
         final strings = ref.read(appStringsProvider);
         final lockSec = loginLockRetryAfterSec(e);
         _errorMessage = lockSec != null
@@ -134,7 +139,7 @@ class _QrLoginPanelState extends ConsumerState<QrLoginPanel> {
     final sessionId = _sessionId;
     final size = widget.qrSize;
     if (_failed) {
-      return _retry(strings, strings.qrLoginSignInError);
+      return _retry(strings, _errorMessage ?? strings.qrLoginSignInError);
     }
     if (sessionId == null) {
       return SizedBox(height: size + 32, width: size + 32);

@@ -43,3 +43,21 @@ export function recordLoginFailure(
   }
   return { windowStartMs, failures, lockedUntilMs: null };
 }
+
+/**
+ * 呼び出し元のIPを選ぶ（2026-12-02）。Cloud Run（Cloud Functions 2nd gen）は、受け取った
+ * `X-Forwarded-For`の末尾に、Googleのフロントエンドが見た本物の接続元を足す。
+ * 先頭側は呼び出し元が自由に書けるので、**末尾**を使う（先頭を使うと、毎回値を変えて
+ * IPごとの制限を避けられる）。ヘッダーが無い時だけ、`req.ip`にする。取れない時は空文字。
+ */
+export function pickClientIp(forwarded: unknown, reqIp: unknown): string {
+  const raw = Array.isArray(forwarded) ? forwarded.join(",") : forwarded;
+  if (typeof raw === "string") {
+    const parts = raw
+      .split(",")
+      .map((p) => p.trim())
+      .filter((p) => p.length > 0);
+    if (parts.length > 0) return parts[parts.length - 1];
+  }
+  return typeof reqIp === "string" ? reqIp.trim() : "";
+}
