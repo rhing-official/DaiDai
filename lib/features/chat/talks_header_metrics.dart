@@ -31,6 +31,46 @@ double talksControlHeight(BuildContext context, AppUiStyle style) {
   return painter.height + 12;
 }
 
+/// 横画面の語らい一覧のヘッダー行（一対/広場のタブ・並べ替え・探す・＋）が収まる最小の幅
+/// （2026-12-04）。一対・広場の**両方**のラベルと件数で測るので、どちらのタブを見ていても同じ値に
+/// なる。劇画・フラットなど、デザインごとの
+/// 文字の大きさと余白で測り、日本語・英語・フランス語の長さの違いにも追従する。
+double talksListMinWidth(
+  BuildContext context,
+  AppUiStyle style, {
+  required String dmLabel,
+  required int dmCount,
+  required String groupLabel,
+  required int groupCount,
+}) {
+  final gekiga = style == AppUiStyle.gekiga;
+  final base = Theme.of(context).textTheme.bodyMedium ?? const TextStyle();
+  double textWidth(String text) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: base.copyWith(fontSize: gekiga ? 16 : 13),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    return painter.width;
+  }
+
+  final pad = gekiga ? 14.0 : 8.0;
+  final tabs =
+      textWidth('$dmLabel $dmCount') +
+      textWidth('$groupLabel $groupCount') +
+      pad * 4 +
+      // 2つのタブの間（劇画は枠の分、他は6）。
+      (gekiga ? 8.0 : 6.0);
+  final size = talksControlHeight(context, style);
+  // 左右の余白16ずつ、並べ替え・（探す）・＋と、それぞれの前の余白8、枠・影の分の余裕
+  // （劇画のジグザグ枠は大きく取る）。
+  return 32 + tabs + (8 + size) + (8 + size) + (gekiga ? 16 : 4);
+}
+
 /// 丸いアイコンボタン（フラット）。アイコンレール・見出しの＋などで使う。
 Widget flatCircleIconButton(
   BuildContext context, {

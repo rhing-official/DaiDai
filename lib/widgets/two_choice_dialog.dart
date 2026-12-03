@@ -40,6 +40,7 @@ Future<T?> showTwoChoiceDialog<T>({
   required String barrierLabel,
   required TwoChoiceOption left,
   required TwoChoiceOption right,
+  TwoChoiceOption? bottom,
 }) {
   final uiStyle = ProviderScope.containerOf(context).read(appUiStyleProvider);
   final isGlass = uiStyle == AppUiStyle.glass;
@@ -56,51 +57,80 @@ Future<T?> showTwoChoiceDialog<T>({
       // Centerの子にすること。
       final theme = Theme.of(dialogContext);
       final colorScheme = theme.colorScheme;
+      final dividerThickness = switch (uiStyle) {
+        AppUiStyle.gekiga => 3.0,
+        AppUiStyle.block || AppUiStyle.chalk => BlockTheme.borderWidth,
+        _ => 1.0,
+      };
+      final dividerColor = switch (uiStyle) {
+        AppUiStyle.gekiga => GekigaColors.onPanel,
+        AppUiStyle.block ||
+        AppUiStyle.chalk => BlockTheme.lineColor(theme.brightness),
+        _ => colorScheme.outlineVariant,
+      };
+      // 劇画の枠（ギザギザの太線）の内側に収める。
+      final dividerIndent = uiStyle == AppUiStyle.gekiga ? 12.0 : 0.0;
+      final hasBottom = bottom != null;
+      final topRow = IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: _TwoChoiceTile(
+                option: left,
+                uiStyle: uiStyle,
+                borderRadius: BorderRadius.only(
+                  topLeft: const Radius.circular(20),
+                  bottomLeft: Radius.circular(hasBottom ? 0 : 20),
+                ),
+              ),
+            ),
+            VerticalDivider(
+              indent: dividerIndent,
+              endIndent: dividerIndent,
+              width: isBoxed ? 6 : 1,
+              thickness: dividerThickness,
+              color: dividerColor,
+            ),
+            Expanded(
+              child: _TwoChoiceTile(
+                option: right,
+                uiStyle: uiStyle,
+                borderRadius: BorderRadius.only(
+                  topRight: const Radius.circular(20),
+                  bottomRight: Radius.circular(hasBottom ? 0 : 20),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
       final menuContent = SwipeDownToDismiss(
         onDismiss: () => Navigator.of(dialogContext).pop(),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _TwoChoiceTile(
-                  option: left,
-                  uiStyle: uiStyle,
-                  borderRadius: const BorderRadius.horizontal(
-                    left: Radius.circular(20),
+        child: bottom == null
+            ? topRow
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  topRow,
+                  Divider(
+                    indent: dividerIndent,
+                    endIndent: dividerIndent,
+                    height: isBoxed ? 6 : 1,
+                    thickness: dividerThickness,
+                    color: dividerColor,
                   ),
-                ),
-              ),
-              VerticalDivider(
-                // 劇画の枠（ギザギザの太線）の内側に収める。
-                indent: uiStyle == AppUiStyle.gekiga ? 12 : 0,
-                endIndent: uiStyle == AppUiStyle.gekiga ? 12 : 0,
-                width: isBoxed ? 6 : 1,
-                thickness: switch (uiStyle) {
-                  AppUiStyle.gekiga => 3,
-                  AppUiStyle.block ||
-                  AppUiStyle.chalk => BlockTheme.borderWidth,
-                  _ => 1,
-                },
-                color: switch (uiStyle) {
-                  AppUiStyle.gekiga => GekigaColors.onPanel,
-                  AppUiStyle.block ||
-                  AppUiStyle.chalk => BlockTheme.lineColor(theme.brightness),
-                  _ => colorScheme.outlineVariant,
-                },
-              ),
-              Expanded(
-                child: _TwoChoiceTile(
-                  option: right,
-                  uiStyle: uiStyle,
-                  borderRadius: const BorderRadius.horizontal(
-                    right: Radius.circular(20),
+                  _TwoChoiceTile(
+                    option: bottom,
+                    uiStyle: uiStyle,
+                    compact: true,
+                    borderRadius: const BorderRadius.vertical(
+                      bottom: Radius.circular(20),
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
-          ),
-        ),
       );
       final content = ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560),
@@ -157,11 +187,15 @@ class _TwoChoiceTile extends StatelessWidget {
     required this.option,
     required this.uiStyle,
     required this.borderRadius,
+    this.compact = false,
   });
 
   final TwoChoiceOption option;
   final AppUiStyle uiStyle;
   final BorderRadius borderRadius;
+
+  /// 下の1項目用の薄い形（アイコン・題・説明を横に並べる）。
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -176,6 +210,45 @@ class _TwoChoiceTile extends StatelessWidget {
         ? GekigaColors.onPanel.withValues(alpha: 0.75)
         : colorScheme.onSurfaceVariant;
     final neutral = isGekiga || isBlock;
+    if (compact) {
+      return InkWell(
+        onTap: () => option.onTap(context),
+        borderRadius: borderRadius,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+          child: Row(
+            children: [
+              Icon(
+                option.icon,
+                size: 28,
+                color: neutral ? fg : colorScheme.primary,
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      option.title,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: neutral ? fg : null,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      option.subtitle,
+                      style: theme.textTheme.bodySmall?.copyWith(color: sub),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return InkWell(
       onTap: () => option.onTap(context),
       borderRadius: borderRadius,

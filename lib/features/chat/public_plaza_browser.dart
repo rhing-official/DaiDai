@@ -22,17 +22,28 @@ import 'join_group_screen.dart';
 Future<void> showPublicPlazaBrowser(
   BuildContext context, {
   required AppUser currentUser,
+  String initialQuery = '',
 }) {
   return showAppDialog<void>(
     context: context,
-    builder: (_) => PublicPlazaBrowser(currentUser: currentUser),
+    builder: (_) => PublicPlazaBrowser(
+      currentUser: currentUser,
+      initialQuery: initialQuery,
+    ),
   );
 }
 
 class PublicPlazaBrowser extends ConsumerStatefulWidget {
-  const PublicPlazaBrowser({required this.currentUser, super.key});
+  const PublicPlazaBrowser({
+    required this.currentUser,
+    this.initialQuery = '',
+    super.key,
+  });
 
   final AppUser currentUser;
+
+  /// 開いた時に、検索欄へ入れておく言葉（語らいの検索から来た時、2026-12-04）。
+  final String initialQuery;
 
   @override
   ConsumerState<PublicPlazaBrowser> createState() => _PublicPlazaBrowserState();
@@ -47,6 +58,7 @@ class _PublicPlazaBrowserState extends ConsumerState<PublicPlazaBrowser> {
   @override
   void initState() {
     super.initState();
+    _searchController.text = widget.initialQuery;
     _reload();
   }
 

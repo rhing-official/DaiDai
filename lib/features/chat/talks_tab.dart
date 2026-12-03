@@ -27,6 +27,7 @@ import 'talks_header_metrics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
+import '../../l10n/public_plaza_strings.dart';
 import '../../l10n/strings.dart';
 import '../../l10n/vocabulary.dart';
 import '../../models/app_ui_style.dart';
@@ -100,6 +101,7 @@ import '../../providers/home_shell_providers.dart';
 import '../../widgets/home_tab_swipe.dart';
 import '../../widgets/interactive_swipe_back.dart';
 import '../../widgets/swipe_gestures.dart';
+import '../../providers/public_plaza_browse_provider.dart';
 import '../call/active_call_session.dart';
 import '../../models/call.dart';
 import 'add_chat_dialog.dart';
@@ -171,6 +173,16 @@ bool isTalksSplitLayout(BuildContext context) {
   final size = MediaQuery.sizeOf(context);
   return size.width >= kTalksSplitBreakpoint && size.width > size.height;
 }
+
+/// 「アイコンのみ」（標準の1列の一覧）のスマホ幅で、一覧を画面の下限まで伸ばし、下のメニュー
+/// チップの下へ潜り込ませるか（2026-12-04）。一覧の末尾が、チップに隠れないよう、一覧の中で
+/// 下の余白を取る。幅の基準はホームの狭い画面（600未満）と同じ。
+bool standardListExtendsToBottom(
+  BuildContext context, {
+  required TalksListLayoutStyle style,
+}) =>
+    style == TalksListLayoutStyle.standard &&
+    MediaQuery.sizeOf(context).width < kIconSplitPeekBreakpoint;
 
 /// 「アイコン+寄合一覧」レイアウト（[TalksListLayoutStyle.iconSplit]）で、
 /// 寄合一覧の右隣にメッセージ画面も同時表示するかどうかを判定する、論理サイズ
@@ -1798,8 +1810,25 @@ class _TalksTabState extends ConsumerState<TalksTab>
     );
   }
 
-  Future<void> _showPublicPlazaBrowser() =>
-      showPublicPlazaBrowser(context, currentUser: widget.currentUser);
+  Future<void> _showPublicPlazaBrowser({String initialQuery = ''}) {
+    // 使わない設定の人は、開かず、一覧を取りに行かない（2026-12-04）。
+    if (!ref.read(publicPlazaBrowseEnabledProvider)) return Future.value();
+    return showPublicPlazaBrowser(
+      context,
+      currentUser: widget.currentUser,
+      initialQuery: initialQuery,
+    );
+  }
+
+  /// 検索結果の下の「公開の広場で『〇〇』を探す」の行の文言。入口を出さない設定ならnull。
+  String? _publicSearchLabel(String query) {
+    if (!ref.watch(publicPlazaBrowseEnabledProvider) || query.isEmpty) {
+      return null;
+    }
+    return ref
+        .watch(publicPlazaStringsProvider)
+        .searchPublicRow(ref.watch(vocabularyProvider).publicPlaza, query);
+  }
 
   Future<void> _showAddMenu() async {
     final strings = ref.read(appStringsProvider);
@@ -1839,6 +1868,20 @@ class _TalksTabState extends ConsumerState<TalksTab>
           ),
         ),
       ),
+      // 公開の広場を探す入口（設定がオンの時だけ、2026-12-04）。ポップアップを閉じてから開く。
+      bottom: ref.read(publicPlazaBrowseEnabledProvider)
+          ? TwoChoiceOption(
+              icon: Icons.travel_explore,
+              title: ref
+                  .read(publicPlazaStringsProvider)
+                  .browseSettingTitle(vocab.publicPlaza),
+              subtitle: ref.read(publicPlazaStringsProvider).browseMenuSubtitle,
+              onTap: (dialogContext) {
+                Navigator.of(dialogContext).pop();
+                _showPublicPlazaBrowser();
+              },
+            )
+          : null,
     );
   }
 
@@ -2117,17 +2160,6 @@ class _TalksTabState extends ConsumerState<TalksTab>
                                 ref.watch(appUiStyleProvider),
                               ),
                             ),
-                            // 公開の広場を探す（広場のタブの時だけ、2026-12-02）。
-                            if (_category == _TalksCategory.group) ...[
-                              const SizedBox(width: 8),
-                              PickZone(
-                                onCommit: _showPublicPlazaBrowser,
-                                child: TalksControlButton(
-                                  icon: Icons.travel_explore,
-                                  onPressed: _showPublicPlazaBrowser,
-                                ),
-                              ),
-                            ],
                             const SizedBox(width: 8),
                             TutorialTarget(
                               id: TutorialTargetIds.talkAdd,
@@ -2233,19 +2265,39 @@ class _TalksTabState extends ConsumerState<TalksTab>
                   }
 
                   if (!isSplit) {
-                    return listPane;
+                    // 一覧がチップの下へ潜り込む時は、チップの周りを滲ませる（木の形は変えない）。
+                    return NavChipHalo(
+                      enabled: standardListExtendsToBottom(
+                        context,
+                        style: talksListLayoutStyle,
+                      ),
+                      child: listPane,
+                    );
                   }
 
                   // 標準は260px。「幅を調整する」モードの間だけ区切り線で変えられる
                   // （2026-11-05）。メッセージ画面側が狭くなりすぎない範囲に収める。
                   // 標準の幅は設定・身だしなみと同じ（フォントサイズ別、2026-11-06）。
+                  // 下限は、ヘッダー行（タブ・並べ替え・探す・＋）が収まる幅（2026-12-04）。探すボタンが
+                  // 有る設定なら、一対のタブを見ている時も、同じ広い幅で固定する。
+                  final minListWidth = talksListMinWidth(
+                    context,
+                    ref.watch(appUiStyleProvider),
+                    dmLabel: vocab.dm,
+                    dmCount: directMessages.length,
+                    groupLabel: vocab.plaza,
+                    groupCount: groups.length,
+                  );
                   final computerListWidth =
                       (ref.watch(iconSplitLayoutProvider).computerListWidth ??
-                              sidebarWidthFor(ref.watch(appTextSizeProvider)))
+                              math.max(
+                                sidebarWidthFor(ref.watch(appTextSizeProvider)),
+                                minListWidth,
+                              ))
                           .clamp(
-                            200.0,
+                            math.max(200.0, minListWidth),
                             math.max(
-                              200.0,
+                              math.max(200.0, minListWidth),
                               math.min(
                                 560.0,
                                 MediaQuery.sizeOf(context).width * 0.5,
@@ -3072,6 +3124,9 @@ class _TalksTabState extends ConsumerState<TalksTab>
               builder: (context, railBox) {
                 return showSearchResults
                     ? TalksSearchResultsView(
+                        publicSearchLabel: _publicSearchLabel(searchQuery),
+                        onSearchPublic: () =>
+                            _showPublicPlazaBrowser(initialQuery: searchQuery),
                         sections: computeTalksSearchSections(
                           query: searchQuery,
                           directMessages: directMessages,
@@ -3222,6 +3277,15 @@ class _TalksTabState extends ConsumerState<TalksTab>
     _listVelocity = null;
   }
 
+  /// [standardListExtendsToBottom]の時の、一覧の末尾の余白（メニューチップの分）。
+  double _standardListBottomInset() =>
+      standardListExtendsToBottom(
+        context,
+        style: ref.read(_talksListLayoutStyleProviderForContext),
+      )
+      ? kNavChipSize + kNavChipMargin * 2
+      : 0;
+
   Widget _buildDirectMessages(
     AsyncSnapshot<List<DirectMessage>> snapshot,
     List<DirectMessage> directMessages,
@@ -3318,7 +3382,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
         // VerticalDividerに接して重なって見えないよう左右に余白を持たせる
         // （2026-08-12追加、settings_tab.dart/profile_tab.dartの一覧と
         // 同じ手法）。
-        padding: ringListPadding(ringFit),
+        padding: ringListPadding(ringFit, bottom: _standardListBottomInset()),
         children: [
           for (final request in incomingRequests)
             _pendingRequestTile(request, compact: false),
@@ -3445,7 +3509,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
         // VerticalDividerに接して重なって見えないよう左右に余白を持たせる
         // （2026-08-12追加、settings_tab.dart/profile_tab.dartの一覧と
         // 同じ手法）。
-        padding: ringListPadding(ringFit),
+        padding: ringListPadding(ringFit, bottom: _standardListBottomInset()),
         children: [
           for (final request in pendingRequests)
             _PendingGroupJoinRequestTile(
@@ -3855,6 +3919,8 @@ class _TalksTabState extends ConsumerState<TalksTab>
     );
 
     return TalksSearchResultsView(
+      publicSearchLabel: _publicSearchLabel(query),
+      onSearchPublic: () => _showPublicPlazaBrowser(initialQuery: query),
       sections: sections,
       dmSectionLabel: vocab.dm,
       groupSectionLabel: vocab.plaza,

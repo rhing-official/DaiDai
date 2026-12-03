@@ -596,10 +596,17 @@ class TalksSearchResultsView extends ConsumerStatefulWidget {
     this.showFilter = true,
     this.dmSelected,
     this.groupSelected,
+    this.publicSearchLabel,
+    this.onSearchPublic,
     super.key,
   });
 
   final TalksSearchSections sections;
+
+  /// 一覧の下に出す、「公開の広場で『〇〇』を探す」の行の文言と押した時の処理（2026-12-04）。
+  /// どちらかがnullなら、出さない（公開の広場を探す設定がオフの時）。
+  final String? publicSearchLabel;
+  final VoidCallback? onSearchPublic;
   final String dmSectionLabel;
   final String groupSectionLabel;
   final String messageSectionLabel;
@@ -625,6 +632,20 @@ class _TalksSearchResultsViewState
 
   @override
   Widget build(BuildContext context) {
+    final body = _buildBody(context);
+    final label = widget.publicSearchLabel;
+    final onTap = widget.onSearchPublic;
+    if (label == null || onTap == null) return body;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: body),
+        _PublicSearchRow(label: label, onTap: onTap),
+      ],
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
     final list = _TalksSearchResultsList(
       sections: widget.showFilter
           ? filterTalksSearchSections(widget.sections, _kinds)
@@ -686,6 +707,39 @@ class _TalksSearchResultsViewState
         ),
         Expanded(child: list),
       ],
+    );
+  }
+}
+
+/// 検索結果の下の、「公開の広場で『〇〇』を探す」の行（2026-12-04）。
+class _PublicSearchRow extends StatelessWidget {
+  const _PublicSearchRow({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: [
+            Icon(Icons.travel_explore, size: 20, color: color),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: color),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

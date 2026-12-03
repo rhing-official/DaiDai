@@ -23,6 +23,13 @@ class PublicPlazaStrings {
     required this.loadFailed,
     required this.retry,
     required this.report,
+    required this.searchPublicRow,
+    required this.createDescriptionLabel,
+    required this.createDescriptionRequired,
+    required this.createPublishFailed,
+    required this.browseMenuSubtitle,
+    required this.browseSettingTitle,
+    required this.browseSettingSubtitle,
     required this.settingsTitle,
     required this.settingsSubtitle,
     required this.confirmPublicTitle,
@@ -62,6 +69,13 @@ class PublicPlazaStrings {
   final String report;
 
   /// 広場の設定の、公開のスイッチ。
+  final String Function(String plaza, String query) searchPublicRow;
+  final String browseMenuSubtitle;
+  final String createDescriptionLabel;
+  final String createDescriptionRequired;
+  final String createPublishFailed;
+  final String Function(String plaza) browseSettingTitle;
+  final String browseSettingSubtitle;
   final String Function(String plaza) settingsTitle;
   final String settingsSubtitle;
   final String Function(String plaza) confirmPublicTitle;
@@ -100,6 +114,14 @@ class PublicPlazaStrings {
     loadFailed: '読み込めませんでした',
     retry: 'もう一度',
     report: '通報する',
+    searchPublicRow: (plaza, query) => '公開の$plazaで「$query」を探す',
+    browseMenuSubtitle: '名前や言葉で、探します',
+    createDescriptionLabel: '広場の説明文（一覧に載ります）',
+    createDescriptionRequired: '公開するには、説明文を入れてください',
+    createPublishFailed: '広場は作成しましたが、公開にできませんでした。広場の設定から、もう一度試してください',
+    browseSettingTitle: (plaza) => '公開の$plazaを探す',
+    browseSettingSubtitle:
+        '検索結果の下と「＋」のポップアップから、公開の広場の一覧を開けるようにします。オフにすると、入口を出さず、一覧を取りに行きません。この端末だけに保存されます',
     settingsTitle: (plaza) => '$plazaとして公開する',
     settingsSubtitle: '一覧に載り、誰でも見つけて参加を申請できます。参加するまで見えるのは、名前・説明・アイコン・人数だけです',
     confirmPublicTitle: (plaza) => '$plazaとして公開しますか？',
@@ -138,6 +160,15 @@ class PublicPlazaStrings {
     loadFailed: 'Could not load',
     retry: 'Try again',
     report: 'Report',
+    searchPublicRow: (plaza, query) => 'Search public ${plaza}s for “$query”',
+    browseMenuSubtitle: 'Search by name or keyword',
+    createDescriptionLabel: 'Description (shown in the list)',
+    createDescriptionRequired: 'Enter a description to make it public',
+    createPublishFailed:
+        'The place was created, but could not be made public. Try again from its settings',
+    browseSettingTitle: (plaza) => 'Browse public ${plaza}s',
+    browseSettingSubtitle:
+        'Adds a row under search results and in the “+” pop-up to open the list of public places. When off, no entry point is shown and the list is never requested. Saved on this device only',
     settingsTitle: (plaza) => 'Make this a public $plaza',
     settingsSubtitle:
         'It appears in the list, and anyone can find it and ask to join. Until they join, people see only the name, description, icon and member count',
@@ -179,6 +210,17 @@ class PublicPlazaStrings {
     loadFailed: 'Chargement impossible',
     retry: 'Réessayer',
     report: 'Signaler',
+    browseMenuSubtitle: 'Chercher par nom ou mot-clé',
+    createDescriptionLabel: 'Description (visible dans la liste)',
+    createDescriptionRequired:
+        'Saisissez une description pour la rendre publique',
+    createPublishFailed:
+        'La place a été créée, mais n’a pas pu être rendue publique. Réessayez depuis ses réglages',
+    searchPublicRow: (plaza, query) =>
+        'Chercher « $query » dans les $plaza publiques',
+    browseSettingTitle: (plaza) => 'Explorer les $plaza publiques',
+    browseSettingSubtitle:
+        'Ajoute une ligne sous les résultats de recherche et dans la fenêtre « + » pour ouvrir la liste des places publiques. Désactivé, aucune entrée n’est affichée et la liste n’est jamais demandée. Enregistré sur cet appareil uniquement',
     settingsTitle: (plaza) => 'Rendre cette $plaza publique',
     settingsSubtitle:
         'Elle apparaît dans la liste, et chacun peut la trouver et demander à la rejoindre. Avant d’y entrer, on ne voit que le nom, la description, l’icône et le nombre de membres',

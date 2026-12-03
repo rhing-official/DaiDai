@@ -2,6 +2,7 @@ import '../theme/backdrop_base.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/motion.dart';
+import 'vertical_edge_fade.dart';
 import 'interactive_swipe_back.dart';
 
 /// 設定・身だしなみの狭い画面ドリルダウン用。カテゴリ一覧（[master]、常時
@@ -10,7 +11,7 @@ import 'interactive_swipe_back.dart';
 /// 指追従して戻る」動きになる（[InteractiveSwipeBackTransition]をラップ）。
 /// 従来の`AnimatedSwitcher`＋`SwipeBackDetector`（離散的なフェード/拡大の
 /// 入れ替え）を置き換える（2026-09-12追加）。
-class SlideDrilldown extends StatelessWidget {
+class SlideDrilldown extends StatefulWidget {
   const SlideDrilldown({
     required this.master,
     required this.detail,
@@ -36,25 +37,55 @@ class SlideDrilldown extends StatelessWidget {
   final bool Function()? consumeBack;
 
   @override
+  State<SlideDrilldown> createState() => _SlideDrilldownState();
+}
+
+class _SlideDrilldownState extends State<SlideDrilldown> {
+  /// 詳細が動き終わって止まっているか（2026-12-04）。粒子・意匠の背景が有る時は、止まっている
+  /// 間だけ詳細の塗りを透明にし、裏の一覧を描かない。こうすると、詳細の裏にも背景が見える。
+  bool _settled = false;
+  Object? _settledKey;
+
+  @override
   Widget build(BuildContext context) {
-    return ClipRect(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          // 詳細を重ねている間は、裏の画面にフォーカス・キー入力を渡さない
-          // （裏がフォーカスを持ったままだと、Escが前面のペインに届かない）。
-          ExcludeFocus(excluding: detail != null, child: master),
-          if (detail != null)
-            Positioned.fill(
-              child: _SlideInDetail(
-                key: ValueKey(detailKey),
-                onBack: onBack,
-                onNext: onNext,
-                consumeBack: consumeBack,
-                child: detail!,
+    final detail = widget.detail;
+    final layered = Theme.of(context).scaffoldBackgroundColor.a < 1;
+    final hideMaster =
+        detail != null &&
+        _settled &&
+        _settledKey == widget.detailKey &&
+        layered;
+    return VerticalEdgeFade(
+      enabled: layered && detail != null,
+      child: ClipRect(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // 詳細を重ねている間は、裏の画面にフォーカス・キー入力を渡さない
+            // （裏がフォーカスを持ったままだと、Escが前面のペインに届かない）。
+            Offstage(
+              offstage: hideMaster,
+              child: ExcludeFocus(
+                excluding: detail != null,
+                child: widget.master,
               ),
             ),
-        ],
+            if (detail != null)
+              Positioned.fill(
+                child: _SlideInDetail(
+                  key: ValueKey(widget.detailKey),
+                  onBack: widget.onBack,
+                  onNext: widget.onNext,
+                  consumeBack: widget.consumeBack,
+                  onSettledChanged: (v) => setState(() {
+                    _settled = v;
+                    _settledKey = widget.detailKey;
+                  }),
+                  child: detail,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -66,12 +97,14 @@ class _SlideInDetail extends StatefulWidget {
     this.onBack,
     this.onNext,
     this.consumeBack,
+    required this.onSettledChanged,
     required this.child,
   });
 
   final VoidCallback? onBack;
   final VoidCallback? onNext;
   final bool Function()? consumeBack;
+  final ValueChanged<bool> onSettledChanged;
   final Widget child;
 
   @override
@@ -84,6 +117,14 @@ class _SlideInDetailState extends State<_SlideInDetail>
     vsync: this,
     duration: popSlideDuration,
   )..forward();
+
+  bool _settled = false;
+
+  void _onSettled(bool value) {
+    if (value == _settled) return;
+    setState(() => _settled = value);
+    widget.onSettledChanged(value);
+  }
 
   @override
   void dispose() {
@@ -109,12 +150,70 @@ class _SlideInDetailState extends State<_SlideInDetail>
         // 背景色/インク効果を隠してしまう（Flutterのアサーションで検出済み）
         // ため、それ自体がMaterial祖先になる`Material`を使う。
         child: Material(
-          color: _opaqueBackdrop(Theme.of(context)),
-          child: widget.child,
+          color: _opaqueBackdrop(Theme.of(context), settled: _settled),
+          child: _SettleTracker(
+            animation: _controller,
+            onChanged: _onSettled,
+            child: widget.child,
+          ),
         ),
       ),
     );
   }
+}
+
+/// 詳細の動きが止まっているか（スライドインが終わり、右スワイプで引かれてもいない）を伝える
+/// （2026-12-04）。右スワイプの制御は、祖先の[InteractiveSwipeBackScope]から取る。
+class _SettleTracker extends StatefulWidget {
+  const _SettleTracker({
+    required this.animation,
+    required this.onChanged,
+    required this.child,
+  });
+
+  final Animation<double> animation;
+  final ValueChanged<bool> onChanged;
+  final Widget child;
+
+  @override
+  State<_SettleTracker> createState() => _SettleTrackerState();
+}
+
+class _SettleTrackerState extends State<_SettleTracker> {
+  InteractiveSwipeBackController? _swipe;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.animation.addListener(_update);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _swipe?.progress.removeListener(_update);
+    _swipe = InteractiveSwipeBackScope.maybeOf(context);
+    _swipe?.progress.addListener(_update);
+  }
+
+  void _update() {
+    final swipe = _swipe;
+    final settled =
+        widget.animation.isCompleted &&
+        (swipe == null ||
+            (swipe.progress.value <= 0 && !swipe.isGestureActive));
+    widget.onChanged(settled);
+  }
+
+  @override
+  void dispose() {
+    widget.animation.removeListener(_update);
+    _swipe?.progress.removeListener(_update);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// [SlideDrilldownStack]の1階層分。
@@ -144,7 +243,7 @@ class DrilldownLayer {
 ///
 /// 右スワイプで戻れるのは最上位の階層だけ（下位は`enabled: false`のまま
 /// 木構造を変えず、最上位になっても子のStateが作り直されない）。
-class SlideDrilldownStack extends StatelessWidget {
+class SlideDrilldownStack extends StatefulWidget {
   const SlideDrilldownStack({
     required this.base,
     required this.layers,
@@ -155,36 +254,75 @@ class SlideDrilldownStack extends StatelessWidget {
   final List<DrilldownLayer> layers;
 
   @override
+  State<SlideDrilldownStack> createState() => _SlideDrilldownStackState();
+}
+
+class _SlideDrilldownStackState extends State<SlideDrilldownStack> {
+  /// 最上位の階層が、動き終わって止まっているか（[_SlideDrilldownState._settled]と同じ、
+  /// 2026-12-04）。止まっている間、背景が有るデザインでは、最上位より下を描かない。
+  bool _topSettled = false;
+  Object? _topSettledKey;
+
+  @override
   Widget build(BuildContext context) {
-    return ClipRect(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          // 階層を重ねている間は、裏の画面にフォーカス・キー入力を渡さない
-          // （[SlideDrilldown]と同じ理由）。
-          ExcludeFocus(excluding: layers.isNotEmpty, child: base),
-          for (var i = 0; i < layers.length; i++)
-            Positioned.fill(
-              key: ValueKey(layers[i].key),
+    final layers = widget.layers;
+    final layered = Theme.of(context).scaffoldBackgroundColor.a < 1;
+    final topKey = layers.isEmpty ? null : layers.last.key;
+    final hideBelow =
+        layered && _topSettled && topKey != null && _topSettledKey == topKey;
+    return VerticalEdgeFade(
+      enabled: layered && layers.isNotEmpty,
+      child: ClipRect(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // 階層を重ねている間は、裏の画面にフォーカス・キー入力を渡さない
+            // （[SlideDrilldown]と同じ理由）。
+            Offstage(
+              offstage: hideBelow,
               child: ExcludeFocus(
-                excluding: i != layers.length - 1,
-                child: _StackLayer(
-                  isTop: i == layers.length - 1,
-                  layer: layers[i],
-                ),
+                excluding: layers.isNotEmpty,
+                child: widget.base,
               ),
             ),
-        ],
+            for (var i = 0; i < layers.length; i++)
+              Positioned.fill(
+                key: ValueKey(layers[i].key),
+                child: Offstage(
+                  offstage: hideBelow && i != layers.length - 1,
+                  child: ExcludeFocus(
+                    excluding: i != layers.length - 1,
+                    child: _StackLayer(
+                      isTop: i == layers.length - 1,
+                      layer: layers[i],
+                      onSettledChanged: (v) {
+                        if (i != layers.length - 1) return;
+                        setState(() {
+                          _topSettled = v;
+                          _topSettledKey = layers[i].key;
+                        });
+                      },
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
 }
 
 class _StackLayer extends StatefulWidget {
-  const _StackLayer({required this.isTop, required this.layer});
+  const _StackLayer({
+    required this.isTop,
+    required this.layer,
+    required this.onSettledChanged,
+  });
 
   final bool isTop;
   final DrilldownLayer layer;
+  final ValueChanged<bool> onSettledChanged;
 
   @override
   State<_StackLayer> createState() => _StackLayerState();
@@ -196,6 +334,14 @@ class _StackLayerState extends State<_StackLayer>
     vsync: this,
     duration: popSlideDuration,
   )..forward();
+
+  bool _settled = false;
+
+  void _onSettled(bool value) {
+    if (value == _settled) return;
+    setState(() => _settled = value);
+    widget.onSettledChanged(value);
+  }
 
   @override
   void dispose() {
@@ -216,8 +362,12 @@ class _StackLayerState extends State<_StackLayer>
         // 直下の階層へのヒットテスト透過・見た目上の欠けを防ぐため、不透明な
         // `Material`で裏打ちする（[_SlideInDetail]と同じ）。
         child: Material(
-          color: _opaqueBackdrop(Theme.of(context)),
-          child: layer.child,
+          color: _opaqueBackdrop(Theme.of(context), settled: _settled),
+          child: _SettleTracker(
+            animation: _controller,
+            onChanged: _onSettled,
+            child: layer.child,
+          ),
         ),
       ),
     );
@@ -243,7 +393,12 @@ class OpaqueScreenBackdrop extends StatelessWidget {
 /// 詳細画面の裏打ちの色。チョークや背景画像の意匠は、画面の塗りを透明にして後ろの層を
 /// 見せる為、そのまま使うと一覧が透けて見える。透明な時だけ、面の色（`colorScheme.surface`）で
 /// 不透明に塗る（他のデザインは従来どおり画面の塗り）。
-Color _opaqueBackdrop(ThemeData theme) {
+///
+/// [settled]（動き終わって止まっている）は、2026-12-04に足した。背景の層（粒子・意匠）が有る間は、
+/// 止まったら塗りを透明にして、詳細の裏にも背景を見せる。呼び出し側が、その間は裏の画面を描かない。
+/// 動いている間と、右スワイプで引かれている間は、従来どおり不透明に塗る。
+Color _opaqueBackdrop(ThemeData theme, {bool settled = false}) {
+  if (settled && theme.scaffoldBackgroundColor.a < 1) return Colors.transparent;
   final color = theme.opaqueScaffoldBackground;
   return color.a < 1 ? theme.colorScheme.surface : color;
 }

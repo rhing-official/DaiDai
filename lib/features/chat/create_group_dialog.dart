@@ -1,11 +1,20 @@
 import '../../utils/avatar_backdrop.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/app_ui_style.dart';
 import '../../models/app_user.dart';
 import '../../providers/app_ui_style_provider.dart';
+import '../../l10n/public_plaza_strings.dart';
 import '../../l10n/strings.dart';
+import '../../l10n/vocabulary.dart';
+import '../../models/group_profile_card.dart';
+import '../../models/public_plaza.dart';
+import '../../providers/app_locale_provider.dart';
+import '../../l10n/app_locale.dart';
+import '../../widgets/app_dropdown.dart';
+import '../../utils/auto_dismiss_banner.dart';
 import '../../providers/repository_providers.dart';
 import '../../providers/user_providers.dart';
 import '../../utils/open_conversation.dart';
@@ -92,12 +101,29 @@ class _CreateGroupDialogContentState
   /// この広場で使うプロフィールカード（nullは標準に追従、2026-10-11追加）。
   String? _selectedProfileCardId;
 
+  /// 作る時に、公開の広場にするか（2026-12-04）。公開には、一覧に載る説明文と言語が要る。
+  bool _public = false;
+  final _descriptionController = TextEditingController();
+  late PublicPlazaLanguage _language = switch (ref.read(appLocaleProvider)) {
+    AppLocale.japanese => PublicPlazaLanguage.ja,
+    AppLocale.britishEnglish => PublicPlazaLanguage.en,
+    AppLocale.french => PublicPlazaLanguage.fr,
+  };
+
   void _goToStep2() {
     if (_nameController.text.trim().isEmpty) {
       setState(
         () => _errorMessage = ref
             .read(appStringsProvider)
             .createGroupNameRequiredError,
+      );
+      return;
+    }
+    if (_public && _descriptionController.text.trim().isEmpty) {
+      setState(
+        () => _errorMessage = ref
+            .read(publicPlazaStringsProvider)
+            .createDescriptionRequired,
       );
       return;
     }
@@ -143,6 +169,32 @@ class _CreateGroupDialogContentState
           debugPrint('広場作成時のプロフィールカード保存に失敗: $e');
         }
       }
+      if (_public) {
+        // 公開は、説明文（広場のカード）と言語が要る。失敗しても、広場は作成済みなので巻き戻さず、
+        // 内広場のまま開き、設定から公開し直せる旨を伝える。
+        try {
+          await groupRepository.updateProfileCard(
+            groupId: group.groupId,
+            card: GroupProfileCard(
+              name: _nameController.text.trim(),
+              description: _descriptionController.text.trim(),
+            ),
+          );
+          await groupRepository.setGroupPublic(
+            groupId: group.groupId,
+            isPublic: true,
+            language: _language,
+          );
+        } catch (e) {
+          debugPrint('広場作成時の公開に失敗: $e');
+          if (mounted) {
+            showAutoDismissBanner(
+              context,
+              message: ref.read(publicPlazaStringsProvider).createPublishFailed,
+            );
+          }
+        }
+      }
       // 作成直後の広場は常に「メイン」という名前の寄合が1つだけ存在する
       // （GroupRepository.createGroup参照）。
       final rooms = await groupRepository
@@ -170,6 +222,7 @@ class _CreateGroupDialogContentState
   void dispose() {
     _nameController.dispose();
     _searchController.dispose();
+    _descriptionController.dispose();
     super.dispose();
   }
 
@@ -249,6 +302,65 @@ class _CreateGroupDialogContentState
         subtitle: Text(strings.createGroupMultiRoomSubtitle),
         onChanged: (value) => setState(() => _roomsEnabled = value),
       ),
+      // 公開の広場にするか（2026-12-04）。オンなら、言語と説明文（一覧に載る）を入れる。
+      AppSwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        value: _public,
+        title: Text(
+          ref
+              .watch(publicPlazaStringsProvider)
+              .settingsTitle(ref.watch(vocabularyProvider).publicPlaza),
+        ),
+        subtitle: Text(ref.watch(publicPlazaStringsProvider).settingsSubtitle),
+        onChanged: (value) => setState(() => _public = value),
+      ),
+      if (_public) ...[
+        const SizedBox(height: 8),
+        AppDropdown<PublicPlazaLanguage>(
+          label: ref.watch(publicPlazaStringsProvider).chooseLanguage,
+          value: _language,
+          items: [
+            AppDropdownItem(
+              value: PublicPlazaLanguage.ja,
+              label: ref.watch(publicPlazaStringsProvider).languageJa,
+            ),
+            AppDropdownItem(
+              value: PublicPlazaLanguage.en,
+              label: ref.watch(publicPlazaStringsProvider).languageEn,
+            ),
+            AppDropdownItem(
+              value: PublicPlazaLanguage.fr,
+              label: ref.watch(publicPlazaStringsProvider).languageFr,
+            ),
+          ],
+          onChanged: (value) => setState(() => _language = value),
+        ),
+        const SizedBox(height: 12),
+        isGekiga
+            ? GekigaTextField(
+                controller: _descriptionController,
+                labelText: ref
+                    .watch(publicPlazaStringsProvider)
+                    .createDescriptionLabel,
+                inputFormatters: [
+                  LengthLimitingTextInputFormatter(
+                    kMaxGroupProfileCardDescriptionLength,
+                  ),
+                ],
+              )
+            : ClearableTextField(
+                controller: _descriptionController,
+                maxLength: kMaxGroupProfileCardDescriptionLength,
+                maxLines: 3,
+                minLines: 2,
+                decoration: InputDecoration(
+                  labelText: ref
+                      .watch(publicPlazaStringsProvider)
+                      .createDescriptionLabel,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+      ],
       const SizedBox(height: 8),
       Text(
         strings.profileCardPickerLabel,

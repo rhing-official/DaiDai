@@ -39,7 +39,9 @@ import '../../providers/account_switcher_providers.dart';
 import 'account_switcher_section.dart';
 import '../../router/back_stack.dart';
 import '../../l10n/app_locale.dart';
+import '../../l10n/public_plaza_strings.dart';
 import '../../l10n/strings.dart';
+import '../../l10n/vocabulary.dart';
 import '../../theme/block/block_theme.dart';
 import '../../models/app_ui_style.dart';
 import '../../models/dark_variant.dart';
@@ -81,6 +83,7 @@ import '../../providers/custom_background_colors_provider.dart';
 import '../../providers/selection_motion_provider.dart';
 import '../../widgets/ring_list_scope.dart';
 import '../../providers/background_particles_provider.dart';
+import '../../providers/public_plaza_browse_provider.dart';
 import '../../providers/slide_pick_enabled_provider.dart';
 import '../../providers/slide_transition_style_provider.dart';
 import '../../providers/talks_list_layout_style_provider.dart';
@@ -5778,6 +5781,7 @@ class _TalkPage extends StatelessWidget {
         ),
         (weight: 260, child: ChatLayoutFolder(strings: strings)),
         (weight: 300, child: TalksListLayoutFolder(strings: strings)),
+        (weight: 90, child: const _PublicPlazaBrowseSwitch()),
         (weight: 520, child: _CalendarSettingsFolder(strings: strings)),
         (
           weight: 120,
@@ -5803,6 +5807,26 @@ class _TalkPage extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// 設定>語らい>「公開の広場を探す」を使うか（2026-12-04、端末ごと）。オフなら、広場のタブの
+/// 探すボタンを出さず、公開の広場の一覧をサーバーへ取りに行かない。
+class _PublicPlazaBrowseSwitch extends ConsumerWidget {
+  const _PublicPlazaBrowseSwitch();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final publicStrings = ref.watch(publicPlazaStringsProvider);
+    final plaza = ref.watch(vocabularyProvider).publicPlaza;
+    return AppSwitchListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+      title: Text(publicStrings.browseSettingTitle(plaza)),
+      subtitle: Text(publicStrings.browseSettingSubtitle),
+      value: ref.watch(publicPlazaBrowseEnabledProvider),
+      onChanged: (value) =>
+          ref.read(publicPlazaBrowseEnabledProvider.notifier).setEnabled(value),
     );
   }
 }

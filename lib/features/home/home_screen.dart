@@ -658,12 +658,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     // （語らいタブだけ下余白を外す。寄合一覧側の余白は語らいタブが自分で取る）。
     final extendTalksToBottom =
         !isWide &&
-        iconRailExtendsToBottom(
-          context,
-          style: ref.watch(talksListLayoutStyleProvider),
-          mirrored: ref.watch(iconSplitMirroredProvider),
-          chipAlignment: chipLayout.alignment,
-        );
+        (iconRailExtendsToBottom(
+              context,
+              style: ref.watch(talksListLayoutStyleProvider),
+              mirrored: ref.watch(iconSplitMirroredProvider),
+              chipAlignment: chipLayout.alignment,
+            ) ||
+            // アイコンのみ（標準の1列）は、一覧の中で下の余白を取る。
+            standardListExtendsToBottom(
+              context,
+              style: ref.watch(talksListLayoutStyleProvider),
+            ));
     const bottomInset = _chipSize + _chipMargin * 2;
     final content = Padding(
       padding: isWide

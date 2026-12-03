@@ -52,6 +52,7 @@ import 'providers/custom_appearance_provider.dart';
 import 'providers/custom_background_colors_provider.dart';
 import 'providers/selection_motion_provider.dart';
 import 'providers/background_particles_provider.dart';
+import 'providers/public_plaza_browse_provider.dart';
 import 'providers/slide_pick_enabled_provider.dart';
 import 'providers/slide_transition_style_provider.dart';
 import 'providers/conversation_sort_order_provider.dart';
@@ -214,6 +215,8 @@ Future<void> _launchApp({required bool firstLaunch}) async {
   final initialSlidePickEnabled = await loadInitialSlidePickEnabled();
   final initialBackgroundParticlesEnabled =
       await loadInitialBackgroundParticlesEnabled();
+  final initialPublicPlazaBrowseEnabled =
+      await loadInitialPublicPlazaBrowseEnabled();
   final initialSelectionMotion = await loadInitialSelectionMotion();
   final initialCustomAppearance = await loadInitialCustomAppearance();
   final initialCustomBackgroundColors =
@@ -321,6 +324,9 @@ Future<void> _launchApp({required bool firstLaunch}) async {
         ),
         initialBackgroundParticlesEnabledProvider.overrideWithValue(
           initialBackgroundParticlesEnabled,
+        ),
+        initialPublicPlazaBrowseEnabledProvider.overrideWithValue(
+          initialPublicPlazaBrowseEnabled,
         ),
         initialAppTextSizeProvider.overrideWithValue(initialAppTextSize),
         initialIconSplitLayoutProvider.overrideWithValue(

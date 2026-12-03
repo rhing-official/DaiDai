@@ -5,7 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/strings.dart';
+import '../../l10n/public_plaza_strings.dart';
 import '../../l10n/vocabulary.dart';
+import '../../providers/public_plaza_browse_provider.dart';
+import 'public_plaza_browser.dart';
 import '../../models/app_ui_style.dart';
 import '../../models/app_user.dart';
 import '../../models/direct_message.dart';
@@ -241,6 +244,18 @@ class _TalksSearchScreenState extends ConsumerState<TalksSearchScreen> {
                     );
 
               return TalksSearchResultsView(
+                publicSearchLabel:
+                    ref.watch(publicPlazaBrowseEnabledProvider) &&
+                        query.isNotEmpty
+                    ? ref
+                          .watch(publicPlazaStringsProvider)
+                          .searchPublicRow(vocab.publicPlaza, query)
+                    : null,
+                onSearchPublic: () => showPublicPlazaBrowser(
+                  context,
+                  currentUser: widget.currentUser,
+                  initialQuery: query,
+                ),
                 sections: sections,
                 dmSectionLabel: vocab.dm,
                 groupSectionLabel: vocab.plaza,
