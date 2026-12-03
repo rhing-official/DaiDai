@@ -625,7 +625,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
       }
 
       if (uiStyle == AppUiStyle.kinari) {
-        // 生成り: 選択中は浮いた面、他はへこんだ面（2026-11-27）。
+        // 紙肌: 選択中は浮いた面、他はへこんだ面（2026-11-27）。
         final fg = isSelected ? colorScheme.onPrimary : colorScheme.onSurface;
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 3),

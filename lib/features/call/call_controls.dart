@@ -69,7 +69,7 @@ class CallRoundButton extends StatelessWidget {
       );
     }
     if (isKinariTheme(context)) {
-      // 生成り: 浮いた丸（明かり、細い線）。通話終了（赤）は、アイコンを赤くする（2026-11-27）。
+      // 紙肌: 浮いた丸（明かり、細い線）。通話終了（赤）は、アイコンを赤くする（2026-11-27）。
       return Opacity(
         opacity: enabled ? 1 : 0.4,
         child: KinariRaisedCircle(

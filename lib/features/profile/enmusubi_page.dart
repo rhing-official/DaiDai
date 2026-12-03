@@ -156,7 +156,7 @@ class _EnmusubiPageState extends ConsumerState<EnmusubiPage> {
                         ],
                       )
                     : kinari
-                    // 生成り: QRは紙色の、へこんだ面に置く（読み取りの為、QR自体は白地のまま）。
+                    // 紙肌: QRは紙色の、へこんだ面に置く（読み取りの為、QR自体は白地のまま）。
                     ? KinariInset(
                         color: colorScheme.surface,
                         radius: 16,
@@ -221,7 +221,7 @@ class _EnmusubiPageState extends ConsumerState<EnmusubiPage> {
     );
   }
 
-  /// 招待リンクの箱。生成りはへこんだ面、他は細い枠。
+  /// 招待リンクの箱。紙肌はへこんだ面、他は細い枠。
   Widget _boxed({
     required BuildContext context,
     required bool kinari,

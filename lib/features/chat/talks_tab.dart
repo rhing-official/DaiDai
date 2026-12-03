@@ -1775,7 +1775,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
         return Center(
           child: Dialog(
             backgroundColor: isGlass ? Colors.transparent : null,
-            // 生成りは、テーマの、へこんだ形（既読のポップアップと同じ）に従う。
+            // 紙肌は、テーマの、へこんだ形（既読のポップアップと同じ）に従う。
             shape: isKinari
                 ? null
                 : RoundedRectangleBorder(
@@ -4064,7 +4064,7 @@ class CategoryTab extends ConsumerWidget {
     );
 
     if (ref.watch(appUiStyleProvider) == AppUiStyle.kinari) {
-      // 生成り: 選択中は、アクセントカラーのへこんだ面、他は紙のへこんだ面（2026-11-27）。
+      // 紙肌: 選択中は、アクセントカラーのへこんだ面、他は紙のへこんだ面（2026-11-27）。
       return KinariInset(
         color: colorScheme.surface,
         well: selected ? colorScheme.primary : null,
@@ -4771,7 +4771,7 @@ class _JoinRequestBadge extends StatelessWidget {
         ),
       ],
     );
-    // 生成り: アクセントの札も、へこませる。
+    // 紙肌: アクセントの札も、へこませる。
     if (isKinariTheme(context)) {
       return KinariInset(
         color: colorScheme.primary,
@@ -5181,7 +5181,7 @@ class _ConversationIconTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
     final uiStyle = ref.watch(appUiStyleProvider);
-    // 選択中の面に載る文字・アイコンの色（劇画は白黒反転、チョーク・生成りは選択中がアクセントの面）。
+    // 選択中の面に載る文字・アイコンの色（劇画は白黒反転、チョーク・紙肌は選択中がアクセントの面）。
     final labelColor = switch (uiStyle) {
       AppUiStyle.gekiga => selected ? GekigaColors.panel : GekigaColors.onPanel,
       // フラットも、選択中はアクセントカラーで塗り潰す（2026-11-27、ユーザー指示）。
@@ -5284,7 +5284,7 @@ class _ConversationIconTile extends ConsumerWidget {
                           ? Icons.videocam
                           : Icons.call;
                       return switch (uiStyle) {
-                        // 劇画は白黒、チョーク・生成りは各デザインの丸。他は白い丸に黒いアイコン。
+                        // 劇画は白黒、チョーク・紙肌は各デザインの丸。他は白い丸に黒いアイコン。
                         AppUiStyle.gekiga => _railMark(
                           context,
                           uiStyle,
@@ -5339,7 +5339,7 @@ class _ConversationIconTile extends ConsumerWidget {
                         context,
                         uiStyle,
                         // CLAUDE.mdの配色方針に合わせ、`colorScheme.error`ではなく実際に
-                        // コントラストが確保出来る固定の濃い赤を使う。劇画は白黒、生成りは
+                        // コントラストが確保出来る固定の濃い赤を使う。劇画は白黒、紙肌は
                         // アクセントのへこんだ札。
                         fill: switch (uiStyle) {
                           AppUiStyle.gekiga => GekigaColors.panel,
@@ -5409,7 +5409,7 @@ class _ConversationIconTile extends ConsumerWidget {
     final faceContent = (tile.child! as Container).child!;
     // 版画は、太枠と硬い影の箱（選択中はアクセントの縁取りではなく塗り）。
     final shown = uiStyle == AppUiStyle.kinari
-        // 生成り: 通常はへこんだ面、選択中はアクセントのへこんだ面（横長の行と同じ）。
+        // 紙肌: 通常はへこんだ面、選択中はアクセントのへこんだ面（横長の行と同じ）。
         ? Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
             child: KinariTileFrame(
@@ -8170,7 +8170,7 @@ class BlockTalkTileWrap extends StatelessWidget {
       if (!selected) return child;
       return RingSelectedMarker(style: ringStyle, child: child);
     }
-    // 生成り: 選択中は浮いた面、他はへこんだ面。
+    // 紙肌: 選択中は浮いた面、他はへこんだ面。
     if (isKinariTheme(context)) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),
@@ -8348,7 +8348,7 @@ class _LeftSlotClipper extends CustomClipper<Rect> {
   bool shouldReclip(covariant _LeftSlotClipper old) => old.width != width;
 }
 
-/// アイコン列の会話アイコンの枠（2026-11-27）。劇画は白黒の輪、チョークはチョークの輪、生成りは
+/// アイコン列の会話アイコンの枠（2026-11-27）。劇画は白黒の輪、チョークはチョークの輪、紙肌は
 /// へこんだ輪。他のスタイルは、アバターそのまま（版画・ガラスは、アバター自身が枠を持つ）。
 Widget _railAvatarFrame(
   BuildContext context,
@@ -8393,7 +8393,7 @@ Widget _railAvatarFrame(
 }
 
 /// アイコン列の小さな札・丸（未読の札・ピン・通話の印、2026-11-27）。[fill]は面の色。劇画は
-/// 白黒の枠、チョークはチョークの線、生成りはへこんだ面（[kinariDepth]で深さ）、版画は太い線。
+/// 白黒の枠、チョークはチョークの線、紙肌はへこんだ面（[kinariDepth]で深さ）、版画は太い線。
 Widget _railMark(
   BuildContext context,
   AppUiStyle style, {

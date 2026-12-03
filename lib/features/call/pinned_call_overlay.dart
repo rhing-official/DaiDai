@@ -505,7 +505,7 @@ class _PinnedCallBubble extends ConsumerWidget {
       );
     }
     if (isKinariTheme(context)) {
-      // 生成り: へこんだ枠（2026-11-27）。
+      // 紙肌: へこんだ枠（2026-11-27）。
       return GestureDetector(
         onTap: () => _reopen(context, ref),
         child: KinariInset(
@@ -669,7 +669,7 @@ class _MiniIconButton extends StatelessWidget {
         ),
       );
     } else if (isKinariTheme(context)) {
-      // 生成り: `CallRoundButton`と同じ、浮いた丸（2026-11-27）。
+      // 紙肌: `CallRoundButton`と同じ、浮いた丸（2026-11-27）。
       button = Opacity(
         opacity: enabled ? 1 : 0.4,
         child: KinariRaisedCircle(

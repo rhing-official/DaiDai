@@ -4,10 +4,10 @@ import 'package:daidai/models/app_ui_style.dart';
 import 'package:daidai/theme/popup_surface_colors.dart';
 import 'package:daidai/widgets/kinari_surface.dart';
 
-/// 生成りのポップアップは、枠線付きの平らな面ではなく、へこんだ面（既読のポップアップと同じ、
+/// 紙肌のポップアップは、枠線付きの平らな面ではなく、へこんだ面（既読のポップアップと同じ、
 /// 2026-11-27）。他のデザインは変えない。
 void main() {
-  testWidgets('生成りは、へこんだ面の装飾。他は、これまでどおりの箱', (tester) async {
+  testWidgets('紙肌は、へこんだ面の装飾。他は、これまでどおりの箱', (tester) async {
     late BuildContext context;
     await tester.pumpWidget(
       MaterialApp(

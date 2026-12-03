@@ -18,7 +18,11 @@ public final class ScreenAudioMixerCallback implements JavaAudioDeviceModule.Aud
       int sampleRate,
       int bytesRead,
       long captureTimeNs) {
-    return ScreenAudioMixer.INSTANCE.onBuffer(
-        buffer, audioFormat, channelCount, sampleRate, bytesRead, captureTimeNs);
+    long t =
+        ScreenAudioMixer.INSTANCE.onBuffer(
+            buffer, audioFormat, channelCount, sampleRate, bytesRead, captureTimeNs);
+    // 通話のBGM（端末内の曲）。画面共有の音と同じ録音バッファへ、続けて加算する。
+    BgmAudioSource.INSTANCE.mixInto(buffer, audioFormat, channelCount, sampleRate, bytesRead);
+    return t;
   }
 }

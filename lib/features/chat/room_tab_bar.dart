@@ -726,7 +726,7 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
       if (ringed) {
         chip = Material(type: MaterialType.transparency, child: chipInner);
       } else if (isKinari) {
-        // 生成り: 選択中はアクセントカラーのへこんだ面、他は紙のへこんだ面。
+        // 紙肌: 選択中はアクセントカラーのへこんだ面、他は紙のへこんだ面。
         chip = KinariTileFrame(
           selected: selected,
           child: Material(type: MaterialType.transparency, child: chipInner),

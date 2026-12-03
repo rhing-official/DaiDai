@@ -789,7 +789,7 @@ class _UserProfileCardDialogState extends ConsumerState<UserProfileCardDialog> {
   }
 }
 
-/// アクセントカラーの丸い面。生成りは、へこませる。
+/// アクセントカラーの丸い面。紙肌は、へこませる。
 Widget _accentCircle(
   BuildContext context,
   ColorScheme colorScheme, {

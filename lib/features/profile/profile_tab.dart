@@ -1243,7 +1243,7 @@ class _ProfileCategoryTile extends ConsumerWidget {
       );
     }
     if (uiStyle == AppUiStyle.kinari) {
-      // 生成り: 選択中は浮いた面、他はへこんだ面（2026-11-27）。
+      // 紙肌: 選択中は浮いた面、他はへこんだ面（2026-11-27）。
       final fg = selected
           ? colorScheme.onPrimary
           : colorScheme.onSurfaceVariant;
@@ -2371,7 +2371,7 @@ class _WorkshopBlankSlot extends ConsumerWidget {
     );
 
     final content = uiStyle == AppUiStyle.kinari
-        // 生成り: 空き枠も、へこんだ箱。
+        // 紙肌: 空き枠も、へこんだ箱。
         ? KinariInset(
             color: colorScheme.surface,
             radius: 16,
@@ -2858,7 +2858,7 @@ class _AddThumbButton extends ConsumerWidget {
         ),
       );
     }
-    // 生成り: へこんだ丸（2026-11-27、ユーザー指示。以前は浮いた丸）。
+    // 紙肌: へこんだ丸（2026-11-27、ユーザー指示。以前は浮いた丸）。
     if (isKinariTheme(context)) {
       return SizedBox(
         width: 72,
@@ -3135,7 +3135,7 @@ Widget _registeredItemsSection<T>({
         if (ref.watch(appUiStyleProvider) == AppUiStyle.kinari)
           Builder(
             builder: (context) {
-              // 生成り: 追加は、紙色のへこみの中に、アクセントの面が嵌まる（主要操作）。選択中の一覧の行と
+              // 紙肌: 追加は、紙色のへこみの中に、アクセントの面が嵌まる（主要操作）。選択中の一覧の行と
               // 同じ作り。アクセントの面だけでは、影が目立たず、へこんで見えない。
               final scheme = Theme.of(context).colorScheme;
               return Padding(
@@ -3444,7 +3444,7 @@ class _RegisteredItemRow extends ConsumerWidget {
       );
     }
     if (ref.watch(appUiStyleProvider) == AppUiStyle.kinari) {
-      // 生成り: 登録した項目を、へこんだ箱にする（押すと編集）。
+      // 紙肌: 登録した項目を、へこんだ箱にする（押すと編集）。
       final scheme = Theme.of(context).colorScheme;
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),

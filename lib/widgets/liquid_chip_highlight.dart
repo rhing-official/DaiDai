@@ -212,7 +212,7 @@ class _LiquidChipHighlightState extends ConsumerState<LiquidChipHighlight>
         true,
         BlockTheme.borderWidth,
       ),
-      // 生成り: 帯のへこみの縁を残し、その内側だけを塗る（凹んだ穴に、アクセントが嵌まって見える）。
+      // 紙肌: 帯のへこみの縁を残し、その内側だけを塗る（凹んだ穴に、アクセントが嵌まって見える）。
       AppUiStyle.kinari => (scheme.primary, scheme.onPrimary, true, 3.0),
       // チョーク: アイコンは、チップ自身が描く（塗りは、チップの下の層）。描き直すと、粉の抜けで薄くなる。
       _ => (scheme.primary, scheme.onPrimary, style != AppUiStyle.chalk, 0.0),
@@ -270,7 +270,7 @@ class _WaterPainter extends CustomPainter {
   /// チョーク: 水の塗りを、チョークで塗った質感にする（粉の抜け・斜めのかすれ）。
   final bool chalk;
 
-  /// 生成り: 塗りをへこませる。
+  /// 紙肌: 塗りをへこませる。
   final bool kinari;
 
   Path _shapeOf(Offset center, double half) => square

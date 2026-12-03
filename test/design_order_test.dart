@@ -10,7 +10,7 @@ void main() {
   final flat = styleDesignId(AppUiStyle.flat);
   final gekiga = styleDesignId(AppUiStyle.gekiga);
 
-  test('何も無ければ、標準の並び（版画・チョーク・ガラス・生成り・フラット・劇画）', () {
+  test('何も無ければ、標準の並び（版画・チョーク・ガラス・紙肌・フラット・劇画）', () {
     expect(
       sortDesignIds(selectedId: block, pins: const [], ownedPackIds: const []),
       [block, chalk, glass, kinari, flat, gekiga],
@@ -71,7 +71,7 @@ void main() {
     );
   });
 
-  test('旧名style:washiは、生成りとして読み替える', () {
+  test('旧名style:washiは、紙肌として読み替える', () {
     expect(
       sortDesignIds(
         selectedId: 'style:washi',
@@ -82,7 +82,7 @@ void main() {
     );
   });
 
-  test('旧い保存値washiは生成りを返す', () {
+  test('旧い保存値washiは紙肌を返す', () {
     expect(AppUiStyle.fromName('washi'), AppUiStyle.kinari);
     expect(AppUiStyle.fromName('kinari'), AppUiStyle.kinari);
   });

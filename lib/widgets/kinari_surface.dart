@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/kinari/kinari_theme.dart';
 import 'kinari_nav_bar.dart' show paintKinariInset, paintKinariInsetShadows;
 
-/// 生成りスタイルの部品に共通の、へこみ・浮き（2026-11-27）。メニューチップの帯と同じ作りで、
+/// 紙肌スタイルの部品に共通の、へこみ・浮き（2026-11-27）。メニューチップの帯と同じ作りで、
 /// 紙の面が、へこむ（内側の影と明かり）か、わずかに浮く（柔らかい影）。他のスタイルでは使わない。
 class KinariSurface {
   KinariSurface._();
@@ -140,13 +140,13 @@ class KinariTileFrame extends StatelessWidget {
   }
 }
 
-/// 生成りの一覧の行の、選択中の文字・アイコン色。生成りでなければ`null`（既定のまま）。
+/// 紙肌の一覧の行の、選択中の文字・アイコン色。紙肌でなければ`null`（既定のまま）。
 Color? kinariTileForeground(BuildContext context, bool selected) =>
     selected && isKinariTheme(context)
     ? Theme.of(context).colorScheme.onPrimary
     : null;
 
-/// 生成りのバナーの外枠。へこんだ面で、左右に余白を取る。
+/// 紙肌のバナーの外枠。へこんだ面で、左右に余白を取る。
 class KinariBannerFrame extends StatelessWidget {
   const KinariBannerFrame({required this.child, super.key});
 
@@ -163,7 +163,7 @@ class KinariBannerFrame extends StatelessWidget {
   );
 }
 
-/// 生成りの、メッセージ画面の上のボタンの丸い札（メニューチップ）。へこんだ丸に、アイコン。
+/// 紙肌の、メッセージ画面の上のボタンの丸い札（メニューチップ）。へこんだ丸に、アイコン。
 class KinariIconBadge extends StatelessWidget {
   const KinariIconBadge({required this.icon, this.size = 32, super.key});
 
@@ -232,7 +232,7 @@ class KinariInsetBorder extends RoundedRectangleBorder {
   );
 }
 
-/// へこんだ丸いボタン（生成り）。内側の影と明かりのある丸に、細い線を巡らせる。[color]は面の色（紙色、またはアクセント）、[lineColor]は線の色。
+/// へこんだ丸いボタン（紙肌）。内側の影と明かりのある丸に、細い線を巡らせる。[color]は面の色（紙色、またはアクセント）、[lineColor]は線の色。
 class KinariRaisedCircle extends StatelessWidget {
   const KinariRaisedCircle({
     required this.color,

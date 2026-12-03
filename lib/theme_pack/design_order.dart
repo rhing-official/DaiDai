@@ -20,7 +20,7 @@ const int kDesignVisibleCount = 3;
 
 String styleDesignId(AppUiStyle style) => 'style:${style.name}';
 
-/// 旧名`style:washi`（2026-11-27に生成りへ改名）を`style:kinari`へ読み替える。
+/// 旧名`style:washi`（2026-11-27に生成りへ、2026-12-03に紙肌へ改名）を`style:kinari`へ読み替える。
 String _normalizeDesignId(String id) =>
     id == 'style:${AppUiStyle.legacyKinariName}'
     ? styleDesignId(AppUiStyle.kinari)

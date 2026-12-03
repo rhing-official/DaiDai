@@ -8,7 +8,7 @@ import 'nav_chip.dart';
 /// 帯の内側の余白。
 const double _kPad = 6;
 
-/// メニューチップの帯を、紙にへこんだ帯にする（2026-11-26、生成りスタイル）。選ばれた項目には、
+/// メニューチップの帯を、紙にへこんだ帯にする（2026-11-26、紙肌スタイル）。選ばれた項目には、
 /// アクセントカラーの丸い印が重なり、選択が移ると滑る。「選択の動き」が
 /// 「なし」なら、その場で移る。柔らかい内側の影とわずかな浮きは、このスタイルのこの帯だけの例外。
 ///
@@ -170,7 +170,7 @@ void paintKinariInsetShadows(
   );
 }
 
-/// 選択色の塗りを、へこんで見せる（生成り）。塗りのある所にだけ、チップの丸に沿った内側の影と
+/// 選択色の塗りを、へこんで見せる（紙肌）。塗りのある所にだけ、チップの丸に沿った内側の影と
 /// 明かりを重ねる（`srcATop`なので、塗りの外には出ない）。塗りを描いた層の中で、アイコンを
 /// 描き直す前に呼ぶ。
 void paintKinariRecess(Canvas canvas, Rect bounds, Iterable<Rect> chips) {
@@ -221,7 +221,7 @@ void paintKinariPill(Canvas canvas, Rect rect, Color pill) {
   canvas.restore();
 }
 
-/// 分けた（液体・なし）生成りスタイルのメニューチップ1つ分の、へこんだ丸。[fill]があれば（なしで選択中）、
+/// 分けた（液体・なし）紙肌スタイルのメニューチップ1つ分の、へこんだ丸。[fill]があれば（なしで選択中）、
 /// 印を重ねる。
 class KinariInsetChipPainter extends CustomPainter {
   KinariInsetChipPainter({required this.base, this.fill});

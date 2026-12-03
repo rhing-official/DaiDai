@@ -52,7 +52,7 @@ Color popupCardBorder(Brightness brightness, AppUiStyle uiStyle) {
 }
 
 /// ポップアップ内のカードの装飾（背景・枠・角丸16）。ブロックだけ、太枠に加えて
-/// ぼかしの無い硬い影（このスタイルだけの例外）を付ける。生成りは、枠線を付けず、へこんだ面
+/// ぼかしの無い硬い影（このスタイルだけの例外）を付ける。紙肌は、枠線を付けず、へこんだ面
 /// （既読のポップアップと同じ、2026-11-27、ユーザー指示）。
 Decoration popupCardDecoration(
   BuildContext context,

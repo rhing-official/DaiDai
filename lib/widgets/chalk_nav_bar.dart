@@ -149,7 +149,7 @@ class _ChalkBarPainter extends CustomPainter {
       old.ringColor != ringColor;
 }
 
-/// チップの帯。チョークスタイルは[ChalkNavBar]、生成りは[KinariNavBar]、他は水が流れ込む[LiquidChipStrip]。
+/// チップの帯。チョークスタイルは[ChalkNavBar]、紙肌は[KinariNavBar]、他は水が流れ込む[LiquidChipStrip]。
 class NavChipBand extends ConsumerWidget {
   const NavChipBand({
     required this.child,

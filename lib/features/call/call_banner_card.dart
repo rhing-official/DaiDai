@@ -48,7 +48,7 @@ class CallBannerCard extends ConsumerWidget {
     final uiStyle = ref.watch(appUiStyleProvider);
     final isGekiga = uiStyle == AppUiStyle.gekiga;
     final isGlass = uiStyle == AppUiStyle.glass;
-    // 版画・チョーク・生成り・フラットは、アクセントカラーで塗らず、面の色に文字色で描き、
+    // 版画・チョーク・紙肌・フラットは、アクセントカラーで塗らず、面の色に文字色で描き、
     // 各スタイルの線・箱で囲む（2026-11-27）。ガラスは従来どおりアクセントカラーの塗り。
     final chalk = isChalkTheme(context);
     final kinari = isKinariTheme(context);

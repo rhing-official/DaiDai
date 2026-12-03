@@ -26,7 +26,7 @@ class UnreadBadge extends StatelessWidget {
         fontWeight: FontWeight.bold,
       ),
     );
-    // 生成り: アクセントの札も、へこませる。
+    // 紙肌: アクセントの札も、へこませる。
     if (isKinariTheme(context)) {
       return KinariInset(
         color: colorScheme.primary,

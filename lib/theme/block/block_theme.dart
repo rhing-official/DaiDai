@@ -538,7 +538,7 @@ class BlockIconBadge extends StatelessWidget {
   }
 }
 
-/// 枠付きの入力欄（版画・チョーク・生成り）の、枠と文字の間の左右の余白。
+/// 枠付きの入力欄（版画・チョーク・紙肌）の、枠と文字の間の左右の余白。
 const double kBlockFieldInsetX = 14;
 
 /// 入力欄を、版画だけ太枠と硬い影の箱で囲む（他のスタイルでは[child]をそのまま返す）。
@@ -559,7 +559,7 @@ class BlockFieldFrame extends StatelessWidget {
     final kinari = isKinariTheme(context);
     if (!isBlockTheme(context) && !kinari) return child;
     final theme = Theme.of(context);
-    // 生成り: へこんだ面（影は内側）。ラベルは箱の上。
+    // 紙肌: へこんだ面（影は内側）。ラベルは箱の上。
     final Widget box = kinari
         ? Padding(
             padding: const EdgeInsets.only(bottom: 2),

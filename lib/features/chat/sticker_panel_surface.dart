@@ -7,7 +7,7 @@ import '../../theme/popup_surface_colors.dart';
 import '../../widgets/glass/glass_surface.dart';
 
 /// ぺったんのポップアップ・ドック・拡大カード・提案パネルに共通の外枠（2026-12-02）。
-/// 以前は4か所が別々に、劇画・チョーク（提案のみガラス）だけを分岐し、版画・生成りが
+/// 以前は4か所が別々に、劇画・チョーク（提案のみガラス）だけを分岐し、版画・紙肌が
 /// フラットと同じ見た目だった。面は、他のポップアップと同じ`popupCardDecoration`
 /// （6スタイル対応。影は版画の硬い影だけ）に揃え、ガラスだけぼかしの面にする。
 class StickerPanelSurface extends ConsumerWidget {

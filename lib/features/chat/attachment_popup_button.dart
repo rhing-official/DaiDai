@@ -460,7 +460,7 @@ class _AttachmentPopupButtonState extends State<AttachmentPopupButton> {
               child: blockIconButton(context, icon: Icons.add, size: 32),
             )
           : isKinariTheme(context)
-          // 生成り: 浮いた丸に＋（タップは外側のListenerが受ける）。
+          // 紙肌: 浮いた丸に＋（タップは外側のListenerが受ける）。
           ? Padding(
               padding: const EdgeInsets.all(6),
               child: KinariRaisedCircle(

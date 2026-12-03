@@ -5641,7 +5641,7 @@ class _PinnedMessagesPopupContentState
       width: 300,
       child: Container(
         decoration: widget.uiStyle == AppUiStyle.kinari
-            // 生成りは、へこんだ面（既読のポップアップと同じ）。
+            // 紙肌は、へこんだ面（既読のポップアップと同じ）。
             ? popupCardDecoration(context, brightness, widget.uiStyle)
             : BoxDecoration(
                 color: popupCardBackground(brightness, widget.uiStyle),
@@ -6322,7 +6322,7 @@ class _MessageRow extends ConsumerWidget {
     // 2026-11-27: 背景から離した色にし、自分の塗りにはアクセントカラーを混ぜる
     // （[chatBubbleFill]）。以前は、自分も相手も固定の灰色で、背景とほとんど同じ色に
     // なる組み合わせが有り、吹き出しが見えにくく、自他の区別も付きにくかった。
-    // 生成りは、へこんだ面なので、離し具合を小さくする。劇画は、白黒の反転で描く。
+    // 紙肌は、へこんだ面なので、離し具合を小さくする。劇画は、白黒の反転で描く。
     // 色は、テーマの色の役割（[AppearanceRoles]）から読む。無い時（劇画、テスト）だけ、
     // 背景色から作る。
     final bubbleStrength = uiStyle == AppUiStyle.kinari ? 0.5 : 1.0;
@@ -6709,7 +6709,7 @@ class _MessageRow extends ConsumerWidget {
               ),
             ],
           );
-    // 生成り: 既読の✓は、浮かさず、へこませる（2026-11-27、ユーザー指示）。
+    // 紙肌: 既読の✓は、浮かさず、へこませる（2026-11-27、ユーザー指示）。
     final badge = uiStyle == AppUiStyle.kinari
         ? KinariInset(
             color: colorScheme.surface,
@@ -7151,7 +7151,7 @@ class _MessageRow extends ConsumerWidget {
               ),
         child: bubbleContent,
       ),
-      // 生成り: 自分も相手も、へこんだ面（自分は、アクセントカラーを少し混ぜた紙色）。
+      // 紙肌: 自分も相手も、へこんだ面（自分は、アクセントカラーを少し混ぜた紙色）。
       AppUiStyle.kinari =>
         skipBubbleFrame
             ? Padding(padding: bubblePadding, child: bubbleContent)
@@ -8472,7 +8472,7 @@ class _MessageRow extends ConsumerWidget {
       return GlassSurface(borderRadius: radius, child: frame);
     }
     if (uiStyle == AppUiStyle.kinari) {
-      // 生成り: 画像・動画を、へこんだ面にはめ込む（紙の台座。他のスタイルの枠線の代わり、
+      // 紙肌: 画像・動画を、へこんだ面にはめ込む（紙の台座。他のスタイルの枠線の代わり、
       // 2026-11-27）。
       return KinariInset(
         color: Theme.of(context).colorScheme.surface,
@@ -11442,7 +11442,7 @@ class _ReturnToMessageBlockBody extends StatelessWidget {
         child: blockMaterialBox(context, color: fill, child: body),
       );
     }
-    // 生成りは、アクセントのへこんだ面にはめ込む（「最新へジャンプ」と同じ）。
+    // 紙肌は、アクセントのへこんだ面にはめ込む（「最新へジャンプ」と同じ）。
     if (uiStyle == AppUiStyle.kinari) {
       return KinariInset(color: fill, radius: 999, depth: 2.2, child: body);
     }
@@ -11619,7 +11619,7 @@ class _ComposerBlockBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (isKinariTheme(context)) {
-      // 生成り: へこんだ入力欄（2026-11-27）。
+      // 紙肌: へこんだ入力欄（2026-11-27）。
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
         child: KinariInset(

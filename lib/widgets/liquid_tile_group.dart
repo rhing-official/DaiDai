@@ -429,7 +429,7 @@ class _LiquidScope extends InheritedWidget {
   /// 塗りの上の文字色（無ければ`onPrimary`。劇画は黒）。
   final Color? ringOnColor;
 
-  /// 囲み（生成り）で、背面がアクセントカラーで塗り潰される項目の番号。その項目の文字・アイコンは、
+  /// 囲み（紙肌）で、背面がアクセントカラーで塗り潰される項目の番号。その項目の文字・アイコンは、
   /// 塗りの反対色にする。
   final int? ringSelectedIndex;
 

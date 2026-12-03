@@ -216,7 +216,7 @@ class RingOutline extends StatelessWidget {
       );
     }
     if (style == AppUiStyle.kinari) {
-      // 生成り: 囲んだ範囲を、メニューチップの丸と同じく、へこませる（線はアクセント）。
+      // 紙肌: 囲んだ範囲を、メニューチップの丸と同じく、へこませる（線はアクセント）。
       return CustomPaint(
         painter: _KinariOutlinePainter(scheme.surface, scheme.primary, radius),
       );
@@ -268,7 +268,7 @@ class _KinariOutlinePainter extends CustomPainter {
       old.base != base || old.line != line || old.radius != radius;
 }
 
-/// 生成りの囲みで、選択中の項目の背面を、アクセントカラーで塗り潰す面（2026-11-27）。へこんだ穴に、
+/// 紙肌の囲みで、選択中の項目の背面を、アクセントカラーで塗り潰す面（2026-11-27）。へこんだ穴に、
 /// アクセントの面が嵌まって見える（メニューチップの帯の囲みと同じ作り）。項目の文字は、この上に
 /// 載るので、[RingOnPrimary]で、塗りの反対色にする。
 class KinariRingFill extends StatelessWidget {
@@ -286,7 +286,7 @@ class KinariRingFill extends StatelessWidget {
 }
 
 /// 囲みで、選択中の項目の背面を塗り潰す面（2026-11-27）。フラット・版画はアクセントカラー、ガラスは
-/// 選択色（背景にアクセントを45%で重ねた不透明な色）、チョークはチョークで塗った質感、生成りは
+/// 選択色（背景にアクセントを45%で重ねた不透明な色）、チョークはチョークで塗った質感、紙肌は
 /// へこんだ面。劇画は、箱の並びが自分で塗るので、ここでは描かない。
 class RingFill extends StatelessWidget {
   const RingFill({required this.style, this.radius = 12, super.key});
@@ -830,7 +830,7 @@ class _RingSelectedMarkerState extends State<RingSelectedMarker> {
   @override
   Widget build(BuildContext context) {
     final host = _host;
-    // 選択中の項目は、背面が塗り潰される為、文字・アイコンを塗りの反対色にする（生成りも他も同じ）。
+    // 選択中の項目は、背面が塗り潰される為、文字・アイコンを塗りの反対色にする（紙肌も他も同じ）。
     // 塗りは、項目自身の背面に置く。枠を滑らせる層（[CompositedTransformFollower]）は、項目より後に
     // 描く必要があり、項目の背面には置けない為。劇画は、箱の並びが塗る。
     final content = ringNeedsOnPrimary(widget.style)

@@ -1017,7 +1017,7 @@ class _FolderTile extends ConsumerWidget {
         ? colorScheme.onPrimary
         : colorScheme.onSurfaceVariant;
     if (uiStyle == AppUiStyle.kinari) {
-      // 生成り: 選択中は浮いた面、他はへこんだ面（2026-11-27）。
+      // 紙肌: 選択中は浮いた面、他はへこんだ面（2026-11-27）。
       final fg = selected
           ? colorScheme.onPrimary
           : colorScheme.onSurfaceVariant;
@@ -1214,7 +1214,7 @@ class _CopyableInfoRow extends ConsumerWidget {
             ],
           )
         : ref.watch(appUiStyleProvider) == AppUiStyle.kinari
-        // 生成り: へこんだ箱。
+        // 紙肌: へこんだ箱。
         ? KinariInset(
             color: colorScheme.surface,
             radius: 12,
@@ -7294,7 +7294,7 @@ class _SettingsChoiceList<T> extends ConsumerWidget {
   }
 }
 
-/// 入力欄を、枠付きの箱（版画・チョーク）か、へこんだ面（生成り）で囲むか。そのとき`TextField`は
+/// 入力欄を、枠付きの箱（版画・チョーク）か、へこんだ面（紙肌）で囲むか。そのとき`TextField`は
 /// 自分の枠・塗りを持たず、ラベルは箱の上に別の文字として置く（`BlockFieldFrame`）。
 bool _insetFieldTheme(BuildContext context) =>
     isBlockTheme(context) || isKinariTheme(context);

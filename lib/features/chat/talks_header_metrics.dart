@@ -39,7 +39,7 @@ Widget flatCircleIconButton(
   required VoidCallback onPressed,
 }) {
   final scheme = Theme.of(context).colorScheme;
-  // 生成り: 浮いた丸（明かり、細い線）。
+  // 紙肌: 浮いた丸（明かり、細い線）。
   if (isKinariTheme(context)) {
     return KinariRaisedCircle(
       color: scheme.surface,
@@ -193,7 +193,7 @@ class TalksNameChip extends ConsumerWidget {
           ),
         );
       case AppUiStyle.kinari:
-        // 生成り: トグル（`CategoryTab`）の非選択と同じ、紙のへこんだ面（2026-11-27）。
+        // 紙肌: トグル（`CategoryTab`）の非選択と同じ、紙のへこんだ面（2026-11-27）。
         // 他のデザインは、トグルと同じ箱で描いているが、ここだけ単なる面だった。
         return KinariInset(
           color: scheme.surface,

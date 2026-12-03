@@ -2530,7 +2530,7 @@ class _CursorLineAddButtonState extends ConsumerState<_CursorLineAddButton> {
           ),
         );
       case AppUiStyle.kinari:
-        // 生成り: 浮いたアクセントの丸（明かり）。
+        // 紙肌: 浮いたアクセントの丸（明かり）。
         return KinariRaisedCircle(
           color: scheme.primary,
           lineColor: scheme.onSurface,

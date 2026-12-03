@@ -33,8 +33,18 @@ class SettingsTile extends ConsumerWidget {
   final bool selected;
   final bool enabled;
 
+  static EdgeInsetsGeometry? _boxedPadding(EdgeInsetsGeometry? padding) {
+    if (padding == null) return null;
+    final resolved = padding.resolve(TextDirection.ltr);
+    if (resolved.left > 0 || resolved.right > 0) return padding;
+    return EdgeInsets.fromLTRB(16, resolved.top, 16, resolved.bottom);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // 1行が箱で囲まれるので、左右の余白が0だと文字が枠に付いてしまう。箱の外の余白を
+    // 消す目的で`EdgeInsets.zero`を渡している呼び出しが多いため、左右が0なら既定に戻す。
+    final contentPadding = _boxedPadding(this.contentPadding);
     if (ref.watch(appUiStyleProvider) == AppUiStyle.gekiga) {
       return Padding(
         padding: const EdgeInsets.only(top: 8),
@@ -55,7 +65,7 @@ class SettingsTile extends ConsumerWidget {
       );
     }
     if (ref.watch(appUiStyleProvider) == AppUiStyle.kinari) {
-      // 生成り: 1行が1つのブロック。選択中はアクセントのへこんだ面、他は紙のへこんだ面。
+      // 紙肌: 1行が1つのブロック。選択中はアクセントのへこんだ面、他は紙のへこんだ面。
       final scheme = Theme.of(context).colorScheme;
       final fg = selected ? scheme.onPrimary : scheme.onSurface;
       return Padding(

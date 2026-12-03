@@ -119,7 +119,7 @@ class CallPanelSurface extends ConsumerWidget {
         ),
         child: ClipRRect(borderRadius: radius, child: child),
       ),
-      // 生成り: へこんだ面（2026-11-27）。
+      // 紙肌: へこんだ面（2026-11-27）。
       AppUiStyle.kinari => KinariInset(
         color: theme.colorScheme.surface,
         radius: 24,

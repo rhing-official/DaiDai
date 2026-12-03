@@ -486,7 +486,7 @@ class _SegmentTile extends ConsumerWidget {
           child: Material(color: Colors.transparent, child: tappable),
         );
       case AppUiStyle.kinari:
-        // 生成り: 区画をへこませる（2026-11-27、ユーザー指示）。選択中はアクセントカラーの面が、
+        // 紙肌: 区画をへこませる（2026-11-27、ユーザー指示）。選択中はアクセントカラーの面が、
         // さらにへこんで嵌まる。
         return KinariTileFrame(
           selected: selected,

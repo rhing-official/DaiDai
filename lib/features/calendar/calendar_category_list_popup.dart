@@ -368,7 +368,7 @@ class CalendarCategoryListPopup extends ConsumerWidget {
       width: 300,
       child: Container(
         decoration: uiStyle == AppUiStyle.kinari
-            // 生成りは、へこんだ面（既読のポップアップと同じ）。
+            // 紙肌は、へこんだ面（既読のポップアップと同じ）。
             ? popupCardDecoration(context, brightness, uiStyle)
             : BoxDecoration(
                 color: background,

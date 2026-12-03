@@ -206,7 +206,7 @@ class HolidayCheckboxes extends StatelessWidget {
     return Builder(
       builder: (context) {
         final scheme = Theme.of(context).colorScheme;
-        // 生成り: 行を、へこんだ箱にする。
+        // 紙肌: 行を、へこんだ箱にする。
         if (isKinariTheme(context)) {
           return Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),

@@ -34,7 +34,7 @@ Color pickRandomAccentColor({Random? random}) {
   return tryParseHexColor(hex)!;
 }
 
-/// 端末に、アクセントカラーの保存値が1つでも残っているか（共通・UIスタイル別・生成りの旧名）。
+/// 端末に、アクセントカラーの保存値が1つでも残っているか（共通・UIスタイル別・紙肌の旧名）。
 /// 直前のアカウントの色が残っているかの判定に使う（2026-12-01）。
 bool _hasSavedAccentColor(SharedPreferences prefs) =>
     prefs.containsKey(_prefsKey) ||
@@ -58,7 +58,7 @@ Future<Color> loadInitialAccentColor({Random? random}) async {
 
 String _styleKey(AppUiStyle style) => '${_prefsKey}_${style.name}';
 
-/// 生成りの、旧名（和紙、`washi`）で保存された色（2026-11-27の改名）。
+/// 紙肌の、旧名（和紙、`washi`）で保存された色（2026-11-27の改名）。
 int? _legacyInt(SharedPreferences prefs, AppUiStyle style) =>
     style == AppUiStyle.kinari
     ? prefs.getInt('${_prefsKey}_${AppUiStyle.legacyKinariName}')

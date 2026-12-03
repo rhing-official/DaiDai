@@ -136,7 +136,7 @@ class _OwnedPackCard extends ConsumerWidget {
     final border = popupCardBorder(brightness, uiStyle);
     return Container(
       decoration: uiStyle == AppUiStyle.kinari
-          // 生成りは、へこんだ面（既読のポップアップと同じ）。
+          // 紙肌は、へこんだ面（既読のポップアップと同じ）。
           ? popupCardDecoration(context, brightness, uiStyle, radius: 12)
           : BoxDecoration(
               color: background,

@@ -41,7 +41,7 @@ void main() {
     expect(await loadInitialAccentColor(), kDefaultAccentColor);
   });
 
-  test('生成りの旧名（washi）の保存値だけが有っても、ランダムにしない', () async {
+  test('紙肌の旧名（washi）の保存値だけが有っても、ランダムにしない', () async {
     SharedPreferences.setMockInitialValues({
       'accentColorArgb32_washi': 0xFF654321,
     });

@@ -125,6 +125,35 @@ class MainActivity : FlutterFragmentActivity() {
         super.onCreate(savedInstanceState)
         onBackPressedDispatcher.addCallback(this, lockedCallBackBlocker)
         handleCallIntent(intent, deliver = false)
+        registerBgmSpikeReceiver()
+    }
+
+    // 検証用（2026-12-03、通話のBGMのAndroid版の先行検証。本実装の前に必ず削除する）。
+    // デバッグ版だけで、adbの放送から曲を流す／止める。
+    //   adb shell am broadcast -a jp.rhing.daidai.BGM_SPIKE --es cmd start --es path <ファイル>
+    //   adb shell am broadcast -a jp.rhing.daidai.BGM_SPIKE --es cmd stop|pause|resume|gain --ef gain 0.5
+    private var bgmSpikeReceiver: android.content.BroadcastReceiver? = null
+
+    private fun registerBgmSpikeReceiver() {
+        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0) return
+        val r = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: android.content.Context, intent: android.content.Intent) {
+                when (intent.getStringExtra("cmd")) {
+                    "start" -> com.cloudwebrtc.webrtc.BgmAudioSource.start(intent.getStringExtra("path") ?: return)
+                    "stop" -> com.cloudwebrtc.webrtc.BgmAudioSource.stop()
+                    "pause" -> com.cloudwebrtc.webrtc.BgmAudioSource.setPaused(true)
+                    "resume" -> com.cloudwebrtc.webrtc.BgmAudioSource.setPaused(false)
+                    "gain" -> com.cloudwebrtc.webrtc.BgmAudioSource.setGain(intent.getFloatExtra("gain", 0.5f))
+                }
+            }
+        }
+        val filter = android.content.IntentFilter("jp.rhing.daidai.BGM_SPIKE")
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(r, filter, android.content.Context.RECEIVER_EXPORTED)
+        } else {
+            registerReceiver(r, filter)
+        }
+        bgmSpikeReceiver = r
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -454,6 +483,9 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onDestroy() {
+        bgmSpikeReceiver?.let { unregisterReceiver(it) }
+        bgmSpikeReceiver = null
+        com.cloudwebrtc.webrtc.BgmAudioSource.stop()
         unregisterMicCallback()
         callActive = false
         CallForegroundService.stop(applicationContext)

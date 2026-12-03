@@ -1707,7 +1707,7 @@ class _ColumnViewState extends ConsumerState<_ColumnView> {
       ),
     );
     // 列の面は、UIスタイルに合わせる。劇画は黒い面にギザギザの太線、版画は太枠と硬い影、
-    // チョークは手描きの枠、生成りはへこんだ面、フラット・ガラスは中立の面に細い線
+    // チョークは手描きの枠、紙肌はへこんだ面、フラット・ガラスは中立の面に細い線
     // （ポップアップのカードと同じ装飾、2026-12-02）。
     // 高さの変化（カードの追加・削除・移動）は、滑らかに伸び縮みさせる。
     final box = uiStyle == AppUiStyle.gekiga
@@ -2467,7 +2467,7 @@ class _Collapsible extends StatelessWidget {
 }
 
 /// パネルの上端の「看板へ戻る」の箱。状態の箱と同じ面（UIスタイルごと。劇画は黒い面にギザギザの
-/// 太線、版画は太枠と硬い影、チョークは手描きの枠、生成りはへこんだ面、フラット・ガラスは中立の面に
+/// 太線、版画は太枠と硬い影、チョークは手描きの枠、紙肌はへこんだ面、フラット・ガラスは中立の面に
 /// 細い線）で、全幅。押すと、波紋と、手のカーソル。
 class _BackBlock extends ConsumerWidget {
   const _BackBlock({required this.label, required this.onTap});

@@ -101,7 +101,7 @@ class NavChip extends ConsumerWidget {
     final isGekiga = uiStyle == AppUiStyle.gekiga;
     final isGlass = uiStyle == AppUiStyle.glass;
     final isBlock = uiStyle == AppUiStyle.block;
-    // チョーク・生成り: チップ自体は塗らない。印・枠は、帯（[ChalkNavBar]・[KinariNavBar]）が描く。
+    // チョーク・紙肌: チップ自体は塗らない。印・枠は、帯（[ChalkNavBar]・[KinariNavBar]）が描く。
     final isChalk = uiStyle == AppUiStyle.chalk;
     final isKinari = uiStyle == AppUiStyle.kinari;
     // 「丸で囲む」の時は、帯が1本になり、チップは塗らない（印・輪は帯が描く）。
@@ -248,7 +248,7 @@ class NavChip extends ConsumerWidget {
             ),
           )
         : isKinari
-        // 生成り（分ける時）: へこんだ丸。選択中（なし）は、アクセントの印を重ねる。
+        // 紙肌（分ける時）: へこんだ丸。選択中（なし）は、アクセントの印を重ねる。
         ? CustomPaint(
             painter: KinariInsetChipPainter(
               base: colorScheme.surface,

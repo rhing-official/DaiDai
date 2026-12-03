@@ -57,7 +57,7 @@ void main() {
     }
   }
 
-  test('生成りの強さは、他より小さい離し方になる', () {
+  test('紙肌の強さは、他より小さい離し方になる', () {
     const bg = Color(0xFFEFE9DD);
     final normal = chatBubbleFill(
       background: bg,

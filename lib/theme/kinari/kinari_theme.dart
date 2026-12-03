@@ -4,7 +4,7 @@ import '../../models/dark_variant.dart';
 import '../../widgets/kinari_surface.dart';
 import '../app_theme.dart';
 
-/// 「生成り」スタイルの固定色（2026-11-26）。生成りの紙に、濃紺の線・文字。
+/// 「紙肌」スタイルの固定色（2026-11-26）。紙色の地に、濃紺の線・文字。
 class KinariColors {
   KinariColors._();
 
@@ -18,7 +18,7 @@ class KinariColors {
   static const ink = Color(0xFF1F2A5A);
 }
 
-/// 現在のテーマが生成りか（部品の出し分け用、2026-11-27）。
+/// 現在のテーマが紙肌か（部品の出し分け用、2026-11-27）。
 class KinariThemeMarker extends ThemeExtension<KinariThemeMarker> {
   const KinariThemeMarker();
 
@@ -33,7 +33,7 @@ class KinariThemeMarker extends ThemeExtension<KinariThemeMarker> {
 bool isKinariTheme(BuildContext context) =>
     Theme.of(context).extension<KinariThemeMarker>() != null;
 
-/// 生成りスタイルのThemeData。ライト/ダークによらず、紙の色に固定する。
+/// 紙肌スタイルのThemeData。ライト/ダークによらず、紙の色に固定する。
 class KinariTheme {
   KinariTheme._();
 
@@ -50,7 +50,7 @@ class KinariTheme {
     Color? background,
     Color? onAccentColor,
   }) {
-    // 標準の「アクセント上の色」（#EFEFF1、少し灰色がかった白）は、生成りの紙の上で、くすんだ
+    // 標準の「アクセント上の色」（#EFEFF1、少し灰色がかった白）は、紙肌の地の上で、くすんだ
     // クリーム色に見える。標準のままなら、純白にする（自分で選んだ色は、そのまま）。
     if (onAccentColor == const Color(0xFFEFEFF1)) {
       onAccentColor = Colors.white;

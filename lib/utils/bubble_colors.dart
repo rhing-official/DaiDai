@@ -9,7 +9,7 @@ import 'dart:ui';
 /// 呼び出し側が、塗りの明るさから決める。アクセントカラーそのままで塗らないのは、明暗
 /// 次第で文字が読めなくなるため。
 ///
-/// [strength]は、背景からの離し具合の倍率。へこんだ面で描く生成りは、小さくする。
+/// [strength]は、背景からの離し具合の倍率。へこんだ面で描く紙肌は、小さくする。
 Color chatBubbleFill({
   required Color background,
   required Color accent,

@@ -132,7 +132,7 @@ Future<T?> showTwoChoiceDialog<T>({
       return Center(
         child: Dialog(
           backgroundColor: isGlass ? Colors.transparent : null,
-          // 生成りは、テーマの、へこんだ形（既読のポップアップと同じ）に従う。
+          // 紙肌は、テーマの、へこんだ形（既読のポップアップと同じ）に従う。
           shape: uiStyle == AppUiStyle.kinari
               ? null
               : RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),

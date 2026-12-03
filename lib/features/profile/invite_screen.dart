@@ -395,7 +395,7 @@ class _Message extends ConsumerWidget {
       AppUiStyle.block ||
       AppUiStyle.chalk => BlockIconBadge(icon: icon, size: _badgeSize),
       // アクセントカラーは地として使い、アイコンは設定の「アクセント上の文字色」に従う。
-      // 生成り: アクセントの丸は、へこませる。
+      // 紙肌: アクセントの丸は、へこませる。
       AppUiStyle.kinari => KinariInset(
         color: scheme.primary,
         radius: _badgeSize / 2,
