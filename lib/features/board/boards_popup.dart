@@ -18,6 +18,7 @@ import '../../utils/board_order.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/glass/glass_dialog.dart';
+import '../../widgets/interactive_swipe_back.dart';
 import '../../widgets/pane_modal_popup.dart';
 import '../../theme/chalk/chalk_paint.dart';
 import '../../theme/gekiga/gekiga_colors.dart';
@@ -1320,8 +1321,42 @@ class _KanbanViewState extends State<_KanbanView> {
   BoardPoint _grabStart = const BoardPoint(0, 0);
   Offset _grabScroll = Offset.zero;
 
+  /// 面の左端で、さらに右へ引いた量（右スワイプの「戻る」へ中継する、2026-12-03）。寄合の
+  /// メッセージ吹き出しが、右方向のドラッグを戻るへ中継するのと同じ。面の横スクロールが右への
+  /// ドラッグを吸収する為、戻れなかった。
+  double _relayDx = 0;
+  InteractiveSwipeBackController? _relaying;
+
+  bool _onScrollNotification(ScrollNotification n) {
+    if (n.metrics.axis != Axis.horizontal) return false;
+    final swipeBack = InteractiveSwipeBackScope.maybeOf(context);
+    if (swipeBack == null) return false;
+    if (n is OverscrollNotification &&
+        n.dragDetails != null &&
+        n.overscroll < 0) {
+      // 左端（先頭）で、右へ引いている。
+      _relayDx -= n.overscroll;
+      _relaying = swipeBack;
+      swipeBack.syncFromExternalDrag(context, _relayDx);
+    } else if (_relaying != null &&
+        n is ScrollUpdateNotification &&
+        n.dragDetails != null) {
+      // 中継中に、左へ戻した分だけ、引いた量を減らす。
+      _relayDx = (_relayDx - (n.scrollDelta ?? 0)).clamp(0.0, double.infinity);
+      swipeBack.syncFromExternalDrag(context, _relayDx);
+    } else if (_relaying != null && n is ScrollEndNotification) {
+      final relaying = _relaying!;
+      _relaying = null;
+      _relayDx = 0;
+      relaying.endExternalDrag(context, n.dragDetails?.primaryVelocity);
+    }
+    return false;
+  }
+
   @override
   void dispose() {
+    _relaying?.abandonExternalDrag();
+    _relaying = null;
     _horizontal.dispose();
     _vertical.dispose();
     super.dispose();
@@ -1434,58 +1469,63 @@ class _KanbanViewState extends State<_KanbanView> {
           viewportWidth: constraints.maxWidth,
           viewportHeight: constraints.maxHeight,
         );
+        // 左端で右へ引いた分を、戻るへ中継する為、端で止まる物理にする（端で跳ね返る物理では、
+        // 端を越えた通知が来ない）。
         final physics = _draggingId == null
-            ? null
+            ? const ClampingScrollPhysics()
             : const NeverScrollableScrollPhysics();
         // マウスのドラッグでも、面を動かせるようにする（標準はタッチだけ）。縦のホイールは縦、
         // Shift＋ホイール・トラックパッドの横スワイプは横へ動く。
         return Listener(
           onPointerSignal: _onWheel,
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(context).copyWith(
-              dragDevices: {
-                ...ScrollConfiguration.of(context).dragDevices,
-                PointerDeviceKind.mouse,
-              },
-            ),
-            child: SingleChildScrollView(
-              controller: _vertical,
-              physics: physics,
+          child: NotificationListener<ScrollNotification>(
+            onNotification: _onScrollNotification,
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context).copyWith(
+                dragDevices: {
+                  ...ScrollConfiguration.of(context).dragDevices,
+                  PointerDeviceKind.mouse,
+                },
+              ),
               child: SingleChildScrollView(
-                controller: _horizontal,
-                scrollDirection: Axis.horizontal,
+                controller: _vertical,
                 physics: physics,
-                child: SizedBox(
-                  width: size.width,
-                  height: size.height,
-                  child: Stack(
-                    children: [
-                      for (final column in columns)
-                        // 列のidで見分ける。掴んだ箱を最前面（最後）へ並べ替えるので、鍵が無いと、
-                        // 並べ替えで、位置が同じ番号の別の箱へ、掴んでいる操作（ポインタ）の
-                        // 受け手が入れ替わり、別の箱が動いていた。
-                        Positioned(
-                          key: ValueKey('board-column-${column.id}'),
-                          left: positions[column.id]!.x,
-                          top: positions[column.id]!.y,
-                          child: _ColumnView(
-                            column: column,
-                            cards: grouped[column.id] ?? const [],
-                            canManage: widget.canManage,
-                            s: widget.s,
-                            onOpenCard: widget.onOpenCard,
-                            onAddCard: () => widget.onAddCard(column.id),
-                            onMove: (card, index) =>
-                                widget.onMove(card, column.id, index),
-                            onAction: (action) =>
-                                widget.onColumnAction(column, action),
-                            onDragStart: () => _dragStart(column.id),
-                            onDragUpdate: (d) => _dragUpdate(column.id, d),
-                            onDragEnd: () => _dragEnd(column.id),
-                            onDragCancel: _dragCancel,
+                child: SingleChildScrollView(
+                  controller: _horizontal,
+                  scrollDirection: Axis.horizontal,
+                  physics: physics,
+                  child: SizedBox(
+                    width: size.width,
+                    height: size.height,
+                    child: Stack(
+                      children: [
+                        for (final column in columns)
+                          // 列のidで見分ける。掴んだ箱を最前面（最後）へ並べ替えるので、鍵が無いと、
+                          // 並べ替えで、位置が同じ番号の別の箱へ、掴んでいる操作（ポインタ）の
+                          // 受け手が入れ替わり、別の箱が動いていた。
+                          Positioned(
+                            key: ValueKey('board-column-${column.id}'),
+                            left: positions[column.id]!.x,
+                            top: positions[column.id]!.y,
+                            child: _ColumnView(
+                              column: column,
+                              cards: grouped[column.id] ?? const [],
+                              canManage: widget.canManage,
+                              s: widget.s,
+                              onOpenCard: widget.onOpenCard,
+                              onAddCard: () => widget.onAddCard(column.id),
+                              onMove: (card, index) =>
+                                  widget.onMove(card, column.id, index),
+                              onAction: (action) =>
+                                  widget.onColumnAction(column, action),
+                              onDragStart: () => _dragStart(column.id),
+                              onDragUpdate: (d) => _dragUpdate(column.id, d),
+                              onDragEnd: () => _dragEnd(column.id),
+                              onDragCancel: _dragCancel,
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),

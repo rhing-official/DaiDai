@@ -6,6 +6,7 @@ import '../../providers/selection_motion_provider.dart';
 import '../../widgets/ring_list_scope.dart';
 import '../../widgets/pick_zone.dart';
 import '../../widgets/press_drag_menu.dart';
+import '../../theme/backdrop_base.dart';
 import '../../theme/block/block_theme.dart';
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
@@ -968,7 +969,11 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
             enableEdgeStroke: false,
             child: Material(color: Colors.transparent, child: paneContent),
           )
-        : Material(color: colorScheme.surface, child: paneContent);
+        : Material(
+            // 背景の粒子が出ている間は透明にして、ブロックの周りの余白にも粒子を見せる。
+            color: Theme.of(context).paneFillColor,
+            child: paneContent,
+          );
   }
 }
 

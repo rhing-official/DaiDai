@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/profile_card.dart';
 import '../theme/block/block_theme.dart';
 import '../theme/chalk/chalk_theme.dart';
+import '../theme/gekiga/gekiga_colors.dart';
 import '../utils/avatar_backdrop.dart';
 import 'focal_image.dart';
 
@@ -18,6 +19,8 @@ class FocalCircleAvatar extends StatelessWidget {
     this.focal,
     this.radius = 20,
     this.blockFrame = false,
+    this.gekigaFrameColor,
+    this.gekigaInverted = false,
     super.key,
   });
 
@@ -31,6 +34,15 @@ class FocalCircleAvatar extends StatelessWidget {
   /// （語らい一覧など、呼び出し側が版画に揃えたい所だけ指定する）。
   final bool blockFrame;
 
+  /// 非nullなら、劇画の時の枠の色。版画と同じ太さの四角の枠で描く。違いは、角を尖らせる事、枠の色を
+  /// この色にする事と、硬い影を付けない事（影は版画だけの例外）。下地は劇画の黒（呼び出し側は、
+  /// 劇画の時だけ渡す）。
+  final Color? gekigaFrameColor;
+
+  /// 劇画で、選択中（白地）の時にtrue。画像が未設定のアイコンは、下地と人型の色を反転する
+  /// （黒地に白い人型から、白地に黒い人型へ、2026-12-03、ユーザー指示）。画像が有る時は変えない。
+  final bool gekigaInverted;
+
   @override
   Widget build(BuildContext context) {
     final url = this.url;
@@ -38,31 +50,42 @@ class FocalCircleAvatar extends StatelessWidget {
     final backdrop = url != null
         ? avatarBackdropColor(context, focal)
         : Colors.transparent;
-    if (blockFrame && isBlockTheme(context) && !isChalkTheme(context)) {
+    final gekigaFrame = gekigaFrameColor;
+    if (gekigaFrame != null ||
+        (blockFrame && isBlockTheme(context) && !isChalkTheme(context))) {
       final theme = Theme.of(context);
       final size = radius * 2;
-      final inner = BorderRadius.circular(
-        BlockTheme.radius - BlockTheme.borderWidth,
-      );
+      // 劇画は、角を尖らせる（2026-12-03、ユーザー指示）。
+      final inner = gekigaFrame != null
+          ? BorderRadius.zero
+          : BorderRadius.circular(BlockTheme.radius - BlockTheme.borderWidth);
       return Container(
         width: size,
         height: size,
         decoration: BoxDecoration(
           // 透過部分に影（アクセントカラー）が透けないよう外観の面色を敷く。
-          color: theme.colorScheme.surface,
-          borderRadius: BorderRadius.circular(BlockTheme.radius),
+          color: gekigaFrame != null
+              ? (url == null && gekigaInverted
+                    ? GekigaColors.onPanel
+                    : GekigaColors.panel)
+              : theme.colorScheme.surface,
+          borderRadius: gekigaFrame != null
+              ? BorderRadius.zero
+              : BorderRadius.circular(BlockTheme.radius),
           border: Border.all(
-            color: BlockTheme.lineColor(theme.brightness),
+            color: gekigaFrame ?? BlockTheme.lineColor(theme.brightness),
             width: BlockTheme.borderWidth,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: theme.brightness == Brightness.dark
-                  ? theme.colorScheme.primary
-                  : BlockTheme.lightLine,
-              offset: const Offset(2, 2),
-            ),
-          ],
+          boxShadow: gekigaFrame != null
+              ? null
+              : [
+                  BoxShadow(
+                    color: theme.brightness == Brightness.dark
+                        ? theme.colorScheme.primary
+                        : BlockTheme.lightLine,
+                    offset: const Offset(2, 2),
+                  ),
+                ],
         ),
         child: ClipRRect(
           borderRadius: inner,
@@ -74,7 +97,13 @@ class FocalCircleAvatar extends StatelessWidget {
                       : Image.network(url, fit: BoxFit.cover))
                 : Center(
                     child: IconTheme(
-                      data: IconThemeData(color: foregroundColor),
+                      data: IconThemeData(
+                        color: gekigaFrame == null
+                            ? foregroundColor
+                            : (gekigaInverted
+                                  ? GekigaColors.panel
+                                  : GekigaColors.onPanel),
+                      ),
                       child: fallback,
                     ),
                   ),

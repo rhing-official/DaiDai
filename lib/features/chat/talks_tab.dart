@@ -16,6 +16,7 @@ import 'package:flutter/foundation.dart'
     show ValueListenable, kDebugMode, visibleForTesting;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import '../../theme/backdrop_base.dart';
 import '../../theme/block/block_theme.dart';
 import '../../theme/chalk/chalk_paint.dart';
 import '../../theme/chalk/chalk_theme.dart';
@@ -1797,10 +1798,8 @@ class _TalksTabState extends ConsumerState<TalksTab>
     );
   }
 
-  Future<void> _showPublicPlazaBrowser() => showPublicPlazaBrowser(
-    context,
-    currentUser: widget.currentUser,
-  );
+  Future<void> _showPublicPlazaBrowser() =>
+      showPublicPlazaBrowser(context, currentUser: widget.currentUser);
 
   Future<void> _showAddMenu() async {
     final strings = ref.read(appStringsProvider);
@@ -3020,7 +3019,8 @@ class _TalksTabState extends ConsumerState<TalksTab>
     }
 
     return Material(
-      color: Theme.of(context).colorScheme.surface,
+      // 背景の粒子が出ている間は透明にして、ブロックの周りの余白にも粒子を見せる。
+      color: Theme.of(context).paneFillColor,
       child: Column(
         children: [
           Padding(
@@ -5046,6 +5046,7 @@ class _DirectMessageIconTile extends ConsumerWidget {
     final iconUrl = otherUser?.effectiveIconFor(dm.dmId)?.url;
     final iconFocal = otherUser?.effectiveIconFocalFor(dm.dmId);
     final isGlass = ref.watch(appUiStyleProvider) == AppUiStyle.glass;
+    final isGekigaStyle = ref.watch(appUiStyleProvider) == AppUiStyle.gekiga;
     final colorScheme = Theme.of(context).colorScheme;
     return _ConversationIconTile(
       conversationId: dm.dmId,
@@ -5061,6 +5062,11 @@ class _DirectMessageIconTile extends ConsumerWidget {
             )
           : FocalCircleAvatar(
               blockFrame: true,
+              // 劇画は、版画と同じ太さの、角が尖った四角の枠（影は無し）。選択中は白地なので、枠は黒。
+              gekigaFrameColor: isGekigaStyle
+                  ? (selected ? GekigaColors.panel : GekigaColors.onPanel)
+                  : null,
+              gekigaInverted: selected,
               url: iconUrl,
               focal: iconFocal,
               foregroundColor: colorScheme.onSurfaceVariant,
@@ -5112,6 +5118,7 @@ class _GroupIconTile extends ConsumerWidget {
   Widget _buildTile(BuildContext context, WidgetRef ref) {
     final iconUrl = group.profileCard?.iconUrl;
     final isGlass = ref.watch(appUiStyleProvider) == AppUiStyle.glass;
+    final isGekigaStyle = ref.watch(appUiStyleProvider) == AppUiStyle.gekiga;
     final colorScheme = Theme.of(context).colorScheme;
     return _ConversationIconTile(
       conversationId: group.groupId,
@@ -5127,6 +5134,11 @@ class _GroupIconTile extends ConsumerWidget {
             )
           : FocalCircleAvatar(
               blockFrame: true,
+              // 劇画は、版画と同じ太さの、角が尖った四角の枠（影は無し）。選択中は白地なので、枠は黒。
+              gekigaFrameColor: isGekigaStyle
+                  ? (selected ? GekigaColors.panel : GekigaColors.onPanel)
+                  : null,
+              gekigaInverted: selected,
               url: iconUrl,
               focal: group.profileCard?.iconFocal,
               foregroundColor: colorScheme.onSurfaceVariant,
@@ -5435,14 +5447,22 @@ class _ConversationIconTile extends ConsumerWidget {
               seeds: [conversationId.hashCode],
               selectedFlags: [selected],
               children: [
-                InkWell(
-                  onTap: onTap,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 8,
-                      horizontal: 4,
+                // 箱は、列の幅いっぱいに広げる。広げないと、箱の大きさが中身（名前の長さ）で
+                // タイルごとに変わり、文字が枠からはみ出す（2026-12-03、ユーザー指示。他の
+                // デザインの箱は、列の幅いっぱい）。
+                SizedBox(
+                  width: double.infinity,
+                  child: InkWell(
+                    onTap: onTap,
+                    child: Padding(
+                      // 箱の太い枠と、アイコンの枠が被らないよう、他のデザインより内側へ寄せる
+                      // （2026-12-03、ユーザー指示）。
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 14,
+                        horizontal: 10,
+                      ),
+                      child: faceContent,
                     ),
-                    child: faceContent,
                   ),
                 ),
               ],
@@ -6950,6 +6970,10 @@ class _DmDetailWithRoomsState extends ConsumerState<_DmDetailWithRooms> {
               bool instant = false,
             }) {
               markRoomRead(targetRoomId);
+              // 広場と同じ理由（2026-12-03）。
+              ref
+                  .read(lastOpenedRoomProvider.notifier)
+                  .setLastRoom(ViewedDm(dm.dmId), targetRoomId);
               ref
                   .read(goRouterProvider)
                   .push(
@@ -7021,7 +7045,10 @@ class _DmDetailWithRoomsState extends ConsumerState<_DmDetailWithRooms> {
               ],
               selectedBoardId: activeBoardId,
               onSelectBoard: widget.roomListOnly
-                  ? (b) => openBoardFullscreen(b.boardId)
+                  ? (b) {
+                      setState(() => _selectedBoardId = b.boardId);
+                      openBoardFullscreen(b.boardId);
+                    }
                   : (b) {
                       if (b.boardId == activeBoardId) {
                         widget.onExpandTap?.call();
@@ -7033,7 +7060,10 @@ class _DmDetailWithRoomsState extends ConsumerState<_DmDetailWithRooms> {
                       });
                     },
               onSelectRoom: widget.roomListOnly
-                  ? (room) => openRoomFullscreen(room.roomId, room.name)
+                  ? (room) {
+                      setState(() => _selectedBoardId = null);
+                      openRoomFullscreen(room.roomId, room.name);
+                    }
                   : (room) {
                       if (activeBoardId == null &&
                           room.roomId == highlightRoomId) {
@@ -7091,6 +7121,9 @@ class _DmDetailWithRoomsState extends ConsumerState<_DmDetailWithRooms> {
               // 直接フルスクリーン遷移させている為、通常は到達しない防御的な
               // フォールバック。
               if (!dm.roomsEnabled) return const _EmptyDetailPlaceholder();
+              // 談論が選択中の間は、左スワイプで開く寄合のプレビューを出さない（ハイライトが談論に
+              // あるのに、寄合が開いてしまう為、2026-12-03）。
+              if (activeBoardId != null) return roomListPane;
               // 寄合一覧上で左スワイプすると、現在ハイライトされている
               // （＝色が付いている）寄合を指の動きに追従しながら開く
               // （2026-09-11追加、2026-09-14にインタラクティブ化。
@@ -7464,6 +7497,11 @@ class _GroupDetailWithRoomsState extends ConsumerState<_GroupDetailWithRooms> {
                   bool instant = false,
                 }) {
                   markRoomRead(targetRoomId);
+                  // 一覧の選択（最後に開いた寄合）を、開く瞬間に移す。画面の作成を待つと、一覧へ
+                  // 戻った時に選択が動いて見える（2026-12-03）。
+                  ref
+                      .read(lastOpenedRoomProvider.notifier)
+                      .setLastRoom(ViewedGroup(group.groupId), targetRoomId);
                   ref
                       .read(goRouterProvider)
                       .push(
@@ -7509,20 +7547,17 @@ class _GroupDetailWithRoomsState extends ConsumerState<_GroupDetailWithRooms> {
                     ? _selectedNoticeId
                     : null;
                 void openNoticeFullscreen(String noticeId) {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (routeContext) => Scaffold(
-                        body: SafeArea(
-                          child: NoticePaneHost(
-                            noticeId: noticeId,
-                            group: group,
-                            currentUser: currentUser,
-                            onGone: () => Navigator.of(routeContext).maybePop(),
-                          ),
+                  // 談論・寄合と同じく、専用のルートで開く（右スワイプで戻る、2026-12-03）。
+                  ref
+                      .read(goRouterProvider)
+                      .push(
+                        '/chat/notice',
+                        extra: NoticeArgs(
+                          currentUser: currentUser,
+                          group: group,
+                          noticeId: noticeId,
                         ),
-                      ),
-                    ),
-                  );
+                      );
                 }
 
                 void openBoardFullscreen(String boardId) {
@@ -7594,7 +7629,15 @@ class _GroupDetailWithRoomsState extends ConsumerState<_GroupDetailWithRooms> {
                   ],
                   selectedNoticeId: activeNoticeId,
                   onSelectNotice: widget.roomListOnly
-                      ? (n) => openNoticeFullscreen(n.noticeId)
+                      ? (n) {
+                          // 開く瞬間に、一覧の選択を移しておく（戻った時に動いて見えない
+                          // ように、2026-12-03）。
+                          setState(() {
+                            _selectedBoardId = null;
+                            _selectedNoticeId = n.noticeId;
+                          });
+                          openNoticeFullscreen(n.noticeId);
+                        }
                       : (n) {
                           if (n.noticeId == activeNoticeId) {
                             widget.onExpandTap?.call();
@@ -7622,7 +7665,13 @@ class _GroupDetailWithRoomsState extends ConsumerState<_GroupDetailWithRooms> {
                   ],
                   selectedBoardId: activeBoardId,
                   onSelectBoard: widget.roomListOnly
-                      ? (b) => openBoardFullscreen(b.boardId)
+                      ? (b) {
+                          setState(() {
+                            _selectedNoticeId = null;
+                            _selectedBoardId = b.boardId;
+                          });
+                          openBoardFullscreen(b.boardId);
+                        }
                       : (b) {
                           if (b.boardId == activeBoardId) {
                             widget.onExpandTap?.call();
@@ -7637,7 +7686,13 @@ class _GroupDetailWithRoomsState extends ConsumerState<_GroupDetailWithRooms> {
                           });
                         },
                   onSelectRoom: widget.roomListOnly
-                      ? (room) => openRoomFullscreen(room.roomId, room.name)
+                      ? (room) {
+                          setState(() {
+                            _selectedBoardId = null;
+                            _selectedNoticeId = null;
+                          });
+                          openRoomFullscreen(room.roomId, room.name);
+                        }
                       : (room) {
                           if (activeBoardId == null &&
                               activeNoticeId == null &&
@@ -7686,6 +7741,10 @@ class _GroupDetailWithRoomsState extends ConsumerState<_GroupDetailWithRooms> {
                           );
                           if (id == null || !mounted) return;
                           if (widget.roomListOnly) {
+                            setState(() {
+                              _selectedBoardId = null;
+                              _selectedNoticeId = id;
+                            });
                             openNoticeFullscreen(id);
                           } else {
                             setState(() {
@@ -7705,7 +7764,13 @@ class _GroupDetailWithRoomsState extends ConsumerState<_GroupDetailWithRooms> {
                           canManage: true,
                           allMemberIds: group.memberIds,
                           onCreated: widget.roomListOnly
-                              ? openBoardFullscreen
+                              ? (id) {
+                                  setState(() {
+                                    _selectedNoticeId = null;
+                                    _selectedBoardId = id;
+                                  });
+                                  openBoardFullscreen(id);
+                                }
                               : (id) => setState(() => _selectedBoardId = id),
                         )
                       : null,
@@ -7759,6 +7824,11 @@ class _GroupDetailWithRoomsState extends ConsumerState<_GroupDetailWithRooms> {
                   // フォールバック。
                   if (!group.roomsEnabled)
                     return const _EmptyDetailPlaceholder();
+                  // 談論・お触れが選択中の間は、左スワイプで開く寄合のプレビューを出さない
+                  // （[_DmDetailWithRooms]と同じ理由、2026-12-03）。
+                  if (activeBoardId != null || activeNoticeId != null) {
+                    return roomListPane;
+                  }
                   // [_DmDetailWithRooms]と同じ理由（2026-09-11追加、2026-09-14に
                   // インタラクティブ化）。
                   return _SwipeToOpenRoomPreview(
@@ -8348,8 +8418,9 @@ class _LeftSlotClipper extends CustomClipper<Rect> {
   bool shouldReclip(covariant _LeftSlotClipper old) => old.width != width;
 }
 
-/// アイコン列の会話アイコンの枠（2026-11-27）。劇画は白黒の輪、チョークはチョークの輪、紙肌は
-/// へこんだ輪。他のスタイルは、アバターそのまま（版画・ガラスは、アバター自身が枠を持つ）。
+/// アイコン列の会話アイコンの枠（2026-11-27）。チョークはチョークの輪、紙肌はへこんだ輪。他の
+/// スタイルは、アバターそのまま（劇画・版画・ガラスは、アバター自身が枠を持つ。劇画は2026-12-03に、
+/// 版画と同じ作りへ揃えた）。
 Widget _railAvatarFrame(
   BuildContext context,
   AppUiStyle style, {
@@ -8362,17 +8433,6 @@ Widget _railAvatarFrame(
     child: FittedBox(child: SizedBox(width: 40, height: 40, child: child)),
   );
   switch (style) {
-    case AppUiStyle.gekiga:
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: selected ? GekigaColors.panel : GekigaColors.onPanel,
-            width: 2.5,
-          ),
-        ),
-        child: inner(),
-      );
     case AppUiStyle.chalk:
       return DecoratedBox(
         decoration: ShapeDecoration(
@@ -8385,6 +8445,7 @@ Widget _railAvatarFrame(
       );
     case AppUiStyle.kinari:
       return KinariInset(color: scheme.surface, radius: 20, child: inner());
+    case AppUiStyle.gekiga:
     case AppUiStyle.flat:
     case AppUiStyle.glass:
     case AppUiStyle.block:

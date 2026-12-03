@@ -135,7 +135,8 @@ class GroupMemberListPopup extends ConsumerWidget {
     final publicStrings = ref.read(publicPlazaStringsProvider);
     final strings = ref.read(appStringsProvider);
     final isGlass = ref.read(appUiStyleProvider) == AppUiStyle.glass;
-    final name = member.effectiveNicknameFor(group.groupId)?.text ??
+    final name =
+        member.effectiveNicknameFor(group.groupId)?.text ??
         '@${member.rhingSeed}';
     final confirmed = await showAppDialog<bool>(
       context: context,
@@ -670,7 +671,6 @@ class _MemberTile extends ConsumerWidget {
   }
 }
 
-
 /// 再参加を禁じた人の一覧（長だけが見られる）。1人も居なければ何も出さない。
 class _BannedSection extends ConsumerWidget {
   const _BannedSection({required this.group});
@@ -681,7 +681,9 @@ class _BannedSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = ref.watch(publicPlazaStringsProvider);
     return StreamBuilder<List<String>>(
-      stream: ref.read(groupRepositoryProvider).watchBannedUserIds(group.groupId),
+      stream: ref
+          .read(groupRepositoryProvider)
+          .watchBannedUserIds(group.groupId),
       builder: (context, snapshot) {
         final ids = snapshot.data ?? const <String>[];
         if (ids.isEmpty) return const SizedBox.shrink();

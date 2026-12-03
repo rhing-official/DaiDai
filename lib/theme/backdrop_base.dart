@@ -24,3 +24,12 @@ extension OpaqueScaffoldColor on ThemeData {
   Color get opaqueScaffoldBackground =>
       extension<BackdropBase>()?.color ?? scaffoldBackgroundColor;
 }
+
+/// ペイン全体（アイコンの列・寄合一覧など、ブロックを並べる面）の塗りの色。背景の層（粒子・意匠・
+/// チョークの粉）が有って画面の塗りが透明な間は、ブロックの周りの余白にも背景が見えるよう、透明にする。
+/// 層が無ければ、従来どおり面の色（`colorScheme.surface`）。ブロック自身の塗りは、各部品が別に持つので、
+/// 透けない（2026-12-03）。
+extension PaneFillColor on ThemeData {
+  Color get paneFillColor =>
+      scaffoldBackgroundColor.a < 1 ? Colors.transparent : colorScheme.surface;
+}

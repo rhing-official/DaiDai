@@ -254,16 +254,14 @@ class _PlazaTile extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
-          Text(
-            detail,
-            style: TextStyle(color: colorScheme.onSurfaceVariant),
-          ),
+          Text(detail, style: TextStyle(color: colorScheme.onSurfaceVariant)),
         ],
       ),
       trailing: IconButton(
         tooltip: '',
         icon: const Icon(Icons.flag_outlined),
-        onPressed: () => showReportDialog(context, ReportGroupTarget(plaza.groupId)),
+        onPressed: () =>
+            showReportDialog(context, ReportGroupTarget(plaza.groupId)),
       ),
       onTap: onTap,
     );

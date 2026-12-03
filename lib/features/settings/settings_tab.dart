@@ -2671,7 +2671,7 @@ class _ApplicationPage extends ConsumerWidget {
       storageId: 'application',
       // 劇画は、アクセントカラー（背景色）を、横に3列並ぶ時の真ん中の列の最上部に置く
       // （2026-11-27、ユーザー指示）。左は外観を除く先頭の2つ、中央は背景色から3つ、残りは右。
-      columnSplit: isGekiga ? (showNavChips ? [2, 3, 3] : [2, 3, 2]) : null,
+      columnSplit: isGekiga ? (showNavChips ? [2, 3, 4] : [2, 3, 3]) : null,
       // 縦画面（1列）では、劇画の背景を最上部に置く。並びは、UI、画面遷移、背景の順なので、
       // 背景は3番目（番号2）。
       singleColumnFirst: isGekiga ? 2 : null,
@@ -2700,6 +2700,10 @@ class _ApplicationPage extends ConsumerWidget {
         // 画面遷移はUIの直下に置く（2026-11-06）。
         (weight: 300, child: SlideTransitionFolder(strings: strings)),
         (weight: 330, child: AccentColorFolder(strings: strings)),
+        // 背景の粒子のオン/オフは、メニューチップの項目とは別に、独立した区画に置く
+        // （2026-12-03、ユーザー指示。メニューチップの区画に埋もれて見つからず、管理画面の
+        // 設定にはメニューチップの区画が無く出なかった）。
+        (weight: 90, child: _BackgroundParticlesSwitch(strings: strings)),
         if (!isGekiga) (weight: 280, child: const _TextColorFolder()),
         (weight: 230, child: TextSizeFolder(strings: strings)),
         (
@@ -2722,8 +2726,6 @@ class _ApplicationPage extends ConsumerWidget {
                 NavChipLayoutFolder(strings: strings),
                 const Divider(height: 24),
                 _SlidePickSwitch(strings: strings),
-                const Divider(height: 24),
-                _BackgroundParticlesSwitch(strings: strings),
               ],
             ),
           ),

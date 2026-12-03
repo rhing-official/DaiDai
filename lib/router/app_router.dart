@@ -13,6 +13,7 @@ import '../features/call/active_call_session.dart';
 import '../features/call/call_screen.dart';
 import '../features/call/group_call_screen.dart';
 import '../features/board/board_screen.dart';
+import '../features/notice/notice_screen.dart';
 import '../features/chat/chat_panes.dart';
 import '../features/chat/join_group_screen.dart';
 import '../features/chat/notification_chat_opener.dart';
@@ -126,6 +127,18 @@ class BoardArgs {
   final String boardId;
   final bool canManage;
   final List<String> allMemberIds;
+}
+
+/// お触れの全画面（`/chat/notice`、狭い画面、2026-12-03）。
+class NoticeArgs {
+  const NoticeArgs({
+    required this.currentUser,
+    required this.group,
+    required this.noticeId,
+  });
+  final AppUser currentUser;
+  final Group group;
+  final String noticeId;
 }
 
 class CallArgs {
@@ -357,6 +370,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
   DmChatArgs? lastDmArgs;
   GroupChatArgs? lastGroupArgs;
   BoardArgs? lastBoardArgs;
+  NoticeArgs? lastNoticeArgs;
   router = GoRouter(
     initialLocation: '/',
     observers: [BackStackObserver(backStack)],
@@ -384,6 +398,11 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       if (path == '/chat/board' &&
           state.extra == null &&
           lastBoardArgs == null) {
+        return '/';
+      }
+      if (path == '/chat/notice' &&
+          state.extra == null &&
+          lastNoticeArgs == null) {
         return '/';
       }
       return null;
@@ -462,6 +481,31 @@ final goRouterProvider = Provider<GoRouter>((ref) {
                   consumeBack: backStack.closeTopLayer,
                   transition: buildPopSlideTransition,
                 );
+        },
+      ),
+      GoRoute(
+        // お触れの全画面（2026-12-03）。談論・寄合と同じく右からスライドして入り、右スワイプで戻る。
+        path: '/chat/notice',
+        onExit: (context, state) => !backStack.closeTopLayer(),
+        pageBuilder: (context, state) {
+          final args = (state.extra as NoticeArgs?) ?? lastNoticeArgs;
+          if (args == null) {
+            return slideDetailPage(
+              state,
+              const SizedBox.shrink(),
+              consumeBack: backStack.closeTopLayer,
+            );
+          }
+          lastNoticeArgs = args;
+          return slideDetailPage(
+            state,
+            NoticeScreen(
+              noticeId: args.noticeId,
+              group: args.group,
+              currentUser: args.currentUser,
+            ),
+            consumeBack: backStack.closeTopLayer,
+          );
         },
       ),
       GoRoute(

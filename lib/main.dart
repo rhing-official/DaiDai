@@ -574,8 +574,10 @@ class DaiDaiApp extends ConsumerWidget {
       if (!hasBackdropLayer) return t;
       final keepBase =
           particles && packImage == null && uiStyle != AppUiStyle.chalk;
+      // 完全な透明（黒の透明）ではなく、本来の色のまま透明度だけ0にする。テーマの切り替えは
+      // 色を補間するので、黒の透明だと、粒子を切り替える間に背景が暗く変わる（2026-12-03）。
       return t.copyWith(
-        scaffoldBackgroundColor: Colors.transparent,
+        scaffoldBackgroundColor: t.scaffoldBackgroundColor.withValues(alpha: 0),
         extensions: [
           ...t.extensions.values,
           if (keepBase) BackdropBase(t.scaffoldBackgroundColor),
@@ -672,8 +674,10 @@ class DaiDaiApp extends ConsumerWidget {
                               ),
                             ],
                           )
-                        else if (particles)
+                        else
                           // 画面の塗りを透明にした分の、本来の背景色（テーマの画面の塗り）を敷く。
+                          // 粒子を切った後も敷いたままにする。切った瞬間に下地が消えると、画面の塗りが
+                          // 不透明へ戻るまでの間（テーマの切り替えの補間）、背景の色が変わって見える。
                           ColoredBox(
                             color: Theme.of(context).opaqueScaffoldBackground,
                           ),
