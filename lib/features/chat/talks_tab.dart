@@ -2154,37 +2154,44 @@ class _TalksTabState extends ConsumerState<TalksTab>
                             ? _NoHorizontalOverscroll(
                                 child: NotificationListener<ScrollNotification>(
                                   onNotification: _onCategoryScroll,
-                                  child: PageView(
-                                    // 横スワイプで一対⇄広場を切り替える。速度しきい値
-                                    // 判定の自前ジェスチャー（`SwipeBackDetector`）だと
-                                    // 片方向だけジェスチャーアリーナで負けて反応しない
-                                    // ことがあった為、双方向のページ送りが実績豊富な
-                                    // `PageView`に置き換えた（2026-08-09変更、
-                                    // 2026-08-06時点では速度しきい値の条件式自体を
-                                    // 両方向常時有効にする修正をしていたが、それでも
-                                    // 一対→広場方向が反応しない場合が残っていた）。
-                                    controller: _categoryPageController,
-                                    // 一対・広場の端でそれ以上横に動かない
-                                    // ようにする（2026-11-23追加、iOS/macOSの
-                                    // 既定のバウンス＝ゴムのような跳ね返りを止める）。
-                                    physics: const ClampingScrollPhysics(),
-                                    onPageChanged: _handleCategoryPageChanged,
-                                    children: [
-                                      _buildDirectMessages(
-                                        dmSnapshot,
-                                        directMessages,
-                                        incomingRequests,
-                                        outgoingRequests,
-                                        prefsById,
-                                        blockedIds,
-                                      ),
-                                      _buildGroups(
-                                        groupSnapshot,
-                                        groups,
-                                        prefsById,
-                                        pendingGroupRequests,
-                                      ),
-                                    ],
+                                  // 一対・広場の端から更に引くと、隣のタブへ移る。
+                                  child: Listener(
+                                    onPointerDown: _listPointerDown,
+                                    onPointerMove: _listPointerMove,
+                                    onPointerUp: _listPointerEnd,
+                                    onPointerCancel: _listPointerEnd,
+                                    child: PageView(
+                                      // 横スワイプで一対⇄広場を切り替える。速度しきい値
+                                      // 判定の自前ジェスチャー（`SwipeBackDetector`）だと
+                                      // 片方向だけジェスチャーアリーナで負けて反応しない
+                                      // ことがあった為、双方向のページ送りが実績豊富な
+                                      // `PageView`に置き換えた（2026-08-09変更、
+                                      // 2026-08-06時点では速度しきい値の条件式自体を
+                                      // 両方向常時有効にする修正をしていたが、それでも
+                                      // 一対→広場方向が反応しない場合が残っていた）。
+                                      controller: _categoryPageController,
+                                      // 一対・広場の端でそれ以上横に動かない
+                                      // ようにする（2026-11-23追加、iOS/macOSの
+                                      // 既定のバウンス＝ゴムのような跳ね返りを止める）。
+                                      physics: const ClampingScrollPhysics(),
+                                      onPageChanged: _handleCategoryPageChanged,
+                                      children: [
+                                        _buildDirectMessages(
+                                          dmSnapshot,
+                                          directMessages,
+                                          incomingRequests,
+                                          outgoingRequests,
+                                          prefsById,
+                                          blockedIds,
+                                        ),
+                                        _buildGroups(
+                                          groupSnapshot,
+                                          groups,
+                                          prefsById,
+                                          pendingGroupRequests,
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               )
@@ -2868,9 +2875,12 @@ class _TalksTabState extends ConsumerState<TalksTab>
             itemCount: 2,
             slidePosition: _categorySlidePos,
             selectedIndex: _category == _TalksCategory.dm ? 0 : 1,
-            child: Builder(
-              builder: (context) {
-                final width = gekigaTabWidth();
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                // 列の幅より文字が広い時は、箱の幅を列に収め、文字を縮める。
+                final width = constraints.hasBoundedWidth
+                    ? math.min(gekigaTabWidth(), constraints.maxWidth)
+                    : gekigaTabWidth();
                 return GekigaJointedTileList(
                   axis: Axis.vertical,
                   seeds: [vocab.dm.hashCode, vocab.plaza.hashCode],
@@ -3058,87 +3068,158 @@ class _TalksTabState extends ConsumerState<TalksTab>
           ),
           const Divider(height: 1),
           Expanded(
-            child: showSearchResults
-                ? TalksSearchResultsView(
-                    sections: computeTalksSearchSections(
-                      query: searchQuery,
-                      directMessages: directMessages,
-                      groups: groups,
-                      blockedIds: blockedIds,
-                      currentUserId: widget.currentUser.userId,
-                      dmLabelResolver: (dm) {
-                        final otherUser = ref
-                            .watch(
-                              watchedUserProvider(
-                                dm.otherUserId(widget.currentUser.userId),
-                              ),
-                            )
-                            .value;
-                        return dmSearchLabel(
-                          otherUser,
-                          dm,
-                          widget.currentUser.userId,
-                          aliases: ref.watch(myContactAliasesProvider).value,
-                        );
-                      },
-                      messageMatches: _messageMatches,
-                    ),
-                    dmSectionLabel: vocab.dm,
-                    groupSectionLabel: vocab.plaza,
-                    messageSectionLabel: strings.talksSearchSectionMessages,
-                    noResultsLabel: strings.talksSearchNoResults,
-                    isGekiga: isGekiga,
-                    padding: EdgeInsets.zero,
-                    // 112px幅のアイコン列には絞り込みチップが収まらない。
-                    showFilter: false,
-                    dmSelected: (dm) => _selectedDm?.dmId == dm.dmId,
-                    groupSelected: (g) => _selectedGroup?.groupId == g.groupId,
-                    dmTileBuilder: (context, dm) => _DirectMessageIconTile(
-                      currentUser: widget.currentUser,
-                      dm: dm,
-                      unreadCount: prefsById[dm.dmId]?.unreadCount ?? 0,
-                      pinned: prefsById[dm.dmId]?.pinned ?? false,
-                      muted: prefsById[dm.dmId]?.notificationsMuted ?? false,
-                      selected: _selectedDm?.dmId == dm.dmId,
-                      onTap: () => _openDirectMessage(dm),
-                    ),
-                    groupTileBuilder: (context, group) => _GroupIconTile(
-                      currentUserId: widget.currentUser.userId,
-                      group: group,
-                      unreadCount: prefsById[group.groupId]?.unreadCount ?? 0,
-                      pinned: prefsById[group.groupId]?.pinned ?? false,
-                      muted:
-                          prefsById[group.groupId]?.notificationsMuted ?? false,
-                      selected: _selectedGroup?.groupId == group.groupId,
-                      onTap: () => _openGroup(group),
-                    ),
-                    messageTileBuilder: (context, hit) => MessageSearchHitTile(
-                      currentUser: widget.currentUser,
-                      hit: hit,
-                      compact: true,
-                      onTap: () => _openMessageSearchHit(hit),
-                    ),
-                  )
-                : _NoHorizontalOverscroll(
-                    child: NotificationListener<ScrollNotification>(
-                      onNotification: _onCategoryScroll,
-                      child: PageView(
-                        controller: _categoryPageController,
-                        // 上の通常レイアウトと同じく、端での跳ね返りを止める
-                        // （2026-11-23追加）。
-                        physics: const ClampingScrollPhysics(),
-                        onPageChanged: _handleCategoryPageChanged,
-                        children: [
-                          buildCategoryTiles(_TalksCategory.dm),
-                          buildCategoryTiles(_TalksCategory.group),
-                        ],
-                      ),
-                    ),
-                  ),
+            child: LayoutBuilder(
+              builder: (context, railBox) {
+                return showSearchResults
+                    ? TalksSearchResultsView(
+                        sections: computeTalksSearchSections(
+                          query: searchQuery,
+                          directMessages: directMessages,
+                          groups: groups,
+                          blockedIds: blockedIds,
+                          currentUserId: widget.currentUser.userId,
+                          dmLabelResolver: (dm) {
+                            final otherUser = ref
+                                .watch(
+                                  watchedUserProvider(
+                                    dm.otherUserId(widget.currentUser.userId),
+                                  ),
+                                )
+                                .value;
+                            return dmSearchLabel(
+                              otherUser,
+                              dm,
+                              widget.currentUser.userId,
+                              aliases: ref
+                                  .watch(myContactAliasesProvider)
+                                  .value,
+                            );
+                          },
+                          messageMatches: _messageMatches,
+                        ),
+                        dmSectionLabel: vocab.dm,
+                        groupSectionLabel: vocab.plaza,
+                        messageSectionLabel: strings.talksSearchSectionMessages,
+                        noResultsLabel: strings.talksSearchNoResults,
+                        isGekiga: isGekiga,
+                        padding: EdgeInsets.zero,
+                        // 112px幅のアイコン列には絞り込みチップが収まらない。
+                        showFilter: false,
+                        dmSelected: (dm) => _selectedDm?.dmId == dm.dmId,
+                        groupSelected: (g) =>
+                            _selectedGroup?.groupId == g.groupId,
+                        dmTileBuilder: (context, dm) => _DirectMessageIconTile(
+                          currentUser: widget.currentUser,
+                          dm: dm,
+                          unreadCount: prefsById[dm.dmId]?.unreadCount ?? 0,
+                          pinned: prefsById[dm.dmId]?.pinned ?? false,
+                          muted:
+                              prefsById[dm.dmId]?.notificationsMuted ?? false,
+                          selected: _selectedDm?.dmId == dm.dmId,
+                          onTap: () => _openDirectMessage(dm),
+                        ),
+                        groupTileBuilder: (context, group) => _GroupIconTile(
+                          currentUserId: widget.currentUser.userId,
+                          group: group,
+                          unreadCount:
+                              prefsById[group.groupId]?.unreadCount ?? 0,
+                          pinned: prefsById[group.groupId]?.pinned ?? false,
+                          muted:
+                              prefsById[group.groupId]?.notificationsMuted ??
+                              false,
+                          selected: _selectedGroup?.groupId == group.groupId,
+                          onTap: () => _openGroup(group),
+                        ),
+                        messageTileBuilder: (context, hit) =>
+                            MessageSearchHitTile(
+                              currentUser: widget.currentUser,
+                              hit: hit,
+                              compact: true,
+                              onTap: () => _openMessageSearchHit(hit),
+                            ),
+                      )
+                    : _NoHorizontalOverscroll(
+                        child: NotificationListener<ScrollNotification>(
+                          onNotification: _onCategoryScroll,
+                          child: PageView(
+                            controller: _categoryPageController,
+                            // 上の通常レイアウトと同じく、端での跳ね返りを止める
+                            // （2026-11-23追加）。
+                            physics: const ClampingScrollPhysics(),
+                            onPageChanged: _handleCategoryPageChanged,
+                            children: [
+                              buildCategoryTiles(_TalksCategory.dm),
+                              buildCategoryTiles(_TalksCategory.group),
+                            ],
+                          ),
+                        ),
+                      );
+              },
+            ),
           ),
         ],
       ),
     );
+  }
+
+  // ---- 語らい一覧（アイコンのみ）から隣のホームのタブへ（2026-12-03） ----
+  // 一対・広場のページ送り（`PageView`）の端から更に引いた時だけ、ホームのタブ切り替えへ
+  // 指に追従して伝える。ページ送りの通知（はみ出し）に頼らず、生のポインタで見る。
+  // `Listener`は他のジェスチャーの判定に参加しないので、ページ送り・縦スクロールの邪魔をしない。
+  int? _listPointer;
+  Offset _listTotal = Offset.zero;
+  _TalksCategory _listStartCategory = _TalksCategory.dm;
+
+  /// 0=未判定、1=タブ切り替えとして伝えている、2=対象外（ページ送り等）。
+  int _listMode = 0;
+  VelocityTracker? _listVelocity;
+
+  void _listPointerDown(PointerDownEvent e) {
+    if (_listPointer != null) return;
+    _listPointer = e.pointer;
+    _listTotal = Offset.zero;
+    _listStartCategory = _category;
+    _listMode = 0;
+    _listVelocity = VelocityTracker.withKind(e.kind)
+      ..addPosition(e.timeStamp, e.position);
+  }
+
+  void _listPointerMove(PointerMoveEvent e) {
+    if (e.pointer != _listPointer) return;
+    _listVelocity?.addPosition(e.timeStamp, e.position);
+    if (_listMode == 2) return;
+    final drag = ref.read(homeTabDragControllerProvider);
+    if (_listMode == 1) {
+      drag.onDelta?.call(e.delta.dx);
+      return;
+    }
+    _listTotal += e.delta;
+    if (_listTotal.distance < kTouchSlop) return;
+    final horizontal = _listTotal.dx.abs() > _listTotal.dy.abs() * 1.5;
+    // 広場から左へ（次のタブ）、又は一対から右へ（前のタブ）の時だけ。それ以外は、一対⇄広場のページ送り。
+    final atEdge = _listStartCategory == _TalksCategory.group
+        ? _listTotal.dx < 0
+        : _listTotal.dx > 0;
+    if (!horizontal || !atEdge) {
+      // 縦に動いた、又はページ送りの向き。以後は伝えない。
+      _listMode = 2;
+      return;
+    }
+    _listMode = 1;
+    drag.onDelta?.call(_listTotal.dx);
+  }
+
+  void _listPointerEnd(PointerEvent e) {
+    if (e.pointer != _listPointer) return;
+    _listPointer = null;
+    if (_listMode == 1) {
+      final velocity = e is PointerUpEvent
+          ? (_listVelocity?.getVelocity().pixelsPerSecond.dx ?? 0)
+          : 0.0;
+      ref.read(homeTabDragControllerProvider).onEnd?.call(velocity);
+    }
+    _listMode = 0;
+    _listVelocity = null;
   }
 
   Widget _buildDirectMessages(
@@ -4011,14 +4092,19 @@ class CategoryTab extends ConsumerWidget {
             // 幅が文字より広い時（縦に並べて同じ幅に揃えた時）は、文字を中央に置く。
             child: Align(
               heightFactor: 1,
-              child: Text(
-                '$label $count',
-                style: TextStyle(
-                  color: fg,
-                  fontSize: 16,
-                  // 選択中も、同じ太さ（2026-11-27）。同梱のフォントは標準の太さだけで、太字は合成の為、選択中だけ
-                  // 太字にすると、環境によって、見た目と幅が非選択と食い違った。選択は、箱の色で表す。
-                  fontWeight: FontWeight.normal,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '$label $count',
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TextStyle(
+                    color: fg,
+                    fontSize: 16,
+                    // 選択中も、同じ太さ（2026-11-27）。同梱のフォントは標準の太さだけで、太字は合成の為、選択中だけ
+                    // 太字にすると、環境によって、見た目と幅が非選択と食い違った。選択は、箱の色で表す。
+                    fontWeight: FontWeight.normal,
+                  ),
                 ),
               ),
             ),

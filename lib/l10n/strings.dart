@@ -1238,6 +1238,7 @@ class Strings {
     required this.createGroupNameLabel,
     required this.createGroupNameRequiredError,
     required this.createGroupMultiRoomTitle,
+    required this.customEmojiInsertButton,
     required this.createGroupMultiRoomSubtitle,
     required this.createGroupNextButton,
     required this.createGroupMemberStepTitle,
@@ -3006,6 +3007,7 @@ class Strings {
   final String createGroupNameLabel;
   final String createGroupNameRequiredError;
   final String createGroupMultiRoomTitle;
+  final String customEmojiInsertButton;
   final String createGroupMultiRoomSubtitle;
   final String createGroupNextButton;
   final String createGroupMemberStepTitle;
@@ -4530,6 +4532,7 @@ class Strings {
     createGroupNameLabel: '広場の名前',
     createGroupNameRequiredError: '広場の名前を入力して下さい',
     createGroupMultiRoomTitle: '寄合を複数作成する',
+    customEmojiInsertButton: '入力欄に入れる',
     createGroupMultiRoomSubtitle:
         'オフの場合、寄合は1つだけになりサイドバーは出ません。設定は全てハンバーガーメニューから行えます（後から複数に切り替え可能）',
     createGroupNextButton: '次へ',
@@ -6192,6 +6195,7 @@ class Strings {
     createGroupNameLabel: 'Plaza name',
     createGroupNameRequiredError: 'Enter a plaza name',
     createGroupMultiRoomTitle: 'Create multiple text channels',
+    customEmojiInsertButton: 'Add to message box',
     createGroupMultiRoomSubtitle:
         'When off, the plaza has just one text channel and no sidebar. All settings are in the hamburger menu (you can switch to multiple later).',
     createGroupNextButton: 'Next',

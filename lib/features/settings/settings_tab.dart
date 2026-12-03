@@ -1131,6 +1131,14 @@ class _NarrowSettingsPage extends StatelessWidget {
   }
 }
 
+/// 見出し・説明文の余白。劇画は、項目の箱が左端から始まるので、文字も左端に寄せる。
+EdgeInsets _textPad(BuildContext context, double top, double bottom) {
+  final gekiga =
+      ProviderScope.containerOf(context).read(appUiStyleProvider) ==
+      AppUiStyle.gekiga;
+  return EdgeInsets.fromLTRB(gekiga ? 0 : 16, top, 16, bottom);
+}
+
 /// セクションの見出し。劇画スタイル時は黒地白文字のラベルチップにする
 /// （2026-07-30、appUiStyleProviderを見るためConsumerWidget化。2026-08-05、
 /// 見た目部分は`profile_tab.dart`の蔵・工房の見出しにも使う共通ウィジェット
@@ -1143,7 +1151,7 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+      padding: _textPad(context, 16, 4),
       child: GekigaSectionHeader(title),
     );
   }
@@ -2686,7 +2694,7 @@ class _ApplicationPage extends ConsumerWidget {
             children: [
               _SectionHeader(strings.settingsSubUI),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                padding: _textPad(context, 0, 8),
                 child: Text(
                   strings.settingsUIDescription,
                   style: Theme.of(context).textTheme.bodyMedium,
@@ -2965,11 +2973,11 @@ class TextSizeFolder extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          padding: _textPad(context, 16, 8),
           child: GekigaSectionHeader(strings.settingsTextSizeTitle),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          padding: _textPad(context, 0, 8),
           child: Text(
             strings.settingsTextSizeSubtitle,
             style: Theme.of(context).textTheme.bodySmall,
@@ -3011,7 +3019,7 @@ class AppearanceFolder extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          padding: _textPad(context, 16, 8),
           child: GekigaSectionHeader(strings.settingsAppearance),
         ),
         // 劇画UI選択中は外観（ライト/ダーク/端末に合わせる）を変更不可にする
@@ -3019,7 +3027,7 @@ class AppearanceFolder extends ConsumerWidget {
         // 返す設計の為、この設定を変えても効果が無い（2026-08-04追加）。
         if (appearanceLocked)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            padding: _textPad(context, 0, 4),
             child: Text(
               strings.settingsAppearanceGekigaLockedHint,
               style: TextStyle(
@@ -3867,11 +3875,11 @@ class _TextColorFolder extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+          padding: _textPad(context, 16, 4),
           child: GekigaSectionHeader(strings.settingsTextColorTitle),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+          padding: _textPad(context, 0, 4),
           child: Text(
             strings.settingsTextColorDescription,
             style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor),
@@ -4322,7 +4330,7 @@ class _LanguageFolder extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          padding: _textPad(context, 16, 8),
           child: GekigaSectionHeader(strings.settingsDisplayLanguage),
         ),
         Padding(
@@ -4544,7 +4552,7 @@ class _UiStyleFolderState extends ConsumerState<UiStyleFolder> {
         list,
         if (packState.suspended)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            padding: _textPad(context, 4, 8),
             child: Text(
               strings.settingsThemePackSuspendedNotice,
               style: theme.textTheme.bodySmall,
@@ -4552,7 +4560,7 @@ class _UiStyleFolderState extends ConsumerState<UiStyleFolder> {
           )
         else if (packState.fallbackReason != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            padding: _textPad(context, 4, 8),
             child: Text(
               strings.settingsThemePackFallbackTemplate(
                 packState.fallbackReason!,
@@ -4817,7 +4825,7 @@ class ChatLayoutFolder extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          padding: _textPad(context, 0, 8),
           child: GekigaSectionHeader(strings.settingsChatLayoutTitle),
         ),
         control,
@@ -4905,7 +4913,7 @@ class SlideTransitionFolder extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          padding: _textPad(context, 16, 8),
           child: GekigaSectionHeader(strings.settingsSlideTransitionTitle),
         ),
         control,
@@ -5003,11 +5011,11 @@ class TalksListLayoutFolder extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          padding: _textPad(context, 0, 8),
           child: GekigaSectionHeader(strings.settingsTalksListLayoutTitle),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          padding: _textPad(context, 0, 8),
           child: Text(
             strings.settingsTalksListLayoutNote,
             style: Theme.of(context).textTheme.bodyMedium,
@@ -5367,7 +5375,7 @@ class NavChipLayoutFolder extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          padding: _textPad(context, 0, 8),
           child: Text(
             strings.settingsNavChipsDescription,
             style: Theme.of(context).textTheme.bodyMedium,
@@ -5377,7 +5385,7 @@ class NavChipLayoutFolder extends ConsumerWidget {
         // （2026-11-06。揃えは端末ごとの保存で、その端末の向きが分かれば足りる）。
         if (MediaQuery.sizeOf(context).width >= kNavChipWideBreakpoint) ...[
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            padding: _textPad(context, 0, 8),
             child: GekigaSectionHeader(
               strings.settingsNavChipsAlignmentWideTitle,
             ),
@@ -5385,7 +5393,7 @@ class NavChipLayoutFolder extends ConsumerWidget {
           wideAlignmentControl,
         ] else ...[
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            padding: _textPad(context, 0, 8),
             child: GekigaSectionHeader(
               strings.settingsNavChipsAlignmentNarrowTitle,
             ),
@@ -5395,21 +5403,21 @@ class NavChipLayoutFolder extends ConsumerWidget {
         // この揃えは、設定・身だしなみの項目一覧の位置にも使う（2026-11-23。
         // 広い画面は縦の位置、狭い画面は横の位置＋ブロックの幅に同期する）。
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+          padding: _textPad(context, 4, 0),
           child: Text(
             strings.settingsNavChipsAlignmentSyncNote,
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          padding: _textPad(context, 16, 8),
           child: GekigaSectionHeader(strings.settingsNavChipsOrderTitle),
         ),
         orderControl,
         // 行のトグルの説明。
         if (yokochoTabAvailable(MediaQuery.sizeOf(context)))
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            padding: _textPad(context, 4, 0),
             child: Text(
               strings.settingsNavChipsYokochoSubtitle,
               style: Theme.of(context).textTheme.bodySmall,
@@ -5417,7 +5425,7 @@ class NavChipLayoutFolder extends ConsumerWidget {
           ),
         if (narrow)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            padding: _textPad(context, 4, 0),
             child: Text(
               strings.settingsNavChipsAccountSubtitle,
               style: Theme.of(context).textTheme.bodySmall,
@@ -5429,7 +5437,7 @@ class NavChipLayoutFolder extends ConsumerWidget {
         // 変更したため、専用の設定は狭い画面限定に戻した。
         if (MediaQuery.sizeOf(context).width < kNavChipWideBreakpoint) ...[
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            padding: _textPad(context, 16, 8),
             child: GekigaSectionHeader(
               strings.settingsCategoryListVerticalTitle,
             ),
@@ -5598,7 +5606,7 @@ class TimeFormatFolder extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          padding: _textPad(context, 16, 8),
           child: GekigaSectionHeader(strings.settingsTimeFormat),
         ),
         Padding(
@@ -5702,7 +5710,7 @@ class _PasscodeLockFolderState extends ConsumerState<_PasscodeLockFolder> {
       children: [
         if (widget.showHeader)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            padding: _textPad(context, 16, 8),
             child: GekigaSectionHeader(strings.settingsPasscodeLockToggleLabel),
           ),
         if (_loading)
@@ -5728,7 +5736,7 @@ class _PasscodeLockFolderState extends ConsumerState<_PasscodeLockFolder> {
           // 説明文は、切り替え・パスコードを変更・生体認証の各ブロックよりも下に置く
           // （2026-11-09、ユーザー指示）。
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            padding: _textPad(context, 8, 8),
             child: Text(
               strings.settingsPasscodeLockDescription,
               style: Theme.of(context).textTheme.bodyMedium,
@@ -5820,7 +5828,7 @@ class _CalendarSettingsFolder extends ConsumerWidget {
     final holidayNotifier = ref.read(holidaySettingsProvider.notifier);
 
     Widget label(String text) => Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      padding: _textPad(context, 12, 8),
       child: GekigaSectionHeader(text),
     );
 
@@ -6140,7 +6148,7 @@ class SendKeyFolder extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+          padding: _textPad(context, 16, 4),
           child: GekigaSectionHeader(strings.settingsSendKeyTitle),
         ),
         control,
@@ -6219,7 +6227,7 @@ class _StickerSendModeFolder extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+          padding: _textPad(context, 16, 4),
           child: GekigaSectionHeader(strings.settingsStickerSendModeTitle),
         ),
         control,
@@ -6903,7 +6911,7 @@ class _AdjustWidthButton extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            padding: _textPad(context, 8, 4),
             child: GekigaSectionHeader(strings.settingsIconSplitAdjustTitle),
           ),
           Padding(
@@ -6997,11 +7005,11 @@ class _RoomListSwipeSetting extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          padding: _textPad(context, 16, 8),
           child: GekigaSectionHeader(strings.settingsRoomListSwipeTitle),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          padding: _textPad(context, 0, 8),
           child: Text(
             strings.settingsRoomListSwipeNote,
             style: Theme.of(context).textTheme.bodyMedium,
@@ -7202,7 +7210,7 @@ class _SelectionMotionChoice extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          padding: _textPad(context, 12, 4),
           child: Text(
             strings.settingsWaterMotionTitle,
             style: Theme.of(context).textTheme.bodyMedium,

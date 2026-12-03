@@ -625,6 +625,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           label: titles[i],
           selected: _selectedIndex == i,
           popped: _isDragging && _poppedIndexes.contains(i),
+          slideActive: _isDragging,
           vertical: isWide,
           onTap: () => setState(() => _setSelectedIndex(i)),
           liquid: true,

@@ -104,6 +104,8 @@ class ChalkTheme {
         shape: shape(),
       ),
       dialogTheme: DialogThemeData(
+        // 他のデザインと同じ最大幅。指定が無く、既定の560まで横に広がっていた。
+        constraints: const BoxConstraints(maxWidth: 400),
         backgroundColor: palette.surface,
         elevation: 0,
         shadowColor: Colors.transparent,

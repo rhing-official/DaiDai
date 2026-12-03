@@ -1486,6 +1486,7 @@ final Strings _stringsFr = Strings._(
   createGroupNameLabel: 'Nom de la place',
   createGroupNameRequiredError: 'Saisissez un nom de place',
   createGroupMultiRoomTitle: 'Créer plusieurs salons textuels',
+  customEmojiInsertButton: 'Ajouter au message',
   createGroupMultiRoomSubtitle:
       'Lorsque cette option est désactivée, la place n’a qu’un seul salon textuel et pas de barre latérale. Tous les réglages se trouvent dans le menu hamburger (vous pourrez passer à plusieurs salons plus tard).',
   createGroupNextButton: 'Suivant',

@@ -385,6 +385,10 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
     );
   }
 
+  /// 寄合の名前。収まらない時は、標準の折り返しで最大3行まで出し、超えたら省略記号にする。
+  Widget _roomNameText(String name) =>
+      Text(name, maxLines: 3, overflow: TextOverflow.ellipsis);
+
   @override
   Widget build(BuildContext context) {
     final strings = ref.watch(appStringsProvider);
@@ -532,7 +536,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
           leading: leadingFor(
             color: isSelected ? GekigaColors.panel : GekigaColors.onPanel,
           ),
-          title: Text(room.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+          title: _roomNameText(room.name),
           trailing: trailingOf(
             room,
             isSelected ? GekigaColors.panel : GekigaColors.onPanel,
@@ -550,7 +554,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
             borderRadius: BorderRadius.circular(12),
           ),
           leading: tagIcon,
-          title: Text(room.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+          title: _roomNameText(room.name),
           trailing: trailingOf(
             room,
             Theme.of(tileContext).colorScheme.onSurface,
@@ -582,11 +586,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
                 iconColor: colorScheme.onSurfaceVariant,
                 textColor: colorScheme.onSurfaceVariant,
                 leading: tagIcon,
-                title: Text(
-                  room.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                title: _roomNameText(room.name),
                 trailing: trailingOf(room, colorScheme.onSurfaceVariant),
                 onTap: () => selectItem(room),
               ),
@@ -612,11 +612,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
                 iconColor: fg,
                 textColor: fg,
                 leading: tagIcon,
-                title: Text(
-                  room.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                title: _roomNameText(room.name),
                 trailing: trailingOf(room, fg),
                 onTap: () => selectItem(room),
               ),
@@ -636,11 +632,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
               iconColor: fg,
               textColor: fg,
               leading: tagIcon,
-              title: Text(
-                room.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+              title: _roomNameText(room.name),
               trailing: trailingOf(room, fg),
               onTap: () => selectItem(room),
             ),
@@ -669,11 +661,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
             selected: isSelected,
             selectedColor: colorScheme.onPrimary,
             leading: tagIcon,
-            title: Text(
-              room.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+            title: _roomNameText(room.name),
             trailing: trailingOf(
               room,
               isSelected ? colorScheme.onPrimary : colorScheme.onSurface,

@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../models/group_emoji.dart';
 import '../utils/link_detection.dart';
+import '../models/standard_emoji.dart';
 import 'custom_emoji_image.dart';
 
 /// 絵文字（カラーの絵文字として描かれるもの）1つ。ZWJ・肌の色・旗・キーキャップの並びも1つにまとめる。
@@ -71,8 +72,9 @@ List<InlineSpan> emojiSpans(String text, TextStyle? style) {
 List<InlineSpan> textSpansWithCustomEmojis(
   String text,
   TextStyle? style,
-  Map<String, String> customEmojis,
-) {
+  Map<String, String> customEmojis, {
+  void Function(String name, String path)? onTapCustomEmoji,
+}) {
   if (customEmojis.isEmpty) return emojiSpans(text, style);
   final lower = {
     for (final e in customEmojis.entries) e.key.toLowerCase(): e.value,
@@ -86,10 +88,20 @@ List<InlineSpan> textSpansWithCustomEmojis(
     if (m.start > last) {
       spans.addAll(emojiSpans(text.substring(last, m.start), style));
     }
+    final image = CustomEmojiImage(path: path, size: size);
+    final name = m.group(1)!;
     spans.add(
       WidgetSpan(
         alignment: PlaceholderAlignment.middle,
-        child: CustomEmojiImage(path: path, size: size),
+        // タップでポップアップを開く（広場のカスタム絵文字だけ。同梱の標準の絵文字は何もしない、
+        // 2026-12-03）。
+        child: onTapCustomEmoji == null || isBuiltinEmojiPath(path)
+            ? image
+            : GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onTapCustomEmoji(name, path),
+                child: image,
+              ),
       ),
     );
     last = m.end;
@@ -120,6 +132,7 @@ List<InlineSpan> buildLinkifiedSpans({
   Map<String, (Color background, Color color)> mentionLabelHighlights =
       const {},
   Map<String, String> customEmojis = const {},
+  void Function(String name, String path)? onTapCustomEmoji,
 }) {
   final matches = urlPattern.allMatches(text);
   List<InlineSpan> plain(String segment) => _splitMentions(
@@ -131,6 +144,7 @@ List<InlineSpan> buildLinkifiedSpans({
     labelColors: mentionLabelColors,
     highlights: mentionLabelHighlights,
     customEmojis: customEmojis,
+    onTapCustomEmoji: onTapCustomEmoji,
   );
   if (matches.isEmpty) {
     return plain(text);
@@ -172,16 +186,27 @@ List<InlineSpan> _splitMentions(
   required Map<String, Color?> labelColors,
   required Map<String, (Color background, Color color)> highlights,
   Map<String, String> customEmojis = const {},
+  void Function(String name, String path)? onTapCustomEmoji,
 }) {
   if (labels.isEmpty) {
-    return textSpansWithCustomEmojis(segment, style, customEmojis);
+    return textSpansWithCustomEmojis(
+      segment,
+      style,
+      customEmojis,
+      onTapCustomEmoji: onTapCustomEmoji,
+    );
   }
   // 「@新」と「@新田」のように前方が重なる場合に長い方を優先する。
   final sorted = [...labels]..sort((a, b) => b.length.compareTo(a.length));
   final pattern = RegExp(sorted.map(RegExp.escape).join('|'));
   final matches = pattern.allMatches(segment);
   if (matches.isEmpty) {
-    return textSpansWithCustomEmojis(segment, style, customEmojis);
+    return textSpansWithCustomEmojis(
+      segment,
+      style,
+      customEmojis,
+      onTapCustomEmoji: onTapCustomEmoji,
+    );
   }
 
   final mentionStyle = (style ?? const TextStyle()).copyWith(
@@ -198,6 +223,7 @@ List<InlineSpan> _splitMentions(
           segment.substring(last, m.start),
           style,
           customEmojis,
+          onTapCustomEmoji: onTapCustomEmoji,
         ),
       );
     }
@@ -224,7 +250,12 @@ List<InlineSpan> _splitMentions(
   }
   if (last < segment.length) {
     spans.addAll(
-      textSpansWithCustomEmojis(segment.substring(last), style, customEmojis),
+      textSpansWithCustomEmojis(
+        segment.substring(last),
+        style,
+        customEmojis,
+        onTapCustomEmoji: onTapCustomEmoji,
+      ),
     );
   }
   return spans;
@@ -247,6 +278,7 @@ class LinkifiedText extends StatefulWidget {
     this.mentionLabelColors = const {},
     this.mentionLabelHighlights = const {},
     this.customEmojis = const {},
+    this.onTapCustomEmoji,
     super.key,
   });
 
@@ -270,6 +302,9 @@ class LinkifiedText extends StatefulWidget {
 
   /// 本文の`:名前:`を画像にする絵文字（名前→Storageのパス、2026-12-01）。
   final Map<String, String> customEmojis;
+
+  /// 広場のカスタム絵文字をタップした時（名前・パス、2026-12-03）。nullならタップ無し。
+  final void Function(String name, String path)? onTapCustomEmoji;
 
   @override
   State<LinkifiedText> createState() => _LinkifiedTextState();
@@ -330,6 +365,7 @@ class _LinkifiedTextState extends State<LinkifiedText> {
       mentionLabelColors: widget.mentionLabelColors,
       mentionLabelHighlights: widget.mentionLabelHighlights,
       customEmojis: widget.customEmojis,
+      onTapCustomEmoji: widget.onTapCustomEmoji,
     );
 
     return Text.rich(TextSpan(style: widget.style, children: spans));

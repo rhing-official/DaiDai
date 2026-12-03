@@ -103,6 +103,20 @@ Future<void> showGroupSettingsDialog(
 /// 持たない為、[showGroupSettingsDialog]を`_GroupMenuButton`からも呼べる
 /// ようにしている（2026-09-02、モバイルで複数寄合時に広場設定へ到達出来ない
 /// 不具合の修正）。
+/// 公開の切り替えの、サーバーの反映待ちの間の見た目（広場のid→切り替え先）。
+/// サーバーの関数を呼んで一覧の更新を待つと、スイッチが遅れて動くため、確定の直後に先に動かす。
+final ValueNotifier<Map<String, bool>> _publicPending = ValueNotifier({});
+
+void _setPublicPending(String groupId, bool? value) {
+  final next = Map<String, bool>.of(_publicPending.value);
+  if (value == null) {
+    next.remove(groupId);
+  } else {
+    next[groupId] = value;
+  }
+  _publicPending.value = next;
+}
+
 class GroupSettingsPopup extends ConsumerWidget {
   const GroupSettingsPopup({
     required this.currentUser,
@@ -278,6 +292,7 @@ class GroupSettingsPopup extends ConsumerWidget {
       ),
     );
     if (confirmed != true) return;
+    _setPublicPending(group.groupId, makePublic);
     try {
       await ref
           .read(groupRepositoryProvider)
@@ -287,6 +302,8 @@ class GroupSettingsPopup extends ConsumerWidget {
             language: makePublic ? language : null,
           );
     } catch (e) {
+      // 失敗したら、スイッチを元に戻す。
+      _setPublicPending(group.groupId, null);
       if (!context.mounted) return;
       // サーバーが返す理由（説明文が無い等）をそのまま見せる。
       final message = e is AppFunctionsException && e.message != null
@@ -523,11 +540,23 @@ class GroupSettingsPopup extends ConsumerWidget {
       ),
       // 公開の広場（2026-12-02）。切り替えられるのは長だけ。
       if (liveGroup.ownerId == userId)
-        AppSwitchListTile(
-          value: liveGroup.isPublic,
-          title: Text(publicStrings.settingsTitle(plazaVocab.publicPlaza)),
-          subtitle: Text(publicStrings.settingsSubtitle),
-          onChanged: (value) => _togglePublic(context, ref, value),
+        ValueListenableBuilder<Map<String, bool>>(
+          valueListenable: _publicPending,
+          builder: (context, pending, _) {
+            final target = pending[liveGroup.groupId];
+            if (target != null && target == liveGroup.isPublic) {
+              // サーバーの値が追いついたら、先取りの値を捨てる。
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => _setPublicPending(liveGroup.groupId, null),
+              );
+            }
+            return AppSwitchListTile(
+              value: target ?? liveGroup.isPublic,
+              title: Text(publicStrings.settingsTitle(plazaVocab.publicPlaza)),
+              subtitle: Text(publicStrings.settingsSubtitle),
+              onChanged: (value) => _togglePublic(context, ref, value),
+            );
+          },
         ),
       AppSwitchListTile(
         value: muted,

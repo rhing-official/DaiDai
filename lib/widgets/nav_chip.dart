@@ -64,6 +64,7 @@ class NavChip extends ConsumerWidget {
     required this.label,
     required this.selected,
     required this.popped,
+    this.slideActive = false,
     required this.vertical,
     required this.onTap,
     this.liquid = false,
@@ -81,6 +82,10 @@ class NavChip extends ConsumerWidget {
 
   /// なぞっている間、選択中のこのチップを帯からはみ出させて強調するか。
   final bool popped;
+
+  /// 帯を押したまま滑らせている間はtrue（2026-12-03）。縮むエフェクトを、押したチップではなく、
+  /// 指が乗っているチップ（[popped]）へ移す。
+  final bool slideActive;
 
   /// チップが縦並び（広い画面のサイドバー）か。飛び出す方向の判定に使う
   /// （横並びなら上、縦並びなら右に飛び出す）。
@@ -402,7 +407,10 @@ class NavChip extends ConsumerWidget {
         duration: const Duration(milliseconds: 150),
         curve: Curves.easeOut,
         // 押した時に少し沈み、離すと弾んで戻る（2026-11-05）。
-        child: PressableScale(child: chip),
+        child: PressableScale(
+          pressedOverride: slideActive ? popped : null,
+          child: chip,
+        ),
       ),
     );
   }
@@ -553,6 +561,7 @@ class _ChipNavShellState extends State<ChipNavShell> {
             label: widget.labels[i],
             selected: widget.selectedIndex == i,
             popped: _isDragging && _poppedIndexes.contains(i),
+            slideActive: _isDragging,
             vertical: isWide,
             onTap: () => widget.onSelected(i),
             liquid: true,

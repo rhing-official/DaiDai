@@ -130,6 +130,7 @@ import '../../widgets/glass/glass_surface.dart';
 import '../../widgets/interactive_swipe_back.dart';
 import '../../widgets/link_preview_card.dart';
 import '../../widgets/linkified_editing_controller.dart';
+import 'custom_emoji_popup.dart';
 import '../../widgets/custom_emoji_image.dart';
 import '../../widgets/linkified_text.dart';
 import '../../widgets/media_viewer_screen.dart';
@@ -1104,6 +1105,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     _textController.value = TextEditingValue(
       text: text.replaceRange(start, end, insert),
       selection: TextSelection.collapsed(offset: start + insert.length),
+    );
+  }
+
+  /// メッセージ内の広場のカスタム絵文字をタップした時のポップアップ（2026-12-03）。「入力欄に入れる」
+  /// は、送信できる語らいで、この広場に有る絵文字の時だけ出す。
+  void _openCustomEmoji(String name, String path) {
+    final lower = name.toLowerCase();
+    final known = widget.customEmojis.keys.any((k) => k.toLowerCase() == lower);
+    showCustomEmojiPopup(
+      context,
+      name: name,
+      path: path,
+      onInsert: widget.onSend != null && known
+          ? () => _insertEmoji(name)
+          : null,
     );
   }
 
@@ -4369,6 +4385,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                               onUnsend: widget.onUnsendMessage,
                               onSetReaction: widget.onSetReaction,
                               customEmojis: widget.customEmojis,
+                              onTapCustomEmoji: _openCustomEmoji,
                               onAddToAlbum:
                                   widget.conversationId != null &&
                                       widget.roomId != null
@@ -5804,6 +5821,7 @@ class _PinnedMessageCard extends StatelessWidget {
 class _MessageRow extends ConsumerWidget {
   const _MessageRow({
     this.customEmojis = const {},
+    this.onTapCustomEmoji,
     required this.message,
     required this.isMe,
     required this.currentUserId,
@@ -5996,6 +6014,9 @@ class _MessageRow extends ConsumerWidget {
 
   /// この広場の絵文字（名前→パス）。リアクションの絵文字ピッカーと表示に使う（2026-12-02）。
   final Map<String, String> customEmojis;
+
+  /// 本文の広場のカスタム絵文字をタップした時（名前・パス、2026-12-03）。ポップアップを開く。
+  final void Function(String name, String path)? onTapCustomEmoji;
 
   /// ピン留めされたメッセージidの一覧（[ChatScreen.pinnedMessageIds]）。
   /// 長押しメニューの「ピン留め」/「ピン留め解除」表示切り替えに使う。
@@ -7063,6 +7084,7 @@ class _MessageRow extends ConsumerWidget {
                         mentionLabelColors: mentionLabelColors,
                         mentionLabelHighlights: mentionLabelHighlights,
                         customEmojis: message.customEmojis,
+                        onTapCustomEmoji: onTapCustomEmoji,
                       ),
               ),
               if (message.silent) ...[
@@ -8374,7 +8396,16 @@ class _MessageRow extends ConsumerWidget {
     // ぺったんと同じ大きさ（[_stickerContent]）。画面幅の6割を、160〜260に収める。
     final size = (MediaQuery.sizeOf(context).width * 0.6).clamp(160.0, 260.0);
     if (customPath != null) {
-      return CustomEmojiImage(path: customPath, size: size);
+      final image = CustomEmojiImage(path: customPath, size: size);
+      final tap = onTapCustomEmoji;
+      if (tap == null || isBuiltinEmojiPath(customPath)) return image;
+      // 本文は`:名前:`だけ（[singleCustomEmojiPath]）。名前を取り出して、ポップアップへ渡す。
+      final name = message.content.trim().replaceAll(':', '');
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => tap(name, customPath),
+        child: image,
+      );
     }
     return Text.rich(
       TextSpan(
