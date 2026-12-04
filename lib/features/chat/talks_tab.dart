@@ -1,3 +1,4 @@
+import '../../utils/no_vertical_overscroll_behavior.dart';
 import '../call/urgent_call.dart';
 import '../call/pinned_call_overlay.dart';
 import '../../utils/avatar_backdrop.dart';
@@ -2059,6 +2060,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
                                           : 1,
                                       child: SingleChildScrollView(
                                         scrollDirection: Axis.horizontal,
+                                        physics: const ClampingScrollPhysics(),
                                         child: GekigaJointedPair(
                                           leftSeed: vocab.dm.hashCode,
                                           leftSelected:
@@ -3091,6 +3093,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
                 ? _buildSearchField(strings)
                 : SingleChildScrollView(
                     scrollDirection: Axis.vertical,
+                    physics: const ClampingScrollPhysics(),
                     child: tabs,
                   ),
           ),
@@ -3277,15 +3280,6 @@ class _TalksTabState extends ConsumerState<TalksTab>
     _listVelocity = null;
   }
 
-  /// [standardListExtendsToBottom]の時の、一覧の末尾の余白（メニューチップの分）。
-  double _standardListBottomInset() =>
-      standardListExtendsToBottom(
-        context,
-        style: ref.read(_talksListLayoutStyleProviderForContext),
-      )
-      ? kNavChipSize + kNavChipMargin * 2
-      : 0;
-
   Widget _buildDirectMessages(
     AsyncSnapshot<List<DirectMessage>> snapshot,
     List<DirectMessage> directMessages,
@@ -3382,7 +3376,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
         // VerticalDividerに接して重なって見えないよう左右に余白を持たせる
         // （2026-08-12追加、settings_tab.dart/profile_tab.dartの一覧と
         // 同じ手法）。
-        padding: ringListPadding(ringFit, bottom: _standardListBottomInset()),
+        padding: ringListPadding(ringFit),
         children: [
           for (final request in incomingRequests)
             _pendingRequestTile(request, compact: false),
@@ -3509,7 +3503,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
         // VerticalDividerに接して重なって見えないよう左右に余白を持たせる
         // （2026-08-12追加、settings_tab.dart/profile_tab.dartの一覧と
         // 同じ手法）。
-        padding: ringListPadding(ringFit, bottom: _standardListBottomInset()),
+        padding: ringListPadding(ringFit),
         children: [
           for (final request in pendingRequests)
             _PendingGroupJoinRequestTile(
@@ -8481,7 +8475,10 @@ class _NoHorizontalOverscroll extends StatelessWidget {
   }
 }
 
-class _NoHorizontalOverscrollBehavior extends MaterialScrollBehavior {
+/// `MaterialScrollBehavior`を直接継承すると、アプリ全体の`NoVerticalOverscrollBehavior`が
+/// この範囲だけ外れ、縦方向でAndroidの「伸びる」表示（項目の間隔が伸び縮みする）が戻る。
+/// 語らい一覧の縦スクロールが上限・下限を越えて見えた原因（2026-12-05）。
+class _NoHorizontalOverscrollBehavior extends NoVerticalOverscrollBehavior {
   const _NoHorizontalOverscrollBehavior();
 
   @override

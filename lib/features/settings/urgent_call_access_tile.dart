@@ -66,18 +66,25 @@ class _UrgentCallAccessTileState extends ConsumerState<UrgentCallAccessTile>
   Widget build(BuildContext context) {
     final strings = ref.watch(appStringsProvider);
     final granted = _granted ?? false;
+    // 説明文を端から端まで出す為、ボタンは右の末尾ではなく、説明文の下へ縦に並べる。
     return SettingsTile(
       title: Text(strings.settingsUrgentCallTitle),
-      subtitle: Text(
-        '${strings.settingsUrgentCallDescription}\n'
-        '${granted ? strings.settingsUrgentCallAllowed : strings.settingsUrgentCallNotAllowed}',
-      ),
-      trailing: granted
-          ? null
-          : TextButton(
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${strings.settingsUrgentCallDescription}\n'
+            '${granted ? strings.settingsUrgentCallAllowed : strings.settingsUrgentCallNotAllowed}',
+          ),
+          if (!granted) ...[
+            const SizedBox(height: 8),
+            TextButton(
               onPressed: _openSettings,
               child: Text(strings.settingsUrgentCallOpenSettings),
             ),
+          ],
+        ],
+      ),
     );
   }
 }
