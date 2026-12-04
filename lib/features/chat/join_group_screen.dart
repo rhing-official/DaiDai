@@ -8,6 +8,8 @@ import '../../providers/app_ui_style_provider.dart';
 import '../../models/app_ui_style.dart';
 import '../../l10n/vocabulary.dart';
 import '../../models/app_user.dart';
+import '../../l10n/invite_link_strings.dart';
+import '../../models/group_invite_link.dart';
 import '../../models/group_invite_preview.dart';
 import '../../models/group_join_request.dart';
 import '../../models/group_profile_card.dart';
@@ -18,18 +20,28 @@ import '../../widgets/group_profile_card_view.dart';
 import '../../widgets/profile_card_picker.dart';
 import '../auth/auth_gate.dart';
 
-/// 招待リンク（`/join/:groupId`）・QRコード読み取りの両方から開かれる、
+/// 招待リンク（`/g/:token`）・QRコード読み取りの両方から開かれる、
 /// 広場への参加リクエスト確認画面。ログイン前に開かれた場合は[AuthGate]が
 /// 先ずログイン・Rhing Seed登録を済ませてから、この画面本体を表示する。
 class JoinGroupScreen extends StatelessWidget {
   const JoinGroupScreen({
-    required this.groupId,
+    this.groupId,
+    this.token,
+    this.legacyLink = false,
     this.asDialog = false,
     this.currentUser,
     super.key,
   });
 
-  final String groupId;
+  /// 広場のid。公開の広場とコミュニティの導線から開く時だけ渡す。
+  /// 非公開の広場は、招待リンクの[token]が要る（2026-12-04）。
+  final String? groupId;
+
+  /// 招待リンクのtoken（`/g/:token`）。有効性を確かめてから、対象の広場を決める。
+  final String? token;
+
+  /// 廃止した固定の招待リンクから開かれた時。使えなくなった旨だけを出す。
+  final bool legacyLink;
 
   /// ポップアップで開く側が既に持っているログイン中のユーザー。渡すと、ユーザー情報の
   /// 購読（`watchedUserProvider`）が取れるまで待たずに、すぐ表示を始める（2026-11-12）。
@@ -62,6 +74,8 @@ class JoinGroupScreen extends StatelessWidget {
           return _JoinGroupView(
             currentUser: user,
             groupId: groupId,
+            token: token,
+            legacyLink: legacyLink,
             asDialog: true,
           );
         },
@@ -71,6 +85,8 @@ class JoinGroupScreen extends StatelessWidget {
       builder: (context, currentUser) => _JoinGroupView(
         currentUser: currentUser,
         groupId: groupId,
+        token: token,
+        legacyLink: legacyLink,
         asDialog: asDialog,
       ),
     );
@@ -91,11 +107,15 @@ class _JoinGroupView extends ConsumerStatefulWidget {
   const _JoinGroupView({
     required this.currentUser,
     required this.groupId,
+    required this.token,
+    required this.legacyLink,
     this.asDialog = false,
   });
 
   final AppUser currentUser;
-  final String groupId;
+  final String? groupId;
+  final String? token;
+  final bool legacyLink;
   final bool asDialog;
 
   @override
@@ -112,6 +132,12 @@ class _JoinGroupViewState extends ConsumerState<_JoinGroupView> {
 
   _JoinStatus _status = _JoinStatus.loading;
   GroupInvitePreview? _preview;
+
+  /// 参加先の広場のid。[token]から開いた時は、リンクを確かめて決まる。
+  String _groupId = '';
+
+  /// リンクが使えない理由。無効のまま、理由に合う文言を出す。
+  GroupInviteLinkStatus? _linkProblem;
   bool _isSending = false;
   String? _errorMessage;
 
@@ -134,14 +160,35 @@ class _JoinGroupViewState extends ConsumerState<_JoinGroupView> {
     try {
       final groupRepository = ref.read(groupRepositoryProvider);
 
-      final existingGroup = await groupRepository.getGroup(widget.groupId);
+      if (widget.legacyLink) {
+        setState(() => _status = _JoinStatus.invalid);
+        return;
+      }
+      final token = widget.token;
+      if (token != null) {
+        final link = await groupRepository.getInviteLink(token);
+        if (!mounted) return;
+        final problem = link?.statusAt(DateTime.now());
+        if (link == null || problem != GroupInviteLinkStatus.active) {
+          setState(() {
+            _linkProblem = problem;
+            _status = _JoinStatus.invalid;
+          });
+          return;
+        }
+        _groupId = link.groupId;
+      } else {
+        _groupId = widget.groupId ?? '';
+      }
+
+      final existingGroup = await groupRepository.getGroup(_groupId);
       if (!mounted) return;
       if (existingGroup != null) {
         setState(() => _status = _JoinStatus.alreadyMember);
         return;
       }
 
-      final preview = await groupRepository.getInvitePreview(widget.groupId);
+      final preview = await groupRepository.getInvitePreview(_groupId);
       if (!mounted) return;
       if (preview == null) {
         setState(() => _status = _JoinStatus.invalid);
@@ -149,7 +196,7 @@ class _JoinGroupViewState extends ConsumerState<_JoinGroupView> {
       }
 
       final existingRequest = await groupRepository.getJoinRequest(
-        groupId: widget.groupId,
+        groupId: _groupId,
         requesterId: widget.currentUser.userId,
       );
       if (!mounted) return;
@@ -186,11 +233,15 @@ class _JoinGroupViewState extends ConsumerState<_JoinGroupView> {
       // 承認不要の広場（2026-10-11）は申請ではなく、その場で参加する。
       final joinNow = _preview?.requiresApproval == false;
       if (joinNow) {
-        await groupRepository.joinGroupWithoutApproval(widget.groupId);
+        await groupRepository.joinGroupWithoutApproval(
+          _groupId,
+          token: widget.token,
+        );
       } else {
         await groupRepository.requestToJoin(
-          groupId: widget.groupId,
+          groupId: _groupId,
           requester: widget.currentUser,
+          token: widget.token,
         );
       }
       final selectedProfileCardId = _selectedProfileCardId;
@@ -199,7 +250,7 @@ class _JoinGroupViewState extends ConsumerState<_JoinGroupView> {
             .read(userRepositoryProvider)
             .setConversationProfileCard(
               userId: widget.currentUser.userId,
-              conversationId: widget.groupId,
+              conversationId: _groupId,
               profileCardId: selectedProfileCardId,
             );
       }
@@ -211,6 +262,15 @@ class _JoinGroupViewState extends ConsumerState<_JoinGroupView> {
       setState(() => _status = _JoinStatus.sent);
     } catch (e) {
       if (!mounted) return;
+      // 開いてから送るまでの間に、リンクが使えなくなった時は、その理由を出す。
+      final problem = inviteStatusFromError(e);
+      if (problem != null) {
+        setState(() {
+          _linkProblem = problem;
+          _status = _JoinStatus.invalid;
+        });
+        return;
+      }
       setState(
         () => _errorMessage = ref
             .read(appStringsProvider)
@@ -224,9 +284,7 @@ class _JoinGroupViewState extends ConsumerState<_JoinGroupView> {
   }
 
   Future<void> _openGroup() async {
-    final group = await ref
-        .read(groupRepositoryProvider)
-        .getGroup(widget.groupId);
+    final group = await ref.read(groupRepositoryProvider).getGroup(_groupId);
     if (!mounted || group == null) return;
     // 設定した語らいレイアウト（アイコンのみ／アイコン＋寄合一覧／左右分割）
     // どおりに開くため、`/chat/group`へ直接pushせず語らいタブへ選択を渡す
@@ -302,8 +360,16 @@ class _JoinGroupViewState extends ConsumerState<_JoinGroupView> {
           ),
         );
       case _JoinStatus.invalid:
+        final linkStrings = ref.watch(inviteLinkStringsProvider);
         return _Message(
-          text: strings.groupJoinInvalid,
+          text: widget.legacyLink
+              ? linkStrings.legacyLink
+              : switch (_linkProblem) {
+                  GroupInviteLinkStatus.revoked => linkStrings.joinRevoked,
+                  GroupInviteLinkStatus.expired => linkStrings.joinExpired,
+                  GroupInviteLinkStatus.exhausted => linkStrings.joinExhausted,
+                  _ => strings.groupJoinInvalid,
+                },
           strings: strings,
           onClose: widget.asDialog ? null : () => _close(context),
         );

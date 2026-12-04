@@ -6,10 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/app_ui_style.dart';
 import '../../models/app_user.dart';
 import '../../providers/app_ui_style_provider.dart';
+import '../../l10n/group_purpose_strings.dart';
 import '../../l10n/public_plaza_strings.dart';
 import '../../l10n/strings.dart';
 import '../../l10n/vocabulary.dart';
 import '../../models/group_profile_card.dart';
+import '../../models/group_purpose.dart';
 import '../../models/public_plaza.dart';
 import '../../providers/app_locale_provider.dart';
 import '../../l10n/app_locale.dart';
@@ -103,6 +105,9 @@ class _CreateGroupDialogContentState
 
   /// 作る時に、公開の広場にするか（2026-12-04）。公開には、一覧に載る説明文と言語が要る。
   bool _public = false;
+
+  /// 用途。全員ロールの権限の初期値になる（保存はしない、2026-12-04）。
+  GroupPurpose _purpose = GroupPurpose.none;
   final _descriptionController = TextEditingController();
   late PublicPlazaLanguage _language = switch (ref.read(appLocaleProvider)) {
     AppLocale.japanese => PublicPlazaLanguage.ja,
@@ -153,6 +158,7 @@ class _CreateGroupDialogContentState
         owner: widget.currentUser,
         members: _members,
         roomsEnabled: _roomsEnabled,
+        purpose: _purpose,
       );
       final selectedProfileCardId = _selectedProfileCardId;
       if (selectedProfileCardId != null) {
@@ -294,6 +300,24 @@ class _CreateGroupDialogContentState
               ),
               onSubmitted: (_) => _goToStep2(),
             ),
+      const SizedBox(height: 16),
+      AppDropdown<GroupPurpose>(
+        label: ref.watch(groupPurposeStringsProvider).label,
+        items: [
+          for (final purpose in GroupPurpose.values)
+            AppDropdownItem(
+              value: purpose,
+              label: ref.watch(groupPurposeStringsProvider).nameOf(purpose),
+            ),
+        ],
+        value: _purpose,
+        onChanged: (value) => setState(() => _purpose = value),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        ref.watch(groupPurposeStringsProvider).hintOf(_purpose),
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
       const SizedBox(height: 16),
       AppSwitchListTile(
         contentPadding: EdgeInsets.zero,

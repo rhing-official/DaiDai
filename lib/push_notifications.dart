@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io' show Platform;
 import 'dart:typed_data';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart' show debugPrint, kDebugMode, kIsWeb;
@@ -11,12 +13,13 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'firebase_options.dart';
-import 'models/message_time_format.dart';
 import 'models/sound_preset.dart';
+import 'repositories/direct_message_repository.dart';
+import 'repositories/group_repository.dart';
 import 'router/app_router.dart' show globalBackStack, globalRouter;
 import 'features/chat/room_viewing_presence.dart' show isViewingRoomNow;
 import 'theme/motion.dart' show suppressPageLiquify;
-import 'utils/message_time.dart';
+import 'utils/notification_history.dart';
 import 'utils/notification_target.dart';
 import 'utils/android_notification_sound_sync.dart'
     show customNotificationSoundFile;
@@ -100,8 +103,14 @@ Future<void> initializeLocalNotifications() async {
       if (kDebugMode) {
         debugPrint('[DIAG-TAP] response payload=${response.payload}');
       }
+      if (response.actionId == _replyActionId) {
+        unawaited(handleNotificationReply(response));
+        return;
+      }
       navigateFromNotificationPayload(response.payload);
     },
+    // アプリのプロセスが無い時の、通知の「返信」ボタン（2026-12-04）。
+    onDidReceiveBackgroundNotificationResponse: notificationBackgroundResponse,
   );
 }
 
@@ -213,49 +222,143 @@ Future<void> showRemoteMessageNotification(RemoteMessage message) async {
   }
 }
 
+/// 通知の「返信」ボタンの識別子。
+const _replyActionId = 'reply';
+
+/// 会話の通知をまとめる束の名前。複数の相手の通知が、1つの「DaiDai」の下に並ぶ。
+const _messageGroupKey = 'daidai_messages';
+
+/// 束の概要通知のid。
+const _messageGroupSummaryId = 0x44414944;
+
 Future<void> _showRemoteMessageNotification(RemoteMessage message) async {
   final data = message.data;
   final title = data['title'] as String? ?? '';
   final rawBody = data['body'] as String? ?? '';
-  // 本文の先頭に送信時刻を付ける（2026-10-11追加）。表示時点の端末の現在時刻と
-  // 比べて、日を跨いだら日付、年を跨いだら西暦4桁の年も付ける。OS標準の時刻
-  // 表示との二重表示を避けるため`showWhen: false`にしている。
-  final sentAtMs = int.tryParse(data['sentAt'] as String? ?? '');
-  var body = rawBody;
-  if (sentAtMs != null) {
-    final prefs = await SharedPreferences.getInstance();
-    final timeFormat = MessageTimeFormat.fromName(
-      prefs.getString('messageTimeFormat'),
-    );
-    final label = formatNotificationTime(
-      DateTime.fromMillisecondsSinceEpoch(sentAtMs),
-      DateTime.now(),
-      timeFormat,
-    );
-    body = '$label｜$rawBody';
-  }
-  final largeIconBytes = await _downloadBytes(data['iconUrl'] as String?);
-  final previewBytes = await _downloadBytes(data['previewUrl'] as String?);
-
-  final largeIcon = largeIconBytes != null
-      ? ByteArrayAndroidBitmap(largeIconBytes)
-      : null;
-  final styleInformation = previewBytes != null
-      ? BigPictureStyleInformation(
-          ByteArrayAndroidBitmap(previewBytes),
-          largeIcon: largeIcon,
-          contentTitle: title,
-          summaryText: body,
-        )
-      : null;
-
-  final channel = await _resolveAndroidChannel();
+  // 送信者の名前は別に表示するので、本文には名前の付かない素の本文を使う。古いサーバーの
+  // 通知には`plainBody`が無いため、その時は従来どおり`body`をそのまま出す。
+  final plainBody = data['plainBody'] as String? ?? rawBody;
+  final senderName = (data['senderName'] as String?)?.isNotEmpty == true
+      ? data['senderName'] as String
+      : title;
+  final sentAtMs =
+      int.tryParse(data['sentAt'] as String? ?? '') ??
+      DateTime.now().millisecondsSinceEpoch;
   final conversationId = data['conversationId'] as String?;
   final roomId = data['roomId'] as String?;
-  await _localNotifications.show(
-    id: messageNotificationId(data['messageId'] as String?, message.hashCode),
+  final tag = roomNotificationTag(conversationId, roomId);
+  final payload = jsonEncode({
+    'isDm': (data['isDm'] as String?) == 'true',
+    'conversationId': conversationId,
+    'roomId': roomId,
+    // 使っていないアカウント宛ての通知をタップした時に、宛先へ切り替えるため
+    // （2026-11-24、`navigateFromNotificationPayload`）。古いサーバーの通知には無い。
+    'recipientId': data['recipientId'] as String?,
+    // 通知を作り直す時と、返信の送り先に使う。
+    'title': title,
+  });
+
+  final prefs = await SharedPreferences.getInstance();
+  // 背景のisolateは古い設定を持ち続けることがあるため、読む前に取り直す。
+  await prefs.reload();
+  if (tag == null) {
+    // 会話を特定できない通知（古い形式）は、まとめずに1件だけ出す。
+    await _renderConversationNotification(
+      tag: null,
+      id: messageNotificationId(data['messageId'] as String?, message.hashCode),
+      title: title,
+      isDm: (data['isDm'] as String?) == 'true',
+      payload: payload,
+      entries: [
+        NotificationHistoryEntry(
+          name: senderName,
+          text: plainBody,
+          sentAtMs: sentAtMs,
+          iconUrl: data['iconUrl'] as String?,
+        ),
+      ],
+      alert: true,
+    );
+    return;
+  }
+  final entries = appendNotificationHistory(
+    decodeNotificationHistory(prefs.getString(notificationHistoryKey(tag))),
+    NotificationHistoryEntry(
+      name: senderName,
+      text: plainBody,
+      sentAtMs: sentAtMs,
+      iconUrl: data['iconUrl'] as String?,
+      messageId: data['messageId'] as String?,
+    ),
+  );
+  await prefs.setString(
+    notificationHistoryKey(tag),
+    encodeNotificationHistory(entries),
+  );
+  await prefs.setString(_notificationMetaKey(tag), payload);
+  await _renderConversationNotification(
+    tag: tag,
+    id: conversationNotificationId(tag),
     title: title,
-    body: body,
+    isDm: (data['isDm'] as String?) == 'true',
+    payload: payload,
+    entries: entries,
+    alert: true,
+  );
+}
+
+String _notificationMetaKey(String tag) => 'notificationMeta:$tag';
+
+/// 送信者のアイコンの取得結果。同じ通知を作り直す間に、同じ画像を何度も取らないための控え。
+final _iconCache = <String, Uint8List?>{};
+
+/// 会話の通知を、LINEのような会話の形（`MessagingStyle`）で表示する（2026-12-04）。
+/// 送信者のアイコンが名前の左隣に付き、時刻は本文に入れない。「返信」ボタンを付ける。
+/// [alert]がfalseの時は、音や振動を出さずに内容だけ置き換える。
+Future<void> _renderConversationNotification({
+  required String? tag,
+  required int id,
+  required String title,
+  required bool isDm,
+  required String payload,
+  required List<NotificationHistoryEntry> entries,
+  required bool alert,
+}) async {
+  final channel = await _resolveAndroidChannel();
+  final people = <String, Person>{};
+  Future<Person> personFor(NotificationHistoryEntry e) async {
+    final key = e.isSelf ? 'self' : e.name;
+    final existing = people[key];
+    if (existing != null) return existing;
+    final url = e.iconUrl;
+    Uint8List? bytes;
+    if (url != null && url.isNotEmpty) {
+      bytes = _iconCache.containsKey(url)
+          ? _iconCache[url]
+          : (_iconCache[url] = await _downloadBytes(url));
+    }
+    final person = Person(
+      name: e.name,
+      key: key,
+      icon: bytes != null ? ByteArrayAndroidIcon(bytes) : null,
+    );
+    return people[key] = person;
+  }
+
+  final messages = <Message>[];
+  for (final e in entries) {
+    messages.add(
+      Message(
+        e.text,
+        DateTime.fromMillisecondsSinceEpoch(e.sentAtMs),
+        await personFor(e),
+      ),
+    );
+  }
+  await _localNotifications.show(
+    id: id,
+    title: title,
+    body: entries.isEmpty ? '' : entries.last.text,
     notificationDetails: NotificationDetails(
       android: AndroidNotificationDetails(
         channel.id,
@@ -264,22 +367,162 @@ Future<void> _showRemoteMessageNotification(RemoteMessage message) async {
         importance: Importance.high,
         priority: Priority.high,
         // 寄合を開いた時にまとめて消せるよう、寄合ごとのタグを付ける。
-        tag: roomNotificationTag(conversationId, roomId),
-        largeIcon: largeIcon,
-        styleInformation: styleInformation,
+        tag: tag,
+        groupKey: _messageGroupKey,
+        onlyAlertOnce: !alert,
         showWhen: false,
+        styleInformation: MessagingStyleInformation(
+          const Person(name: 'あなた', key: 'self'),
+          // 広場は広場名を会話名にする。一対は相手の名前が送信者として出るので付けない。
+          conversationTitle: isDm ? null : title,
+          groupConversation: !isDm,
+          messages: messages,
+        ),
+        actions: const [
+          AndroidNotificationAction(
+            _replyActionId,
+            '返信',
+            inputs: [AndroidNotificationActionInput(label: '返信')],
+            // 返信したあと、通知を閉じずに自分の発言を足して残す。
+            cancelNotification: false,
+            showsUserInterface: false,
+            semanticAction: SemanticAction.reply,
+          ),
+        ],
       ),
     ),
     // タップ時に該当の語らいまで開くためのディープリンク情報
     // （2026-09-02追加、`navigateFromNotificationPayload`参照）。
-    payload: jsonEncode({
-      'isDm': (data['isDm'] as String?) == 'true',
-      'conversationId': data['conversationId'] as String?,
-      'roomId': data['roomId'] as String?,
-      // 使っていないアカウント宛ての通知をタップした時に、宛先へ切り替えるため
-      // （2026-11-24、`navigateFromNotificationPayload`）。古いサーバーの通知には無い。
-      'recipientId': data['recipientId'] as String?,
-    }),
+    payload: payload,
+  );
+  await _showGroupSummary(channel);
+}
+
+/// 複数の会話の通知を1つの「DaiDai」の下にまとめる概要通知。音は鳴らさない。
+Future<void> _showGroupSummary(AndroidNotificationChannel channel) async {
+  await _localNotifications.show(
+    id: _messageGroupSummaryId,
+    title: 'DaiDai',
+    body: '新着メッセージ',
+    notificationDetails: NotificationDetails(
+      android: AndroidNotificationDetails(
+        channel.id,
+        channel.name,
+        channelDescription: channel.description,
+        importance: Importance.high,
+        priority: Priority.high,
+        groupKey: _messageGroupKey,
+        setAsGroupSummary: true,
+        groupAlertBehavior: GroupAlertBehavior.children,
+        showWhen: false,
+      ),
+    ),
+  );
+}
+
+/// アプリのプロセスが無い状態で通知の「返信」が押された時の入口。トップレベル関数で、
+/// `@pragma('vm:entry-point')`が要る（Flutterの制約）。
+@pragma('vm:entry-point')
+void notificationBackgroundResponse(NotificationResponse response) {
+  if (response.actionId == _replyActionId) {
+    unawaited(handleNotificationReply(response));
+  }
+}
+
+/// 通知から返信を送る（2026-12-04）。テキスト（標準の絵文字を含む）だけを送る。
+/// 送れなかった時は、通知にその旨を足し、タップで語らいを開けるようにする。
+Future<void> handleNotificationReply(NotificationResponse response) async {
+  final text = response.input?.trim() ?? '';
+  final payload = response.payload;
+  if (text.isEmpty || payload == null) return;
+  Map<String, dynamic> meta;
+  try {
+    meta = jsonDecode(payload) as Map<String, dynamic>;
+  } catch (_) {
+    return;
+  }
+  final isDm = meta['isDm'] as bool? ?? true;
+  final conversationId = meta['conversationId'] as String?;
+  final roomId = meta['roomId'] as String?;
+  final recipientId = meta['recipientId'] as String?;
+  final title = meta['title'] as String? ?? '';
+  final tag = roomNotificationTag(conversationId, roomId);
+  if (conversationId == null || roomId == null || tag == null) return;
+
+  var sent = false;
+  try {
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+    }
+    final auth = FirebaseAuth.instance;
+    final user =
+        auth.currentUser ??
+        await auth.authStateChanges().first.timeout(
+          const Duration(seconds: 8),
+          onTimeout: () => null,
+        );
+    // 宛先のアカウントでログインしている時だけ送る。別のアカウントのまま送ると、
+    // 違う人の名前で発言してしまう。
+    if (user != null && (recipientId == null || recipientId == user.uid)) {
+      final userDoc = await FirebaseFirestore.instance
+          .doc('users/${user.uid}')
+          .get();
+      final seed = userDoc.data()?['rhingSeed'] as String?;
+      if (seed != null && seed.isNotEmpty) {
+        if (isDm) {
+          await FirestoreDirectMessageRepository().sendTextMessage(
+            dmId: conversationId,
+            roomId: roomId,
+            senderId: user.uid,
+            senderRhingSeed: seed,
+            content: text,
+          );
+        } else {
+          await FirestoreGroupRepository().sendRoomMessage(
+            groupId: conversationId,
+            roomId: roomId,
+            senderId: user.uid,
+            senderRhingSeed: seed,
+            content: text,
+          );
+        }
+        sent = true;
+      }
+    }
+  } catch (e) {
+    if (kDebugMode) debugPrint('[DIAG-REPLY] send failed: $e');
+  }
+
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.reload();
+  final key = notificationHistoryKey(tag);
+  final entries = appendNotificationHistory(
+    decodeNotificationHistory(prefs.getString(key)),
+    sent
+        ? NotificationHistoryEntry(
+            name: 'あなた',
+            text: text,
+            sentAtMs: DateTime.now().millisecondsSinceEpoch,
+            isSelf: true,
+          )
+        : NotificationHistoryEntry(
+            name: 'DaiDai',
+            text: '返信を送れませんでした。タップして開いてください。',
+            sentAtMs: DateTime.now().millisecondsSinceEpoch,
+          ),
+  );
+  await prefs.setString(key, encodeNotificationHistory(entries));
+  await _renderConversationNotification(
+    tag: tag,
+    id: conversationNotificationId(tag),
+    title: title,
+    isDm: isDm,
+    payload: payload,
+    entries: entries,
+    // 送れなかった時だけ、気付けるよう通常どおり知らせる。
+    alert: !sent,
   );
 }
 
@@ -294,7 +537,8 @@ int messageNotificationId(String? messageId, int fallback) =>
     ? fallback
     : messageId.hashCode & 0x7fffffff;
 
-/// 送信取消されたメッセージの、出ている通知（Android）を閉じる。
+/// 送信取消されたメッセージを、出ている通知（Android）から外す。会話の通知に他の
+/// メッセージが残る時は、その分だけ残して作り直す。
 Future<void> dismissRecalledMessageNotification({
   required String? conversationId,
   required String? roomId,
@@ -303,11 +547,40 @@ Future<void> dismissRecalledMessageNotification({
   if (kIsWeb || _localNotificationsUnavailable) return;
   if (messageId == null || messageId.isEmpty) return;
   final tag = roomNotificationTag(conversationId, roomId);
-  final id = messageNotificationId(messageId, 0);
   try {
-    await _localNotifications.cancel(id: id, tag: tag);
+    if (tag == null) {
+      await _localNotifications.cancel(id: messageNotificationId(messageId, 0));
+      return;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final entries = removeNotificationHistoryMessage(
+      decodeNotificationHistory(prefs.getString(notificationHistoryKey(tag))),
+      messageId,
+    );
+    final id = conversationNotificationId(tag);
+    final meta = prefs.getString(_notificationMetaKey(tag));
+    if (entries.isEmpty || meta == null) {
+      await prefs.remove(notificationHistoryKey(tag));
+      await _localNotifications.cancel(id: id, tag: tag);
+      return;
+    }
+    await prefs.setString(
+      notificationHistoryKey(tag),
+      encodeNotificationHistory(entries),
+    );
+    final decoded = jsonDecode(meta) as Map<String, dynamic>;
+    await _renderConversationNotification(
+      tag: tag,
+      id: id,
+      title: decoded['title'] as String? ?? '',
+      isDm: decoded['isDm'] as bool? ?? true,
+      payload: meta,
+      entries: entries,
+      alert: false,
+    );
   } catch (_) {
-    // 通知を閉じられなくても、動作には影響しない。
+    // 通知を直せなくても、動作には影響しない。
   }
 }
 
@@ -332,6 +605,9 @@ Future<void> dismissRoomNotificationsLocal(
   final tag = roomNotificationTag(conversationId, roomId);
   if (tag == null) return;
   try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(notificationHistoryKey(tag));
+    await prefs.remove(_notificationMetaKey(tag));
     final active = await _localNotifications.getActiveNotifications();
     for (final n in active) {
       final id = n.id;

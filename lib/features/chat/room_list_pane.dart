@@ -531,17 +531,25 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
       if (gekigaBoxed) {
         // 外枠は呼び出し側（下の`GekigaJointedTileList`）が寄合一覧全体を
         // まとめて描くため、ここでは内容だけを返す（2026-08-04変更）。
-        return GekigaTileContent(
-          selected: isSelected,
-          leading: leadingFor(
-            color: isSelected ? GekigaColors.panel : GekigaColors.onPanel,
+        // ブロックが横長の時は、アイコンの左が詰まって見える為、左右の余白を広げる
+        // （2026-12-04、ユーザー指示）。狭い時は従来の12のまま。
+        return LayoutBuilder(
+          builder: (context, constraints) => GekigaTileContent(
+            selected: isSelected,
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: constraints.maxWidth >= 240 ? 20 : 12,
+              vertical: 16,
+            ),
+            leading: leadingFor(
+              color: isSelected ? GekigaColors.panel : GekigaColors.onPanel,
+            ),
+            title: _roomNameText(room.name),
+            trailing: trailingOf(
+              room,
+              isSelected ? GekigaColors.panel : GekigaColors.onPanel,
+            ),
+            onTap: () => selectItem(room),
           ),
-          title: _roomNameText(room.name),
-          trailing: trailingOf(
-            room,
-            isSelected ? GekigaColors.panel : GekigaColors.onPanel,
-          ),
-          onTap: () => selectItem(room),
         );
       }
 
@@ -890,10 +898,20 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
                       buildDefaultDragHandles: false,
                       // 上下端で跳ね返らないようにする（2026-11-23追加）。
                       physics: const ClampingScrollPhysics(),
-                      padding: ringListPadding(
-                        ringFit,
-                        top: widget.listTopPadding,
-                      ),
+                      // 劇画の箱の左端は、並べ替えできない時の一覧（上の`SingleChildScrollView`）と
+                      // 同じく、ヘッダーの語らい名と同じ16に揃える。`ringListPadding`の8だと、
+                      // 並べ替えできる広場でだけ、箱が語らい名より左へ出ていた。
+                      padding: gekigaBoxed && !ringFit
+                          ? EdgeInsets.fromLTRB(
+                              16,
+                              widget.listTopPadding,
+                              16,
+                              0,
+                            )
+                          : ringListPadding(
+                              ringFit,
+                              top: widget.listTopPadding,
+                            ),
                       onReorderItem: (oldIndex, newIndex) => _handleReorder(
                         oldIndex,
                         newIndex,

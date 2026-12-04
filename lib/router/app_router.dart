@@ -628,21 +628,24 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
-        path: '/join/:groupId',
+        // 広場の招待リンク（2026-12-04）。tokenごとに期限・回数・無効化を持つ。
+        path: '/g/:token',
         pageBuilder: (context, state) => slideDetailPage(
           state,
-          JoinGroupScreen(groupId: state.pathParameters['groupId']!),
+          JoinGroupScreen(token: state.pathParameters['token']!),
         ),
       ),
       GoRoute(
-        // 招待リンクのOGPキャッシュ回避用に、末尾へタイムスタンプの
-        // 追加パスセグメントを付けたURL（group_invite_dialog.dart参照）。
-        // 実際のアプリ内ルーティングとしては`:groupId`のみを使う。
+        // 廃止した固定の招待リンク（`/join/:groupId[/:cacheBust]`）。開いた人には、
+        // 使えなくなったことと、新しいリンクを頼む案内を出す。
+        path: '/join/:groupId',
+        pageBuilder: (context, state) =>
+            slideDetailPage(state, const JoinGroupScreen(legacyLink: true)),
+      ),
+      GoRoute(
         path: '/join/:groupId/:cacheBust',
-        pageBuilder: (context, state) => slideDetailPage(
-          state,
-          JoinGroupScreen(groupId: state.pathParameters['groupId']!),
-        ),
+        pageBuilder: (context, state) =>
+            slideDetailPage(state, const JoinGroupScreen(legacyLink: true)),
       ),
       GoRoute(
         path: '/call',

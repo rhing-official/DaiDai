@@ -132,6 +132,10 @@
             android:name=".CallForegroundService"
             android:exported="false"
             android:foregroundServiceType="microphone|camera|mediaProjection"/>
+        <!-- 通知の「返信」ボタンの入力を受け取る。flutter_local_notificationsは自動では登録しない。 -->
+        <receiver
+            android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver"
+            android:exported="false" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

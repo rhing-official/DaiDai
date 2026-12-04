@@ -80,6 +80,7 @@ import '../../theme/popup_surface_colors.dart';
 import '../../theme/text_prominence_colors.dart';
 import '../../providers/chat_room_message_cache.dart';
 import '../../widgets/always_animated_image.dart';
+import '../../widgets/focal_circle_avatar.dart';
 import '../../widgets/gekiga/monochrome_box.dart';
 import '../../widgets/media_preview_frame.dart';
 import '../album/album_picker_sheet.dart';
@@ -6140,6 +6141,7 @@ class _MessageRow extends ConsumerWidget {
                                     userId: reader.userId,
                                     rhingSeed: null,
                                     conversationId: conversationId,
+                                    listFrame: true,
                                   ),
                                   const SizedBox(width: 12),
                                   Expanded(
@@ -10098,10 +10100,15 @@ class _SenderAvatar extends ConsumerWidget {
     this.size = 48,
     this.botIconUrl,
     this.assistantOwnerId,
+    this.listFrame = false,
   });
 
   final String userId;
   final String? rhingSeed;
+
+  /// trueで、劇画の時だけ、語らい一覧のアイコン（`FocalCircleAvatar`の`gekigaFrameColor`）と
+  /// 同じ、角が尖った四角の枠で描く（既読のポップアップ、2026-12-04）。他のデザインは変えない。
+  final bool listFrame;
 
   /// AIエージェント連携の投稿の持ち主（`Message.assistantOwnerId`、2026-11-09）。
   /// 非nullなら、アイコンは持ち主のその語らいでのアイコンを流用し、右下に小さな
@@ -10185,6 +10192,23 @@ class _SenderAvatar extends ConsumerWidget {
     final palette = ref.watch(avatarPaletteProvider);
     final color = palette[id.hashCode.abs() % palette.length];
     final fontSize = size / 48 * 13;
+    if (listFrame && ref.watch(appUiStyleProvider) == AppUiStyle.gekiga) {
+      return SizedBox(
+        width: size,
+        height: size,
+        child: FocalCircleAvatar(
+          radius: size / 2,
+          gekigaFrameColor: GekigaColors.onPanel,
+          url: iconUrl,
+          focal: iconFocal,
+          foregroundColor: GekigaColors.onPanel,
+          fallback: Text(
+            id[0].toUpperCase(),
+            style: TextStyle(color: GekigaColors.onPanel, fontSize: fontSize),
+          ),
+        ),
+      );
+    }
     if (uiStyle == AppUiStyle.gekiga) {
       return GekigaPhotoFrame(
         size: size,

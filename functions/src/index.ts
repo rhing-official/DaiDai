@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomUUID } from "crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "crypto";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -193,6 +193,13 @@ import {
 } from "./groupCallNotify";
 import { decideJoin, newMemberPermissions } from "./joinGroup";
 import {
+  canCreateInviteLink,
+  canRevokeInviteLink,
+  evaluateInviteLink,
+  parseInviteOptions,
+  type InviteLinkData,
+} from "./groupInviteLink";
+import {
   canManageEmojis,
   checkEmojiCreate,
   emojiNameKey,
@@ -208,7 +215,6 @@ import {
 } from "./friendRequestNotify";
 import {
   withSenderName,
-  withSentTime,
   createdNoticeBody,
 } from "./notificationFormat";
 import { resolveEmojiInText } from "./notificationEmoji";
@@ -3431,7 +3437,7 @@ async function notifyPackOwners(
       webpush: {
         notification: {
           title,
-          body: withSentTime(body, sentAtMs),
+          body: body,
           icon: iconUrl ?? undefined,
         },
         data: { isDm: "true", conversationId: "", roomId: "" },
@@ -4772,7 +4778,7 @@ export const broadcastAnnouncement = onCall(
         webpush: {
           notification: {
             title,
-            body: withSentTime(body, sentAtMs),
+            body: body,
             icon: iconUrl ?? undefined,
           },
           data: { isDm: "true", conversationId: "", roomId: "" },
@@ -5202,6 +5208,19 @@ async function sendMessageNotification(params: {
     noticeName !== undefined && noticeName !== ""
       ? `【${noticeName}】${baseBody}`
       : baseBody;
+  // 通知の会話表示（Android、MessagingStyle）用。送信者名は別に表示するため、
+  // 本文には送信者名を付けない。一対は題が相手の呼び名、広場は送信者の呼び名。
+  const plainBody =
+    noticeName !== undefined && noticeName !== ""
+      ? `【${noticeName}】${preview.body}`
+      : preview.body;
+  const notificationSenderName = dmAssistantTitle
+    ? title
+    : botName !== null
+    ? (botLabel ?? "")
+    : isDm
+    ? title
+    : senderNamePrefix;
   // 送信時刻（epoch ms）。Androidは端末側で表示時点の日時と比べて整形する
   // （日付・年の出し分け）。Webは自動表示のためここで日本時間の時刻を付ける。
   const sentAtMs: number =
@@ -5240,6 +5259,10 @@ async function sendMessageNotification(params: {
       data: {
         title,
         body,
+        // 会話通知（MessagingStyle）で、送信者の名前とアイコンを本文と別に出すため
+        // （2026-12-04）。bodyは広場で先頭に送信者名が付くため、別に素の本文を渡す。
+        senderName: notificationSenderName,
+        plainBody,
         iconUrl: iconUrl ?? "",
         previewUrl: previewUrl ?? "",
         // 通知タップで該当の語らいまで開くためのディープリンク情報
@@ -5260,7 +5283,7 @@ async function sendMessageNotification(params: {
       webpush: {
         notification: {
           title,
-          body: withSentTime(body, sentAtMs),
+          body: body,
           icon: iconUrl ?? undefined,
           image: previewUrl ?? undefined,
           // 送信取消の時に、この通知を特定して閉じるため（2026-11-15）。
@@ -5400,7 +5423,90 @@ export const renameGroupEmoji = onCall(
   },
 );
 
-export const joinGroup = onCall(
+/**
+ * 参加・申請の入口を解決する（2026-12-04）。`token`が有れば招待リンクを検証して
+ * 広場を決める。無ければ、公開の広場（`isPublic`）の`groupId`に限る。
+ * 非公開の広場は、`groupId`だけでは入れない（固定の招待リンクを廃止した為）。
+ */
+const COMMUNITY_GROUP_ID = "9TRMpu1nkKV7TKgISzu0";
+
+async function resolveJoinEntry(data: {
+  groupId?: unknown;
+  token?: unknown;
+}): Promise<{
+  groupId: string;
+  linkRef: FirebaseFirestore.DocumentReference | null;
+}> {
+  const token = data?.token;
+  if (typeof token === "string" && token.length > 0) {
+    if (token.length > 128 || token.includes("/")) {
+      throw new HttpsError("not-found", "招待リンクが見つかりません");
+    }
+    const linkRef = db.doc(`groupInviteLinks/${token}`);
+    const linkDoc = await linkRef.get();
+    const link = linkDoc.exists ? toInviteLinkData(linkDoc.data()!) : undefined;
+    const status = evaluateInviteLink(link, Date.now());
+    if (status !== "ok") {
+      throw new HttpsError("failed-precondition", `invite-${status}`);
+    }
+    return { groupId: link!.groupId!, linkRef };
+  }
+  const groupId = data?.groupId;
+  if (typeof groupId !== "string" || groupId.length === 0) {
+    throw new HttpsError("invalid-argument", "tokenまたはgroupIdが必要です");
+  }
+  const groupDoc = await db.doc(`groups/${groupId}`).get();
+  if (!groupDoc.exists) throw new HttpsError("not-found", "広場が見つかりません");
+  // 公式のコミュニティ広場（`lib/utils/community_group.dart`の`kCommunityGroupId`）は、
+  // アプリ内の導線からidだけで参加させる為、公開でなくても通す。
+  if (groupDoc.data()?.isPublic !== true && groupId !== COMMUNITY_GROUP_ID) {
+    throw new HttpsError("permission-denied", "招待リンクが必要です");
+  }
+  return { groupId, linkRef: null };
+}
+
+function toInviteLinkData(d: FirebaseFirestore.DocumentData): InviteLinkData {
+  const expires = d.expiresAt;
+  return {
+    groupId: d.groupId,
+    createdBy: d.createdBy,
+    expiresAtMs:
+      expires && typeof expires.toMillis === "function"
+        ? expires.toMillis()
+        : null,
+    maxUses: typeof d.maxUses === "number" ? d.maxUses : null,
+    uses: typeof d.uses === "number" ? d.uses : 0,
+    revoked: d.revoked === true,
+  };
+}
+
+/** 使用回数を1つ進める。上限に達していたら失敗させる（同時の利用でも超えない）。 */
+async function reserveInviteLinkUse(
+  linkRef: FirebaseFirestore.DocumentReference | null,
+): Promise<void> {
+  if (!linkRef) return;
+  await db.runTransaction(async (tx) => {
+    const doc = await tx.get(linkRef);
+    const status = evaluateInviteLink(
+      doc.exists ? toInviteLinkData(doc.data()!) : undefined,
+      Date.now(),
+    );
+    if (status !== "ok") {
+      throw new HttpsError("failed-precondition", `invite-${status}`);
+    }
+    tx.update(linkRef, { uses: FieldValue.increment(1) });
+  });
+}
+
+async function assertActiveUser(uid: string): Promise<void> {
+  const userDoc = await db.doc(`users/${uid}`).get();
+  if (!userDoc.exists || userDoc.data()?.accountStatus !== "active") {
+    throw new HttpsError("permission-denied", "参加できません");
+  }
+}
+
+/** 招待リンクを発行する（2026-12-04）。権限は`createInvite`を持つメンバーと長。 */
+export const createGroupInviteLink = onCall(
   { region: "asia-northeast1" },
   async (request) => {
     const uid = request.auth?.uid;
@@ -5409,10 +5515,60 @@ export const joinGroup = onCall(
     if (typeof groupId !== "string" || groupId.length === 0) {
       throw new HttpsError("invalid-argument", "groupIdが必要です");
     }
-    const userDoc = await db.doc(`users/${uid}`).get();
-    if (!userDoc.exists || userDoc.data()?.accountStatus !== "active") {
-      throw new HttpsError("permission-denied", "参加できません");
+    const options = parseInviteOptions(request.data, Date.now());
+    if (!options) throw new HttpsError("invalid-argument", "期限か回数が不正です");
+    const groupDoc = await db.doc(`groups/${groupId}`).get();
+    if (!groupDoc.exists) throw new HttpsError("not-found", "広場が見つかりません");
+    if (!canCreateInviteLink(groupDoc.data()!, uid)) {
+      throw new HttpsError("permission-denied", "招待リンクを作る権限が有りません");
     }
+    const token = randomBytes(24).toString("base64url");
+    await db.doc(`groupInviteLinks/${token}`).set({
+      groupId,
+      createdBy: uid,
+      createdAt: FieldValue.serverTimestamp(),
+      expiresAt:
+        options.expiresAtMs === null
+          ? null
+          : Timestamp.fromMillis(options.expiresAtMs),
+      maxUses: options.maxUses,
+      uses: 0,
+      revoked: false,
+    });
+    return { token };
+  },
+);
+
+/** 招待リンクを無効化する。発行者、長、`manageRoles`を持つメンバーだけ。 */
+export const revokeGroupInviteLink = onCall(
+  { region: "asia-northeast1" },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError("unauthenticated", "ログインが必要です");
+    const token = request.data?.token;
+    if (typeof token !== "string" || token.length === 0 || token.includes("/")) {
+      throw new HttpsError("invalid-argument", "tokenが必要です");
+    }
+    const linkRef = db.doc(`groupInviteLinks/${token}`);
+    const linkDoc = await linkRef.get();
+    if (!linkDoc.exists) throw new HttpsError("not-found", "リンクが見つかりません");
+    const link = toInviteLinkData(linkDoc.data()!);
+    const groupDoc = await db.doc(`groups/${link.groupId}`).get();
+    if (!groupDoc.exists || !canRevokeInviteLink(groupDoc.data()!, link, uid)) {
+      throw new HttpsError("permission-denied", "無効化する権限が有りません");
+    }
+    await linkRef.update({ revoked: true });
+    return { ok: true };
+  },
+);
+
+export const joinGroup = onCall(
+  { region: "asia-northeast1" },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError("unauthenticated", "ログインが必要です");
+    await assertActiveUser(uid);
+    const { groupId, linkRef } = await resolveJoinEntry(request.data ?? {});
 
     const groupRef = db.doc(`groups/${groupId}`);
     const groupDoc = await groupRef.get();
@@ -5440,6 +5596,8 @@ export const joinGroup = onCall(
     const permissions = newMemberPermissions(
       rolesSnapshot.docs.map((d) => d.data()),
     );
+
+    await reserveInviteLinkUse(linkRef);
 
     const batch = db.batch();
     batch.update(groupRef, {
@@ -5473,6 +5631,43 @@ export const joinGroup = onCall(
     }
     await batch.commit();
     return { joined: true };
+  },
+);
+
+/** 承認が必要な広場への参加申請（2026-12-04）。クライアントの直接書き込みは閉じた。 */
+export const requestToJoinGroup = onCall(
+  { region: "asia-northeast1" },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError("unauthenticated", "ログインが必要です");
+    await assertActiveUser(uid);
+    const { groupId, linkRef } = await resolveJoinEntry(request.data ?? {});
+    const groupRef = db.doc(`groups/${groupId}`);
+    const groupDoc = await groupRef.get();
+    if (!groupDoc.exists) throw new HttpsError("not-found", "広場が見つかりません");
+    const banDoc = await groupRef.collection("bans").doc(uid).get();
+    if (banDoc.exists) {
+      throw new HttpsError("permission-denied", "この広場には参加できません");
+    }
+    if ((groupDoc.data()!.memberIds ?? []).includes(uid)) {
+      return { requested: false };
+    }
+    const requestRef = groupRef.collection("joinRequests").doc(uid);
+    const existing = await requestRef.get();
+    if (existing.exists && existing.data()?.status === "pending") {
+      return { requested: false };
+    }
+    await reserveInviteLinkUse(linkRef);
+    const userDoc = await db.doc(`users/${uid}`).get();
+    await requestRef.set({
+      groupId,
+      requesterId: uid,
+      requesterRhingSeed: String(userDoc.data()?.rhingSeed ?? ""),
+      status: "pending",
+      createdAt: FieldValue.serverTimestamp(),
+      respondedAt: null,
+    });
+    return { requested: true };
   },
 );
 
@@ -5522,7 +5717,7 @@ async function sendPushToUsers(params: {
       webpush: {
         notification: {
           title,
-          body: withSentTime(body, sentAtMs),
+          body: body,
           icon: iconUrl ?? undefined,
         },
         data: {
@@ -5662,7 +5857,7 @@ export const onJoinRequestWritten = onDocumentWritten(
         webpush: {
           notification: {
             title,
-            body: withSentTime(body, sentAtMs),
+            body: body,
             icon: iconUrl ?? undefined,
           },
           data: {
@@ -6568,7 +6763,7 @@ export const onGroupCallCreated = onDocumentCreated(
         webpush: {
           notification: {
             title,
-            body: withSentTime(body, sentAtMs),
+            body: body,
             icon: iconUrl ?? undefined,
           },
           data: {

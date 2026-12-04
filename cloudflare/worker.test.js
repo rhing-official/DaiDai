@@ -9,6 +9,8 @@ import {
   parseOgTags,
   isRelayHost,
   dropLoginWall,
+  inviteLinkUsable,
+  hashString,
 } from './worker.js';
 
 test('pixivのURL解析', () => {
@@ -88,4 +90,19 @@ test('Instagramのログイン壁はプレビューとして使わない', () =>
   assert.equal(dropLoginWall({ title: 'ログイン • Instagram', description: null, image: null }).title, null);
   assert.equal(dropLoginWall({ title: 'Login • Instagram', description: 'x', image: 'y' }).image, null);
   assert.equal(dropLoginWall({ title: 'Måneskin (@maneskinofficial) • Instagram', description: null, image: null }).title, 'Måneskin (@maneskinofficial) • Instagram');
+});
+
+test('招待リンクの有効性: 無効・期限・回数', () => {
+  const now = Date.parse('2026-12-04T00:00:00Z');
+  assert.equal(inviteLinkUsable({ groupId: 'g' }, now), true);
+  assert.equal(inviteLinkUsable({ groupId: 'g', revoked: true }, now), false);
+  assert.equal(inviteLinkUsable({ groupId: 'g', expiresAt: '2026-12-03T00:00:00Z' }, now), false);
+  assert.equal(inviteLinkUsable({ groupId: 'g', expiresAt: '2026-12-05T00:00:00Z' }, now), true);
+  assert.equal(inviteLinkUsable({ groupId: 'g', maxUses: 10, uses: 10 }, now), false);
+  assert.equal(inviteLinkUsable({ groupId: 'g', maxUses: 10, uses: 3 }, now), true);
+});
+
+test('版識別子は内容が同じなら同じ、違えば変わる', () => {
+  assert.equal(hashString('a|b'), hashString('a|b'));
+  assert.notEqual(hashString('a|b'), hashString('a|c'));
 });

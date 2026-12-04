@@ -462,11 +462,7 @@ class GroupSettingsPopup extends ConsumerWidget {
         enabled: canCreateInvite,
         onTap: !canCreateInvite
             ? null
-            : () => GroupInviteDialog.show(
-                context,
-                liveGroup.groupId,
-                liveGroup.profileCard,
-              ),
+            : () => GroupInviteDialog.show(context, liveGroup, userId),
       ),
       ListTile(
         leading: const Icon(Icons.shield_outlined),

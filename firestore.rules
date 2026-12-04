@@ -1383,13 +1383,9 @@ service cloud.firestore {
         allow read: if request.auth != null
           && (request.auth.uid == requesterId
               || hasGroupPermission(groupId, 'manageJoinRequests'));
-        allow create: if request.auth != null
-          && request.auth.uid == requesterId
-          && request.resource.data.requesterId == requesterId
-          && request.resource.data.groupId == groupId
-          && request.resource.data.status == 'pending'
-          // BANされた住人は申請できない（2026-12-02）。
-          && !exists(/databases/$(database)/documents/groups/$(groupId)/bans/$(requesterId));
+        // 申請の作成は、Cloud Functionsの`requestToJoinGroup`だけが行う（2026-12-04）。
+        // 招待リンクの検証・使用回数の加算・BANの確認を、クライアントが迂回できない為。
+        allow create: if false;
         // 承認・却下はmanageJoinRequests権限を持つメンバーのみ。id・申請者情報は
         // 不変。却下後の再申請（GroupRepository.requestToJoinは同じドキュメントを
         // 使い回す設計）は申請者本人にも許可する。ただしstatusをpendingに
@@ -2223,6 +2219,18 @@ service cloud.firestore {
       allow get: if true;
       allow write: if request.auth != null
         && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberIds;
+    }
+
+    // groupInviteLinks/{token}: 広場の招待リンク（2026-12-04）。tokenは推測不可の乱数で、
+    // リンクを開いた非メンバーが有効性（期限・回数・無効）と対象の広場を知る必要が
+    // あるため、1件の取得（get）だけを公開する。一覧は許さない。発行・無効化・使用回数の
+    // 加算は、Cloud Functions（Admin SDK）だけが行う。
+    match /groupInviteLinks/{token} {
+      allow get: if true;
+      // 一覧は、発行できる人（長、またはcreateInvite権限）が、自分の広場のものだけ読める。
+      allow list: if request.auth != null
+        && hasGroupPermission(resource.data.groupId, 'createInvite');
+      allow write: if false;
     }
 
     // qrLoginSessions/{sessionId}: QRコードログイン（2026-08-09追加）。未ログイン

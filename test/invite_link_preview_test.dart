@@ -24,9 +24,16 @@ void main() {
     );
     expect(
       InviteAwareLinkPreviewRepository.parseInvite(
+        'https://daidai.rhing.jp/g/tok123',
+      ),
+      (kind: 'g', id: 'tok123'),
+    );
+    // 廃止した固定のリンクは、招待として扱わない。
+    expect(
+      InviteAwareLinkPreviewRepository.parseInvite(
         'https://daidai.rhing.jp/join/g123/abc',
       ),
-      (kind: 'join', id: 'g123'),
+      isNull,
     );
     expect(
       InviteAwareLinkPreviewRepository.parseInvite(
@@ -48,14 +55,14 @@ void main() {
     final repo = InviteAwareLinkPreviewRepository(
       inner: inner,
       userPreview: (url, seed) async => LinkPreview(url: url, title: seed),
-      groupPreview: (url, id) async =>
+      groupTokenPreview: (url, token) async =>
           LinkPreview(url: url, inviteGroup: group),
     );
     final user = await repo.fetchPreview(
       'https://daidai.rhing.jp/invite/Alice',
     );
     expect(user?.title, 'alice');
-    final joined = await repo.fetchPreview('https://daidai.rhing.jp/join/g1');
+    final joined = await repo.fetchPreview('https://daidai.rhing.jp/g/t1');
     expect(joined?.inviteGroup?.name, '広場');
     expect(inner.calls, 0);
   });
@@ -65,14 +72,14 @@ void main() {
     final repo = InviteAwareLinkPreviewRepository(
       inner: inner,
       userPreview: (url, seed) async => throw StateError('x'),
-      groupPreview: (url, id) async => null,
+      groupTokenPreview: (url, token) async => null,
     );
     expect(
       (await repo.fetchPreview('https://daidai.rhing.jp/invite/a'))?.title,
       'ogp',
     );
     expect(
-      (await repo.fetchPreview('https://daidai.rhing.jp/join/g'))?.title,
+      (await repo.fetchPreview('https://daidai.rhing.jp/g/t'))?.title,
       'ogp',
     );
     expect((await repo.fetchPreview('https://example.com/x'))?.title, 'ogp');

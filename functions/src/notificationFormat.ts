@@ -10,12 +10,6 @@ export function formatJstTime(ms: number): string {
   }).format(new Date(ms));
 }
 
-/** 本文の先頭に送信時刻を付ける（`14:32｜本文`）。Webの通知はFCMが自動表示する
- * ため、表示時点での整形ができない（日付・年の出し分けはAndroidのみ）。 */
-export function withSentTime(body: string, ms: number): string {
-  return `${formatJstTime(ms)}｜${body}`;
-}
-
 /** 広場の通知はアイコンが送信者のものなので、誰が送ったか分かるよう本文の先頭に
  * 送信者名を付ける（`山田: 本文`）。名前が空なら付けない。 */
 export function withSenderName(body: string, senderName: string): string {

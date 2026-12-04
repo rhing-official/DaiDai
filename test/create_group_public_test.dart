@@ -4,6 +4,7 @@ import 'package:daidai/models/app_ui_style.dart';
 import 'package:daidai/models/app_user.dart';
 import 'package:daidai/models/friend.dart';
 import 'package:daidai/models/group.dart';
+import 'package:daidai/models/group_purpose.dart';
 import 'package:daidai/models/group_profile_card.dart';
 import 'package:daidai/models/public_plaza.dart';
 import 'package:daidai/providers/app_locale_provider.dart';
@@ -19,6 +20,7 @@ class _FakeGroups implements GroupRepository {
   final calls = <String>[];
   String? description;
   PublicPlazaLanguage? language;
+  GroupPurpose? purpose;
 
   @override
   Future<Group> createGroup({
@@ -26,8 +28,10 @@ class _FakeGroups implements GroupRepository {
     required AppUser owner,
     required List<AppUser> members,
     required bool roomsEnabled,
+    GroupPurpose purpose = GroupPurpose.none,
   }) async {
     calls.add('create');
+    this.purpose = purpose;
     return Group(
       groupId: 'g1',
       name: name,
@@ -130,5 +134,31 @@ void main() {
     await tester.tap(find.text('作成'));
     await tester.pumpAndSettle();
     expect(groups.calls, ['create']);
+  });
+
+  testWidgets('用途を選ぶと、作成に渡る。選ばなければ指定しない', (tester) async {
+    final groups = await _open(tester);
+    await tester.enterText(find.byType(TextField).first, '私の広場');
+    await tester.tap(find.text('指定しない'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('学校').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('次へ'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('作成'));
+    await tester.tap(find.text('作成'));
+    await tester.pumpAndSettle();
+    expect(groups.purpose, GroupPurpose.school);
+  });
+
+  testWidgets('用途を選ばなければ、指定しないで作る', (tester) async {
+    final groups = await _open(tester);
+    await tester.enterText(find.byType(TextField).first, '私の広場');
+    await tester.tap(find.text('次へ'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('作成'));
+    await tester.tap(find.text('作成'));
+    await tester.pumpAndSettle();
+    expect(groups.purpose, GroupPurpose.none);
   });
 }

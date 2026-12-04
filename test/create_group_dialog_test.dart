@@ -4,6 +4,7 @@ import 'package:daidai/models/app_ui_style.dart';
 import 'package:daidai/models/app_user.dart';
 import 'package:daidai/models/friend.dart';
 import 'package:daidai/models/group.dart';
+import 'package:daidai/models/group_purpose.dart';
 import 'package:daidai/providers/app_locale_provider.dart';
 import 'package:daidai/providers/app_ui_style_provider.dart';
 import 'package:daidai/providers/repository_providers.dart';
@@ -22,6 +23,7 @@ class _FakeGroups implements GroupRepository {
     required AppUser owner,
     required List<AppUser> members,
     required bool roomsEnabled,
+    GroupPurpose purpose = GroupPurpose.none,
   }) async {
     createdWithMembers.add(members.length);
     // 後続の画面遷移は対象外。ここで止める。

@@ -15,6 +15,8 @@ import '../models/app_user.dart';
 import '../models/group.dart';
 import '../models/group_emoji.dart';
 import '../models/standard_emoji.dart';
+import '../models/group_invite_link.dart';
+import '../models/group_purpose.dart';
 import '../models/group_invite_preview.dart';
 import '../models/public_plaza.dart';
 import '../models/group_join_request.dart';
@@ -35,6 +37,7 @@ abstract class GroupRepository {
     required AppUser owner,
     required List<AppUser> members,
     required bool roomsEnabled,
+    GroupPurpose purpose = GroupPurpose.none,
   });
 
   /// 自分が参加している広場一覧を取得する。
@@ -542,10 +545,31 @@ abstract class GroupRepository {
   Future<GroupInvitePreview?> getInvitePreview(String groupId);
 
   /// 広場への参加をリクエストする（長・モデレーターの承認待ちになる）。
+  /// [token]が有れば招待リンクを検証して申請する。無ければ公開の広場に限る
+  /// （非公開の広場は招待リンクが要る、2026-12-04）。申請の作成はCloud Functions
+  /// の`requestToJoinGroup`が行う。
   Future<void> requestToJoin({
     required String groupId,
     required AppUser requester,
+    String? token,
   });
+
+  /// 招待リンクを発行する（`createInvite`権限、2026-12-04）。[expiryDays]の
+  /// nullは無期限、[maxUses]のnullは回数無制限。発行したtokenを返す。
+  Future<String> createInviteLink({
+    required String groupId,
+    int? expiryDays,
+    int? maxUses,
+  });
+
+  /// 招待リンクを無効化する（発行者・長・`manageRoles`権限者）。
+  Future<void> revokeInviteLink(String token);
+
+  /// 広場の招待リンク一覧（新しい順）。`createInvite`権限者だけが読める。
+  Stream<List<GroupInviteLink>> watchInviteLinks(String groupId);
+
+  /// tokenから招待リンクを取得する。無ければnull。ログイン前でも読める。
+  Future<GroupInviteLink?> getInviteLink(String token);
 
   /// 参加に承認が必要かを切り替える（2026-10-11追加、長・`manageJoinRequests`
   /// 権限者のみ。firestore.rulesで強制）。`groups`と、参加画面が読む公開
@@ -559,7 +583,9 @@ abstract class GroupRepository {
   /// Cloud Functionsの`joinGroup`が行う（非メンバーが自分でメンバーに
   /// なれる書き込みをルールで許さない為）。承認必須の広場では
   /// `failed-precondition`で失敗する。
-  Future<void> joinGroupWithoutApproval(String groupId);
+  ///
+  /// [token]が有れば招待リンクを検証する。無ければ公開の広場に限る（2026-12-04）。
+  Future<void> joinGroupWithoutApproval(String groupId, {String? token});
 
   /// 自分が送った参加リクエストの状態を取得する（未送信ならnull）。
   Future<GroupJoinRequest?> getJoinRequest({
@@ -652,6 +678,7 @@ class FirestoreGroupRepository implements GroupRepository {
     required AppUser owner,
     required List<AppUser> members,
     required bool roomsEnabled,
+    GroupPurpose purpose = GroupPurpose.none,
   }) async {
     final groupRef = _groups.doc();
     final roomRef = groupRef.collection('rooms').doc();
@@ -709,12 +736,8 @@ class FirestoreGroupRepository implements GroupRepository {
         groupId: groupRef.id,
         name: '全員',
         color: null,
-        permissions: const {
-          GroupPermission.createInvite,
-          GroupPermission.playBgm,
-          GroupPermission.editProfileCard,
-          GroupPermission.manageBoards,
-        },
+        // 用途ごとの初期値（2026-12-04）。指定しない時は、従来の4つ。
+        permissions: purpose.permissions,
         isEveryone: true,
       ).toJson(),
     );
@@ -1930,15 +1953,59 @@ class FirestoreGroupRepository implements GroupRepository {
   Future<void> requestToJoin({
     required String groupId,
     required AppUser requester,
+    String? token,
   }) async {
-    final request = GroupJoinRequest(
-      requestId: requester.userId,
-      groupId: groupId,
-      requesterId: requester.userId,
-      requesterRhingSeed: requester.rhingSeed,
-      status: GroupJoinRequestStatus.pending,
+    await _functions.httpsCallable('requestToJoinGroup').call({
+      'groupId': groupId,
+      'token': ?token,
+    });
+  }
+
+  @override
+  Future<String> createInviteLink({
+    required String groupId,
+    int? expiryDays,
+    int? maxUses,
+  }) async {
+    final result = await _functions.httpsCallable('createGroupInviteLink').call(
+      {'groupId': groupId, 'expiryDays': expiryDays, 'maxUses': maxUses},
     );
-    await _joinRequestsOf(groupId).doc(requester.userId).set(request.toJson());
+    return (result.data as Map)['token'] as String;
+  }
+
+  @override
+  Future<void> revokeInviteLink(String token) async {
+    await _functions.httpsCallable('revokeGroupInviteLink').call({
+      'token': token,
+    });
+  }
+
+  @override
+  Stream<List<GroupInviteLink>> watchInviteLinks(String groupId) {
+    return _firestore
+        .collection('groupInviteLinks')
+        .where('groupId', isEqualTo: groupId)
+        .snapshots()
+        .map((snapshot) {
+          final links = [
+            for (final doc in snapshot.docs)
+              GroupInviteLink.fromJson(doc.id, doc.data()),
+          ];
+          // 新しい順。並べ替えを索引に頼らず、端末側で行う。
+          links.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+          return links;
+        });
+  }
+
+  @override
+  Future<GroupInviteLink?> getInviteLink(String token) async {
+    final doc = await _firestore
+        .collection('groupInviteLinks')
+        .doc(token)
+        .get();
+    final data = doc.data();
+    if (!doc.exists || data == null) return null;
+    return GroupInviteLink.fromJson(doc.id, data);
   }
 
   @override
@@ -1955,8 +2022,11 @@ class FirestoreGroupRepository implements GroupRepository {
   }
 
   @override
-  Future<void> joinGroupWithoutApproval(String groupId) async {
-    await _functions.httpsCallable('joinGroup').call({'groupId': groupId});
+  Future<void> joinGroupWithoutApproval(String groupId, {String? token}) async {
+    await _functions.httpsCallable('joinGroup').call({
+      'groupId': groupId,
+      'token': ?token,
+    });
   }
 
   @override

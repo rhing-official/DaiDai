@@ -36,7 +36,7 @@ class HttpLinkPreviewRepository implements LinkPreviewRepository {
   }
 }
 
-/// DaiDai自身の招待リンク（`/invite/:rhingSeed`・`/join/:groupId`）のプレビューを、
+/// DaiDai自身の招待リンク（`/invite/:rhingSeed`・`/g/:token`）のプレビューを、
 /// 外部のOGP画像（サーバーが作る静止画PNG）ではなく、公開プレビューの情報から
 /// アプリ内で組み立てる（2026-11-09）。OGP画像は`sharp`でPNGに変換する時にGIFの
 /// 最初の1コマだけになる為、アイコンにGIFを設定していてもチャットのカードでは
@@ -47,7 +47,7 @@ class InviteAwareLinkPreviewRepository implements LinkPreviewRepository {
   InviteAwareLinkPreviewRepository({
     required this.inner,
     required this.userPreview,
-    required this.groupPreview,
+    required this.groupTokenPreview,
   });
 
   final LinkPreviewRepository inner;
@@ -55,10 +55,12 @@ class InviteAwareLinkPreviewRepository implements LinkPreviewRepository {
   /// Rhing Seedから、呼び名・一言・アイコンのURLを返す。無ければnull。
   final Future<LinkPreview?> Function(String url, String rhingSeed) userPreview;
 
-  /// 広場のidから、名前・説明・アイコンのURLを返す。無ければnull。
-  final Future<LinkPreview?> Function(String url, String groupId) groupPreview;
+  /// 広場の招待リンクのtoken（`/g/:token`）から、名前・説明・アイコンのURLを返す
+  /// （2026-12-04）。無効なリンクは、プレビューを出さずにnullを返す。
+  final Future<LinkPreview?> Function(String url, String token)
+  groupTokenPreview;
 
-  /// 招待リンクのパス（`/invite/x`・`/join/x`、末尾に版識別子などが付いても良い）から
+  /// 招待リンクのパス（`/invite/x`・`/g/x`、末尾に版識別子などが付いても良い）から
   /// 種類とidを取り出す。DaiDaiのホスト以外・招待以外はnull。
   static ({String kind, String id})? parseInvite(String url) {
     final uri = Uri.tryParse(url);
@@ -68,7 +70,7 @@ class InviteAwareLinkPreviewRepository implements LinkPreviewRepository {
     if (!ownHosts.contains(uri.host)) return null;
     final segments = uri.pathSegments.where((e) => e.isNotEmpty).toList();
     if (segments.length < 2) return null;
-    if (segments[0] != 'invite' && segments[0] != 'join') return null;
+    if (segments[0] != 'invite' && segments[0] != 'g') return null;
     return (kind: segments[0], id: Uri.decodeComponent(segments[1]));
   }
 
@@ -79,7 +81,7 @@ class InviteAwareLinkPreviewRepository implements LinkPreviewRepository {
       try {
         final preview = invite.kind == 'invite'
             ? await userPreview(url, invite.id.toLowerCase())
-            : await groupPreview(url, invite.id);
+            : await groupTokenPreview(url, invite.id);
         if (preview != null) return preview;
       } catch (_) {
         // 取れなければ従来のOGPへ戻す。

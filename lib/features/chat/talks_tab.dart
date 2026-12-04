@@ -4805,6 +4805,12 @@ class DirectMessageTile extends ConsumerWidget {
           )
         : FocalCircleAvatar(
             blockFrame: true,
+            // 劇画は、アイコン+寄合一覧のアイコン列（[_DirectMessageIconTile]）と同じ、
+            // 角が尖った四角の枠にする。選択中は白地なので、枠は黒。
+            gekigaFrameColor: isGekiga
+                ? (selected ? GekigaColors.panel : GekigaColors.onPanel)
+                : null,
+            gekigaInverted: selected,
             url: iconUrl,
             focal: iconFocal,
             foregroundColor: gekigaAwareIconColor,
@@ -5009,6 +5015,11 @@ class GroupTile extends ConsumerWidget {
           )
         : FocalCircleAvatar(
             blockFrame: true,
+            // 劇画は、アイコン列（[_GroupIconTile]）と同じ、角が尖った四角の枠にする。
+            gekigaFrameColor: isGekiga
+                ? (selected ? GekigaColors.panel : GekigaColors.onPanel)
+                : null,
+            gekigaInverted: selected,
             url: iconUrl,
             focal: group.profileCard?.iconFocal,
             foregroundColor: gekigaAwareIconColor,

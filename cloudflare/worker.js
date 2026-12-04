@@ -4,7 +4,7 @@
 // 書かれていた経緯・仕様はそれぞれのファイルを参照。
 //
 // ルーティング（`_routes.json`でこのWorkerを通すパスを限定している）:
-//   /invite/:rhingSeed, /join/:groupId[/:cacheBust] → OGPタグを差し込んだindex.html
+//   /invite/:rhingSeed, /g/:token, /join/…（廃止した旧リンク） → OGPタグを差し込んだindex.html
 //   /api/url-preview?url=...                         → 外部URLのリンクプレビュー
 //   /api/url-preview-image?u=...                     → pixivの画像（Referer必須）の中継
 //   /api/og-image?type=&id=                          → OG画像（`OG_IMAGE_ORIGIN`のバックエンドへ中継）
@@ -28,7 +28,7 @@ export default {
     if (path.startsWith('/__/auth/') || path.startsWith('/__/firebase/')) {
       return proxyFirebaseAuth(request, url);
     }
-    if (/^\/invite\/[^/]+(?:\/[^/]+)?\/?$/.test(path) || /^\/join\/[^/]+(?:\/[^/]+)?\/?$/.test(path)) {
+    if (/^\/invite\/[^/]+(?:\/[^/]+)?\/?$/.test(path) || /^\/join\/[^/]+(?:\/[^/]+)?\/?$/.test(path) || /^\/g\/[^/]+\/?$/.test(path)) {
       return linkPreview(request, url, env);
     }
     return env.ASSETS.fetch(request);
@@ -73,7 +73,7 @@ async function ogImage(url, env) {
 async function linkPreview(request, url, env) {
   const host = url.host;
   const inviteMatch = url.pathname.match(/^\/invite\/([^/]+)(?:\/([^/]+))?\/?$/);
-  const joinMatch = url.pathname.match(/^\/join\/([^/]+)(?:\/([^/]+))?\/?$/);
+  const tokenMatch = url.pathname.match(/^\/g\/([^/]+)\/?$/);
 
   let title = 'DaiDai';
   let description = '整う、守る、私に馴染む。DaiDai';
@@ -93,16 +93,23 @@ async function linkPreview(request, url, env) {
           ? `https://${host}/api/og-image?type=user&id=${encodeURIComponent(rhingSeed)}${inviteBust}`
           : null;
       }
-    } else if (joinMatch) {
-      const groupId = decodeURIComponent(joinMatch[1]);
-      const cacheBust = joinMatch[2] ? `&v=${encodeURIComponent(joinMatch[2])}` : '';
-      const doc = await fetchFirestoreDoc(`groupInvites/${groupId}`);
-      if (doc) {
-        title = doc.name || title;
-        description = doc.description || 'DaiDaiの広場に参加しましょう';
-        image = doc.iconUrl || doc.backgroundImageUrl
-          ? `https://${host}/api/og-image?type=group&id=${encodeURIComponent(groupId)}${cacheBust}`
-          : null;
+    } else if (tokenMatch) {
+      // 広場の招待リンク（2026-12-04）。tokenから広場を引き、使えるリンクの時だけ
+      // 広場の公開プレビューを出す。無効・期限切れ・上限到達は、既定のタグのまま。
+      // `/join/…`（廃止した旧リンク）は、広場の情報を出さず、既定のタグで返す。
+      const token = decodeURIComponent(tokenMatch[1]);
+      const link = await fetchFirestoreDoc(`groupInviteLinks/${token}`);
+      if (link && link.groupId && inviteLinkUsable(link, Date.now())) {
+        const doc = await fetchFirestoreDoc(`groupInvites/${link.groupId}`);
+        if (doc) {
+          title = doc.name || title;
+          description = doc.description || 'DaiDaiの広場に参加しましょう';
+          // カードを編集したら、外部アプリが別の画像として取り直すよう、内容から版識別子を作る。
+          const cacheBust = `&v=${hashString([doc.name, doc.description, doc.iconUrl, doc.backgroundImageUrl].join('|'))}`;
+          image = doc.iconUrl || doc.backgroundImageUrl
+            ? `https://${host}/api/og-image?type=group&id=${encodeURIComponent(link.groupId)}${cacheBust}`
+            : null;
+        }
       }
     }
   } catch (e) {
@@ -454,8 +461,30 @@ function parseFirestoreFields(fields) {
   for (const [key, value] of Object.entries(fields)) {
     if ('stringValue' in value) result[key] = value.stringValue;
     else if ('nullValue' in value) result[key] = null;
+    else if ('booleanValue' in value) result[key] = value.booleanValue;
+    else if ('integerValue' in value) result[key] = Number(value.integerValue);
+    else if ('timestampValue' in value) result[key] = value.timestampValue;
   }
   return result;
+}
+
+// 招待リンクが今使えるか（無効化・期限・使用回数。`functions/src/groupInviteLink.ts`の
+// `evaluateInviteLink`と同じ判定）。
+export function inviteLinkUsable(link, nowMs) {
+  if (link.revoked === true) return false;
+  if (link.expiresAt) {
+    const expires = Date.parse(link.expiresAt);
+    if (!Number.isNaN(expires) && expires <= nowMs) return false;
+  }
+  if (typeof link.maxUses === 'number' && (link.uses ?? 0) >= link.maxUses) return false;
+  return true;
+}
+
+// 短い版識別子用の、単純な文字列ハッシュ（衝突しても、画像を取り直す回数が変わるだけ）。
+export function hashString(text) {
+  let h = 5381;
+  for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
+  return h.toString(36);
 }
 
 function escapeHtml(str) {
