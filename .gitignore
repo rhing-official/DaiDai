@@ -75,3 +75,6 @@ CLAUDE.md
 
 # Firestoreのエクスポート（機微な値を含むためGit管理外、functions/scripts/export-firestore.cjs）
 functions/backups/
+
+# NDKのビルド生成物
+.cxx/

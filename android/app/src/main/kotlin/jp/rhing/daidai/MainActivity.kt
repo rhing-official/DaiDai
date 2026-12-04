@@ -258,6 +258,17 @@ class MainActivity : FlutterFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
         setUpImeProgress(flutterEngine)
         // 変換中の文字の、キーボードが付けた背景色（カーソルの位置の表示）をFlutterへ送る（2026-11-26）。
+        // 通話のマイクのノイズ除去（RNNoise、flutter_webrtcのパッチ版のネイティブ）。
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "jp.rhing.daidai/denoise")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "setEnabled" -> {
+                        val on = call.argument<Boolean>("on") ?: false
+                        result.success(com.cloudwebrtc.webrtc.RnnoiseProcessor.setEnabled(on))
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         val imeSpanChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "jp.rhing.daidai/ime_spans")
         val imeSpanBridge = ImeSpanBridge(this, imeSpanChannel)
         imeSpanChannel.setMethodCallHandler { call, result ->

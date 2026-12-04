@@ -1,4 +1,5 @@
 import '../../providers/image_send_quality_provider.dart';
+import '../call/mic_denoiser.dart';
 import '../../models/image_send_quality.dart';
 import '../../l10n/attachment_quality_strings.dart';
 import '../../theme/kinari/kinari_theme.dart';
@@ -5804,7 +5805,7 @@ class _TalkPage extends StatelessWidget {
               _DraftSyncFolder(strings: strings),
               const Divider(height: 24),
               _JoinVideoCameraFolder(strings: strings),
-              if (kIsWeb) ...[
+              if (MicDenoiser.isSupported) ...[
                 const Divider(height: 24),
                 _MicDenoiseRow(strings: strings),
               ],

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/strings.dart';
+import '../../widgets/gekiga/settings_tile.dart';
 
 const _channel = MethodChannel('jp.rhing.daidai/call_action');
 
@@ -65,14 +66,12 @@ class _UrgentCallAccessTileState extends ConsumerState<UrgentCallAccessTile>
   Widget build(BuildContext context) {
     final strings = ref.watch(appStringsProvider);
     final granted = _granted ?? false;
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
+    return SettingsTile(
       title: Text(strings.settingsUrgentCallTitle),
       subtitle: Text(
         '${strings.settingsUrgentCallDescription}\n'
         '${granted ? strings.settingsUrgentCallAllowed : strings.settingsUrgentCallNotAllowed}',
       ),
-      isThreeLine: true,
       trailing: granted
           ? null
           : TextButton(

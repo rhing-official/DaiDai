@@ -52,6 +52,13 @@ android {
         disable 'InvalidPackage'
     }
 
+    // 通話のマイクのノイズ除去（RNNoise）のネイティブライブラリ（DaiDai独自のパッチ）。
+    externalNativeBuild {
+        cmake {
+            path 'src/main/cpp/CMakeLists.txt'
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8

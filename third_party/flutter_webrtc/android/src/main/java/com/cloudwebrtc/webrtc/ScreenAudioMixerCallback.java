@@ -18,6 +18,8 @@ public final class ScreenAudioMixerCallback implements JavaAudioDeviceModule.Aud
       int sampleRate,
       int bytesRead,
       long captureTimeNs) {
+    // マイクのノイズ除去（RNNoise）は、BGMや画面共有の音を足す前に、マイクの音だけへかける。
+    RnnoiseProcessor.INSTANCE.process(buffer, audioFormat, channelCount, sampleRate, bytesRead);
     long t =
         ScreenAudioMixer.INSTANCE.onBuffer(
             buffer, audioFormat, channelCount, sampleRate, bytesRead, captureTimeNs);
