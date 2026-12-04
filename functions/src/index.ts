@@ -4905,7 +4905,7 @@ async function resolveStoragePathToUrl(path: string): Promise<string | null> {
  * contentType別プレビュー文言。スタンプ・動画のみプレビュー画像を返す。 */
 async function buildMessagePreview(
   message: FirebaseFirestore.DocumentData,
-): Promise<{ body: string; previewUrl: string | null }> {
+): Promise<{ body: string; previewUrl: string | null; kind: string | null }> {
   const base = buildBaseMessagePreview(message);
   // 本文の絵文字（2026-12-01）: 標準は文字に置換済み。広場のカスタム絵文字は、
   // 他に添える画像が無い時だけ、最初の1つを画像として添える。
@@ -4921,7 +4921,12 @@ async function buildMessagePreview(
 
 function buildBaseMessagePreview(
   message: FirebaseFirestore.DocumentData,
-): { body: string; previewUrl: string | null; customEmojiPath?: string | null } {
+): {
+  body: string;
+  previewUrl: string | null;
+  kind: string | null;
+  customEmojiPath?: string | null;
+} {
   switch (message.contentType) {
     case "text": {
       const emoji = resolveEmojiInText(
@@ -4931,26 +4936,50 @@ function buildBaseMessagePreview(
       return {
         body: emoji.text.slice(0, 80),
         previewUrl: null,
+        kind: null,
         customEmojiPath: emoji.firstCustomPath,
       };
     }
     case "sticker":
       return {
-        body: "[ぺったん]",
+        body: "ぺったん",
         previewUrl: (message.stickerData?.stickerUrl as string) ?? null,
+        kind: "sticker",
       };
     case "image":
-      return { body: "[画像]", previewUrl: null };
+      // サムネイルがあればそれ、無ければ元の画像。端末が通知用に縮める。
+      return {
+        body: "画像",
+        previewUrl:
+          (message.fileMetadata?.thumbnailUrl as string) ??
+          (message.fileMetadata?.url as string) ??
+          null,
+        kind: "image",
+      };
     case "video":
       return {
-        body: "[動画]",
+        body: `動画 ${(message.fileMetadata?.fileName as string) ?? ""}`.trim(),
         previewUrl: (message.fileMetadata?.thumbnailUrl as string) ?? null,
+        kind: "video",
       };
-    case "file":
+    case "file": {
+      const fileName = (message.fileMetadata?.fileName as string) ?? "ファイル";
+      const mime = String(message.fileMetadata?.mimeType ?? "");
+      const thumb = (message.fileMetadata?.thumbnailUrl as string) ?? null;
+      if (mime === "application/pdf") {
+        // 1枚目の画像は、送る側がアップロード時に作る（無ければ文字だけ）。
+        return {
+          body: `PDF ${fileName}`,
+          previewUrl: thumb,
+          kind: thumb ? "pdf" : null,
+        };
+      }
       return {
-        body: (message.fileMetadata?.fileName as string) ?? "[ファイル]",
+        body: mime.startsWith("audio/") ? `音声 ${fileName}` : fileName,
         previewUrl: null,
+        kind: null,
       };
+    }
     case "multi": {
       // 複数添付（2026-10-16）。画像・動画・ファイルの件数を並べ、
       // プレビュー画像は先頭の動画サムネイルまたは画像。
@@ -4968,16 +4997,18 @@ function buildBaseMessagePreview(
       if (files > 0) parts.push(`ファイル${files}件`);
       const first = items.find((a) => a.mimeType?.startsWith("image/") || a.thumbnailUrl);
       return {
-        body: `[${parts.join("・") || "添付"}]`,
+        body: parts.join("・") || "添付",
         previewUrl: first?.mimeType?.startsWith("image/")
           ? (first.url ?? null)
           : (first?.thumbnailUrl ?? null),
+        kind: first ? "multi" : null,
       };
     }
     default:
       return {
         body: createdNoticeBody(message.contentType, message.content) ?? "",
         previewUrl: null,
+        kind: null,
       };
   }
 }
@@ -5056,6 +5087,49 @@ async function groupRoomAudience(
   if (!room || room.isPrivate !== true) return groupMemberIds;
   const roomMembers = new Set<string>(room.memberIds ?? []);
   return groupMemberIds.filter((id) => roomMembers.has(id));
+}
+
+/** 動画のサムネイルは、送信の後に`generateVideoThumbnail`が作る。通知に画像を載せる
+ * ため、動画を含むメッセージは、サムネイルが付くのを最大約16秒待つ（付かなければ、
+ * 文字だけの通知になる）。動画でなければ、待たずにそのまま返す。 */
+async function withVideoThumbnail(
+  message: FirebaseFirestore.DocumentData,
+  isDm: boolean,
+  conversationId: string,
+  roomId: string,
+  messageId: string,
+): Promise<FirebaseFirestore.DocumentData> {
+  const needs = (m: FirebaseFirestore.DocumentData): boolean => {
+    if (m.contentType === "video") return !m.fileMetadata?.thumbnailUrl;
+    if (m.contentType === "multi") {
+      const items = (m.attachments ?? []) as Array<{
+        mimeType?: string;
+        thumbnailUrl?: string;
+      }>;
+      const hasImage = items.some((a) => a.mimeType?.startsWith("image/"));
+      return (
+        !hasImage &&
+        items.some((a) => a.mimeType?.startsWith("video/") && !a.thumbnailUrl)
+      );
+    }
+    return false;
+  };
+  if (!needs(message)) return message;
+  const ref = db.doc(
+    isDm
+      ? `directMessages/${conversationId}/rooms/${roomId}/messages/${messageId}`
+      : `groups/${conversationId}/rooms/${roomId}/messages/${messageId}`,
+  );
+  for (let i = 0; i < 8; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    try {
+      const latest = (await ref.get()).data();
+      if (latest && !needs(latest)) return { ...message, ...latest };
+    } catch {
+      return message;
+    }
+  }
+  return message;
 }
 
 async function sendMessageNotification(params: {
@@ -5184,7 +5258,9 @@ async function sendMessageNotification(params: {
   if (mentionRecipients !== null) recipientIds = mentionRecipients;
   if (recipientIds.length === 0) return;
 
-  const preview = await buildMessagePreview(message);
+  const preview = await buildMessagePreview(
+    await withVideoThumbnail(message, isDm, conversationId, roomId, messageId),
+  );
   // AI連携（bot API）の投稿は「持ち主のその語らいでの呼び名 [AI]」にする
   // （AIの名前は出さない。呼び名が無ければ`@Rhing Seed`、2026-11-09）。
   let botLabel = botName;
@@ -5265,6 +5341,8 @@ async function sendMessageNotification(params: {
         plainBody,
         iconUrl: iconUrl ?? "",
         previewUrl: previewUrl ?? "",
+        // 画像として通知に載せてよい種類（ぺったん・画像・動画・PDF）。本文の絵文字は載せない。
+        previewKind: preview.kind ?? "",
         // 通知タップで該当の語らいまで開くためのディープリンク情報
         // （2026-09-02追加、lib/push_notifications.dart参照）。
         isDm: String(isDm),

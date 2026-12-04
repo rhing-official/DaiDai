@@ -368,6 +368,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.0.1"
+  daidai_shortcuts:
+    dependency: "direct main"
+    description:
+      path: "third_party/daidai_shortcuts"
+      relative: true
+    source: path
+    version: "0.0.1"
   dart_webrtc:
     dependency: "direct main"
     description:

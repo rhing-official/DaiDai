@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/strings.dart';
 import '../../l10n/vocabulary.dart';
+import '../../models/standard_emoji.dart';
 import '../../models/album.dart';
 import '../../models/app_ui_style.dart';
 import '../../widgets/pane_modal_popup.dart';
@@ -725,6 +726,7 @@ class _DmChatPaneState extends ConsumerState<DmChatPane> {
       isDm: true,
       conversationId: dm.dmId,
       roomId: roomId,
+      customEmojis: kStandardEmojiPaths,
       mentionCandidates: mentionCandidates,
       onSenderTap: (userId) => _openProfileCard(context, userId),
       onOpenNote: _showNoteDialog,

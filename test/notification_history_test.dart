@@ -17,8 +17,22 @@ void main() {
       list = appendNotificationHistory(list, _e('m$i', id: 'id$i'));
     }
     expect(list.length, kNotificationHistoryMax);
-    expect(list.first.text, 'm2');
+    expect(list.first.text, 'm5');
     expect(list.last.text, 'm9');
+  });
+
+  test('画像のURLも保存して読み戻せる', () {
+    final back = decodeNotificationHistory(
+      encodeNotificationHistory([
+        const NotificationHistoryEntry(
+          name: '新',
+          text: '[ぺったん]',
+          sentAtMs: 1,
+          imageUrl: 'https://example.com/a.png',
+        ),
+      ]),
+    );
+    expect(back.single.imageUrl, 'https://example.com/a.png');
   });
 
   test('同じメッセージidは二重に足さない', () {

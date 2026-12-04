@@ -10,6 +10,8 @@ import '../utils/resilient_rooms_stream.dart';
 import '../models/app_user.dart';
 import '../models/direct_message.dart';
 import '../models/dm_room.dart';
+import '../models/group_emoji.dart';
+import '../models/standard_emoji.dart';
 import '../models/message.dart';
 import '../models/message_cursor.dart';
 import '../utils/attachment_upload.dart';
@@ -814,6 +816,11 @@ class FirestoreDirectMessageRepository implements DirectMessageRepository {
       content: content,
       contentType: 'text',
       silent: silent,
+      // 本文の`:名前:`が標準の絵文字なら、写し（名前→パス）を持たせる。一対には広場の
+      // 絵文字は無いので、標準だけ。
+      customEmojis: kEmojiTokenPattern.hasMatch(content)
+          ? collectCustomEmojis(content, kStandardEmojiPaths)
+          : const {},
       mentionedUserIds: mentions.userIds,
       mentionedRoleIds: mentions.roleIds,
       mentionEveryone: mentions.everyone,

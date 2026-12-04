@@ -1,15 +1,19 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Platform;
+import 'dart:io' show File, Directory, Platform;
+import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart' show debugPrint, kDebugMode, kIsWeb;
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'firebase_options.dart';
@@ -226,12 +230,47 @@ Future<void> showRemoteMessageNotification(RemoteMessage message) async {
 const _replyActionId = 'reply';
 
 /// 会話の通知をまとめる束の名前。複数の相手の通知が、1つの「DaiDai」の下に並ぶ。
-const _messageGroupKey = 'daidai_messages';
 
-/// 束の概要通知のid。
-const _messageGroupSummaryId = 0x44414944;
+/// 会話の通知を、長期のショートカットに結び付けるためのチャンネル（`third_party/daidai_shortcuts`）。
+const _shortcutChannel = MethodChannel('jp.rhing.daidai/shortcuts');
 
+/// 以前の版が出していた、束の概要通知のid。束ねるのをやめたので、残っていたら消す。
+const _legacyGroupSummaryId = 0x44414944;
+
+/// 受信の入口。会話の通知を組み立てる途中で何が失敗しても、最後に、題と本文だけの
+/// 最小の通知を出す（通知が届かないことが、最も困るため）。
 Future<void> _showRemoteMessageNotification(RemoteMessage message) async {
+  try {
+    await _showRemoteMessageNotificationImpl(message);
+  } catch (e, st) {
+    debugPrint('[NOTIF] build failed, fallback: ${e.runtimeType} $e\n$st');
+    try {
+      final data = message.data;
+      final channel = await _resolveAndroidChannel();
+      await _localNotifications.show(
+        id: messageNotificationId(
+          data['messageId'] as String?,
+          message.hashCode,
+        ),
+        title: data['title'] as String? ?? 'DaiDai',
+        body: data['body'] as String? ?? '',
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            channel.id,
+            channel.name,
+            channelDescription: channel.description,
+            importance: Importance.high,
+            priority: Priority.high,
+          ),
+        ),
+      );
+    } catch (e2) {
+      debugPrint('[NOTIF] fallback failed: ${e2.runtimeType} $e2');
+    }
+  }
+}
+
+Future<void> _showRemoteMessageNotificationImpl(RemoteMessage message) async {
   final data = message.data;
   final title = data['title'] as String? ?? '';
   final rawBody = data['body'] as String? ?? '';
@@ -289,6 +328,13 @@ Future<void> _showRemoteMessageNotification(RemoteMessage message) async {
       sentAtMs: sentAtMs,
       iconUrl: data['iconUrl'] as String?,
       messageId: data['messageId'] as String?,
+      // 画像として載せるのは、サーバーが種類（`previewKind`）を付けたものだけ。
+      // 本文だけの絵文字の画像は載せない。
+      imageUrl:
+          (data['previewKind'] as String?)?.isNotEmpty == true &&
+              (data['previewUrl'] as String?)?.isNotEmpty == true
+          ? data['previewUrl'] as String
+          : null,
     ),
   );
   await prefs.setString(
@@ -312,9 +358,70 @@ String _notificationMetaKey(String tag) => 'notificationMeta:$tag';
 /// 送信者のアイコンの取得結果。同じ通知を作り直す間に、同じ画像を何度も取らないための控え。
 final _iconCache = <String, Uint8List?>{};
 
+/// 長辺を[maxSide]に縮めたPNGのバイト列。通知は、画像を端末の仕組み（Binder）で渡すため、
+/// 大きいと登録に失敗して通知が出なくなる。縮められなければnull。
+Future<Uint8List?> _scaledPng(Uint8List bytes, int maxSide) async {
+  ui.Codec? codec;
+  try {
+    codec = await ui.instantiateImageCodec(bytes, targetWidth: maxSide);
+    final frame = await codec.getNextFrame();
+    final data = await frame.image.toByteData(format: ui.ImageByteFormat.png);
+    frame.image.dispose();
+    return data?.buffer.asUint8List();
+  } catch (_) {
+    return null;
+  } finally {
+    codec?.dispose();
+  }
+}
+
+/// 画像を、[side]px四方の透明な正方形の中に、縦横比を保って、余白を付けてはめ込んだPNG。
+/// 通知の画像のメッセージは、幅いっぱいに引き延ばされて、高さの上限で中央を切り取られる。
+/// 正方形に、余白付きで収めておくと、中身が欠けない。作れなければnull。
+Future<Uint8List?> _squarePng(Uint8List bytes, {int side = 512}) async {
+  ui.Codec? codec;
+  try {
+    codec = await ui.instantiateImageCodec(bytes, targetWidth: side * 2);
+    final frame = await codec.getNextFrame();
+    final src = frame.image;
+    final inner = side * 0.84;
+    final scale = math.min(inner / src.width, inner / src.height);
+    final w = src.width * scale;
+    final h = src.height * scale;
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    canvas.drawImageRect(
+      src,
+      ui.Rect.fromLTWH(0, 0, src.width.toDouble(), src.height.toDouble()),
+      ui.Rect.fromLTWH((side - w) / 2, (side - h) / 2, w, h),
+      ui.Paint()..filterQuality = ui.FilterQuality.high,
+    );
+    final out = await recorder.endRecording().toImage(side, side);
+    final data = await out.toByteData(format: ui.ImageByteFormat.png);
+    out.dispose();
+    src.dispose();
+    return data?.buffer.asUint8List();
+  } catch (_) {
+    return null;
+  } finally {
+    codec?.dispose();
+  }
+}
+
+/// 送信者のアイコン。取得して縮小した結果を覚える。
+Future<Uint8List?> _iconBytes(String? url) async {
+  if (url == null || url.isEmpty) return null;
+  if (_iconCache.containsKey(url)) return _iconCache[url];
+  final raw = await _downloadBytes(url);
+  return _iconCache[url] = raw == null ? null : await _scaledPng(raw, 128);
+}
+
 /// 会話の通知を、LINEのような会話の形（`MessagingStyle`）で表示する（2026-12-04）。
 /// 送信者のアイコンが名前の左隣に付き、時刻は本文に入れない。「返信」ボタンを付ける。
 /// [alert]がfalseの時は、音や振動を出さずに内容だけ置き換える。
+///
+/// 通知が出ないことが最も困るので、①アイコンと画像つき、②アイコンだけ、③文字だけ、
+/// の順に、失敗したら一段ずつ簡単な形でやり直す。
 Future<void> _renderConversationNotification({
   required String? tag,
   required int id,
@@ -325,18 +432,46 @@ Future<void> _renderConversationNotification({
   required bool alert,
 }) async {
   final channel = await _resolveAndroidChannel();
+  for (var level = 2; level >= 0; level--) {
+    try {
+      await _showConversationNotification(
+        channel: channel,
+        level: level,
+        tag: tag,
+        id: id,
+        title: title,
+        isDm: isDm,
+        entries: entries,
+        alert: alert,
+        payload: payload,
+      );
+      await _localNotifications.cancel(id: _legacyGroupSummaryId);
+      return;
+    } catch (e, st) {
+      debugPrint('[NOTIF] level=$level failed: ${e.runtimeType} $e\n$st');
+      if (level == 0) rethrow;
+    }
+  }
+}
+
+/// [level]は2=アイコンと画像つき、1=アイコンだけ、0=文字だけ。
+Future<void> _showConversationNotification({
+  required AndroidNotificationChannel channel,
+  required int level,
+  required String? tag,
+  required int id,
+  required String title,
+  required bool isDm,
+  required String payload,
+  required List<NotificationHistoryEntry> entries,
+  required bool alert,
+}) async {
   final people = <String, Person>{};
   Future<Person> personFor(NotificationHistoryEntry e) async {
     final key = e.isSelf ? 'self' : e.name;
     final existing = people[key];
     if (existing != null) return existing;
-    final url = e.iconUrl;
-    Uint8List? bytes;
-    if (url != null && url.isNotEmpty) {
-      bytes = _iconCache.containsKey(url)
-          ? _iconCache[url]
-          : (_iconCache[url] = await _downloadBytes(url));
-    }
+    final bytes = level >= 1 ? await _iconBytes(e.iconUrl) : null;
     final person = Person(
       name: e.name,
       key: key,
@@ -347,13 +482,43 @@ Future<void> _renderConversationNotification({
 
   final messages = <Message>[];
   for (final e in entries) {
+    final imageUri = level >= 2
+        ? await _notificationImageUri(e.imageUrl)
+        : null;
     messages.add(
       Message(
         e.text,
         DateTime.fromMillisecondsSinceEpoch(e.sentAtMs),
         await personFor(e),
+        dataMimeType: imageUri == null ? null : 'image/png',
+        dataUri: imageUri,
       ),
     );
+  }
+  // 縮小表示では、最新の他人の送信者のアイコンを大きなアイコンに出す。広場でも広場の
+  // アイコンではなく、送信者のアイコン。
+  Uint8List? largeIconBytes;
+  if (level >= 1) {
+    for (final e in entries.reversed) {
+      if (e.isSelf) continue;
+      largeIconBytes = await _iconBytes(e.iconUrl);
+      break;
+    }
+  }
+  // 長期のショートカットに結び付けると、Androidが「会話」の通知として扱い、縮小でも、左に
+  // 送信者の丸いアイコンと、アプリ名が出る（LINEと同じ）。登録に失敗したら、結び付けない。
+  String? shortcutId;
+  if (level >= 1 && tag != null) {
+    try {
+      await _shortcutChannel.invokeMethod<bool>('publish', {
+        'id': tag,
+        'label': isDm && entries.isNotEmpty ? entries.last.name : title,
+        'icon': largeIconBytes,
+      });
+      shortcutId = tag;
+    } catch (e) {
+      debugPrint('[NOTIF] shortcut publish failed: ${e.runtimeType} $e');
+    }
   }
   await _localNotifications.show(
     id: id,
@@ -368,9 +533,17 @@ Future<void> _renderConversationNotification({
         priority: Priority.high,
         // 寄合を開いた時にまとめて消せるよう、寄合ごとのタグを付ける。
         tag: tag,
-        groupKey: _messageGroupKey,
+        shortcutId: shortcutId,
+        // 束ねない（LINEと同じ）。束にすると、子の通知のヘッダー（アプリ名・時刻）と送信者の
+        // アイコンが、概要通知に任されて、未読が1件の縮小表示で出なくなる。
         onlyAlertOnce: !alert,
-        showWhen: false,
+        // ヘッダーは「DaiDai・広場名・時刻」。一対は広場名が無いので、アプリ名と時刻だけ。
+        showWhen: true,
+        when: entries.isEmpty ? null : entries.last.sentAtMs,
+        subText: isDm ? null : title,
+        largeIcon: largeIconBytes == null
+            ? null
+            : ByteArrayAndroidBitmap(largeIconBytes),
         styleInformation: MessagingStyleInformation(
           const Person(name: 'あなた', key: 'self'),
           // 広場は広場名を会話名にする。一対は相手の名前が送信者として出るので付けない。
@@ -395,29 +568,30 @@ Future<void> _renderConversationNotification({
     // （2026-09-02追加、`navigateFromNotificationPayload`参照）。
     payload: payload,
   );
-  await _showGroupSummary(channel);
 }
 
-/// 複数の会話の通知を1つの「DaiDai」の下にまとめる概要通知。音は鳴らさない。
-Future<void> _showGroupSummary(AndroidNotificationChannel channel) async {
-  await _localNotifications.show(
-    id: _messageGroupSummaryId,
-    title: 'DaiDai',
-    body: '新着メッセージ',
-    notificationDetails: NotificationDetails(
-      android: AndroidNotificationDetails(
-        channel.id,
-        channel.name,
-        channelDescription: channel.description,
-        importance: Importance.high,
-        priority: Priority.high,
-        groupKey: _messageGroupKey,
-        setAsGroupSummary: true,
-        groupAlertBehavior: GroupAlertBehavior.children,
-        showWhen: false,
-      ),
-    ),
-  );
+/// 通知に載せる画像（ぺったん）を、キャッシュへ書き出して`content://`のURIにする。
+/// 取得や書き出しに失敗した時はnull（文字だけで出す）。
+Future<String?> _notificationImageUri(String? url) async {
+  if (url == null || url.isEmpty) return null;
+  try {
+    final dir = Directory(
+      '${(await getTemporaryDirectory()).path}/notification_images',
+    );
+    final name = '${conversationNotificationId(url)}_sq.png';
+    final file = File('${dir.path}/$name');
+    if (!await file.exists()) {
+      final raw = await _downloadBytes(url);
+      if (raw == null) return null;
+      final bytes = await _squarePng(raw);
+      if (bytes == null) return null;
+      await dir.create(recursive: true);
+      await file.writeAsBytes(bytes, flush: true);
+    }
+    return 'content://jp.rhing.daidai.fileprovider/notification_images/$name';
+  } catch (_) {
+    return null;
+  }
 }
 
 /// アプリのプロセスが無い状態で通知の「返信」が押された時の入口。トップレベル関数で、
@@ -466,33 +640,46 @@ Future<void> handleNotificationReply(NotificationResponse response) async {
     // 宛先のアカウントでログインしている時だけ送る。別のアカウントのまま送ると、
     // 違う人の名前で発言してしまう。
     if (user != null && (recipientId == null || recipientId == user.uid)) {
+      // 背景のisolateでは、書き込みにログインの情報が付かないことがあるため、先にトークンを取る。
+      await user.getIdToken();
       final userDoc = await FirebaseFirestore.instance
           .doc('users/${user.uid}')
           .get();
       final seed = userDoc.data()?['rhingSeed'] as String?;
       if (seed != null && seed.isNotEmpty) {
-        if (isDm) {
-          await FirestoreDirectMessageRepository().sendTextMessage(
-            dmId: conversationId,
-            roomId: roomId,
-            senderId: user.uid,
-            senderRhingSeed: seed,
-            content: text,
-          );
-        } else {
-          await FirestoreGroupRepository().sendRoomMessage(
-            groupId: conversationId,
-            roomId: roomId,
-            senderId: user.uid,
-            senderRhingSeed: seed,
-            content: text,
-          );
+        Future<void> send() async {
+          if (isDm) {
+            await FirestoreDirectMessageRepository().sendTextMessage(
+              dmId: conversationId,
+              roomId: roomId,
+              senderId: user.uid,
+              senderRhingSeed: seed,
+              content: text,
+            );
+          } else {
+            await FirestoreGroupRepository().sendRoomMessage(
+              groupId: conversationId,
+              roomId: roomId,
+              senderId: user.uid,
+              senderRhingSeed: seed,
+              content: text,
+            );
+          }
+        }
+
+        try {
+          await send();
+        } catch (e) {
+          // 一度だけやり直す。原因を後から調べられるよう、リリース版でも種類を残す。
+          debugPrint('[REPLY] first attempt failed: ${e.runtimeType} $e');
+          await user.getIdToken(true);
+          await send();
         }
         sent = true;
       }
     }
   } catch (e) {
-    if (kDebugMode) debugPrint('[DIAG-REPLY] send failed: $e');
+    debugPrint('[REPLY] send failed: ${e.runtimeType} $e');
   }
 
   final prefs = await SharedPreferences.getInstance();

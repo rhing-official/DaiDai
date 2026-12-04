@@ -7,4 +7,6 @@
 -->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="notification_sounds" path="notification_sounds/" />
+    <!-- 通知に載せるぺったんの画像（lib/push_notifications.dart）。 -->
+    <cache-path name="notification_images" path="notification_images/" />
 </paths>

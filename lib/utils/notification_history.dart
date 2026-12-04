@@ -7,7 +7,7 @@ import 'dart:convert';
 /// Flutterにもプラグインにも依存しない純粋な処理で、単体テストできる。
 
 /// 1会話に残すメッセージの上限。通知の見た目が長くなりすぎないようにする。
-const kNotificationHistoryMax = 8;
+const kNotificationHistoryMax = 5;
 
 class NotificationHistoryEntry {
   const NotificationHistoryEntry({
@@ -17,6 +17,7 @@ class NotificationHistoryEntry {
     this.iconUrl,
     this.messageId,
     this.isSelf = false,
+    this.imageUrl,
   });
 
   /// 送信者の呼び名。
@@ -31,6 +32,9 @@ class NotificationHistoryEntry {
   /// 通知からの返信で、自分が送った分。
   final bool isSelf;
 
+  /// 通知に画像で載せるもの（ぺったん）のURL。
+  final String? imageUrl;
+
   Map<String, dynamic> toJson() => {
     'n': name,
     't': text,
@@ -38,6 +42,7 @@ class NotificationHistoryEntry {
     if (iconUrl != null && iconUrl!.isNotEmpty) 'u': iconUrl,
     if (messageId != null && messageId!.isNotEmpty) 'm': messageId,
     if (isSelf) 'me': true,
+    if (imageUrl != null && imageUrl!.isNotEmpty) 'img': imageUrl,
   };
 
   static NotificationHistoryEntry? fromJson(Object? json) {
@@ -53,6 +58,7 @@ class NotificationHistoryEntry {
       iconUrl: json['u'] as String?,
       messageId: json['m'] as String?,
       isSelf: json['me'] == true,
+      imageUrl: json['img'] as String?,
     );
   }
 }

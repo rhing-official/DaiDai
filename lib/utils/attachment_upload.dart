@@ -1,10 +1,12 @@
 import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:firebase_storage/firebase_storage.dart';
-import 'package:flutter/foundation.dart' show ValueChanged, kIsWeb;
+import 'package:flutter/foundation.dart' show ValueChanged, debugPrint, kIsWeb;
 import 'package:flutter_image_compress/flutter_image_compress.dart';
+import 'package:pdfrx/pdfrx.dart';
 
 import '../models/message.dart';
 import 'file_extension_policy.dart';
@@ -111,6 +113,25 @@ Future<MessageFileMetadata> uploadMessageAttachment({
   await task;
   final url = await ref.getDownloadURL();
 
+  // PDFは、1枚目を画像にして一緒に保存する（通知に載せる為、2026-12-04）。作れなかった時は
+  // 無しで送る。名前に`_thumb.`を含めるのは、動画のサムネイル生成の対象から外す為。
+  String? thumbnailUrl;
+  if (kind == 'file' && mimeType == 'application/pdf') {
+    final png = await _tryRenderPdfFirstPage(bytes);
+    if (png != null) {
+      try {
+        final thumbRef = storage.ref(
+          '$storagePathPrefix/${attachmentId}_thumb.png',
+        );
+        await thumbRef.putData(png, SettableMetadata(contentType: 'image/png'));
+        thumbnailUrl = await thumbRef.getDownloadURL();
+      } catch (e) {
+        debugPrint('[PDF-THUMB] upload failed: ${e.runtimeType} $e');
+        thumbnailUrl = null;
+      }
+    }
+  }
+
   return MessageFileMetadata(
     url: url,
     fileName: fileName,
@@ -118,7 +139,41 @@ Future<MessageFileMetadata> uploadMessageAttachment({
     sizeBytes: uploadBytes.lengthInBytes,
     mimeType: mimeType,
     compressionType: compressionType,
+    thumbnailUrl: thumbnailUrl,
   );
+}
+
+/// アプリ内でプレビューを出せるPDFの上限（`kMaxPdfThumbnailBytes`と同じ）。
+const _kMaxPdfThumbnailSourceBytes = 20 * 1024 * 1024;
+
+/// PDFの1枚目を、長辺800px以下のPNGにする。大きすぎる・壊れている・時間が掛かる時はnull。
+Future<Uint8List?> _tryRenderPdfFirstPage(Uint8List bytes) async {
+  if (bytes.lengthInBytes > _kMaxPdfThumbnailSourceBytes) return null;
+  PdfDocument? document;
+  try {
+    return await (() async {
+      // PDFの描画エンジンの初期化（表示側の`PdfDocumentRef`は内部で呼ぶ。直接開く時は要る）。
+      await pdfrxFlutterInitialize();
+      document = await PdfDocument.openData(bytes);
+      final page = document!.pages.first;
+      final scale = 800 / math.max(page.width, page.height);
+      final rendered = await page.render(
+        fullWidth: page.width * scale,
+        fullHeight: page.height * scale,
+      );
+      if (rendered == null) return null;
+      final image = await rendered.createImage();
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      rendered.dispose();
+      return data?.buffer.asUint8List();
+    })().timeout(const Duration(seconds: 10));
+  } catch (e) {
+    debugPrint('[PDF-THUMB] failed: ${e.runtimeType} $e');
+    return null;
+  } finally {
+    await document?.dispose();
+  }
 }
 
 String _extensionOf(String fileName) {

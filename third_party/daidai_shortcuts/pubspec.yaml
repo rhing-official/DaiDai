@@ -1,0 +1,19 @@
+name: daidai_shortcuts
+description: 会話の通知を「会話」の表示にするための、長期のショートカットを登録する、Android専用の小さなプラグイン（2026-12-04）。
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.7.0
+  flutter: ">=3.29.0"
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: jp.rhing.daidai.shortcuts
+        pluginClass: DaidaiShortcutsPlugin
+
+dependencies:
+  flutter:
+    sdk: flutter

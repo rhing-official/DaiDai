@@ -83,6 +83,9 @@ dependencies:
   scrollable_positioned_list: ^0.3.8
   firebase_messaging: ^16.6.0
   flutter_local_notifications: ^22.3.0
+  # 会話の通知を「会話」の表示にするための、長期のショートカットの登録（Android専用）。
+  daidai_shortcuts:
+    path: third_party/daidai_shortcuts
   # 共有ノート機能（2026-09-06追加）のエディタ本体。pub.dev版のまま使うと
   # file_picker v11.0.0の破壊的API変更（`FilePicker.platform.xxx()`廃止）に
   # 未対応でコンパイルできない（file_pickerをダウングレードしない方針の
