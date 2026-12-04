@@ -17,7 +17,6 @@ class AttachmentQualityStrings {
     required this.losslessHint,
     required this.originalHint,
     required this.kiwamiOnlyBody,
-    required this.trayLabel,
   });
 
   final String photosAndVideos;
@@ -29,7 +28,6 @@ class AttachmentQualityStrings {
   final String losslessHint;
   final String originalHint;
   final String kiwamiOnlyBody;
-  final String trayLabel;
 
   String nameOf(ImageSendQuality q) => switch (q) {
     ImageSendQuality.standard => standard,
@@ -49,11 +47,10 @@ class AttachmentQualityStrings {
     standard: '標準',
     lossless: '可逆圧縮',
     original: '原本',
-    standardHint: '長辺1600px以内のWebPに圧縮して送ります。容量が小さく、速く届きます。',
-    losslessHint: 'PNGに変換して送ります。画素は1つも変わりません。写真は、元より容量が大きくなります。',
-    originalHint: '元のファイルのまま送ります。容量が最も大きくなります。',
+    standardHint: '軽く圧縮して送ります。速く届きます。',
+    losslessHint: '画質を落とさず、PNGで送ります。標準より容量が大きくなります。',
+    originalHint: '元のファイルのまま送ります。',
     kiwamiOnlyBody: '可逆圧縮と原本での送信は、極みの機能です。',
-    trayLabel: '画質',
   );
 
   static const english = AttachmentQualityStrings(
@@ -62,13 +59,10 @@ class AttachmentQualityStrings {
     standard: 'Standard',
     lossless: 'Lossless',
     original: 'Original',
-    standardHint:
-        'Compressed to WebP, up to 1600 px on the long side. Small and quick to send.',
-    losslessHint:
-        'Converted to PNG. Not a single pixel changes. Photos become larger than the original.',
-    originalHint: 'Sent as the original file. The largest size.',
+    standardHint: 'Lightly compressed. Arrives quickly.',
+    losslessHint: 'Sent as PNG with no loss of quality. Larger than Standard.',
+    originalHint: 'Sent as the original file.',
     kiwamiOnlyBody: 'Lossless and original sending are Premium features.',
-    trayLabel: 'Quality',
   );
 
   static const french = AttachmentQualityStrings(
@@ -77,13 +71,11 @@ class AttachmentQualityStrings {
     standard: 'Standard',
     lossless: 'Sans perte',
     original: 'Original',
-    standardHint:
-        'Compressée en WebP, jusqu’à 1600 px sur le grand côté. Légère et rapide à envoyer.',
+    standardHint: 'Légèrement compressée. Arrive vite.',
     losslessHint:
-        'Convertie en PNG. Aucun pixel ne change. Les photos deviennent plus lourdes que l’original.',
-    originalHint: 'Envoyée telle quelle. La taille la plus grande.',
+        'Envoyée en PNG, sans perte de qualité. Plus lourde que Standard.',
+    originalHint: 'Envoyée telle quelle.',
     kiwamiOnlyBody: 'L’envoi sans perte et en original est réservé à Premium.',
-    trayLabel: 'Qualité',
   );
 }
 

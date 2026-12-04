@@ -4359,7 +4359,7 @@ class Strings {
     holidayKindPublic: '祝日',
     holidayKindObservance: '祭日',
     holidayKindReligious: '宗教上の祝日',
-    holidaySettingsTitle: '表示する祝日・祭日',
+    holidaySettingsTitle: '祝日・祭日',
     holidayRegionJapan: '日本の祝日',
     holidayObservancesLabel: '祭日(世界共通の行事)',
     holidayReligionChristian: 'キリスト教の祝日',

@@ -2684,8 +2684,9 @@ class _ApplicationPage extends ConsumerWidget {
       scrollPerColumn: true,
       storageId: 'application',
       // 劇画は、アクセントカラー（背景色）を、横に3列並ぶ時の真ん中の列の最上部に置く
-      // （2026-11-27、ユーザー指示）。左は外観を除く先頭の2つ、中央は背景色から3つ、残りは右。
-      columnSplit: isGekiga ? (showNavChips ? [2, 3, 4] : [2, 3, 3]) : null,
+      // （2026-11-27、ユーザー指示）。左は外観を除く先頭の2つ、中央は背景色からフォントデザインまでの4つ
+      // （フォントデザインは中央の最下、2026-12-04、ユーザー指示）、残りは右。
+      columnSplit: isGekiga ? (showNavChips ? [2, 4, 3] : [2, 4, 2]) : null,
       // 縦画面（1列）では、劇画の背景を最上部に置く。並びは、UI、画面遷移、背景の順なので、
       // 背景は3番目（番号2）。
       singleColumnFirst: isGekiga ? 2 : null,
@@ -5767,9 +5768,9 @@ class _TalkPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _MultiColumnSections(
-      // 3列の時は、左=ブロック・メッセージの表示・語らい一覧のレイアウト、
-      // 中央=カレンダー、右=詳細設定（2026-11-06）。
-      columnSplit: const [3, 1, 1],
+      // 3列の時は、左=ブロック・メッセージの表示・語らい一覧のレイアウト・公開の広場を探す
+      // （最下、2026-12-04、ユーザー指示）、中央=カレンダー、右=詳細設定（2026-11-06）。
+      columnSplit: const [4, 1, 1],
       storageId: 'talk',
       sections: [
         (
@@ -5798,8 +5799,7 @@ class _TalkPage extends StatelessWidget {
               SendKeyFolder(strings: strings),
               const Divider(height: 24),
               _StickerSendModeFolder(strings: strings),
-              const Divider(height: 24),
-              _ImageSendQualityFolder(strings: strings),
+              _ImageSendQualitySection(strings: strings),
               const Divider(height: 24),
               _DraftSyncFolder(strings: strings),
               const Divider(height: 24),
@@ -6190,6 +6190,27 @@ class SendKeyFolder extends ConsumerWidget {
 /// の選択。`SendKeyFolder`と同じ2択ラジオ構成を踏襲する（2026-08-13追加）。
 /// 画像の送信品質の既定値（2026-12-04）。極みだけ、可逆圧縮・原本を選べる。無料は標準だけで、
 /// 他を選ぶと極みの案内を出す。送る前に、入力欄の上のトレイでも変えられる。
+/// 画像の送信品質は極みの人にだけ出す（2026-12-04、ユーザー指示）。区切り線もここで持つ。
+class _ImageSendQualitySection extends ConsumerWidget {
+  const _ImageSendQualitySection({required this.strings});
+
+  final Strings strings;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final userId = ref.watch(authStateProvider).value?.uid;
+    if (userId == null || !ref.watch(isKiwamiProvider(userId))) {
+      return const SizedBox.shrink();
+    }
+    return Column(
+      children: [
+        const Divider(height: 24),
+        _ImageSendQualityFolder(strings: strings),
+      ],
+    );
+  }
+}
+
 class _ImageSendQualityFolder extends ConsumerWidget {
   const _ImageSendQualityFolder({required this.strings});
 

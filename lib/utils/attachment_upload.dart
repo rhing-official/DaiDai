@@ -42,6 +42,9 @@ class AttachmentExtensionBlockedException implements Exception {
 /// （GIF・圧縮失敗時は元のバイトのまま、`user_repository.dart`の蔵
 /// アップロードと同じ方針）。ファイルのみ拡張子ブロックリストを適用する
 /// （画像・動画は形式チェックのみで拡張子では弾かない）。
+/// 原本で送れる1枚の上限。超えたら標準で送る。
+const kOriginalImageMaxBytes = 25 * 1024 * 1024;
+
 Future<MessageFileMetadata> uploadMessageAttachment({
   required FirebaseStorage storage,
   required String storagePathPrefix,
@@ -78,6 +81,16 @@ Future<MessageFileMetadata> uploadMessageAttachment({
   String? compressionType;
 
   if (kind == 'image') {
+    // 原本は、1枚が大きすぎる時は標準に落とす（サーバーの負荷）。HEIC・HEIFは、ブラウザで
+    // 開けない為、画質を落とさずPNGへ変える（2026-12-04）。
+    var effective = quality;
+    if (effective == ImageSendQuality.original) {
+      if (bytes.lengthInBytes > kOriginalImageMaxBytes) {
+        effective = ImageSendQuality.standard;
+      } else if (extension == 'heic' || extension == 'heif') {
+        effective = ImageSendQuality.lossless;
+      }
+    }
     final isGif = isGifBytes(bytes);
     final isSvg = extension == 'svg';
     if (isGif || isSvg) {
@@ -89,7 +102,7 @@ Future<MessageFileMetadata> uploadMessageAttachment({
         mimeType = 'image/gif';
       }
       compressionType = 'raw';
-    } else if (quality == ImageSendQuality.original) {
+    } else if (effective == ImageSendQuality.original) {
       // 元のバイト列のまま。拡張子・MIMEは、選んだファイルのものを使う。
       final known = _mimeTypesByExtension[extension];
       final byMagic = rawUploadFormatFor(bytes);
@@ -101,11 +114,11 @@ Future<MessageFileMetadata> uploadMessageAttachment({
       }
       compressionType = 'raw';
     } else {
-      final lossless = quality == ImageSendQuality.lossless
+      final lossless = effective == ImageSendQuality.lossless
           ? await _tryLosslessPng(bytes)
           : null;
       final compressed = lossless == null
-          ? (quality == ImageSendQuality.lossless
+          ? (effective == ImageSendQuality.lossless
                 ? null
                 : await _tryCompressMessageImageToWebp(bytes))
           : null;

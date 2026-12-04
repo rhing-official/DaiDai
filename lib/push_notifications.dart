@@ -10,7 +10,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart' show debugPrint, kDebugMode, kIsWeb;
-import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/services.dart' show MethodChannel, rootBundle;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
@@ -383,19 +383,20 @@ Future<Uint8List?> _scaledPng(Uint8List bytes, int maxSide) async {
   }
 }
 
-/// 画像を、横長（16:9、高さ[height]px）の透明なキャンバスの中央に、縦横比を保って、高さの88%に
-/// 収まるようにはめ込んだPNG。通知の画像のメッセージは、幅いっぱいに引き延ばされて、縦横比が約
-/// 1.38の枠で、上下を切り取られる。キャンバスを、それより横長にしておくと、上下を切り取られても、
-/// 中身が欠けない。切り取られるのは、左右の透明な余白だけ。作れなければnull。
-Future<Uint8List?> _fitPng(Uint8List bytes, {int height = 512}) async {
+/// 画像を、[side]px四方の透明な正方形のキャンバスの、左端に寄せて、はめ込んだPNG。
+/// 中身は、幅いっぱい、高さは[side]の64%までに収める（縦横比は保つ）。縦は中央。
+/// - 縮小表示は、右の小さな正方形の枠に、キャンバスを中央で切り取って出す。正方形なら、
+///   全体が入る（横長のキャンバスだと、端が細く切れる）。
+/// - 拡大表示は、キャンバスの中央の約72%の高さだけを出して、上下を切り取る。中身を64%に収めれば、
+///   欠けない。
+/// 作れなければnull。
+Future<Uint8List?> _fitPng(Uint8List bytes, {int side = 512}) async {
   ui.Codec? codec;
   try {
-    codec = await ui.instantiateImageCodec(bytes, targetHeight: height * 2);
+    codec = await ui.instantiateImageCodec(bytes, targetWidth: side * 2);
     final frame = await codec.getNextFrame();
     final src = frame.image;
-    final width = (height * 16 / 9).round();
-    final inner = height * 0.88;
-    final scale = math.min(inner / src.height, width * 0.9 / src.width);
+    final scale = math.min(side / src.width, side * 0.64 / src.height);
     final w = src.width * scale;
     final h = src.height * scale;
     final recorder = ui.PictureRecorder();
@@ -403,10 +404,11 @@ Future<Uint8List?> _fitPng(Uint8List bytes, {int height = 512}) async {
     canvas.drawImageRect(
       src,
       ui.Rect.fromLTWH(0, 0, src.width.toDouble(), src.height.toDouble()),
-      ui.Rect.fromLTWH((width - w) / 2, (height - h) / 2, w, h),
+      // 横は左端に寄せる（本文の左端と揃える）。縦は中央。
+      ui.Rect.fromLTWH(0, (side - h) / 2, w, h),
       ui.Paint()..filterQuality = ui.FilterQuality.high,
     );
-    final out = await recorder.endRecording().toImage(width, height);
+    final out = await recorder.endRecording().toImage(side, side);
     final data = await out.toByteData(format: ui.ImageByteFormat.png);
     out.dispose();
     src.dispose();
@@ -424,6 +426,20 @@ Future<Uint8List?> _iconBytes(String? url) async {
   if (_iconCache.containsKey(url)) return _iconCache[url];
   final raw = await _downloadBytes(url);
   return _iconCache[url] = raw == null ? null : await _scaledPng(raw, 128);
+}
+
+Uint8List? _appIconCache;
+
+/// DaiDaiのアイコン。アイコンを設定していない広場・一対の通知に使う。
+Future<Uint8List?> _appIconBytes() async {
+  if (_appIconCache != null) return _appIconCache;
+  try {
+    final data = await rootBundle.load('assets/branding/app_icon_source.png');
+    return _appIconCache = await _scaledPng(data.buffer.asUint8List(), 128);
+  } catch (e) {
+    debugPrint('[NOTIF] app icon load failed: ${e.runtimeType} $e');
+    return null;
+  }
 }
 
 /// 会話の通知を、LINEのような会話の形（`MessagingStyle`）で表示する（2026-12-04）。
@@ -498,7 +514,9 @@ Future<void> _showConversationNotification({
 
   final messages = <Message>[];
   for (final e in entries) {
-    final imageUri = level >= 2
+    // 画像は、一番新しいメッセージにだけ付ける。古い画像まで付けると、拡大の高さの上限で
+    // 最新の文字が押し出され、縮小（最新の文字）と拡大で、内容が食い違う。
+    final imageUri = level >= 2 && identical(e, entries.last)
         ? await _notificationImageUri(e.imageUrl)
         : null;
     messages.add(
@@ -510,23 +528,34 @@ Future<void> _showConversationNotification({
         dataUri: imageUri,
       ),
     );
+    // Androidは、縮小で、画像つきの最新メッセージを飛ばして、1つ前の文字を出す。拡大は
+    // 画像だけで、文字を出さない。同じ文字を、画像の直後に足して、両方で揃える。
+    if (imageUri != null) {
+      messages.add(
+        Message(
+          e.text,
+          DateTime.fromMillisecondsSinceEpoch(e.sentAtMs + 1),
+          await personFor(e),
+        ),
+      );
+    }
   }
-  // 縮小表示では、最新の他人の送信者のアイコンを大きなアイコンに出す。広場でも広場の
-  // アイコンではなく、送信者のアイコン。
+  // 大きなアイコン。広場は広場のアイコン、一対は相手のアイコン。無ければDaiDaiのアイコン。
   Uint8List? largeIconBytes;
   if (level >= 1) {
-    // 広場は、広場のアイコン（拡大した時に、上の大きなアイコンと、本文の左の送信者の
-    // アイコンが、同じ人で重ならないように）。無ければ、送信者のアイコン。一対は、送信者。
-    if (!isDm && groupIconUrl.isNotEmpty) {
-      largeIconBytes = await _iconBytes(groupIconUrl);
-    }
-    if (largeIconBytes == null) {
+    // 広場は、拡大した時に、上の大きなアイコンと本文の左の送信者のアイコンが重ならないよう、
+    // 送信者ではなく広場のアイコンにする。
+    if (isDm) {
       for (final e in entries.reversed) {
         if (e.isSelf) continue;
         largeIconBytes = await _iconBytes(e.iconUrl);
         break;
       }
+    } else if (groupIconUrl.isNotEmpty) {
+      largeIconBytes = await _iconBytes(groupIconUrl);
     }
+    // アイコンの無い広場・一対は、DaiDaiのアイコンを大きく出す。
+    largeIconBytes ??= await _appIconBytes();
   }
   // 長期のショートカットに結び付けると、Androidが「会話」の通知として扱い、縮小でも、左に
   // 送信者の丸いアイコンと、アプリ名が出る（LINEと同じ）。登録に失敗したら、結び付けない。
@@ -604,7 +633,7 @@ Future<String?> _notificationImageUri(String? url) async {
     final dir = Directory(
       '${(await getTemporaryDirectory()).path}/notification_images',
     );
-    final name = '${conversationNotificationId(url)}_w.png';
+    final name = '${conversationNotificationId(url)}_sq2.png';
     final file = File('${dir.path}/$name');
     if (!await file.exists()) {
       final raw = await _downloadBytes(url);

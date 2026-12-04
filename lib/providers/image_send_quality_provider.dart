@@ -11,7 +11,8 @@ class ImageSendQualityNotifier extends Notifier<ImageSendQuality> {
   @override
   ImageSendQuality build() {
     _load();
-    return ImageSendQuality.standard;
+    // 極みに登録した人は、選ぶまで原本。極みでない人は、送る時に標準へ戻る。
+    return ImageSendQuality.original;
   }
 
   Future<void> _load() async {

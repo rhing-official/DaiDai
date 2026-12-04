@@ -1,7 +1,6 @@
 import '../../utils/attachment_kind.dart';
 import '../../providers/kiwami_providers.dart';
 import '../../providers/image_send_quality_provider.dart';
-import '../../l10n/attachment_quality_strings.dart';
 import '../../theme/backdrop_base.dart';
 import '../../widgets/flat_icon_badge.dart';
 import '../../utils/user_activity.dart';
@@ -587,6 +586,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   List<Sticker> _stickerSuggestions = const [];
 
+  /// 入力欄に貼られたURLのリンクプレビュー（送る前の確認用）。入力の途中のURLを
+  /// 取りに行かないよう、少し待ってから更新する。
+  List<String> _draftUrls = const [];
+  Timer? _draftUrlTimer;
+
   /// 入力中の`:クエリ`に合うカスタム絵文字の名前（2026-12-01）。空なら候補は非表示。
   EmojiQuery? _emojiQuery;
   List<String> _emojiMatches = const [];
@@ -910,6 +914,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   TextEditingValue? _lastComposerValue;
 
+  void _scheduleDraftUrlPreview() {
+    _draftUrlTimer?.cancel();
+    _draftUrlTimer = Timer(const Duration(milliseconds: 700), () {
+      if (!mounted) return;
+      final urls = urlsIn(_textController.text, limit: 2);
+      if (urls.length == _draftUrls.length &&
+          [
+            for (var i = 0; i < urls.length; i++) urls[i] == _draftUrls[i],
+          ].every((e) => e)) {
+        return;
+      }
+      setState(() => _draftUrls = urls);
+    });
+  }
+
   void _onComposerTextChanged() {
     // 背景色の範囲だけが変わった通知では、何もしない。
     final current = _textController.value;
@@ -921,6 +940,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     _updateEmojiSuggestions();
     _updateEmojiWordSuggestions();
     _updateStickerSuggestions();
+    _scheduleDraftUrlPreview();
     if (_suppressDraftSync || _editingMessage != null) return;
     if (textChanged) _lastLocalEditAt = DateTime.now();
     // カーソルの移動だけでは、下書きを保存しない（保存待ちが立つと、他の端末の下書きを反映できない）。
@@ -3700,19 +3720,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         _refocusComposerForTray();
       },
       onViewerClosed: _refocusComposerForTray,
-      // 極みの人だけ、この送信の画像の品質を、トレイで変えられる。
-      onQualityChanged: ref.read(isKiwamiProvider(widget.currentUserId))
-          ? (q) => setState(() {
-              for (var i = 0; i < _pendingAttachments.length; i++) {
-                if (_pendingAttachments[i].contentType == 'image') {
-                  _pendingAttachments[i] = _pendingAttachments[i].withQuality(
-                    q,
-                  );
-                }
-              }
-            })
-          : null,
-      qualityStrings: ref.read(attachmentQualityStringsProvider),
     );
     if (!isGekiga) return tray;
     return Padding(
@@ -3733,6 +3740,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     _suggestionDebounceTimer?.cancel();
     _stickerRolesSub?.cancel();
     _ownedStickerPacksSub?.cancel();
+    _draftUrlTimer?.cancel();
     _textController.removeListener(_onComposerTextChanged);
     ImeSpanSync.deactivate(_textController);
     _textController.dispose();
@@ -4596,6 +4604,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                 strings: strings,
                                 onClear: () =>
                                     setState(() => _scheduledAt = null),
+                              ),
+                            if (_draftUrls.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  12,
+                                  8,
+                                  12,
+                                  0,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    for (final url in _draftUrls)
+                                      LinkPreviewCard(
+                                        url: url,
+                                        isGekiga: isGekiga,
+                                        isMe: true,
+                                      ),
+                                  ],
+                                ),
                               ),
                             if (_pendingAttachments.isNotEmpty)
                               _pendingTray(

@@ -6,8 +6,6 @@ import '../../theme/block/block_theme.dart';
 import '../../utils/attachment_kind.dart';
 import '../../widgets/blurred_viewer_route.dart';
 import '../../widgets/media_viewer_screen.dart';
-import '../../l10n/attachment_quality_strings.dart';
-import '../../models/image_send_quality.dart';
 import 'attachment_popup_button.dart';
 
 /// 送信前の添付のトレイ（2026-10-31追加）。画像・動画・撮影で選んだものは、直ぐ送らず
@@ -24,8 +22,6 @@ class PendingAttachmentTray extends StatefulWidget {
     this.isGekiga = false,
     this.isGlass = false,
     this.onViewerClosed,
-    this.onQualityChanged,
-    this.qualityStrings,
     super.key,
   });
 
@@ -48,10 +44,6 @@ class PendingAttachmentTray extends StatefulWidget {
 
   /// 拡大ビューアを閉じた時（入力欄へフォーカスを戻すため）。
   final VoidCallback? onViewerClosed;
-
-  /// 画像の送信品質を、この送信の分だけ変える（極みの人にだけ渡す。nullなら切り替えを出さない）。
-  final ValueChanged<ImageSendQuality>? onQualityChanged;
-  final AttachmentQualityStrings? qualityStrings;
 
   @override
   State<PendingAttachmentTray> createState() => _PendingAttachmentTrayState();
@@ -103,12 +95,7 @@ class _PendingAttachmentTrayState extends State<PendingAttachmentTray> {
                     context,
                   ).textTheme.labelLarge?.copyWith(color: textColor),
                 ),
-                const Spacer(),
-                TextButton(
-                  onPressed: () => setState(_selected.clear),
-                  child: Text(strings.chatPendingTrayClearSelection),
-                ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 12),
                 FilledButton(
                   style: FilledButton.styleFrom(
                     backgroundColor: Colors.red.shade700,
@@ -116,6 +103,11 @@ class _PendingAttachmentTrayState extends State<PendingAttachmentTray> {
                   ),
                   onPressed: enabled ? _deleteSelected : null,
                   child: Text(strings.chatPendingTrayDeleteSelected),
+                ),
+                const Spacer(),
+                TextButton(
+                  onPressed: () => setState(_selected.clear),
+                  child: Text(strings.chatPendingTrayClearSelection),
                 ),
               ],
             ),
@@ -141,44 +133,12 @@ class _PendingAttachmentTrayState extends State<PendingAttachmentTray> {
         ),
       ),
     );
-    final firstImage = attachments
-        .where((a) => a.contentType == 'image' && !isSvgFileName(a.fileName))
-        .firstOrNull;
-    final qualityRow =
-        (widget.onQualityChanged == null ||
-            widget.qualityStrings == null ||
-            firstImage == null)
-        ? null
-        : Padding(
-            padding: const EdgeInsets.only(top: 2, bottom: 2),
-            child: Row(
-              children: [
-                Text(
-                  widget.qualityStrings!.trayLabel,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.labelLarge?.copyWith(color: textColor),
-                ),
-                const SizedBox(width: 8),
-                for (final q in ImageSendQuality.values) ...[
-                  ChoiceChip(
-                    label: Text(widget.qualityStrings!.nameOf(q)),
-                    selected: firstImage.quality == q,
-                    onSelected: enabled
-                        ? (_) => widget.onQualityChanged!(q)
-                        : null,
-                  ),
-                  const SizedBox(width: 6),
-                ],
-              ],
-            ),
-          );
-    final content = (bar == null && qualityRow == null)
+    final content = bar == null
         ? list
         : Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [?bar, list, ?qualityRow],
+            children: [bar, list],
           );
     if (isGekiga) return content;
     // フラット・ガラスは、トレイ自身の面を持たずサムネイルだけを並べる（入力欄エリアの
