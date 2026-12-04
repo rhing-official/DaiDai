@@ -7703,6 +7703,20 @@ class _GroupDetailWithRoomsState extends ConsumerState<_GroupDetailWithRooms> {
                     });
                   });
                 }
+                // 通知のタップで開く談論（2026-12-04）。お触れと同じ。
+                final pendingBoardId = ref.watch(pendingBoardIdProvider);
+                if (!widget.roomListOnly &&
+                    pendingBoardId != null &&
+                    boards.any((b) => b.boardId == pendingBoardId)) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!mounted) return;
+                    ref.read(pendingBoardIdProvider.notifier).set(null);
+                    setState(() {
+                      _selectedNoticeId = null;
+                      _selectedBoardId = pendingBoardId;
+                    });
+                  });
+                }
                 // 開いているお触れ（2026-12-02）。消えた・見られなくなったものは、無いものとして扱う。
                 final activeNoticeId =
                     (_selectedNoticeId != null &&

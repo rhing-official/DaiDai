@@ -783,6 +783,7 @@ class _DmChatPaneState extends ConsumerState<DmChatPane> {
               bytes: attachment.bytes,
               fileName: attachment.fileName,
               contentType: attachment.contentType,
+              quality: attachment.quality,
               onProgress: onProgress,
               caption: caption,
               replyTo: replyTo,
@@ -809,6 +810,7 @@ class _DmChatPaneState extends ConsumerState<DmChatPane> {
                     bytes: a.bytes,
                     fileName: a.fileName,
                     contentType: a.contentType,
+                    quality: a.quality,
                   ),
               ],
               onProgress: onProgress,
@@ -2992,6 +2994,7 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
             bytes: attachment.bytes,
             fileName: attachment.fileName,
             contentType: attachment.contentType,
+            quality: attachment.quality,
             onProgress: onProgress,
             caption: caption,
             replyTo: replyTo,
@@ -3010,6 +3013,7 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
                       bytes: a.bytes,
                       fileName: a.fileName,
                       contentType: a.contentType,
+                      quality: a.quality,
                     ),
                 ],
                 onProgress: onProgress,
@@ -3282,6 +3286,19 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
           stream: _boardsStream,
           builder: (context, boardSnapshot) {
             final boards = boardSnapshot.data ?? const <Board>[];
+            // 通知のタップで開く談論（2026-12-04）。お触れと同じく、見つけたら選んで、印を消す。
+            final pendingBoardId = ref.watch(pendingBoardIdProvider);
+            if (pendingBoardId != null &&
+                boards.any((b) => b.boardId == pendingBoardId)) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!mounted) return;
+                ref.read(pendingBoardIdProvider.notifier).set(null);
+                setState(() {
+                  _noticeId = null;
+                  _boardId = pendingBoardId;
+                });
+              });
+            }
             final activeBoardId =
                 (_boardId != null && boards.any((b) => b.boardId == _boardId))
                 ? _boardId

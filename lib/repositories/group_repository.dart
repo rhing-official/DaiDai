@@ -22,6 +22,7 @@ import '../models/public_plaza.dart';
 import '../models/group_join_request.dart';
 import '../models/group_profile_card.dart';
 import '../models/group_role.dart';
+import '../models/image_send_quality.dart';
 import '../models/message.dart';
 import '../utils/last_message_update.dart';
 import '../utils/scheduled_send.dart';
@@ -336,6 +337,7 @@ abstract class GroupRepository {
     ValueChanged<double>? onProgress,
     String? caption,
     DateTime? sendAt,
+    ImageSendQuality quality = ImageSendQuality.standard,
   });
 
   /// 複数の添付（画像・動画・ファイル、最大[kMaxMultiAttachments]件）を1つの
@@ -1188,6 +1190,7 @@ class FirestoreGroupRepository implements GroupRepository {
     ValueChanged<double>? onProgress,
     String? caption,
     DateTime? sendAt,
+    ImageSendQuality quality = ImageSendQuality.standard,
   }) async {
     final roomRef = _roomRef(groupId, roomId);
     final messageRef = roomRef.collection('messages').doc();
@@ -1200,6 +1203,7 @@ class FirestoreGroupRepository implements GroupRepository {
       onProgress: onProgress,
       fileName: fileName,
       contentType: contentType,
+      quality: quality,
     );
 
     final message = Message(

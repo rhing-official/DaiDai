@@ -218,6 +218,7 @@ import {
   createdNoticeBody,
 } from "./notificationFormat";
 import { resolveEmojiInText } from "./notificationEmoji";
+import { attachmentHeadline, bracket } from "./attachmentKinds";
 import {
   EMPTY_LOGIN_LIMIT_STATE,
   LOGIN_ACCOUNT_MAX_FAILURES,
@@ -4942,14 +4943,14 @@ function buildBaseMessagePreview(
     }
     case "sticker":
       return {
-        body: "ぺったん",
+        body: bracket("ぺったん"),
         previewUrl: (message.stickerData?.stickerUrl as string) ?? null,
         kind: "sticker",
       };
     case "image":
       // サムネイルがあればそれ、無ければ元の画像。端末が通知用に縮める。
       return {
-        body: "画像",
+        body: bracket("画像"),
         previewUrl:
           (message.fileMetadata?.thumbnailUrl as string) ??
           (message.fileMetadata?.url as string) ??
@@ -4958,26 +4959,23 @@ function buildBaseMessagePreview(
       };
     case "video":
       return {
-        body: `動画 ${(message.fileMetadata?.fileName as string) ?? ""}`.trim(),
+        body: attachmentHeadline(
+          (message.fileMetadata?.fileName as string) ?? "",
+          "video/mp4",
+        ),
         previewUrl: (message.fileMetadata?.thumbnailUrl as string) ?? null,
         kind: "video",
       };
     case "file": {
-      const fileName = (message.fileMetadata?.fileName as string) ?? "ファイル";
+      const fileName = (message.fileMetadata?.fileName as string) ?? "";
       const mime = String(message.fileMetadata?.mimeType ?? "");
       const thumb = (message.fileMetadata?.thumbnailUrl as string) ?? null;
-      if (mime === "application/pdf") {
-        // 1枚目の画像は、送る側がアップロード時に作る（無ければ文字だけ）。
-        return {
-          body: `PDF ${fileName}`,
-          previewUrl: thumb,
-          kind: thumb ? "pdf" : null,
-        };
-      }
+      // 「[分類] ファイル名」。分類は拡張子ごとの表（`attachmentKinds.json`）から決める。
+      // PDFの1枚目は、サムネイルがあれば画像として添える。
       return {
-        body: mime.startsWith("audio/") ? `音声 ${fileName}` : fileName,
-        previewUrl: null,
-        kind: null,
+        body: attachmentHeadline(fileName, mime),
+        previewUrl: mime === "application/pdf" ? thumb : null,
+        kind: mime === "application/pdf" && thumb ? "pdf" : null,
       };
     }
     case "multi": {
@@ -4997,7 +4995,7 @@ function buildBaseMessagePreview(
       if (files > 0) parts.push(`ファイル${files}件`);
       const first = items.find((a) => a.mimeType?.startsWith("image/") || a.thumbnailUrl);
       return {
-        body: parts.join("・") || "添付",
+        body: bracket(parts.join("・") || "添付"),
         previewUrl: first?.mimeType?.startsWith("image/")
           ? (first.url ?? null)
           : (first?.thumbnailUrl ?? null),
@@ -5062,6 +5060,9 @@ async function isBlockedBy(
  * `roomId`の印（2026-12-02）。クライアントの`kNoticeNoteRoomPrefix`と同じ値。 */
 const NOTICE_ROOM_PREFIX = "notice:";
 
+/** 談論の返信の通知の`roomId`の印（2026-12-04）。通知のミュート・ディープリンクの識別用。 */
+const BOARD_ROOM_PREFIX = "board:";
+
 /**
  * 広場の寄合のメッセージの宛先。内寄合（`isPrivate`）なら、その寄合の`memberIds`だけ
  * （広場のメンバーとの積）。普通の寄合は広場の全員（2026-12-02）。
@@ -5081,6 +5082,16 @@ async function groupRoomAudience(
     if (notice.isPrivate !== true) return groupMemberIds;
     const noticeMembers = new Set<string>(notice.memberIds ?? []);
     return groupMemberIds.filter((id) => noticeMembers.has(id));
+  }
+  // 談論（`board:`＋談論のid）。談論の`memberIds`（公開は広場の全員、内談論は個別）との積。
+  if (roomId.startsWith(BOARD_ROOM_PREFIX)) {
+    const boardDoc = await db
+      .doc(`groups/${groupId}/boards/${roomId.substring(BOARD_ROOM_PREFIX.length)}`)
+      .get();
+    const board = boardDoc.data();
+    if (!board) return [];
+    const boardMembers = new Set<string>(board.memberIds ?? []);
+    return groupMemberIds.filter((id) => boardMembers.has(id));
   }
   const roomDoc = await db.doc(`groups/${groupId}/rooms/${roomId}`).get();
   const room = roomDoc.data();
@@ -5115,6 +5126,10 @@ async function withVideoThumbnail(
     return false;
   };
   if (!needs(message)) return message;
+  // お触れ・談論の投稿は、保存先が違う（ここでは追わない）。
+  if (roomId.startsWith(NOTICE_ROOM_PREFIX) || roomId.startsWith(BOARD_ROOM_PREFIX)) {
+    return message;
+  }
   const ref = db.doc(
     isDm
       ? `directMessages/${conversationId}/rooms/${roomId}/messages/${messageId}`
@@ -5130,6 +5145,16 @@ async function withVideoThumbnail(
     }
   }
   return message;
+}
+
+/** 寄合の表示名。引けない・名前が無ければ空（ヘッダーに出さない）。 */
+async function roomDisplayName(path: string): Promise<string> {
+  try {
+    const name = (await db.doc(path).get()).data()?.name;
+    return typeof name === "string" ? name : "";
+  } catch {
+    return "";
+  }
 }
 
 async function sendMessageNotification(params: {
@@ -5173,8 +5198,17 @@ async function sendMessageNotification(params: {
   // メンションされた人だけに絞り、ミュート設定も無視する。
   let mentionRecipients: string[] | null = null;
   let senderNamePrefix = "";
+  // 送信先の語らいの名前（寄合・お触れ・談論）。通知のヘッダーに「広場名・語らい名」で出す
+  // （2026-12-04）。お触れ・談論は呼び出し側から渡される。寄合は、寄合が複数ある会話だけ。
+  let destination = noticeName ?? "";
+  let groupIconForPush: string | null = null;
   if (isDm) {
     const dmDoc = await db.doc(`directMessages/${conversationId}`).get();
+    if (destination === "" && dmDoc.data()?.roomsEnabled === true) {
+      destination = await roomDisplayName(
+        `directMessages/${conversationId}/rooms/${roomId}`,
+      );
+    }
     const participants: string[] = dmDoc.data()?.participants ?? [];
     // 送信者をブロックしている相手には通知しない（2026-10-11）。
     recipientIds = await excludeBlockers(
@@ -5208,6 +5242,11 @@ async function sendMessageNotification(params: {
     }
   } else {
     const groupDoc = await db.doc(`groups/${conversationId}`).get();
+    if (destination === "" && groupDoc.data()?.roomsEnabled !== false) {
+      destination = await roomDisplayName(
+        `groups/${conversationId}/rooms/${roomId}`,
+      );
+    }
     // 内寄合は、その寄合のメンバーだけに届ける（通知から内容が漏れないように、2026-12-02）。
     const memberIds: string[] = await groupRoomAudience(
       conversationId,
@@ -5242,6 +5281,7 @@ async function sendMessageNotification(params: {
     // 送信者が未設定、またはWebhook（BOT）由来なら広場のカードのアイコン。
     // 誰が送ったか分かるよう、本文の先頭に送信者名を付ける。
     const groupIcon = (inviteDoc.data()?.iconUrl as string) ?? null;
+    groupIconForPush = groupIcon;
     if (botName === null) {
       const identity = resolveSenderIdentity(sender, conversationId);
       iconUrl = identity.iconUrl ?? groupIcon;
@@ -5280,16 +5320,12 @@ async function sendMessageNotification(params: {
       : botName !== null
       ? `${botLabel}: ${preview.body}`
       : withSenderName(preview.body, senderNamePrefix);
-  const body =
-    noticeName !== undefined && noticeName !== ""
-      ? `【${noticeName}】${baseBody}`
-      : baseBody;
+  const body = baseBody;
   // 通知の会話表示（Android、MessagingStyle）用。送信者名は別に表示するため、
   // 本文には送信者名を付けない。一対は題が相手の呼び名、広場は送信者の呼び名。
-  const plainBody =
-    noticeName !== undefined && noticeName !== ""
-      ? `【${noticeName}】${preview.body}`
-      : preview.body;
+  const plainBody = preview.body;
+  // Webの通知の題。送信先の語らいが分かるよう、「題・語らい名」にする。
+  const webTitle = destination !== "" ? `${title}・${destination}` : title;
   const notificationSenderName = dmAssistantTitle
     ? title
     : botName !== null
@@ -5339,6 +5375,10 @@ async function sendMessageNotification(params: {
         // （2026-12-04）。bodyは広場で先頭に送信者名が付くため、別に素の本文を渡す。
         senderName: notificationSenderName,
         plainBody,
+        // 送信先の語らいの名前（寄合・お触れ・談論）。Androidはヘッダーに出す。
+        destination,
+        // 広場のアイコン。広場の通知の、拡大表示の上の大きなアイコンに使う（2026-12-04）。
+        groupIconUrl: isDm ? "" : (groupIconForPush ?? ""),
         iconUrl: iconUrl ?? "",
         previewUrl: previewUrl ?? "",
         // 画像として通知に載せてよい種類（ぺったん・画像・動画・PDF）。本文の絵文字は載せない。
@@ -5360,7 +5400,7 @@ async function sendMessageNotification(params: {
     (recipientId) => ({
       webpush: {
         notification: {
-          title,
+          title: webTitle,
           body: body,
           icon: iconUrl ?? undefined,
           image: previewUrl ?? undefined,
@@ -6483,6 +6523,56 @@ export const onNoticePostCreated = onDocumentCreated(
         message,
       }),
     ]);
+  },
+);
+
+
+/**
+ * 談論のカードへの返信の通知（2026-12-04）。談論は寄合の一種ではないが、お触れと同じく、
+ * `roomId`に`board:`＋談論のidを渡して、通知・ミュートの仕組みを使う。宛先は、談論の
+ * `memberIds`（内談論は個別、広場の談論は広場の全員）。未読の加算は、まだしない。
+ * 返信のドキュメントは`Message`と同じ形（`senderId`・`contentType`・`content`）。
+ */
+export const onBoardReplyCreated = onDocumentCreated(
+  {
+    document: "groups/{groupId}/boards/{boardId}/cards/{cardId}/replies/{replyId}",
+    region: "asia-northeast1",
+  },
+  async (event) => {
+    const message = event.data?.data();
+    if (!message) return;
+    const { groupId, boardId, replyId } = event.params;
+    const boardDoc = await db.doc(`groups/${groupId}/boards/${boardId}`).get();
+    await sendMessageNotification({
+      isDm: false,
+      conversationId: groupId,
+      roomId: `${BOARD_ROOM_PREFIX}${boardId}`,
+      messageId: replyId,
+      message,
+      noticeName: (boardDoc.data()?.name as string | undefined) ?? "",
+    });
+  },
+);
+
+/** 一対の談論のカードへの返信の通知（2026-12-04）。 */
+export const onDmBoardReplyCreated = onDocumentCreated(
+  {
+    document: "directMessages/{dmId}/boards/{boardId}/cards/{cardId}/replies/{replyId}",
+    region: "asia-northeast1",
+  },
+  async (event) => {
+    const message = event.data?.data();
+    if (!message) return;
+    const { dmId, boardId, replyId } = event.params;
+    const boardDoc = await db.doc(`directMessages/${dmId}/boards/${boardId}`).get();
+    await sendMessageNotification({
+      isDm: true,
+      conversationId: dmId,
+      roomId: `${BOARD_ROOM_PREFIX}${boardId}`,
+      messageId: replyId,
+      message,
+      noticeName: (boardDoc.data()?.name as string | undefined) ?? "",
+    });
   },
 );
 

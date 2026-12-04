@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show ValueChanged, debugPrint, kIsWeb;
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:pdfrx/pdfrx.dart';
 
+import '../models/image_send_quality.dart';
 import '../models/message.dart';
 import 'file_extension_policy.dart';
 import 'audio_only_mp4.dart';
@@ -49,6 +50,7 @@ Future<MessageFileMetadata> uploadMessageAttachment({
   required String fileName,
   required String contentType,
   ValueChanged<double>? onProgress,
+  ImageSendQuality quality = ImageSendQuality.standard,
 }) async {
   if (bytes.lengthInBytes > kMaxAttachmentSizeBytes) {
     throw const AttachmentTooLargeException();
@@ -77,23 +79,52 @@ Future<MessageFileMetadata> uploadMessageAttachment({
 
   if (kind == 'image') {
     final isGif = isGifBytes(bytes);
-    final compressed = isGif
-        ? null
-        : await _tryCompressMessageImageToWebp(bytes);
-    if (isGif) {
-      extension = 'gif';
-      mimeType = 'image/gif';
+    final isSvg = extension == 'svg';
+    if (isGif || isSvg) {
+      // GIFはアニメーションを保つ為、SVGは画素ではない為、圧縮しない。
+      if (isSvg) {
+        mimeType = 'image/svg+xml';
+      } else {
+        extension = 'gif';
+        mimeType = 'image/gif';
+      }
       compressionType = 'raw';
-    } else if (compressed != null) {
-      uploadBytes = compressed;
-      extension = 'webp';
-      mimeType = 'image/webp';
-      compressionType = 'webp';
+    } else if (quality == ImageSendQuality.original) {
+      // 元のバイト列のまま。拡張子・MIMEは、選んだファイルのものを使う。
+      final known = _mimeTypesByExtension[extension];
+      final byMagic = rawUploadFormatFor(bytes);
+      if (known == null || !known.startsWith('image/')) {
+        extension = byMagic.extension;
+        mimeType = byMagic.contentType;
+      } else {
+        mimeType = known;
+      }
+      compressionType = 'raw';
     } else {
-      final format = rawUploadFormatFor(bytes);
-      extension = format.extension;
-      mimeType = format.contentType;
-      compressionType = 'raw';
+      final lossless = quality == ImageSendQuality.lossless
+          ? await _tryLosslessPng(bytes)
+          : null;
+      final compressed = lossless == null
+          ? (quality == ImageSendQuality.lossless
+                ? null
+                : await _tryCompressMessageImageToWebp(bytes))
+          : null;
+      if (lossless != null) {
+        uploadBytes = lossless;
+        extension = 'png';
+        mimeType = 'image/png';
+        compressionType = 'lossless';
+      } else if (compressed != null) {
+        uploadBytes = compressed;
+        extension = 'webp';
+        mimeType = 'image/webp';
+        compressionType = 'webp';
+      } else {
+        final format = rawUploadFormatFor(bytes);
+        extension = format.extension;
+        mimeType = format.contentType;
+        compressionType = 'raw';
+      }
     }
   }
 
@@ -268,6 +299,16 @@ const Map<String, String> _mimeTypesByExtension = {
   'webm': 'video/webm',
   'mkv': 'video/x-matroska',
   'avi': 'video/x-msvideo',
+  'jpg': 'image/jpeg',
+  'jpeg': 'image/jpeg',
+  'png': 'image/png',
+  'webp': 'image/webp',
+  'gif': 'image/gif',
+  'bmp': 'image/bmp',
+  'heic': 'image/heic',
+  'heif': 'image/heif',
+  'avif': 'image/avif',
+  'svg': 'image/svg+xml',
 };
 
 String _guessMimeType(String extension, String contentType) {
@@ -297,12 +338,49 @@ Future<Uint8List?> _tryCompressMessageImageToWebp(Uint8List bytes) async {
   }
 }
 
+/// 画素を変えずに、PNGへ変換する（可逆）。作れない（Windows・Linux、失敗、大きさが変わった）
+/// 時はnull。大きさが変わっていないことを、デコードして確かめる。
+Future<Uint8List?> _tryLosslessPng(Uint8List bytes) async {
+  if (!kIsWeb && (Platform.isWindows || Platform.isLinux)) return null;
+  try {
+    final out = await FlutterImageCompress.compressWithList(
+      bytes,
+      minWidth: 100000,
+      minHeight: 100000,
+      quality: 100,
+      format: CompressFormat.png,
+    );
+    final before = await _imageSize(bytes);
+    final after = await _imageSize(out);
+    if (before == null || after == null || before != after) return null;
+    return out;
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<(int, int)?> _imageSize(Uint8List bytes) async {
+  ui.Codec? codec;
+  try {
+    codec = await ui.instantiateImageCodec(bytes);
+    final frame = await codec.getNextFrame();
+    final size = (frame.image.width, frame.image.height);
+    frame.image.dispose();
+    return size;
+  } catch (_) {
+    return null;
+  } finally {
+    codec?.dispose();
+  }
+}
+
 /// [uploadMultiMessageAttachments]へ渡す1件分の入力（2026-10-16追加）。
 class AttachmentUploadInput {
   const AttachmentUploadInput({
     required this.bytes,
     required this.fileName,
     required this.contentType,
+    this.quality = ImageSendQuality.standard,
   });
 
   final Uint8List bytes;
@@ -310,6 +388,9 @@ class AttachmentUploadInput {
 
   /// file | image | video
   final String contentType;
+
+  /// 画像の送信品質（極みだけ[ImageSendQuality.standard]以外）。
+  final ImageSendQuality quality;
 }
 
 /// 複数の添付を1つのメッセージ分まとめてアップロードする（2026-10-16追加）。
@@ -351,6 +432,7 @@ Future<List<MessageFileMetadata>> uploadMultiMessageAttachments({
           bytes: item.bytes,
           fileName: item.fileName,
           contentType: item.contentType,
+          quality: item.quality,
           onProgress: (p) {
             progress[index] = p;
             report();

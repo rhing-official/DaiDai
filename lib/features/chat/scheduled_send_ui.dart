@@ -629,6 +629,7 @@ class _EditScheduledDialogState extends ConsumerState<_EditScheduledDialog> {
                   bytes: a.bytes,
                   fileName: a.fileName,
                   contentType: a.contentType,
+                  quality: a.quality,
                 ),
             ],
             onProgress: (p) {

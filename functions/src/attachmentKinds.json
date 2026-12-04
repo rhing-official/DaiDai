@@ -1,0 +1,136 @@
+{
+  "kinds": [
+    {
+      "id": "image",
+      "label": "画像",
+      "extensions": [
+        "jpg",
+        "jpeg",
+        "png",
+        "webp",
+        "gif",
+        "bmp",
+        "heic",
+        "heif",
+        "avif",
+        "svg"
+      ]
+    },
+    {
+      "id": "video",
+      "label": "動画",
+      "extensions": [
+        "mp4",
+        "mov",
+        "m4v",
+        "webm",
+        "mkv",
+        "avi",
+        "3gp",
+        "3g2",
+        "mts",
+        "m2ts",
+        "wmv",
+        "flv",
+        "ogv"
+      ]
+    },
+    {
+      "id": "markdown",
+      "label": "マークダウン",
+      "extensions": [
+        "md",
+        "markdown"
+      ]
+    },
+    {
+      "id": "text",
+      "label": "テキスト",
+      "extensions": [
+        "txt",
+        "log",
+        "csv",
+        "tsv",
+        "json"
+      ]
+    },
+    {
+      "id": "audio",
+      "label": "音声",
+      "extensions": [
+        "mp3",
+        "wav",
+        "m4a",
+        "ogg",
+        "aac",
+        "flac",
+        "opus",
+        "oga"
+      ]
+    },
+    {
+      "id": "pdf",
+      "label": "PDF",
+      "extensions": [
+        "pdf"
+      ]
+    },
+    {
+      "id": "document",
+      "label": "文書",
+      "extensions": [
+        "doc",
+        "docx",
+        "xls",
+        "xlsx",
+        "ppt",
+        "pptx",
+        "odt",
+        "ods",
+        "odp",
+        "rtf",
+        "pages",
+        "numbers",
+        "key"
+      ]
+    },
+    {
+      "id": "archive",
+      "label": "圧縮",
+      "extensions": [
+        "zip",
+        "rar",
+        "7z",
+        "tar",
+        "gz",
+        "tgz",
+        "bz2",
+        "xz"
+      ]
+    },
+    {
+      "id": "executable",
+      "label": "実行",
+      "extensions": [
+        "exe",
+        "msi",
+        "bat",
+        "cmd",
+        "com",
+        "scr",
+        "ps1",
+        "vbs",
+        "jar",
+        "apk",
+        "app",
+        "dmg",
+        "sh"
+      ]
+    },
+    {
+      "id": "other",
+      "label": "ファイル",
+      "extensions": []
+    }
+  ]
+}

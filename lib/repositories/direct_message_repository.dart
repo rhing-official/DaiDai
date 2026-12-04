@@ -12,6 +12,7 @@ import '../models/direct_message.dart';
 import '../models/dm_room.dart';
 import '../models/group_emoji.dart';
 import '../models/standard_emoji.dart';
+import '../models/image_send_quality.dart';
 import '../models/message.dart';
 import '../models/message_cursor.dart';
 import '../utils/attachment_upload.dart';
@@ -174,6 +175,7 @@ abstract class DirectMessageRepository {
     ValueChanged<double>? onProgress,
     String? caption,
     DateTime? sendAt,
+    ImageSendQuality quality = ImageSendQuality.standard,
   });
 
   /// 複数の添付（画像・動画・ファイル、最大[kMaxMultiAttachments]件）を1つの
@@ -869,6 +871,7 @@ class FirestoreDirectMessageRepository implements DirectMessageRepository {
     ValueChanged<double>? onProgress,
     String? caption,
     DateTime? sendAt,
+    ImageSendQuality quality = ImageSendQuality.standard,
   }) async {
     final roomRef = _dmRoomRef(dmId, roomId);
     final messageRef = roomRef.collection('messages').doc();
@@ -881,6 +884,7 @@ class FirestoreDirectMessageRepository implements DirectMessageRepository {
       fileName: fileName,
       contentType: contentType,
       onProgress: onProgress,
+      quality: quality,
     );
 
     final message = Message(

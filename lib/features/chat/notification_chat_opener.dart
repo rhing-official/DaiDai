@@ -125,6 +125,12 @@ class _NotificationChatOpenerState
             .read(pendingNoticeIdProvider.notifier)
             .set(noticeRoomId.substring('notice:'.length));
       }
+      // 談論の返信の通知（`roomId`が`board:`＋談論のid）も同じく、広場を開いた後、その談論を選ぶ。
+      if (noticeRoomId != null && noticeRoomId.startsWith('board:')) {
+        ref
+            .read(pendingBoardIdProvider.notifier)
+            .set(noticeRoomId.substring('board:'.length));
+      }
       await openGroupInTalks(
         ref,
         resolved.group,

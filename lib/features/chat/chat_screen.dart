@@ -1,3 +1,7 @@
+import '../../utils/attachment_kind.dart';
+import '../../providers/kiwami_providers.dart';
+import '../../providers/image_send_quality_provider.dart';
+import '../../l10n/attachment_quality_strings.dart';
 import '../../theme/backdrop_base.dart';
 import '../../widgets/flat_icon_badge.dart';
 import '../../utils/user_activity.dart';
@@ -3419,24 +3423,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
     _onAttachmentsChosen([
       for (final f in files)
-        () {
-          final isVideo =
-              isVideoFileName(f.name, mimeType: f.mimeType) ||
-              looksLikeVideoBytes(f.bytes);
-          final isImage = f.mimeType.startsWith('image/');
-          final isAudio = isVideo && isAudioOnlyIsoBmff(f.bytes);
-          return PickedAttachment(
-            bytes: f.bytes,
+        PickedAttachment(
+          bytes: f.bytes,
+          fileName: f.name,
+          contentType: classifyAttachmentKind(
             fileName: f.name,
-            contentType: isAudio
-                ? 'file'
-                : isVideo
-                ? 'video'
-                : isImage
-                ? 'image'
-                : 'file',
-          );
-        }(),
+            bytes: f.bytes,
+            mimeType: f.mimeType,
+          ),
+        ),
     ]);
   }
 
@@ -3615,7 +3610,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   /// 以前は、ファイルだけ選んだ直後に1件ずつ送っていた）。
   void _onAttachmentsChosen(List<PickedAttachment> picked) {
     if (picked.isEmpty) return;
-    final staged = picked;
+    // 画像の送信品質は、設定の既定値（極みだけ。無料は標準）を付ける。送る前に、トレイで変えられる。
+    final defaultQuality = effectiveImageSendQuality(
+      ref.read(imageSendQualityProvider),
+      isKiwami: ref.read(isKiwamiProvider(widget.currentUserId)),
+    );
+    final staged = [
+      for (final a in picked)
+        a.contentType == 'image' ? a.withQuality(defaultQuality) : a,
+    ];
     final room = kMaxMultiAttachments - _pendingAttachments.length;
     final added = staged.take(room).toList();
     setState(() => _pendingAttachments.addAll(added));
@@ -3697,6 +3700,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         _refocusComposerForTray();
       },
       onViewerClosed: _refocusComposerForTray,
+      // 極みの人だけ、この送信の画像の品質を、トレイで変えられる。
+      onQualityChanged: ref.read(isKiwamiProvider(widget.currentUserId))
+          ? (q) => setState(() {
+              for (var i = 0; i < _pendingAttachments.length; i++) {
+                if (_pendingAttachments[i].contentType == 'image') {
+                  _pendingAttachments[i] = _pendingAttachments[i].withQuality(
+                    q,
+                  );
+                }
+              }
+            })
+          : null,
+      qualityStrings: ref.read(attachmentQualityStringsProvider),
     );
     if (!isGekiga) return tray;
     return Padding(
@@ -6616,7 +6632,7 @@ class _MessageRow extends ConsumerWidget {
         !isExpiredAttachment &&
         message.contentType == 'file' &&
         message.fileMetadata != null &&
-        _FileAttachmentBlock.isPreviewableMarkdown(message.fileMetadata!);
+        _FileAttachmentBlock.isPreviewableTextFile(message.fileMetadata!);
 
     // プレビュー付きのPDFは、ファイル名の行とプレビューをそれぞれ独立した枠で
     // 囲む（`_FileAttachmentBlock._buildPdfBlock`）ため、吹き出しの枠は付けない
@@ -8584,7 +8600,7 @@ class _MessageRow extends ConsumerWidget {
           ],
         );
       } else {
-        content = Image.network(
+        content = StickerImage(
           item.url,
           fit: BoxFit.cover,
           errorBuilder: (_, _, _) => ColoredBox(
@@ -8661,7 +8677,7 @@ class _MessageRow extends ConsumerWidget {
       // マークダウンのプレビューカードも自前の枠を持つため、PDFと同じく外側に吹き出しを
       // 付けない（付けると枠が二重になる）。
       bool isPdfCard(int i) =>
-          _FileAttachmentBlock.isPreviewableMarkdown(message.attachments[i]) ||
+          _FileAttachmentBlock.isPreviewableTextFile(message.attachments[i]) ||
           (isPreviewablePdf(message.attachments[i]) &&
               message.attachments[i].sizeBytes <= kMaxPdfThumbnailBytes);
       // プレビュー付きのPDFは、ファイル名の行とプレビューがそれぞれ自分の枠を持つため、
@@ -8824,7 +8840,7 @@ class _MessageRow extends ConsumerWidget {
     }
 
     if (message.contentType == 'image') {
-      final image = Image.network(
+      final image = StickerImage(
         metadata.url,
         width: 280,
         fit: BoxFit.cover,
@@ -10384,9 +10400,18 @@ class _FileAttachmentBlock extends ConsumerStatefulWidget {
   /// 切り出す（2026-08-10追加）。動画は`_attachmentContent`で別分岐に
   /// なり`_FileAttachmentBlock`自体に到達しなくなった為、`isVideo`引数は
   /// 2026-08-11に削除した。
-  static bool isPreviewableMarkdown(MessageFileMetadata metadata) =>
-      (metadata.extension == 'md' || metadata.extension == 'markdown') &&
+  ///
+  /// `.txt`も、同じカードで本文をプレビューする（2026-12-04、ユーザー指示）。Markdownとして
+  /// 解釈せず、そのままの文字で出す（[isPlainTextFile]）。
+  static bool isPreviewableTextFile(MessageFileMetadata metadata) =>
+      (metadata.extension == 'md' ||
+          metadata.extension == 'markdown' ||
+          metadata.extension == 'txt') &&
       metadata.sizeBytes <= _maxPreviewBytes;
+
+  /// プレビューする`.txt`（Markdownの記法を解釈しない）。
+  static bool isPlainTextFile(MessageFileMetadata metadata) =>
+      metadata.extension == 'txt';
 
   /// この添付がインライン再生プレビューを提供する音声ファイルかどうか
   /// （2026-09-12追加）。`kAllowedSoundExtensions`は着信音アップロード用に
@@ -10420,7 +10445,7 @@ class _FileAttachmentBlockState extends ConsumerState<_FileAttachmentBlock>
   static final Map<String, Future<String?>> _markdownCache = {};
 
   bool get _isMarkdown =>
-      _FileAttachmentBlock.isPreviewableMarkdown(widget.metadata);
+      _FileAttachmentBlock.isPreviewableTextFile(widget.metadata);
 
   bool get _isAudio => _FileAttachmentBlock.isPlayableAudio(widget.metadata);
 
@@ -11036,10 +11061,14 @@ class _FileAttachmentBlockState extends ConsumerState<_FileAttachmentBlock>
           )
         : baseStyleSheet;
 
-    final markdownBody = MarkdownBody(
-      data: markdownText,
-      styleSheet: markdownStyleSheet,
-    );
+    // `.txt`は記法を解釈せず、改行と空白をそのまま出す。
+    final Widget markdownBody =
+        _FileAttachmentBlock.isPlainTextFile(widget.metadata)
+        ? Text(
+            markdownText,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: fg),
+          )
+        : MarkdownBody(data: markdownText, styleSheet: markdownStyleSheet);
 
     // Markdown本文を文字数で機械的に切ると表・リスト等の構文が壊れる恐れが
     // ある為、常にフルレンダリングした上で表示領域の高さだけを制限する。

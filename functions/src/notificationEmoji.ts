@@ -1,7 +1,12 @@
 /** 通知本文の`:名前:`（絵文字）の整形（2026-12-01追加）。Firestore非依存の純関数。
  * 標準の絵文字はUnicode文字へ置き換え、広場のカスタム絵文字は本文に残して画像を添える。 */
 
+import emojiNamesJson from "./emojiNames.json";
+import { bracket } from "./attachmentKinds";
+
 const BUILTIN_PREFIX = "builtin/twemoji/";
+
+const EMOJI_NAMES = emojiNamesJson.names as Record<string, string>;
 
 /** `builtin/twemoji/1f62e-200d-1f4a8.svg`をUnicode文字へ。標準の絵文字で無ければnull。 */
 export function builtinEmojiToUnicode(path: string): string | null {
@@ -25,8 +30,22 @@ export interface EmojiPreview {
   firstCustomPath: string | null;
 }
 
-/** [content]の`:名前:`を、[customEmojis]（名前→パス）に従って置き換える。
- * 未登録の名前はそのまま残す。 */
+/** 本文に直接入っているUnicodeの絵文字（OSのキーボードで入力したもの）の並び。 */
+const UNICODE_EMOJI =
+  /(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F)(?:\u200D(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F?))*\p{Emoji_Modifier}?/gu;
+
+/** Unicodeの絵文字1つの名前（標準の絵文字の表から）。表に無ければ「絵文字」。 */
+export function unicodeEmojiName(emoji: string): string {
+  const key = Array.from(emoji)
+    .map((c) => c.codePointAt(0)!.toString(16))
+    .filter((p) => p !== "fe0f")
+    .join("-");
+  return EMOJI_NAMES[key] ?? "絵文字";
+}
+
+/** [content]の`:名前:`を、[customEmojis]（名前→パス）に従って、`[名前]`の文字にする
+ * （スマートバンドは絵文字を表示できず、空欄になる為、2026-12-04）。本文に直接入っている
+ * Unicodeの絵文字も、`[名前]`にする。未登録の名前はそのまま残す。 */
 export function resolveEmojiInText(
   content: string,
   customEmojis: unknown,
@@ -39,12 +58,14 @@ export function resolveEmojiInText(
   const text = content.replace(/:([\p{L}\p{N}\p{M}_]{2,32}):/gu, (whole, name) => {
     const path = map[name];
     if (typeof path !== "string") return whole;
-    const unicode = builtinEmojiToUnicode(path);
-    if (unicode !== null) return unicode;
+    if (builtinEmojiToUnicode(path) !== null) return bracket(name);
     if (firstCustomPath === null && !path.startsWith(BUILTIN_PREFIX)) {
       firstCustomPath = path;
     }
-    return whole;
+    return bracket(name);
   });
-  return { text, firstCustomPath };
+  return {
+    text: text.replace(UNICODE_EMOJI, (e) => bracket(unicodeEmojiName(e))),
+    firstCustomPath,
+  };
 }

@@ -1,3 +1,6 @@
+import 'sticker_image.dart';
+import '../utils/attachment_kind.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart'
@@ -498,8 +501,10 @@ class _ImageViewerPageState extends State<_ImageViewerPage> {
       : NetworkImage(widget.url);
 
   Widget _buildImage(BoxFit fit) => widget.bytes != null
-      ? Image.memory(widget.bytes!, fit: fit)
-      : Image.network(widget.url, fit: fit);
+      ? (looksLikeSvgBytes(widget.bytes!)
+            ? SvgPicture.memory(widget.bytes!, fit: fit)
+            : Image.memory(widget.bytes!, fit: fit))
+      : StickerImage(widget.url, fit: fit);
 
   /// 余白（画像の外側）のタップで閉じる。拡大中でも閉じる（パン・ピンチは
   /// タップとは別のジェスチャーのため邪魔にならない）。

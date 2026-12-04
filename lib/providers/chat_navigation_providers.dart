@@ -71,6 +71,19 @@ final pendingNoticeIdProvider =
       PendingNoticeIdNotifier.new,
     );
 
+/// 通知のタップで開く談論のid（2026-12-04）。[pendingNoticeIdProvider]と同じ仕組み。
+class PendingBoardIdNotifier extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void set(String? value) => state = value;
+}
+
+final pendingBoardIdProvider =
+    NotifierProvider<PendingBoardIdNotifier, String?>(
+      PendingBoardIdNotifier.new,
+    );
+
 final pendingChatFullscreenProvider =
     NotifierProvider<PendingChatFullscreenNotifier, bool>(
       PendingChatFullscreenNotifier.new,

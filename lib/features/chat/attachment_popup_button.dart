@@ -5,7 +5,8 @@ import 'dart:typed_data';
 
 import 'package:camera/camera.dart' show availableCameras;
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -23,6 +24,9 @@ import '../../utils/audio_only_mp4.dart';
 import '../../utils/drag_menu_geometry.dart';
 import '../../widgets/transitioned_overlay.dart';
 import '../../widgets/gekiga/gekiga_icon_badge.dart';
+import '../../models/image_send_quality.dart';
+import '../../l10n/attachment_quality_strings.dart';
+import '../../utils/attachment_kind.dart';
 import 'camera_capture_screen.dart';
 
 /// 選択済みの添付データ（`ChatScreen.onSendAttachment`に渡す）。
@@ -32,6 +36,7 @@ class PickedAttachment {
     required this.fileName,
     required this.contentType,
     this.syncId,
+    this.quality = ImageSendQuality.standard,
   });
 
   final Uint8List bytes;
@@ -44,15 +49,27 @@ class PickedAttachment {
   /// 同期していない（上限を超える、同期がオフ）時は`null`。
   final String? syncId;
 
+  /// 画像の送信品質。極みの人だけ、標準以外になる。
+  final ImageSendQuality quality;
+
   PickedAttachment withSyncId(String id) => PickedAttachment(
     bytes: bytes,
     fileName: fileName,
     contentType: contentType,
     syncId: id,
+    quality: quality,
+  );
+
+  PickedAttachment withQuality(ImageSendQuality value) => PickedAttachment(
+    bytes: bytes,
+    fileName: fileName,
+    contentType: contentType,
+    syncId: syncId,
+    quality: value,
   );
 }
 
-enum _AttachmentMenuItem { file, image, video, capture, scheduleList }
+enum _AttachmentMenuItem { file, media, capture, scheduleList }
 
 /// ポインター位置がこの距離未満しか動かないまま指が離れた場合、
 /// 「押した瞬間にポップアップを開くだけの単純なタップ」とみなし、
@@ -159,16 +176,17 @@ class _AttachmentPopupButtonState extends State<AttachmentPopupButton> {
         label: strings.chatAttachFile,
         icon: Icons.attach_file,
       ),
-      (
-        item: _AttachmentMenuItem.image,
-        label: strings.chatAttachImage,
-        icon: Icons.image_outlined,
-      ),
-      (
-        item: _AttachmentMenuItem.video,
-        label: strings.chatAttachVideo,
-        icon: Icons.videocam_outlined,
-      ),
+      // スマホだけ、OSの写真選択（サムネイル付き）を、書類の選択とは別に出す。PC・Webは、
+      // OSのファイル選択が1つだけで、写真ライブラリの仕組みが無いので、「ファイル」に統合する。
+      // どちらから選んでも、画像・動画は拡張子と中身で、画像・動画として送る（2026-12-04）。
+      if (_isPhone)
+        (
+          item: _AttachmentMenuItem.media,
+          label: ProviderScope.containerOf(
+            context,
+          ).read(attachmentQualityStringsProvider).photosAndVideos,
+          icon: Icons.photo_library_outlined,
+        ),
       if (_hasCamera)
         (
           item: _AttachmentMenuItem.capture,
@@ -189,10 +207,8 @@ class _AttachmentPopupButtonState extends State<AttachmentPopupButton> {
     switch (item) {
       case _AttachmentMenuItem.file:
         await _pickFile();
-      case _AttachmentMenuItem.image:
-        await _pickImage();
-      case _AttachmentMenuItem.video:
-        await _pickVideo();
+      case _AttachmentMenuItem.media:
+        await _pickMedia();
       case _AttachmentMenuItem.capture:
         await _openCamera();
       case _AttachmentMenuItem.scheduleList:
@@ -200,59 +216,53 @@ class _AttachmentPopupButtonState extends State<AttachmentPopupButton> {
     }
   }
 
+  /// スマホ（ブラウザ含む）か。Android・iOSで判定する。
+  bool get _isPhone =>
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
+
+  /// 選んだファイルを、画像・動画・ファイルに振り分けて、送信前のトレイへ渡す。
+  Future<List<PickedAttachment>> _classify(
+    List<({Uint8List bytes, String name, String? mimeType})> files,
+  ) async => [
+    for (final f in files)
+      PickedAttachment(
+        bytes: f.bytes,
+        fileName: f.name,
+        contentType: classifyAttachmentKind(
+          fileName: f.name,
+          bytes: f.bytes,
+          mimeType: f.mimeType,
+        ),
+      ),
+  ];
+
   Future<void> _pickFile() async {
     final files = await FilePicker.pickFiles();
     if (files.isEmpty) return;
-    widget.onPicked([
+    final picked = await _classify([
       for (final file in files)
-        PickedAttachment(
-          bytes: await file.readAsBytes(),
-          fileName: file.name,
-          contentType: 'file',
-        ),
+        (bytes: await file.readAsBytes(), name: file.name, mimeType: null),
     ]);
+    widget.onPicked(picked);
   }
 
-  Future<void> _pickImage() async {
-    final picked = await ImagePicker().pickMultiImage(
-      limit: kMaxMultiAttachments,
-    );
-    if (picked.isEmpty) return;
-    widget.onPicked([
-      for (final file in picked)
-        PickedAttachment(
-          bytes: await file.readAsBytes(),
-          fileName: file.name,
-          contentType: 'image',
-        ),
-    ]);
-  }
-
-  /// 動画の複数選択。`image_picker`には動画だけを複数選べるAPIが無いため
-  /// `pickMultipleMedia`を使い、画像が混ざった場合も拡張子・MIMEで種別を
-  /// 判定してそのまま送る（2026-10-16）。
-  Future<void> _pickVideo() async {
+  /// 写真・動画の複数選択（スマホ）。`image_picker`には画像と動画をまとめて複数選べる
+  /// `pickMultipleMedia`を使い、種別は拡張子・MIME・中身で判定する。
+  Future<void> _pickMedia() async {
     final picked = await ImagePicker().pickMultipleMedia(
       limit: kMaxMultiAttachments,
     );
     if (picked.isEmpty) return;
-    final attachments = <PickedAttachment>[];
+    final files = <({Uint8List bytes, String name, String? mimeType})>[];
     for (final file in picked) {
-      final bytes = await file.readAsBytes();
-      final isVideo =
-          isVideoFileName(file.name, mimeType: file.mimeType) ||
-          looksLikeVideoBytes(bytes);
-      // 音声だけのmp4は動画ではなく、音声ファイルとして送る。
-      final isAudio = isVideo && isAudioOnlyIsoBmff(bytes);
-      attachments.add(
-        PickedAttachment(
-          bytes: bytes,
-          fileName: file.name,
-          contentType: isAudio ? 'file' : (isVideo ? 'video' : 'image'),
-        ),
-      );
+      files.add((
+        bytes: await file.readAsBytes(),
+        name: file.name,
+        mimeType: file.mimeType,
+      ));
     }
-    widget.onPicked(attachments);
+    widget.onPicked(await _classify(files));
   }
 
   Future<void> _openCamera() async {

@@ -295,6 +295,10 @@ Future<void> _showRemoteMessageNotificationImpl(RemoteMessage message) async {
     'recipientId': data['recipientId'] as String?,
     // 通知を作り直す時と、返信の送り先に使う。
     'title': title,
+    // 送信先の語らいの名前（寄合・お触れ・談論）。通知のヘッダーに出す。
+    'destination': data['destination'] as String? ?? '',
+    // 広場のアイコン。広場の通知の、大きなアイコンに使う。
+    'groupIconUrl': data['groupIconUrl'] as String? ?? '',
   });
 
   final prefs = await SharedPreferences.getInstance();
@@ -307,6 +311,8 @@ Future<void> _showRemoteMessageNotificationImpl(RemoteMessage message) async {
       id: messageNotificationId(data['messageId'] as String?, message.hashCode),
       title: title,
       isDm: (data['isDm'] as String?) == 'true',
+      destination: data['destination'] as String? ?? '',
+      groupIconUrl: data['groupIconUrl'] as String? ?? '',
       payload: payload,
       entries: [
         NotificationHistoryEntry(
@@ -347,6 +353,8 @@ Future<void> _showRemoteMessageNotificationImpl(RemoteMessage message) async {
     id: conversationNotificationId(tag),
     title: title,
     isDm: (data['isDm'] as String?) == 'true',
+    destination: data['destination'] as String? ?? '',
+    groupIconUrl: data['groupIconUrl'] as String? ?? '',
     payload: payload,
     entries: entries,
     alert: true,
@@ -375,17 +383,19 @@ Future<Uint8List?> _scaledPng(Uint8List bytes, int maxSide) async {
   }
 }
 
-/// 画像を、[side]px四方の透明な正方形の中に、縦横比を保って、余白を付けてはめ込んだPNG。
-/// 通知の画像のメッセージは、幅いっぱいに引き延ばされて、高さの上限で中央を切り取られる。
-/// 正方形に、余白付きで収めておくと、中身が欠けない。作れなければnull。
-Future<Uint8List?> _squarePng(Uint8List bytes, {int side = 512}) async {
+/// 画像を、横長（16:9、高さ[height]px）の透明なキャンバスの中央に、縦横比を保って、高さの88%に
+/// 収まるようにはめ込んだPNG。通知の画像のメッセージは、幅いっぱいに引き延ばされて、縦横比が約
+/// 1.38の枠で、上下を切り取られる。キャンバスを、それより横長にしておくと、上下を切り取られても、
+/// 中身が欠けない。切り取られるのは、左右の透明な余白だけ。作れなければnull。
+Future<Uint8List?> _fitPng(Uint8List bytes, {int height = 512}) async {
   ui.Codec? codec;
   try {
-    codec = await ui.instantiateImageCodec(bytes, targetWidth: side * 2);
+    codec = await ui.instantiateImageCodec(bytes, targetHeight: height * 2);
     final frame = await codec.getNextFrame();
     final src = frame.image;
-    final inner = side * 0.84;
-    final scale = math.min(inner / src.width, inner / src.height);
+    final width = (height * 16 / 9).round();
+    final inner = height * 0.88;
+    final scale = math.min(inner / src.height, width * 0.9 / src.width);
     final w = src.width * scale;
     final h = src.height * scale;
     final recorder = ui.PictureRecorder();
@@ -393,10 +403,10 @@ Future<Uint8List?> _squarePng(Uint8List bytes, {int side = 512}) async {
     canvas.drawImageRect(
       src,
       ui.Rect.fromLTWH(0, 0, src.width.toDouble(), src.height.toDouble()),
-      ui.Rect.fromLTWH((side - w) / 2, (side - h) / 2, w, h),
+      ui.Rect.fromLTWH((width - w) / 2, (height - h) / 2, w, h),
       ui.Paint()..filterQuality = ui.FilterQuality.high,
     );
-    final out = await recorder.endRecording().toImage(side, side);
+    final out = await recorder.endRecording().toImage(width, height);
     final data = await out.toByteData(format: ui.ImageByteFormat.png);
     out.dispose();
     src.dispose();
@@ -427,6 +437,8 @@ Future<void> _renderConversationNotification({
   required int id,
   required String title,
   required bool isDm,
+  String destination = '',
+  String groupIconUrl = '',
   required String payload,
   required List<NotificationHistoryEntry> entries,
   required bool alert,
@@ -441,6 +453,8 @@ Future<void> _renderConversationNotification({
         id: id,
         title: title,
         isDm: isDm,
+        destination: destination,
+        groupIconUrl: groupIconUrl,
         entries: entries,
         alert: alert,
         payload: payload,
@@ -462,6 +476,8 @@ Future<void> _showConversationNotification({
   required int id,
   required String title,
   required bool isDm,
+  String destination = '',
+  String groupIconUrl = '',
   required String payload,
   required List<NotificationHistoryEntry> entries,
   required bool alert,
@@ -499,10 +515,17 @@ Future<void> _showConversationNotification({
   // アイコンではなく、送信者のアイコン。
   Uint8List? largeIconBytes;
   if (level >= 1) {
-    for (final e in entries.reversed) {
-      if (e.isSelf) continue;
-      largeIconBytes = await _iconBytes(e.iconUrl);
-      break;
+    // 広場は、広場のアイコン（拡大した時に、上の大きなアイコンと、本文の左の送信者の
+    // アイコンが、同じ人で重ならないように）。無ければ、送信者のアイコン。一対は、送信者。
+    if (!isDm && groupIconUrl.isNotEmpty) {
+      largeIconBytes = await _iconBytes(groupIconUrl);
+    }
+    if (largeIconBytes == null) {
+      for (final e in entries.reversed) {
+        if (e.isSelf) continue;
+        largeIconBytes = await _iconBytes(e.iconUrl);
+        break;
+      }
     }
   }
   // 長期のショートカットに結び付けると、Androidが「会話」の通知として扱い、縮小でも、左に
@@ -540,7 +563,10 @@ Future<void> _showConversationNotification({
         // ヘッダーは「DaiDai・広場名・時刻」。一対は広場名が無いので、アプリ名と時刻だけ。
         showWhen: true,
         when: entries.isEmpty ? null : entries.last.sentAtMs,
-        subText: isDm ? null : title,
+        // 広場は「広場名・語らい名」、一対は語らい名（寄合が複数の時だけ）。
+        subText: isDm
+            ? (destination.isEmpty ? null : destination)
+            : (destination.isEmpty ? title : '$title・$destination'),
         largeIcon: largeIconBytes == null
             ? null
             : ByteArrayAndroidBitmap(largeIconBytes),
@@ -578,12 +604,12 @@ Future<String?> _notificationImageUri(String? url) async {
     final dir = Directory(
       '${(await getTemporaryDirectory()).path}/notification_images',
     );
-    final name = '${conversationNotificationId(url)}_sq.png';
+    final name = '${conversationNotificationId(url)}_w.png';
     final file = File('${dir.path}/$name');
     if (!await file.exists()) {
       final raw = await _downloadBytes(url);
       if (raw == null) return null;
-      final bytes = await _squarePng(raw);
+      final bytes = await _fitPng(raw);
       if (bytes == null) return null;
       await dir.create(recursive: true);
       await file.writeAsBytes(bytes, flush: true);
@@ -706,6 +732,8 @@ Future<void> handleNotificationReply(NotificationResponse response) async {
     id: conversationNotificationId(tag),
     title: title,
     isDm: isDm,
+    destination: meta['destination'] as String? ?? '',
+    groupIconUrl: meta['groupIconUrl'] as String? ?? '',
     payload: payload,
     entries: entries,
     // 送れなかった時だけ、気付けるよう通常どおり知らせる。
@@ -762,6 +790,8 @@ Future<void> dismissRecalledMessageNotification({
       id: id,
       title: decoded['title'] as String? ?? '',
       isDm: decoded['isDm'] as bool? ?? true,
+      destination: decoded['destination'] as String? ?? '',
+      groupIconUrl: decoded['groupIconUrl'] as String? ?? '',
       payload: meta,
       entries: entries,
       alert: false,

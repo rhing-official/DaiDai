@@ -1,3 +1,6 @@
+import '../../providers/image_send_quality_provider.dart';
+import '../../models/image_send_quality.dart';
+import '../../l10n/attachment_quality_strings.dart';
 import '../../theme/kinari/kinari_theme.dart';
 import '../../widgets/kinari_surface.dart';
 import 'dart:math' as math;
@@ -5796,6 +5799,8 @@ class _TalkPage extends StatelessWidget {
               const Divider(height: 24),
               _StickerSendModeFolder(strings: strings),
               const Divider(height: 24),
+              _ImageSendQualityFolder(strings: strings),
+              const Divider(height: 24),
               _DraftSyncFolder(strings: strings),
               const Divider(height: 24),
               _JoinVideoCameraFolder(strings: strings),
@@ -6183,6 +6188,86 @@ class SendKeyFolder extends ConsumerWidget {
 
 /// ぺったん（スタンプ）の送信方式（LINE型2タップ確認／Discord型1タップ即送信）
 /// の選択。`SendKeyFolder`と同じ2択ラジオ構成を踏襲する（2026-08-13追加）。
+/// 画像の送信品質の既定値（2026-12-04）。極みだけ、可逆圧縮・原本を選べる。無料は標準だけで、
+/// 他を選ぶと極みの案内を出す。送る前に、入力欄の上のトレイでも変えられる。
+class _ImageSendQualityFolder extends ConsumerWidget {
+  const _ImageSendQualityFolder({required this.strings});
+
+  final Strings strings;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final qs = ref.watch(attachmentQualityStringsProvider);
+    final chosen = ref.watch(imageSendQualityProvider);
+    final userId = ref.watch(authStateProvider).value?.uid;
+    final kiwami = userId != null && ref.watch(isKiwamiProvider(userId));
+    final mode = effectiveImageSendQuality(chosen, isKiwami: kiwami);
+    final isGekiga = ref.watch(appUiStyleProvider) == AppUiStyle.gekiga;
+
+    void select(ImageSendQuality value) {
+      if (value != ImageSendQuality.standard && !kiwami) {
+        showKiwamiOnlyDialog(context, strings, body: qs.kiwamiOnlyBody);
+        return;
+      }
+      ref.read(imageSendQualityProvider.notifier).set(value);
+    }
+
+    final options = [
+      for (final q in ImageSendQuality.values)
+        (value: q, title: qs.nameOf(q), subtitle: qs.hintOf(q)),
+    ];
+
+    final control = isGekiga
+        ? GekigaJointedTileList(
+            seeds: [for (final option in options) option.value.hashCode],
+            selectedFlags: [for (final option in options) mode == option.value],
+            children: [
+              for (final option in options)
+                GekigaTileContent(
+                  selected: mode == option.value,
+                  leading: AppRadioMark(
+                    selected: mode == option.value,
+                    color: (mode == option.value)
+                        ? GekigaColors.panel
+                        : GekigaColors.onPanel,
+                  ),
+                  title: Text(option.title),
+                  subtitle: Text(option.subtitle),
+                  onTap: () => select(option.value),
+                ),
+            ],
+          )
+        : RadioGroup<ImageSendQuality>(
+            groupValue: mode,
+            onChanged: (value) {
+              if (value != null) select(value);
+            },
+            child: Column(
+              children: [
+                for (final option in options)
+                  AppRadioListTile<ImageSendQuality>(
+                    value: option.value,
+                    title: Text(option.title),
+                    subtitle: Text(option.subtitle),
+                  ),
+              ],
+            ),
+          );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: _textPad(context, 16, 4),
+          child: GekigaSectionHeader(qs.settingsTitle),
+        ),
+        control,
+      ],
+    );
+  }
+}
+
 class _StickerSendModeFolder extends ConsumerWidget {
   const _StickerSendModeFolder({required this.strings});
 

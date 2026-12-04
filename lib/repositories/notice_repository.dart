@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart' show ValueChanged;
 
+import '../models/image_send_quality.dart';
 import '../models/group_emoji.dart';
 import '../models/message.dart';
 import '../models/message_cursor.dart';
@@ -85,6 +86,7 @@ abstract class NoticeRepository {
     required String contentType,
     ValueChanged<double>? onProgress,
     String? caption,
+    ImageSendQuality quality = ImageSendQuality.standard,
   });
 
   /// 画像・動画・ファイルを、複数まとめて1件の投稿にする。
@@ -341,6 +343,7 @@ class FirestoreNoticeRepository implements NoticeRepository {
     required String contentType,
     ValueChanged<double>? onProgress,
     String? caption,
+    ImageSendQuality quality = ImageSendQuality.standard,
   }) async {
     final ref = _posts(groupId, noticeId).doc();
     final fileMetadata = await uploadMessageAttachment(
@@ -351,6 +354,7 @@ class FirestoreNoticeRepository implements NoticeRepository {
       onProgress: onProgress,
       fileName: fileName,
       contentType: contentType,
+      quality: quality,
     );
     final message = Message(
       messageId: ref.id,
