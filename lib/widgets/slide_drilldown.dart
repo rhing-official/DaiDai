@@ -52,7 +52,7 @@ class _SlideDrilldownState extends State<SlideDrilldown> {
   @override
   Widget build(BuildContext context) {
     final detail = widget.detail;
-    final layered = Theme.of(context).scaffoldBackgroundColor.a < 1;
+    final layered = backdropLayered(context);
     final hideMaster =
         detail != null &&
         _settled &&
@@ -269,7 +269,7 @@ class _SlideDrilldownStackState extends State<SlideDrilldownStack> {
   @override
   Widget build(BuildContext context) {
     final layers = widget.layers;
-    final layered = Theme.of(context).scaffoldBackgroundColor.a < 1;
+    final layered = backdropLayered(context);
     final topKey = layers.isEmpty ? null : layers.last.key;
     final hideBelow =
         layered && _topSettled && topKey != null && _topSettledKey == topKey;

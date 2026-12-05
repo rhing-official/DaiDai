@@ -1,7 +1,13 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/widgets.dart';
+
+/// 画面の塗りが透明で、背景の層（粒子・意匠）が見えているか。縦画面の詳細も、横画面の詳細ペインも、
+/// この時だけ[VerticalEdgeFade]で上下端を滲ませる（2026-12-05）。
+bool backdropLayered(BuildContext context) =>
+    Theme.of(context).scaffoldBackgroundColor.a < 1;
 
 /// [child]の上端と下端を、透明へ滲ませる（2026-12-04）。背景の層（粒子・意匠）が見える透明な面の上で、
 /// スクロールする中身が、領域の端でくっきり切り取られて見えないようにする。背景色は重ねず、

@@ -48,6 +48,7 @@ import 'providers/chat_layout_style_provider.dart';
 import 'providers/icon_split_layout_provider.dart';
 import 'providers/text_size_provider.dart';
 import 'models/dark_variant.dart';
+import 'providers/background_schedule_provider.dart';
 import 'providers/custom_appearance_provider.dart';
 import 'providers/custom_background_colors_provider.dart';
 import 'providers/selection_motion_provider.dart';
@@ -219,6 +220,7 @@ Future<void> _launchApp({required bool firstLaunch}) async {
       await loadInitialPublicPlazaBrowseEnabled();
   final initialSelectionMotion = await loadInitialSelectionMotion();
   final initialCustomAppearance = await loadInitialCustomAppearance();
+  final initialBackgroundSchedule = await loadInitialBackgroundSchedule();
   final initialCustomBackgroundColors =
       await loadInitialCustomBackgroundColors();
   final initialAppTextSize = await loadInitialAppTextSize();
@@ -312,6 +314,9 @@ Future<void> _launchApp({required bool firstLaunch}) async {
         ),
         initialCustomBackgroundColorsProvider.overrideWithValue(
           initialCustomBackgroundColors,
+        ),
+        initialBackgroundScheduleProvider.overrideWithValue(
+          initialBackgroundSchedule,
         ),
         initialCustomAppearanceProvider.overrideWithValue(
           initialCustomAppearance,
@@ -468,7 +473,7 @@ class DaiDaiApp extends ConsumerWidget {
     // 劇画は独自の固定モノクロ配色のため文字色設定の対象外（既存方針）。
     // カスタムの外観: 背景色のカラーコードから、面の色を導く。背景色の明るさで、ライトかダークかが
     // 決まり、ライト/ダークの選択はこの間は使わない。
-    final custom = ref.watch(customAppearanceProvider);
+    final custom = ref.watch(effectiveCustomAppearanceProvider);
     final palette = custom.enabled
         ? AppearancePalette.fromBackground(custom.color)
         : null;

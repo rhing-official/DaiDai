@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../widgets/app_time_picker.dart';
 import 'multi_date_picker_dialog.dart';
 
 /// 日付→時刻の順に選ぶ共通の処理（2026-11-10、送信予約で採用したカレンダーと時刻ピッカーを、
@@ -32,11 +33,10 @@ Future<DateTime?> pickDateAndTime(
   if (date == null || !context.mounted) return null;
   if (!withTime) return DateTime(date.year, date.month, date.day);
   final time = isValid == null
-      ? await showTimePicker(
-          context: context,
+      ? await pickTimeOfDay(
+          context,
           initialTime: TimeOfDay.fromDateTime(initial),
           helpText: title,
-          builder: _resetDialogConstraints,
         )
       : await _showValidatedTimePicker(
           context,
@@ -49,13 +49,6 @@ Future<DateTime?> pickDateAndTime(
         );
   if (time == null) return null;
   return DateTime(date.year, date.month, date.day, time.hour, time.minute);
-}
-
-Widget _resetDialogConstraints(BuildContext context, Widget? child) {
-  return Theme(
-    data: Theme.of(context).copyWith(dialogTheme: const DialogThemeData()),
-    child: child!,
-  );
 }
 
 /// 「OK」を押した時に[isValid]を満たさなければ、[onInvalid]（バナーなど）を呼ぶだけで、

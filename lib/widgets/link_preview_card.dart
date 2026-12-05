@@ -188,7 +188,7 @@ class LinkPreviewCard extends ConsumerWidget {
             // デコード時のメモリ使用量を抑える（表示上の最大高さは200なので
             // Retina等を考慮してもこの幅で十分。アスペクト比はFlutterが
             // 自動で保持する）。
-                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
           ),
         ),
         if (isVideo)

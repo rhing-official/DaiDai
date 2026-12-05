@@ -70,16 +70,16 @@ class _DrawChipHighlightState extends ConsumerState<DrawChipHighlight>
     if (widget.selectedIndex != _selected) {
       final prev = _selected;
       _selected = widget.selectedIndex;
-      // 外れた項目の塗りは、すぐに消す（クリックした項目以外には、アクセントカラーを描かない）。
+      // 外れた項目の塗りは、塗る時の逆向きに、ペンの経路をほどいて消す（2026-12-05）。
       if (prev != null) {
-        _controllerFor(prev)
-          ..stop()
-          ..value = 0;
+        _controllerFor(
+          prev,
+        ).animateTo(0, duration: _drawDuration, curve: Curves.easeInOut);
       }
       final next = _selected;
       if (next != null) {
         final c = _controllerFor(next);
-        c.value = 0;
+        // ほどいている途中で選び直した時は、今の所から塗り直す。
         c.animateTo(1, duration: _drawDuration, curve: Curves.easeInOut);
       }
     }

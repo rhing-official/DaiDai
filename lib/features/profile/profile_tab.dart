@@ -68,6 +68,7 @@ import '../../widgets/focal_image.dart';
 import '../../widgets/profile_card_picker.dart';
 import '../../widgets/profile_card_view.dart';
 import '../../widgets/slide_drilldown.dart';
+import '../../widgets/vertical_edge_fade.dart';
 import '../chat/conversation_profile_card_dialog.dart';
 import '../chat/talks_tab.dart' show CategoryTab, kIconSplitHandleWidth;
 import '../../l10n/tutorial_content.dart';
@@ -888,7 +889,13 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                     child: Center(child: VerticalDivider(width: 1)),
                   )
                 : const VerticalDivider(width: 1),
-            Expanded(child: _buildContent(selected.section, strings, vocab)),
+            // 縦画面の詳細と同じく、背景の層が見える時は、詳細の上下端を滲ませる（2026-12-05）。
+            Expanded(
+              child: VerticalEdgeFade(
+                enabled: backdropLayered(context),
+                child: _buildContent(selected.section, strings, vocab),
+              ),
+            ),
           ],
         ),
       );

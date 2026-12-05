@@ -1302,7 +1302,7 @@ class _KanbanView extends StatefulWidget {
 }
 
 /// 看板。箱（状態）を、縦横にスクロールする広い面の上に、自由に置ける（2026-12-02）。
-/// 箱は、見出しの左の持ち手（ドラッグボタン）を掴んで動かす。位置は、談論のデータに保存され、全員に同じ配置が見える。
+/// 箱は、三点リーダ以外のどこを掴んでも動かせる。位置は、談論のデータに保存され、全員に同じ配置が見える。
 class _KanbanViewState extends State<_KanbanView> {
   final _horizontal = ScrollController();
   final _vertical = ScrollController();
@@ -1649,11 +1649,7 @@ class _ColumnViewState extends ConsumerState<_ColumnView> {
               padding: const EdgeInsets.fromLTRB(12, 6, 4, 0),
               child: Row(
                 children: [
-                  // 箱を動かせる印（ドラッグボタン）。箱は、三点リーダ以外のどこを掴んでも動く。
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(0, 10, 8, 10),
-                    child: Icon(Icons.drag_indicator, size: 20),
-                  ),
+                  // 箱は、三点リーダ以外のどこを掴んでも動く。
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 10),

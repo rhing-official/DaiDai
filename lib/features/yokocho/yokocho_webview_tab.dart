@@ -2,7 +2,7 @@ import '../../theme/backdrop_base.dart';
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -192,6 +192,9 @@ class _YokochoWebViewTab extends ConsumerStatefulWidget {
 class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
   static const _hosts = {'rhing.jp', 'www.rhing.jp'};
 
+  /// 粒子を、Flutterの重ね描きではなく、ページの中に描くか。iOSの`WKWebView`の上は、重ね描きが見えない。
+  bool get _drawsParticlesInPage => defaultTargetPlatform == TargetPlatform.iOS;
+
   late final WebViewController _controller;
   bool _activated = false;
   bool _failed = false;
@@ -213,6 +216,8 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
     super.initState();
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      // 上限・下限を超えてスクロールさせない（iOSのバウンスを止める、2026-12-05）。
+      ..setOverScrollMode(WebViewOverScrollMode.never)
       // トップページでの横スワイプを、タブの移動として受け取る（差し込みの`DaidaiTab.postMessage`）。
       ..addJavaScriptChannel(
         'DaidaiTab',
@@ -395,6 +400,80 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
 })();
 ''';
 
+  /// ページの中に描く粒子（2026-12-05）。iOSの`WKWebView`の上には、Flutterの重ね描きが見えない為、
+  /// iOSだけ、ページへ`<canvas>`を差し込んで描く。見た目は`background_particles.dart`と同じ
+  /// （900×900に60個、点はロゴ4色、線は淡い緑灰、30fps）。触れる操作は通す。
+  /// 設定は`window.__daidaiPCfg`（on・dark）で受け取る。何度差し込んでも、動かすのは1組だけ。
+  static const _particlesJs = r'''
+(function(){
+  var cfg=window.__daidaiPCfg||{on:false,dark:false};
+  var cv=document.getElementById("daidai-particles");
+  if(!cfg.on){
+    if(window.__daidaiPStop)window.__daidaiPStop();
+    if(cv)cv.remove();
+    return;
+  }
+  if(window.__daidaiPRun)return;
+  if(!document.body)return;
+  cv=document.createElement("canvas");
+  cv.id="daidai-particles";
+  cv.style.cssText="position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2147483000";
+  document.body.appendChild(cv);
+  var ctx=cv.getContext("2d");
+  var cols=["46,204,113","231,76,60","238,120,0","125,178,154"];
+  var ps=[],w=0,h=0,dpr=window.devicePixelRatio||1,last=0,raf=0;
+  function rnd(a,b){return a+Math.random()*(b-a);}
+  function resize(){
+    w=window.innerWidth;h=window.innerHeight;
+    cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    var want=Math.max(18,Math.min(110,Math.round(60*w*h/810000)));
+    while(ps.length>want)ps.pop();
+    while(ps.length<want){
+      var a=rnd(0,Math.PI*2),s=18*rnd(0.5,1.5);
+      ps.push({x:rnd(0,w),y:rnd(0,h),vx:Math.cos(a)*s,vy:Math.sin(a)*s,r:rnd(1.5,3),c:Math.floor(rnd(0,4))});
+    }
+  }
+  function frame(t){
+    raf=requestAnimationFrame(frame);
+    if(t-last<33)return;
+    var dt=Math.min((t-last)/1000,0.1);last=t;
+    var d=(window.__daidaiPCfg||{}).dark;
+    var la=d?0.28:0.6,da=d?0.55:0.75;
+    ctx.clearRect(0,0,w,h);
+    for(var i=0;i<ps.length;i++){
+      var p=ps[i];
+      p.x+=p.vx*dt;p.y+=p.vy*dt;
+      if(p.x<0){p.x=0;p.vx=Math.abs(p.vx);}else if(p.x>w){p.x=w;p.vx=-Math.abs(p.vx);}
+      if(p.y<0){p.y=0;p.vy=Math.abs(p.vy);}else if(p.y>h){p.y=h;p.vy=-Math.abs(p.vy);}
+    }
+    ctx.lineWidth=1;
+    for(var i=0;i<ps.length;i++){
+      for(var j=i+1;j<ps.length;j++){
+        var dx=ps[i].x-ps[j].x,dy=ps[i].y-ps[j].y,q=dx*dx+dy*dy;
+        if(q>22500)continue;
+        ctx.strokeStyle="rgba(159,184,173,"+(la*(1-Math.sqrt(q)/150))+")";
+        ctx.beginPath();ctx.moveTo(ps[i].x,ps[i].y);ctx.lineTo(ps[j].x,ps[j].y);ctx.stroke();
+      }
+    }
+    for(var k=0;k<ps.length;k++){
+      var m=ps[k];
+      ctx.fillStyle="rgba("+cols[m.c]+","+da+")";
+      ctx.beginPath();ctx.arc(m.x,m.y,m.r,0,Math.PI*2);ctx.fill();
+    }
+  }
+  resize();
+  window.addEventListener("resize",resize);
+  raf=requestAnimationFrame(frame);
+  window.__daidaiPRun=true;
+  window.__daidaiPStop=function(){
+    cancelAnimationFrame(raf);
+    window.removeEventListener("resize",resize);
+    window.__daidaiPRun=false;
+  };
+})();
+''';
+
   /// アプリで開いた横丁にだけ当てるCSS。横丁のサイトの実装は変えず、アプリ側から差し込む
   /// （2026-11-29、ユーザー指示）。
   ///
@@ -406,6 +485,7 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
   ///   見た目は、ホームページのヘッダーのバー（半透明の面・細い縁・影・ぼかし・丸いボタン）に揃える。
   ///   ホームページのバーに入っているハンバーガーとモード切り替えは、入れない。
   static const _injectedCss = r'''
+html,body{overscroll-behavior:none!important}
 main{padding-top:4.5rem!important}
 nav[aria-label="お気に入り・カート・アカウント"]{flex-direction:row!important;background:color-mix(in srgb,var(--color-surface) 80%,transparent)!important;border:1px solid color-mix(in srgb,var(--color-outline-variant) 60%,transparent)!important;box-shadow:var(--shadow-elevation-3)!important;-webkit-backdrop-filter:blur(12px)!important;backdrop-filter:blur(12px)!important;border-radius:9999px!important}
 nav[aria-label="お気に入り・カート・アカウント"]>span[aria-hidden]{width:1px!important;height:1.5rem!important}
@@ -420,6 +500,8 @@ nav[aria-label="お気に入り・カート・アカウント"] a,nav[aria-label
     final hex = _backgroundHex();
     final dark = Theme.of(context).brightness == Brightness.dark;
     final transition = ref.read(slideTransitionStyleProvider);
+    final pageParticles =
+        _drawsParticlesInPage && ref.read(backgroundParticlesEnabledProvider);
     return '''
 (function(){
   var e=document.documentElement;
@@ -504,6 +586,8 @@ nav[aria-label="お気に入り・カート・アカウント"] a,nav[aria-label
 
 window.__daidaiTransCfg=${jsonEncode({'style': transition.name, 'ms': transition.usesDraw ? 420 : 220})};
 $_transitionJs
+window.__daidaiPCfg=${jsonEncode({'on': pageParticles, 'dark': dark})};
+$_particlesJs
 ''';
   }
 
@@ -629,7 +713,8 @@ $_transitionJs
                   children: [
                     if (_activated) WebViewWidget(controller: _controller),
                     // 背景の粒子を、横丁の上にも重ねる（チップの帯の裏の粒子と、1つの群れで続く）。
-                    if (particles)
+                    // iOSは、ページの中に描く（[_particlesJs]）。
+                    if (particles && !_drawsParticlesInPage)
                       const Positioned.fill(
                         child: BackgroundParticlesOverlay(),
                       ),

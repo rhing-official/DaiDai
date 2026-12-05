@@ -11195,11 +11195,7 @@ class _FileAttachmentBlockState extends ConsumerState<_FileAttachmentBlock>
           _framedActionButton(Icons.share_outlined, _shareThisFile, color: fg),
           const SizedBox(width: 6),
           if (widget.onForward != null) ...[
-            _framedActionButton(
-              kForwardIcon,
-              widget.onForward!,
-              color: fg,
-            ),
+            _framedActionButton(kForwardIcon, widget.onForward!, color: fg),
             const SizedBox(width: 6),
           ],
           _framedActionButton(Icons.download, _download, color: fg),

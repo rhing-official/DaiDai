@@ -40,6 +40,7 @@ Widget _app(GlobalKey key, {required bool enabled, double height = 200}) =>
     );
 
 void main() {
+  backdropLayeredTests();
   testWidgets('上端・下端が薄く、中央は不透明', (tester) async {
     final key = GlobalKey();
     await tester.pumpWidget(_app(key, enabled: true));
@@ -62,5 +63,27 @@ void main() {
     expect(a, lessThanOrEqualTo(b));
     expect(a, closeTo(0.5, 1e-9));
     expect(VerticalEdgeFade.fadeFractions(0, 24, 24), (0.0, 1.0));
+  });
+}
+
+void backdropLayeredTests() {
+  testWidgets('画面の塗りが透明な時だけ、背景の層が見えているとみなす', (tester) async {
+    late bool opaque;
+    late bool clear;
+    Widget probe(Color bg, void Function(bool) set) => MaterialApp(
+      theme: ThemeData(scaffoldBackgroundColor: bg),
+      home: Builder(
+        builder: (context) {
+          set(backdropLayered(context));
+          return const SizedBox();
+        },
+      ),
+    );
+    await tester.pumpWidget(probe(const Color(0xFF123456), (v) => opaque = v));
+    await tester.pumpWidget(probe(const Color(0x00000000), (v) => clear = v));
+    // テーマの切り替えは補間されるので、終わるまで進める。
+    await tester.pump(const Duration(seconds: 1));
+    expect(opaque, isFalse);
+    expect(clear, isTrue);
   });
 }

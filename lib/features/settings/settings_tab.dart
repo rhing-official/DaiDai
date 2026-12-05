@@ -120,10 +120,11 @@ import '../../providers/theme_mode_provider.dart';
 import '../../providers/user_providers.dart';
 import '../../services/google_calendar_auth_service.dart';
 import '../../services/google_calendar_link_coordinator.dart';
-import '../../theme/chalk/chalk_theme.dart';
 import '../../theme/gekiga/gekiga_colors.dart';
 import '../../theme/glass/glass_colors.dart';
 import '../../utils/auto_dismiss_banner.dart';
+import 'background_preset_dialog.dart';
+import 'background_schedule_section.dart';
 import '../../repositories/auth_repository.dart' show isAppleReauthCancelled;
 import '../../utils/color_presets.dart';
 import '../../utils/color_hex.dart';
@@ -147,6 +148,7 @@ import '../../widgets/qr_scan_screen.dart';
 import 'issue_qr_login_dialog.dart';
 import '../../widgets/slide_back_page_transitions.dart';
 import '../../widgets/slide_drilldown.dart';
+import '../../widgets/vertical_edge_fade.dart';
 import '../auth/passcode_setup_dialog.dart';
 import '../auth/two_factor_setup_dialog.dart';
 import '../chat/announcement_screen.dart';
@@ -599,7 +601,13 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                     child: Center(child: VerticalDivider(width: 1)),
                   )
                 : const VerticalDivider(width: 1),
-            Expanded(child: contentColumns),
+            // 縦画面の詳細と同じく、背景の層が見える時は、詳細の上下端を滲ませる（2026-12-05）。
+            Expanded(
+              child: VerticalEdgeFade(
+                enabled: backdropLayered(context),
+                child: contentColumns,
+              ),
+            ),
           ],
         ),
       );
@@ -3084,6 +3092,8 @@ class AppearanceFolder extends ConsumerWidget {
                     strings: strings,
                     shownColor: shownColor,
                   ),
+                  const SizedBox(height: 24),
+                  const BackgroundScheduleSection(),
                 ],
               ),
             ),
@@ -3193,24 +3203,12 @@ class _CustomAppearanceEditorState
   }
 
   /// 既存の外観の背景色（固定のプリセット）。
-  static final _fixedPresets = <Color>[
-    GlassColors.lightBackground,
-    DarkVariant.standard.background,
-    DarkVariant.soft.background,
-    DarkVariant.black.background,
-    ChalkColors.board,
-  ];
+  static final _fixedPresets = kBackgroundFixedPresets;
 
   @override
   Widget build(BuildContext context) {
     final strings = widget.strings;
-    final names = [
-      strings.settingsAppearanceLight,
-      strings.darkVariantStandard,
-      strings.darkVariantSoft,
-      strings.darkVariantBlack,
-      strings.settingsBackgroundPresetBoard,
-    ];
+    final names = backgroundFixedPresetNames(strings);
     final isGekiga = ref.watch(appUiStyleProvider) == AppUiStyle.gekiga;
     final current = widget.shownColor.withAlpha(0xFF);
     final saved = ref.watch(customBackgroundColorsProvider);

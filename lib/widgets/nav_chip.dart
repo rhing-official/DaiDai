@@ -148,7 +148,9 @@ class NavChip extends ConsumerWidget {
 
     // popped中は帯から浮き出させ、指を離す（popped=falseに戻る）と
     // AnimatedSlideが規定位置までスライドして戻す。
-    final offset = merged
+    // 選択の動きが「無し」の時は、飛び出させない（2026-12-05、ユーザー指示）。
+    final noMotion = ref.watch(selectionMotionProvider) == SelectionMotion.none;
+    final offset = merged || noMotion
         ? Offset.zero
         : popped && !(liquid && ref.watch(navFillOverlayProvider))
         ? (vertical ? const Offset(0.35, 0) : const Offset(0, -0.35))

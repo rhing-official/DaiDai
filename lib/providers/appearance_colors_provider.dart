@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/dark_variant.dart';
-import 'custom_appearance_provider.dart';
+import 'background_schedule_provider.dart';
 import 'dark_variant_provider.dart';
 import 'repository_providers.dart';
 import 'theme_mode_provider.dart';
@@ -321,7 +321,7 @@ final appearanceColorsProvider =
 /// ライト/ダークの選択ではなく背景色の明るさに合わせる。合わせないと、端末がダークの時に
 /// 明るい背景を決めても、設定した色がダークの区分に保存され、ライトの画面に反映されない。
 final currentAppearanceSlotProvider = Provider<AppearanceSlot>((ref) {
-  final custom = ref.watch(customAppearanceProvider);
+  final custom = ref.watch(effectiveCustomAppearanceProvider);
   final mode = custom.enabled
       ? (ThemeData.estimateBrightnessForColor(custom.color) == Brightness.dark
             ? ThemeMode.dark
