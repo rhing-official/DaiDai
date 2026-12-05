@@ -184,6 +184,7 @@ Future<void> main() async {
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
   }
   await initializeLocalNotifications();
+  await initializeIosRemoteNotifications();
   // Web以外では、アカウントを切り替えた後に、この関数でアプリ全体の状態を作り直す
   // （Webはページの再読み込み、2026-11-12）。
   appRestartHook = () => _launchApp(firstLaunch: false);

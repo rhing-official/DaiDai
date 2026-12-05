@@ -15,15 +15,14 @@ import '../models/fcm_token_entry.dart';
 const _webPushVapidKey =
     'BBkS0DXxCkc42-XU7q5D9C1jhx-PIYgj6nYVS5QBshGtozcdybnlJx4EQTec7aQLjzcfZAuTaDfMa6_ZOe8zlIQ';
 
-/// プッシュ通知（FCM）のトークン登録を扱うリポジトリ。今回の実装範囲は
-/// Web（デスクトップブラウザ）+ Androidのみ（iOS/macOSはApple Developer
-/// Program未加入、Windows/Linuxは`firebase_messaging`が非対応のため対象外、
-/// 2026-08-31）。トークンの保存先は`users/{uid}/private/fcm`（本人のみ読み書き、
+/// プッシュ通知（FCM）のトークン登録を扱うリポジトリ。対応はWeb・Android・iOS
+/// （iOSは2026-12-05に追加。macOSは未対応、Windows/Linuxは`firebase_messaging`が
+/// 非対応のため対象外）。トークンの保存先は`users/{uid}/private/fcm`（本人のみ読み書き、
 /// 2026-11-07。以前は`users/{uid}.fcmTokens`で、全ログイン者が他人の端末トークンを
 /// 読めたため移した）。
 abstract class PushNotificationRepository {
   /// 通知権限をリクエストし、許可されればFCMトークンを取得して
-  /// [userId]の`private/fcm`に登録する。対応外プラットフォーム（iOS/macOS/
+  /// [userId]の`private/fcm`に登録する。対応外プラットフォーム（macOS/
   /// Windows/Linux）では何もしない。戻り値は実際に許可されFCMトークンの
   /// 登録まで完了したか（2026-09-01、設定タブのトグルUIが結果を表示に
   /// 反映出来るよう`Future<void>`から変更）。
@@ -85,8 +84,20 @@ class FirebaseMessagingPushNotificationRepository
     });
   }
 
-  static bool get _supportedPlatform => kIsWeb || Platform.isAndroid;
-  static String get _platformName => kIsWeb ? 'web' : 'android';
+  static bool get _supportedPlatform =>
+      kIsWeb || Platform.isAndroid || Platform.isIOS;
+  static String get _platformName =>
+      kIsWeb ? 'web' : (Platform.isIOS ? 'ios' : 'android');
+
+  /// iOSでは、FCMトークンを取る前にAPNsトークンが届いている必要がある。届く前に
+  /// `getToken`を呼ぶと`apns-token-not-set`で失敗するため、最大約10秒待つ（2026-12-05）。
+  Future<void> _waitForApnsToken() async {
+    if (kIsWeb || !Platform.isIOS) return;
+    for (var i = 0; i < 20; i++) {
+      if (await _messaging.getAPNSToken() != null) return;
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+  }
 
   @override
   Future<bool> requestPermissionAndRegister(String userId) async {
@@ -104,6 +115,7 @@ class FirebaseMessagingPushNotificationRepository
         return false;
       }
 
+      await _waitForApnsToken();
       final token = await _messaging.getToken(
         vapidKey: kIsWeb ? _webPushVapidKey : null,
       );
@@ -172,8 +184,10 @@ class FirebaseMessagingPushNotificationRepository
     });
   }
 
-  Future<String?> _currentToken() =>
-      _messaging.getToken(vapidKey: kIsWeb ? _webPushVapidKey : null);
+  Future<String?> _currentToken() async {
+    await _waitForApnsToken();
+    return _messaging.getToken(vapidKey: kIsWeb ? _webPushVapidKey : null);
+  }
 
   @override
   Future<void> unregisterCurrentToken(String userId) async {

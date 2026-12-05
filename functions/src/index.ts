@@ -3407,6 +3407,7 @@ async function notifyPackOwners(
     typeof official?.iconUrl === "string" ? official.iconUrl : null;
   const androidTokens: string[] = [];
   const webTokens: string[] = [];
+  const iosTokens: string[] = [];
   for (let i = 0; i < uids.length; i += 300) {
     const refs = uids.slice(i, i + 300).map((uid) => db.collection("users").doc(uid));
     const docs = await db.getAll(...refs);
@@ -3416,6 +3417,7 @@ async function notifyPackOwners(
       for (const entry of tokens) {
         if (entry.platform === "android") androidTokens.push(entry.token);
         else if (entry.platform === "web") webTokens.push(entry.token);
+        else if (entry.platform === "ios") iosTokens.push(entry.token);
       }
     }
   }
@@ -3450,6 +3452,16 @@ async function notifyPackOwners(
         data: { isDm: "true", conversationId: "", roomId: "" },
         fcmOptions: { link: "/" },
       },
+    });
+  }
+  for (let i = 0; i < iosTokens.length; i += 500) {
+    await messaging.sendEachForMulticast({
+      tokens: iosTokens.slice(i, i + 500),
+      ...iosAlertMessage({
+        title,
+        body,
+        data: { isDm: "true", conversationId: "", roomId: "" },
+      }),
     });
   }
   return uids.length;
@@ -4903,11 +4915,13 @@ export const broadcastAnnouncement = onCall(
       .get();
     const androidTokens: string[] = [];
     const webTokens: string[] = [];
+    const iosTokens: string[] = [];
     for (const userDoc of usersSnapshot.docs) {
       const tokens = await loadFcmTokens(userDoc.id, userDoc.data().fcmTokens);
       for (const entry of tokens) {
         if (entry.platform === "android") androidTokens.push(entry.token);
         else if (entry.platform === "web") webTokens.push(entry.token);
+        else if (entry.platform === "ios") iosTokens.push(entry.token);
       }
     }
 
@@ -4945,15 +4959,25 @@ export const broadcastAnnouncement = onCall(
         },
       });
     }
+    for (let i = 0; i < iosTokens.length; i += 500) {
+      await messaging.sendEachForMulticast({
+        tokens: iosTokens.slice(i, i + 500),
+        ...iosAlertMessage({
+          title,
+          body,
+          data: { isDm: "true", conversationId: "", roomId: "" },
+        }),
+      });
+    }
     logger.info(`お便りを配信しました（対象${usersSnapshot.size}人）`);
     return { count: usersSnapshot.size };
   },
 );
 
 // ===== プッシュ通知（FCM、2026-08-31追加） =====
-// 実装範囲はWeb + Androidのみ（iOS/macOSはApple Developer Program未加入、
-// Windows/Linuxはfirebase_messagingが非対応のため対象外、CLAUDE.md・
-// ユーザーとの相談で確定）。
+// 実装範囲はWeb・Android・iOS（iOSは2026-12-05に追加。アラート通知のみで、通話の着信・
+// 送信取消の合図はAndroid・Webだけ）。macOSは未対応、Windows/Linuxはfirebase_messagingが
+// 非対応のため対象外。
 
 
 /**
@@ -5516,7 +5540,7 @@ async function sendMessageNotification(params: {
     const recipientDoc = await db.doc(`users/${recipientId}`).get();
     const tokens = await loadFcmTokens(recipientId, recipientDoc.data()?.fcmTokens);
     const target = tokensOfRecipient(recipientId, tokens);
-    if (target.android.length > 0 || target.web.length > 0) targets.push(target);
+    if (hasAnyToken(target)) targets.push(target);
   }
   if (targets.length === 0) return;
 
@@ -5580,6 +5604,20 @@ async function sendMessageNotification(params: {
         fcmOptions: { link: "/" },
       },
     }),
+    (recipientId) =>
+      iosAlertMessage({
+        title: webTitle,
+        body,
+        threadId: `${conversationId}:${roomId}`,
+        data: {
+          isDm: String(isDm),
+          conversationId,
+          roomId,
+          isMention: String(isMention),
+          messageId,
+          recipientId,
+        },
+      }),
   );
 }
 
@@ -5968,7 +6006,7 @@ async function sendPushToUsers(params: {
     const recipientDoc = await db.doc(`users/${recipientId}`).get();
     const tokens = await loadFcmTokens(recipientId, recipientDoc.data()?.fcmTokens);
     const target = tokensOfRecipient(recipientId, tokens);
-    if (target.android.length > 0 || target.web.length > 0) targets.push(target);
+    if (hasAnyToken(target)) targets.push(target);
   }
   if (targets.length === 0) return;
   const sentAtMs = Date.now();
@@ -6006,6 +6044,19 @@ async function sendPushToUsers(params: {
         fcmOptions: { link: "/" },
       },
     }),
+    (recipientId) =>
+      iosAlertMessage({
+        title,
+        body,
+        threadId: `${conversationId}:${roomId}`,
+        data: {
+          isDm: String(isDm),
+          conversationId,
+          roomId,
+          isMention: "false",
+          recipientId,
+        },
+      }),
   );
 }
 
@@ -6098,15 +6149,17 @@ export const onJoinRequestWritten = onDocumentWritten(
 
     const androidTokens: string[] = [];
     const webTokens: string[] = [];
+    const iosTokens: string[] = [];
     for (const recipientId of recipientIds) {
       const recipientDoc = await db.doc(`users/${recipientId}`).get();
       const tokens = await loadFcmTokens(recipientId, recipientDoc.data()?.fcmTokens);
       for (const entry of tokens) {
         if (entry.platform === "android") androidTokens.push(entry.token);
         else if (entry.platform === "web") webTokens.push(entry.token);
+        else if (entry.platform === "ios") iosTokens.push(entry.token);
       }
     }
-    if (androidTokens.length === 0 && webTokens.length === 0) return;
+    if (androidTokens.length === 0 && webTokens.length === 0 && iosTokens.length === 0) return;
 
     const sentAtMs = Date.now();
     const messaging = getMessaging();
@@ -6144,6 +6197,21 @@ export const onJoinRequestWritten = onDocumentWritten(
           },
           fcmOptions: { link: "/" },
         },
+      });
+    }
+    if (iosTokens.length > 0) {
+      await messaging.sendEachForMulticast({
+        tokens: iosTokens,
+        ...iosAlertMessage({
+          title,
+          body,
+          data: {
+            isDm: "false",
+            conversationId: groupId,
+            roomId: "",
+            isMention: "false",
+          },
+        }),
       });
     }
   },
@@ -7054,7 +7122,7 @@ export const onGroupCallCreated = onDocumentCreated(
       const recipientDoc = await db.doc(`users/${recipientId}`).get();
       const tokens = await loadFcmTokens(recipientId, recipientDoc.data()?.fcmTokens);
       const target = tokensOfRecipient(recipientId, tokens);
-      if (target.android.length > 0 || target.web.length > 0) targets.push(target);
+      if (hasAnyToken(target)) targets.push(target);
     }
     if (targets.length === 0) return;
 
@@ -7107,18 +7175,57 @@ export const onGroupCallCreated = onDocumentCreated(
 );
 
 /** 受信者ごとにまとめたFCMトークン。通知に宛先を載せるため、受信者ごとに送る（2026-11-24）。 */
-type RecipientTokens = { recipientId: string; android: string[]; web: string[] };
+type RecipientTokens = {
+  recipientId: string;
+  android: string[];
+  web: string[];
+  ios: string[];
+};
+
+/** 送信先のトークンが1つでもあるか。 */
+function hasAnyToken(target: RecipientTokens): boolean {
+  return target.android.length > 0 || target.web.length > 0 || target.ios.length > 0;
+}
+
+/**
+ * iOS向けのアラート通知（2026-12-05）。AndroidのようにアプリがローカルAPIで組み立てる
+ * ことはせず、OS（APNs）が表示する。タップで該当の語らいを開くための情報は[data]に入れる
+ * （値は文字列のみ）。[threadId]が同じ通知は、通知センターで1つにまとまる。
+ * 画像・送信者アイコン・返信ボタンのリッチ通知は、Notification Service Extensionを
+ * 作るまで未対応。
+ */
+function iosAlertMessage(params: {
+  title: string;
+  body: string;
+  threadId?: string;
+  data: Record<string, string>;
+}): Omit<MulticastMessage, "tokens"> {
+  return {
+    notification: { title: params.title, body: params.body },
+    data: params.data,
+    apns: {
+      headers: { "apns-priority": "10", "apns-push-type": "alert" },
+      payload: {
+        aps: {
+          sound: "default",
+          ...(params.threadId ? { "thread-id": params.threadId } : {}),
+        },
+      },
+    },
+  };
+}
 
 /**
  * 通知の宛先を載せるため、受信者ごとにAndroid・Webへ送る（2026-11-24）。同じ端末で複数の
  * アカウントを使っていると、1つの端末のトークンが複数の受信者に登録されている。以前は全員の
  * トークンを1回にまとめて送っていたため、どのアカウント宛てか通知に書けなかった。
- * [buildAndroid]・[buildWeb]は、受信者のidから、トークン以外のメッセージ本体を作る。
+ * [buildAndroid]・[buildWeb]・[buildIos]（iOSは2026-12-05追加）は、受信者のidから、トークン以外のメッセージ本体を作る。
  */
 async function sendToEachRecipient(
   targets: RecipientTokens[],
   buildAndroid: (recipientId: string) => Omit<MulticastMessage, "tokens">,
   buildWeb: (recipientId: string) => Omit<MulticastMessage, "tokens">,
+  buildIos?: (recipientId: string) => Omit<MulticastMessage, "tokens">,
 ): Promise<void> {
   const messaging = getMessaging();
   await Promise.all(
@@ -7135,6 +7242,12 @@ async function sendToEachRecipient(
           ...buildWeb(target.recipientId),
         });
       }
+      if (target.ios.length > 0 && buildIos) {
+        await messaging.sendEachForMulticast({
+          tokens: target.ios,
+          ...buildIos(target.recipientId),
+        });
+      }
     }),
   );
 }
@@ -7148,6 +7261,7 @@ function tokensOfRecipient(
     recipientId,
     android: tokens.filter((t) => t.platform === "android").map((t) => t.token),
     web: tokens.filter((t) => t.platform === "web").map((t) => t.token),
+    ios: tokens.filter((t) => t.platform === "ios").map((t) => t.token),
   };
 }
 

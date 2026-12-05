@@ -6681,8 +6681,10 @@ class _NotificationsPage extends ConsumerWidget {
             onChanged: setEnabled,
           ),
         // 他のアカウントの通知も、この端末で受け取るか（端末ごと、2026-12-01）。通知に
-        // 対応するのはWeb・Androidだけ（上のトグルと同じ）。
-        if (kIsWeb || defaultTargetPlatform == TargetPlatform.android)
+        // 対応するのはWeb・Android・iOS（上のトグルと同じ）。
+        if (kIsWeb ||
+            defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS)
           _buildDeviceReceivingTile(context, ref, isGekiga),
         const Divider(height: 24),
         // 通話画面を出た後のミニ表示と、アプリを離れた時のPiP（端末ごと、2026-11-18）。

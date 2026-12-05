@@ -3,13 +3,13 @@ const kMaxFcmTokens = 10;
 
 /// プッシュ通知（FCM）送信先の1端末分。`users/{uid}/private/fcm`に保管する。
 /// `platform`でCloud Functions側の送信方法（Androidはdata-only、Webは
-/// `webpush`ペイロード）を出し分ける。
+/// `webpush`ペイロード、iOSは`apns`のアラート）を出し分ける。
 class FcmTokenEntry {
   const FcmTokenEntry({required this.token, required this.platform});
 
   final String token;
 
-  /// 'web' | 'android'。
+  /// 'web' | 'android' | 'ios'。
   final String platform;
 
   factory FcmTokenEntry.fromJson(Map<String, dynamic> json) {

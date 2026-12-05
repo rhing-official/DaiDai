@@ -79,6 +79,33 @@ String _channelLabelFor(String presetId) => switch (presetId) {
 bool get _localNotificationsUnavailable =>
     !kIsWeb && (Platform.isWindows || Platform.isLinux);
 
+/// iOSでOSが表示した通知（FCMのアラート）の、前面表示とタップの検知を設定する
+/// （2026-12-05）。`main()`から一度だけ呼ぶ。iOS以外では何もしない。
+Future<void> initializeIosRemoteNotifications() async {
+  if (kIsWeb || !Platform.isIOS) return;
+  await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
+    alert: true,
+    badge: true,
+    sound: true,
+  );
+  FirebaseMessaging.onMessageOpenedApp.listen((message) {
+    navigateFromNotificationPayload(_payloadFromRemoteData(message.data));
+  });
+}
+
+/// iOSのOS表示の通知がタップされた時の、行き先のpayload。Androidの自前通知と同じ形の
+/// JSONにして、[navigateFromNotificationPayload]へ渡せるようにする。
+String? _payloadFromRemoteData(Map<String, dynamic> data) {
+  final conversationId = data['conversationId'] as String?;
+  if (conversationId == null || conversationId.isEmpty) return null;
+  return jsonEncode({
+    'isDm': (data['isDm'] as String?) == 'true',
+    'conversationId': conversationId,
+    'roomId': data['roomId'] as String?,
+    'recipientId': data['recipientId'] as String?,
+  });
+}
+
 Future<void> initializeLocalNotifications() async {
   if (kIsWeb || _localNotificationsUnavailable) return;
   final android = _localNotifications
@@ -124,6 +151,11 @@ Future<void> initializeLocalNotifications() async {
 /// [navigateFromNotificationPayload]へ渡す（2026-09-02追加）。
 Future<String?> consumeLaunchNotificationPayload() async {
   if (kIsWeb || _localNotificationsUnavailable) return null;
+  // iOSは、OSが表示したFCMの通知から起動された場合を、FCMの側で取る。
+  if (Platform.isIOS) {
+    final initial = await FirebaseMessaging.instance.getInitialMessage();
+    return initial == null ? null : _payloadFromRemoteData(initial.data);
+  }
   final details = await _localNotifications.getNotificationAppLaunchDetails();
   if (kDebugMode) {
     debugPrint(
@@ -196,6 +228,9 @@ void navigateFromNotificationPayload(
 /// （[firebaseMessagingBackgroundHandler]）どちらからも呼ぶ共通処理。
 Future<void> showRemoteMessageNotification(RemoteMessage message) async {
   if (kIsWeb) return;
+  // iOSは、サーバーが付けた`apns`のアラートをOSが表示する（2026-12-05）。ここで重ねて
+  // 出すと二重になる。
+  if (Platform.isIOS) return;
   // 通話の着信・取消しは、ネイティブ側（`CallNotificationReceiver`、CallStyleの着信通知）が
   // 扱う（2026-11-12）。ここで通常の通知を重ねて出さない。
   if (isCallPushMessage(message.data)) return;
