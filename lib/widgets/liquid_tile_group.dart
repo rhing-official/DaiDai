@@ -38,8 +38,14 @@ class LiquidTileGroup extends ConsumerStatefulWidget {
     this.slidePosition,
     this.suppressMotion = false,
     this.itemIds,
+    this.ringOutlineOnly = false,
     super.key,
   });
+
+  /// 囲みの時、大きなブロックの背景・内側の余白・項目のスタイルの上書きを使わず、選択中の項目に
+  /// 枠（[RingOutline]）だけを重ねて滑らせる（2026-12-05）。項目が、自前の箱を持つ並び（談論の
+  /// カードの一覧）用。項目の見た目は、選ばれていない版のまま、枠だけが選択を表す。
+  final bool ringOutlineOnly;
 
   /// trueの間は、選択の動き（水・滑り・囲みの枠の移動）を出さず、すぐ切り替える（2026-12-02）。
   /// 並べ替えで、選択中の項目の位置が変わっただけの時に使う。
@@ -290,7 +296,9 @@ class _LiquidTileGroupState extends ConsumerState<LiquidTileGroup>
     final style = ref.watch(appUiStyleProvider);
     // 「丸で囲む」: 項目を1つの大きなブロックにまとめ、選択中を線の枠で囲む（水は使わない）。
     if (widget.enabled && ref.watch(navBandMergedProvider)) {
-      return _buildRing(context, style);
+      return widget.ringOutlineOnly
+          ? _buildRingOutlineOnly(context, style)
+          : _buildRing(context, style);
     }
     final scheme = Theme.of(context).colorScheme;
     final water = ref.watch(selectionWaterMotionProvider);
@@ -329,6 +337,60 @@ class _LiquidTileGroupState extends ConsumerState<LiquidTileGroup>
 }
 
 extension on _LiquidTileGroupState {
+  /// 選択中の項目に重ねる層。選択が移ると、少し遅れて、次の項目へ滑る。
+  Widget _ringRectLayer(int? selected, Widget Function() shape) =>
+      Positioned.fill(
+        child: IgnorePointer(
+          child: ListenableBuilder(
+            listenable: _sim,
+            builder: (context, _) {
+              final rects = _sim.rects;
+              final rect = selected != null && selected < rects.length
+                  ? rects[selected]
+                  : null;
+              if (rect == null) return const SizedBox.shrink();
+              return TweenAnimationBuilder<Rect?>(
+                tween: RectTween(end: rect),
+                duration: widget.suppressMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 320),
+                curve: Curves.easeOutCubic,
+                builder: (context, r, _) => Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned.fromRect(
+                      rect: (r ?? rect).deflate(1),
+                      child: shape(),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      );
+
+  /// 囲みで、枠だけを滑らせる版（[LiquidTileGroup.ringOutlineOnly]）。
+  Widget _buildRingOutlineOnly(BuildContext context, AppUiStyle style) {
+    final body = _LiquidScope(
+      sim: null,
+      keyFor: _keyFor,
+      selectedIndex: null,
+      glass: false,
+      child: widget.child,
+    );
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        body,
+        _ringRectLayer(
+          widget.selectedIndex,
+          () => RingOutline(style: style, radius: widget.ringRadius),
+        ),
+      ],
+    );
+  }
+
   Widget _buildRing(BuildContext context, AppUiStyle style) {
     final selected = widget.selectedIndex;
     // 項目は、選択の見た目（塗り）を出さない（選択は、枠で表す）。
@@ -343,37 +405,8 @@ extension on _LiquidTileGroupState {
       ringOnColor: RingOnPrimary.colorFor(style),
       child: RingListBlock(withBackground: false, child: widget.child),
     );
-    // 選択中の項目に重ねる層。選択が移ると、少し遅れて、次の項目へ滑る。
-    Widget rectLayer(Widget Function() shape) => Positioned.fill(
-      child: IgnorePointer(
-        child: ListenableBuilder(
-          listenable: _sim,
-          builder: (context, _) {
-            final rects = _sim.rects;
-            final rect = selected != null && selected < rects.length
-                ? rects[selected]
-                : null;
-            if (rect == null) return const SizedBox.shrink();
-            return TweenAnimationBuilder<Rect?>(
-              tween: RectTween(end: rect),
-              duration: widget.suppressMotion
-                  ? Duration.zero
-                  : const Duration(milliseconds: 320),
-              curve: Curves.easeOutCubic,
-              builder: (context, r, _) => Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned.fromRect(
-                    rect: (r ?? rect).deflate(1),
-                    child: shape(),
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    );
+    Widget rectLayer(Widget Function() shape) =>
+        _ringRectLayer(selected, shape);
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -467,7 +500,17 @@ class _LiquidScope extends InheritedWidget {
 ///
 /// 水位が空か満水の間は、片方の見た目だけを出す（重ねるのは、水が動いている間だけ）。
 class LiquidTile extends StatefulWidget {
-  const LiquidTile({required this.index, required this.builder, super.key});
+  const LiquidTile({
+    required this.index,
+    required this.builder,
+    this.fill = false,
+    super.key,
+  });
+
+  /// 項目が、受けた幅いっぱいに広がる箱の時に真にする（2026-12-05）。動いている間、2つの版を
+  /// 重ねる`Stack`が、子の制約を緩めて、幅が文字の幅へ縮んでいた。真なら、受けた制約のまま渡す。
+  /// 文字の幅に縮める項目（設定・身だしなみの一覧）は、偽のまま。
+  final bool fill;
 
   final int index;
   final Widget Function(BuildContext context, bool selected) builder;
@@ -534,6 +577,7 @@ class _LiquidTileState extends State<LiquidTile> {
           sim: slide,
           index: widget.index,
           builder: widget.builder,
+          fill: widget.fill,
         ),
       );
     }
@@ -545,6 +589,7 @@ class _LiquidTileState extends State<LiquidTile> {
           builder: widget.builder,
           index: widget.index,
           progress: scope.drawProgress,
+          fill: widget.fill,
         ),
       );
     }
@@ -571,6 +616,7 @@ class _LiquidTileState extends State<LiquidTile> {
       _TileMode.empty => widget.builder(context, false),
       _TileMode.full => widget.builder(context, true),
       _TileMode.mixed => Stack(
+        fit: widget.fill ? StackFit.passthrough : StackFit.loose,
         children: [
           scope.glass
               ? _OutsideWaterClip(
@@ -733,7 +779,11 @@ class _DrawTile extends StatefulWidget {
     required this.builder,
     this.index,
     this.progress,
+    this.fill = false,
   });
+
+  /// [LiquidTile.fill]。
+  final bool fill;
 
   final bool selected;
   final Widget Function(BuildContext context, bool selected) builder;
@@ -807,6 +857,7 @@ class _DrawTileState extends State<_DrawTile>
         if (p <= 0) return widget.builder(context, false);
         if (p >= 1) return widget.builder(context, true);
         return Stack(
+          fit: widget.fill ? StackFit.passthrough : StackFit.loose,
           children: [
             widget.builder(context, false),
             Positioned.fill(
@@ -997,7 +1048,11 @@ class _SlideTile extends StatelessWidget {
     required this.sim,
     required this.index,
     required this.builder,
+    this.fill = false,
   });
+
+  /// [LiquidTile.fill]。
+  final bool fill;
 
   final _SlideSim sim;
   final int index;
@@ -1022,6 +1077,7 @@ class _SlideTile extends StatelessWidget {
           return builder(context, true);
         }
         return Stack(
+          fit: fill ? StackFit.passthrough : StackFit.loose,
           children: [
             builder(context, false),
             Positioned.fill(

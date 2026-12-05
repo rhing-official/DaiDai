@@ -2,7 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/dark_variant.dart';
+import '../theme/chalk/chalk_theme.dart';
+import '../theme/glass/glass_colors.dart';
 import 'repository_providers.dart';
+
+/// 既存の外観の背景色（固定のプリセット）。誰でも使える。プリセット以外の色を自作するのは、極みの
+/// 機能（2026-12-05）。
+final List<Color> kBackgroundFixedPresets = [
+  GlassColors.lightBackground,
+  DarkVariant.standard.background,
+  DarkVariant.soft.background,
+  DarkVariant.black.background,
+  ChalkColors.board,
+];
+
+/// [color]が、固定のプリセットのどれかか（透明度は見ない）。
+bool isFixedBackgroundPreset(Color color) {
+  final rgb = color.toARGB32() & 0xFFFFFF;
+  return kBackgroundFixedPresets.any((c) => (c.toARGB32() & 0xFFFFFF) == rgb);
+}
 
 const _enabledKey = 'customAppearanceEnabled';
 const _colorKey = 'customAppearanceColor';

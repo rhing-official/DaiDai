@@ -50,6 +50,7 @@ import '../../l10n/public_plaza_strings.dart';
 import '../../l10n/strings.dart';
 import '../../l10n/vocabulary.dart';
 import '../../theme/block/block_theme.dart';
+import '../../l10n/background_schedule_strings.dart';
 import '../../models/app_ui_style.dart';
 import '../../models/dark_variant.dart';
 import '../../models/font_design.dart';
@@ -175,8 +176,8 @@ const _kSettingsSplitBreakpoint = 760.0;
 
 /// サイドバーの幅。語らい一覧（`talks_tab.dart`）・身だしなみ
 /// （`profile_tab.dart`）の各サイドバーと区切り線のx座標を揃える為、
-/// 3画面とも`sidebarWidthFor`（`lib/utils/sidebar_width.dart`）で決める。
-/// フォントサイズ別（小200・中230・大260px、2026-11-06）。
+/// 語らいは`sidebarWidthFor`、設定・身だしなみは項目名の実寸から`categorySidebarWidth`
+/// （`lib/utils/sidebar_width.dart`）で決める（2026-12-05、設定・身だしなみだけ詰めた）。
 
 /// コンピューターで運営の下位階層を右隣に並べて表示する際の、運営の一覧の幅
 /// （2026-10-10追加）。
@@ -586,7 +587,13 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
-              width: sidebarWidthFor(ref.watch(appTextSizeProvider)),
+              width: categorySidebarWidth(
+                context,
+                style: ref.watch(appUiStyleProvider),
+                size: ref.watch(appTextSizeProvider),
+                ring: ref.watch(navBandMergedProvider),
+                titles: [for (final c in categories) c.title],
+              ),
               child: _CategoryList(
                 categories: categories,
                 selectedId: selected.id,
@@ -3118,6 +3125,36 @@ Color _colorFieldFill(BuildContext context, WidgetRef ref) {
       : GlassColors.lightSurfaceBase;
 }
 
+/// 極みでない間、入力欄を操作させず、タップすると案内を出す（2026-12-05）。極みなら、そのまま。
+/// 木の形は変えない（切り替えで、欄の状態が作り直されないように）。
+class _KiwamiFieldLock extends StatelessWidget {
+  const _KiwamiFieldLock({
+    required this.locked,
+    required this.onTap,
+    required this.child,
+  });
+
+  final bool locked;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        child,
+        if (locked)
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 /// カスタムの外観の背景色（カラーコード）と、プリセット（2026-11-26）。プリセットは、既存の4つの
 /// 外観の背景色。押すと、その色がカラーコードに入る。
 class CustomAppearanceEditor extends ConsumerStatefulWidget {
@@ -3178,6 +3215,19 @@ class _CustomAppearanceEditorState
     ref.read(customAppearanceProvider.notifier).setColor(color);
   }
 
+  /// この住人が、プリセット以外の背景色を自作できるか（極みの機能、2026-12-05）。
+  bool get _canCreate {
+    final uid = ref.read(authStateProvider).value?.uid;
+    return uid != null && ref.read(isKiwamiProvider(uid));
+  }
+
+  /// 極みでない時の案内。値は変えない。
+  void _showKiwamiOnly() => showKiwamiOnlyDialog(
+    context,
+    widget.strings,
+    body: ref.read(backgroundScheduleStringsProvider).kiwamiOnlyBody,
+  );
+
   /// ハニカムの選択。
   void _pick(Color picked) {
     _controller.text = _hex(picked);
@@ -3186,6 +3236,7 @@ class _CustomAppearanceEditorState
 
   /// 今の背景色を、登録色に加える。
   Future<void> _register() async {
+    if (!_canCreate) return _showKiwamiOnly();
     final color = widget.shownColor.withAlpha(0xFF);
     final saved = ref.read(customBackgroundColorsProvider);
     if (_fixedPresets.any((c) => c == color) || saved.contains(color)) return;
@@ -3211,7 +3262,12 @@ class _CustomAppearanceEditorState
     final names = backgroundFixedPresetNames(strings);
     final isGekiga = ref.watch(appUiStyleProvider) == AppUiStyle.gekiga;
     final current = widget.shownColor.withAlpha(0xFF);
-    final saved = ref.watch(customBackgroundColorsProvider);
+    final uid = ref.watch(authStateProvider).value?.uid;
+    final kiwami = uid != null && ref.watch(isKiwamiProvider(uid));
+    // 登録色は、プリセット以外の自作の色。極みでない間は出さない（2026-12-05）。
+    final saved = kiwami
+        ? ref.watch(customBackgroundColorsProvider)
+        : const <Color>[];
     // 長押しで削除した固定プリセット（6桁hexで、アクセントの8桁hexと同じ集合に保存）。
     final removed = ref.watch(removedDefaultColorPresetsProvider);
     return Column(
@@ -3223,154 +3279,158 @@ class _CustomAppearanceEditorState
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                width: 296,
-                child: isGekiga
-                    ? GekigaJointedTileList(
-                        seeds: [_controller.hashCode],
-                        selectedFlags: const [false],
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: ClearableTextField(
-                                    controller: _controller,
-                                    textCapitalization:
-                                        TextCapitalization.characters,
-                                    inputFormatters: [
-                                      FilteringTextInputFormatter.allow(
-                                        RegExp('[0-9a-fA-F]'),
-                                      ),
-                                      LengthLimitingTextInputFormatter(6),
-                                    ],
-                                    style: const TextStyle(
-                                      color: GekigaColors.onPanel,
-                                    ),
-                                    cursorColor: GekigaColors.onPanel,
-                                    decoration: InputDecoration(
-                                      prefixText: '#',
-                                      prefixStyle: const TextStyle(
+              _KiwamiFieldLock(
+                locked: !kiwami,
+                onTap: _showKiwamiOnly,
+                child: SizedBox(
+                  width: 296,
+                  child: isGekiga
+                      ? GekigaJointedTileList(
+                          seeds: [_controller.hashCode],
+                          selectedFlags: const [false],
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: ClearableTextField(
+                                      controller: _controller,
+                                      textCapitalization:
+                                          TextCapitalization.characters,
+                                      inputFormatters: [
+                                        FilteringTextInputFormatter.allow(
+                                          RegExp('[0-9a-fA-F]'),
+                                        ),
+                                        LengthLimitingTextInputFormatter(6),
+                                      ],
+                                      style: const TextStyle(
                                         color: GekigaColors.onPanel,
                                       ),
-                                      hintText: _hex(current),
-                                      hintStyle: TextStyle(
-                                        color: GekigaColors.onPanel.withValues(
-                                          alpha: 0.5,
+                                      cursorColor: GekigaColors.onPanel,
+                                      decoration: InputDecoration(
+                                        prefixText: '#',
+                                        prefixStyle: const TextStyle(
+                                          color: GekigaColors.onPanel,
                                         ),
+                                        hintText: _hex(current),
+                                        hintStyle: TextStyle(
+                                          color: GekigaColors.onPanel
+                                              .withValues(alpha: 0.5),
+                                        ),
+                                        errorText: _error,
+                                        isDense: true,
+                                        filled: false,
+                                        border: InputBorder.none,
+                                        enabledBorder: InputBorder.none,
+                                        focusedBorder: InputBorder.none,
+                                        errorBorder: InputBorder.none,
+                                        focusedErrorBorder: InputBorder.none,
                                       ),
-                                      errorText: _error,
-                                      isDense: true,
-                                      filled: false,
-                                      border: InputBorder.none,
-                                      enabledBorder: InputBorder.none,
-                                      focusedBorder: InputBorder.none,
-                                      errorBorder: InputBorder.none,
-                                      focusedErrorBorder: InputBorder.none,
+                                      onChanged: (text) {
+                                        if (text.length == 6) _apply(text);
+                                      },
+                                      onSubmitted: _apply,
                                     ),
-                                    onChanged: (text) {
-                                      if (text.length == 6) _apply(text);
+                                  ),
+                                  GekigaIconButton(
+                                    icon: Icons.hexagon_outlined,
+                                    onPressed: () async {
+                                      final picked =
+                                          await showHoneycombColorDialog(
+                                            context,
+                                            current: tryParseHexColor(
+                                              _controller.text,
+                                            ),
+                                            doneLabel: widget
+                                                .strings
+                                                .workshopFocalDone,
+                                          );
+                                      if (picked != null) _pick(picked);
                                     },
-                                    onSubmitted: _apply,
                                   ),
-                                ),
-                                GekigaIconButton(
-                                  icon: Icons.hexagon_outlined,
-                                  onPressed: () async {
-                                    final picked =
-                                        await showHoneycombColorDialog(
-                                          context,
-                                          current: tryParseHexColor(
-                                            _controller.text,
-                                          ),
-                                          doneLabel:
-                                              widget.strings.workshopFocalDone,
-                                        );
-                                    if (picked != null) _pick(picked);
-                                  },
-                                ),
-                                CopyIconButton(
-                                  gekiga: true,
-                                  textBuilder: () =>
-                                      hexCopyText(_controller.text),
-                                ),
-                                GekigaIconButton(
-                                  icon: Icons.add,
-                                  onPressed: _register,
-                                ),
-                              ],
+                                  CopyIconButton(
+                                    gekiga: true,
+                                    textBuilder: () =>
+                                        hexCopyText(_controller.text),
+                                  ),
+                                  GekigaIconButton(
+                                    icon: Icons.add,
+                                    onPressed: _register,
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                        ],
-                      )
-                    : BlockFieldFrame(
-                        child: ClearableTextField(
-                          controller: _controller,
-                          textCapitalization: TextCapitalization.characters,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.allow(
-                              RegExp('[0-9a-fA-F]'),
-                            ),
-                            LengthLimitingTextInputFormatter(6),
                           ],
-                          decoration: InputDecoration(
-                            prefixText: '#',
-                            hintText: _hex(current),
-                            counterText: '',
-                            errorText: _error,
-                            filled: false,
-                            fillColor: Colors.transparent,
-                            enabledBorder: _insetFieldTheme(context)
-                                ? InputBorder.none
-                                : _accentFieldBorder(context, 1),
-                            focusedBorder: _insetFieldTheme(context)
-                                ? InputBorder.none
-                                : _accentFieldBorder(context, 2),
-                            errorBorder: _insetFieldTheme(context)
-                                ? InputBorder.none
-                                : null,
-                            focusedErrorBorder: _insetFieldTheme(context)
-                                ? InputBorder.none
-                                : null,
-                            border: _insetFieldTheme(context)
-                                ? InputBorder.none
-                                : OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(16),
-                                    borderSide: BorderSide(
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.primary,
+                        )
+                      : BlockFieldFrame(
+                          child: ClearableTextField(
+                            controller: _controller,
+                            textCapitalization: TextCapitalization.characters,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(
+                                RegExp('[0-9a-fA-F]'),
+                              ),
+                              LengthLimitingTextInputFormatter(6),
+                            ],
+                            decoration: InputDecoration(
+                              prefixText: '#',
+                              hintText: _hex(current),
+                              counterText: '',
+                              errorText: _error,
+                              filled: false,
+                              fillColor: Colors.transparent,
+                              enabledBorder: _insetFieldTheme(context)
+                                  ? InputBorder.none
+                                  : _accentFieldBorder(context, 1),
+                              focusedBorder: _insetFieldTheme(context)
+                                  ? InputBorder.none
+                                  : _accentFieldBorder(context, 2),
+                              errorBorder: _insetFieldTheme(context)
+                                  ? InputBorder.none
+                                  : null,
+                              focusedErrorBorder: _insetFieldTheme(context)
+                                  ? InputBorder.none
+                                  : null,
+                              border: _insetFieldTheme(context)
+                                  ? InputBorder.none
+                                  : OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                      borderSide: BorderSide(
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.primary,
+                                      ),
                                     ),
+                              suffixIcon: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  HoneycombColorButton(
+                                    current: tryParseHexColor(_controller.text),
+                                    onPicked: _pick,
                                   ),
-                            suffixIcon: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                HoneycombColorButton(
-                                  current: tryParseHexColor(_controller.text),
-                                  onPicked: _pick,
-                                ),
-                                CopyIconButton(
-                                  textBuilder: () =>
-                                      hexCopyText(_controller.text),
-                                ),
-                                IconButton(
-                                  icon: const Icon(Icons.add),
-                                  tooltip: '',
-                                  onPressed: _register,
-                                ),
-                              ],
+                                  CopyIconButton(
+                                    textBuilder: () =>
+                                        hexCopyText(_controller.text),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(Icons.add),
+                                    tooltip: '',
+                                    onPressed: _register,
+                                  ),
+                                ],
+                              ),
                             ),
+                            onChanged: (text) {
+                              if (text.length == 6) _apply(text);
+                            },
+                            onSubmitted: _apply,
                           ),
-                          onChanged: (text) {
-                            if (text.length == 6) _apply(text);
-                          },
-                          onSubmitted: _apply,
                         ),
-                      ),
+                ),
               ),
             ],
           ),

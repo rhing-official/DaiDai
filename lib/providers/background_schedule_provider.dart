@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'custom_appearance_provider.dart';
+import 'kiwami_providers.dart';
+import 'repository_providers.dart';
 
 const _enabledKey = 'backgroundScheduleEnabled';
 const _entriesKey = 'backgroundScheduleEntries';
@@ -140,12 +142,20 @@ final scheduleClockProvider = Provider<DateTime Function()>(
 /// 画面が実際に使う、カスタムの外観。時間割がオンで項目が有る間は、今の時刻の色で上書きし、
 /// そうでなければ手で決めた[customAppearanceProvider]をそのまま返す。色が変わる時刻に、自動で更新する。
 final effectiveCustomAppearanceProvider = Provider<CustomAppearance>((ref) {
-  final base = ref.watch(customAppearanceProvider);
+  // プリセット以外の色を自作するのは、極みの機能（2026-12-05）。極みでない間は、固定のプリセット以外の色を
+  // 使わず、表示だけ標準へ戻す。保存値は変えないので、極みへ戻れば、元の色が復活する。
+  final uid = ref.watch(authStateProvider).value?.uid;
+  final kiwami = uid != null && ref.watch(isKiwamiProvider(uid));
+  var base = ref.watch(customAppearanceProvider);
+  if (!kiwami && base.enabled && !isFixedBackgroundPreset(base.color)) {
+    base = base.copyWith(enabled: false);
+  }
   final schedule = ref.watch(backgroundScheduleProvider);
   if (!schedule.enabled || schedule.entries.isEmpty) return base;
   final now = ref.watch(scheduleClockProvider)();
   final minutes = now.hour * 60 + now.minute;
   final color = colorForTime(schedule.entries, minutes)!;
+  if (!kiwami && !isFixedBackgroundPreset(color)) return base;
   final wait = minutesUntilNextChange(schedule.entries, minutes);
   if (wait != null) {
     // 次に色が変わる時刻（秒を切り上げて、その分の頭）に、更新する。

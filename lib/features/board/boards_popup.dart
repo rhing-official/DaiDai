@@ -20,7 +20,6 @@ import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/interactive_swipe_back.dart';
 import '../../widgets/pane_modal_popup.dart';
-import '../../theme/chalk/chalk_paint.dart';
 import '../../theme/gekiga/gekiga_colors.dart';
 import '../../widgets/gekiga/gekiga_rect_box.dart';
 import '../../theme/motion.dart';
@@ -29,12 +28,14 @@ import '../../widgets/flat_icon_badge.dart';
 import '../../widgets/gekiga/gekiga_icon_badge.dart';
 import '../../widgets/glass/glass_icon_badge.dart';
 import '../../widgets/header_menu_parts.dart';
+import '../../widgets/glass/glass_surface.dart';
 import '../../widgets/kinari_surface.dart';
 import '../../widgets/styled_pane_rule.dart';
 import '../../theme/block/block_theme.dart';
 import '../chat/button_anchored_menu.dart';
 import '../../utils/board_layout.dart';
 import '../../widgets/pane_divider_box.dart';
+import '../../widgets/liquid_tile_group.dart';
 import '../../widgets/press_drag_menu.dart';
 import '../chat/chat_screen.dart';
 
@@ -318,7 +319,6 @@ class _BoardsPopupViewState extends ConsumerState<BoardsPopupView> {
             currentUser: widget.currentUser,
             canManage: widget.canManage,
             allMemberIds: widget.allMemberIds,
-            onBack: () => setState(() => _boardId = null),
           );
         }
         return Column(
@@ -640,7 +640,6 @@ class BoardPaneHost extends ConsumerStatefulWidget {
     required this.canManage,
     required this.allMemberIds,
     required this.onGone,
-    this.onBack,
     super.key,
   });
 
@@ -651,7 +650,6 @@ class BoardPaneHost extends ConsumerStatefulWidget {
   final bool canManage;
   final List<String> allMemberIds;
   final VoidCallback onGone;
-  final VoidCallback? onBack;
 
   @override
   ConsumerState<BoardPaneHost> createState() => _BoardPaneHostState();
@@ -690,7 +688,6 @@ class _BoardPaneHostState extends ConsumerState<BoardPaneHost> {
           currentUser: widget.currentUser,
           canManage: widget.canManage,
           allMemberIds: widget.allMemberIds,
-          onBack: widget.onBack,
         );
       },
     );
@@ -782,7 +779,6 @@ class BoardPane extends ConsumerStatefulWidget {
     required this.currentUser,
     required this.canManage,
     required this.allMemberIds,
-    this.onBack,
     super.key,
   });
 
@@ -791,10 +787,6 @@ class BoardPane extends ConsumerStatefulWidget {
   final AppUser currentUser;
   final bool canManage;
   final List<String> allMemberIds;
-
-  /// 談論の一覧へ戻る。nullなら戻るボタンを出さない（寄合一覧に並べてペインで開く時は、
-  /// 一覧が左にあるので不要）。
-  final VoidCallback? onBack;
 
   @override
   ConsumerState<BoardPane> createState() => _BoardPaneState();
@@ -1225,14 +1217,8 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
               padding: const EdgeInsets.fromLTRB(4, 8, 8, 4),
               child: Row(
                 children: [
-                  if (widget.onBack != null)
-                    IconButton(
-                      tooltip: '',
-                      icon: const Icon(Icons.arrow_back),
-                      onPressed: widget.onBack,
-                    )
-                  else
-                    const SizedBox(width: 12),
+                  // 戻る矢印は出さない（ユーザー指示、2026-12-05）。
+                  const SizedBox(width: 12),
                   // 談論の名前は、見出しに出さない（一覧に出ている、2026-12-02）。
                   const Spacer(),
                   // 状態の箱を足す「＋」。ハンバーガーの左隣（2026-12-02）。
@@ -1327,6 +1313,25 @@ class _KanbanViewState extends State<_KanbanView> {
   double _relayDx = 0;
   InteractiveSwipeBackController? _relaying;
 
+  /// 箱を掴んで動かしている間、右スワイプの「戻る」を止めている先（2026-12-05）。箱の移動は、
+  /// ジェスチャーの競り合いに入らない生のポインタで受ける為、戻るのドラッグが同時に働いてしまう。
+  InteractiveSwipeBackController? _blockedSwipeBack;
+
+  void _blockSwipeBack() {
+    if (_blockedSwipeBack != null) return;
+    final swipeBack = InteractiveSwipeBackScope.maybeOf(context);
+    if (swipeBack == null) return;
+    _blockedSwipeBack = swipeBack..block();
+    // 中継中の戻るも、始まっていれば、やめる。
+    _relaying = null;
+    _relayDx = 0;
+  }
+
+  void _unblockSwipeBack() {
+    _blockedSwipeBack?.unblock();
+    _blockedSwipeBack = null;
+  }
+
   bool _onScrollNotification(ScrollNotification n) {
     if (n.metrics.axis != Axis.horizontal) return false;
     final swipeBack = InteractiveSwipeBackScope.maybeOf(context);
@@ -1355,6 +1360,7 @@ class _KanbanViewState extends State<_KanbanView> {
 
   @override
   void dispose() {
+    _unblockSwipeBack();
     _relaying?.abandonExternalDrag();
     _relaying = null;
     _horizontal.dispose();
@@ -1375,6 +1381,7 @@ class _KanbanViewState extends State<_KanbanView> {
   };
 
   void _dragStart(String id) {
+    _blockSwipeBack();
     final all = _resolved();
     setState(() {
       _draggingId = id;
@@ -1425,6 +1432,7 @@ class _KanbanViewState extends State<_KanbanView> {
 
   /// 箱を動かす操作を取り消して、元の位置へ戻す（カードのドラッグが始まった時）。
   void _dragCancel() {
+    _unblockSwipeBack();
     setState(() {
       _draggingId = null;
       _live = null;
@@ -1433,6 +1441,7 @@ class _KanbanViewState extends State<_KanbanView> {
 
   Future<void> _dragEnd(String id) async {
     final moved = _live?[id];
+    _unblockSwipeBack();
     setState(() => _draggingId = null);
     // 動かしていない（タップ・ボタンの押下だけ）時は、保存しない。
     if (moved == null || moved == _resolvedSaved()[id]) {
@@ -1862,124 +1871,114 @@ class _CardTile extends ConsumerWidget {
   /// アクセントカラーで塗り潰す（劇画は、白地に黒字へ反転。2026-12-02）。
   final bool selected;
 
-  /// カードの面。列の面より1段明るい（劇画は黒い列に白い札）。UIスタイルごとに、枠の描き方を
-  /// 合わせる（2026-12-02）。[highlight]（ドラッグの落とし先）は、アクセントカラーの太い枠。
-  Decoration _decoration(
-    BuildContext context,
-    AppUiStyle uiStyle,
-    Brightness brightness,
-  ) {
-    final scheme = Theme.of(context).colorScheme;
-    final accent = scheme.primary;
-    final radius = BorderRadius.circular(uiStyle == AppUiStyle.gekiga ? 2 : 10);
-    switch (uiStyle) {
-      case AppUiStyle.gekiga:
-        // 劇画の一覧と同じ。選択中は白地に黒字、他は黒地に白字（白い細線）。
-        return BoxDecoration(
-          color: selected ? GekigaColors.onPanel : GekigaColors.panel,
-          borderRadius: radius,
-          border: Border.all(
-            color: highlight ? accent : GekigaColors.onPanel,
-            width: highlight ? 3 : 2,
-          ),
-        );
-      case AppUiStyle.block:
-        return BoxDecoration(
-          color: selected ? accent : scheme.surface,
-          borderRadius: radius,
-          border: Border.all(
-            color: highlight ? accent : BlockTheme.lineColor(brightness),
-            width: BlockTheme.borderWidth,
-          ),
-        );
-      case AppUiStyle.chalk:
-        return ChalkBoxDecoration(
-          color: selected ? accent : scheme.surface,
-          borderRadius: radius,
-          lineColor: highlight ? accent : scheme.onSurface,
-          lineWidth: highlight ? 2.4 : 1.6,
-        );
-      case AppUiStyle.kinari:
-        return BoxDecoration(
-          color: selected ? accent : scheme.surface,
-          borderRadius: radius,
-          border: Border.all(
-            color: highlight
-                ? accent
-                : scheme.onSurface.withValues(alpha: 0.25),
-            width: highlight ? 2 : 1,
-          ),
-        );
-      case AppUiStyle.glass:
-      case AppUiStyle.flat:
-        return BoxDecoration(
-          color: selected ? accent : scheme.surface,
-          borderRadius: radius,
-          border: Border.all(
-            color: highlight || selected ? accent : scheme.outlineVariant,
-            width: highlight ? 2 : 1,
-          ),
-        );
-    }
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final uiStyle = ref.watch(appUiStyleProvider);
     final brightness = Theme.of(context).brightness;
-    // 劇画のカードは白い札なので、黒い文字にする。
     final scheme = Theme.of(context).colorScheme;
-    // 選択中は、アクセントカラーの上なので、文字は反対色。劇画は、白地は黒字・黒地は白字。
-    final ink = uiStyle == AppUiStyle.gekiga
-        ? (selected ? Colors.black : GekigaColors.onPanel)
-        : (selected ? scheme.onPrimary : scheme.onSurface);
-    return DefaultTextStyle.merge(
-      style: TextStyle(color: ink),
-      child: IconTheme.merge(
-        data: IconThemeData(color: ink),
-        child: Container(
-          decoration: _decoration(context, uiStyle, brightness),
-          child: Material(
-            type: MaterialType.transparency,
-            // `Material`は、中の文字の既定の色を、テーマの本文の色へ戻す。外側の
-            // `DefaultTextStyle`の色（アクセントカラー上の反対色など）が効かなくなる為、
-            // ここで、同じ色を渡す（2026-12-02）。
-            textStyle: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(color: ink),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.all(10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    final accent = scheme.primary;
+    // 面と文字の色は、寄合一覧のブロック（`room_list_pane.dart`）と同じ作りに揃える（2026-12-05）。
+    // 劇画は、黒い列に白い札。選択中は白地に黒字から反転する。
+    final Color ink = switch (uiStyle) {
+      AppUiStyle.gekiga => selected ? Colors.black : GekigaColors.onPanel,
+      AppUiStyle.glass => scheme.onSurfaceVariant,
+      _ => selected ? scheme.onPrimary : scheme.onSurface,
+    };
+    final radius = uiStyle == AppUiStyle.gekiga ? 2.0 : 12.0;
+    final inner = Material(
+      type: MaterialType.transparency,
+      // `Material`は、中の文字の既定の色を、テーマの本文の色へ戻す。外側の
+      // `DefaultTextStyle`の色（アクセントカラー上の反対色など）が効かなくなる為、
+      // ここで、同じ色を渡す（2026-12-02）。
+      textStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(color: ink),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(radius),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(card.title, maxLines: 3, overflow: TextOverflow.ellipsis),
+              if (card.replyCount > 0) ...[
+                const SizedBox(height: 6),
+                Row(
                   children: [
+                    const Icon(Icons.chat_bubble_outline, size: 14),
+                    const SizedBox(width: 4),
                     Text(
-                      card.title,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
+                      s.repliesCount(card.replyCount),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: ink),
                     ),
-                    if (card.replyCount > 0) ...[
-                      const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          const Icon(Icons.chat_bubble_outline, size: 14),
-                          const SizedBox(width: 4),
-                          Text(
-                            s.repliesCount(card.replyCount),
-                            style: Theme.of(
-                              context,
-                            ).textTheme.bodySmall?.copyWith(color: ink),
-                          ),
-                        ],
-                      ),
-                    ],
                   ],
                 ),
-              ),
-            ),
+              ],
+            ],
           ),
+        ),
+      ),
+    );
+    final Widget face = switch (uiStyle) {
+      AppUiStyle.gekiga => Container(
+        decoration: BoxDecoration(
+          color: selected ? GekigaColors.onPanel : GekigaColors.panel,
+          borderRadius: BorderRadius.circular(radius),
+          border: Border.all(color: GekigaColors.onPanel, width: 2),
+        ),
+        child: inner,
+      ),
+      AppUiStyle.glass => GlassSurface(
+        variant: GlassVariant.card,
+        borderRadius: BorderRadius.circular(radius),
+        accentColorOverride: selected ? accent : null,
+        child: Material(
+          color: selected ? accent.withValues(alpha: 0.45) : Colors.transparent,
+          child: inner,
+        ),
+      ),
+      // 版画・チョーク: 太枠と硬い影（チョークは、チョークの線）。幅は縮めず、いっぱいに広げる。
+      AppUiStyle.block || AppUiStyle.chalk => Padding(
+        padding: const EdgeInsets.only(right: 4, bottom: 4),
+        child: blockMaterialBox(
+          context,
+          radius: radius,
+          color: selected
+              ? accent
+              : (brightness == Brightness.light
+                    ? Colors.white
+                    : scheme.surface),
+          child: inner,
+        ),
+      ),
+      AppUiStyle.kinari => KinariTileFrame(
+        selected: selected,
+        radius: radius,
+        child: inner,
+      ),
+      AppUiStyle.flat => Material(
+        color: selected ? accent : scheme.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radius),
+          side: BorderSide(color: accent),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: inner,
+      ),
+    };
+    // ドラッグの落とし先は、アクセントカラーの太い枠（面の上に重ねる）。
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        border: highlight ? Border.all(color: accent, width: 3) : null,
+      ),
+      child: DefaultTextStyle.merge(
+        style: TextStyle(color: ink),
+        child: IconTheme.merge(
+          data: IconThemeData(color: ink),
+          child: face,
         ),
       ),
     );
@@ -2297,6 +2296,14 @@ class _BoardStatusPanelState extends ConsumerState<BoardStatusPanel> {
   @override
   Widget build(BuildContext context) {
     final grouped = groupCardsByColumn(widget.board.columns, widget.cards);
+    // 選択の動きの並び。状態の順に、全てのカードを1列に並べた番号（収納中の状態のカードも数える）。
+    final order = <String>[
+      for (final column in widget.board.columns)
+        for (final card in grouped[column.id] ?? const <BoardCard>[])
+          card.cardId,
+    ];
+    final indexOf = {for (final (i, id) in order.indexed) id: i};
+    final selectedIndex = order.indexOf(widget.selectedCardId);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -2326,21 +2333,37 @@ class _BoardStatusPanelState extends ConsumerState<BoardStatusPanel> {
             // 左右の余白は、看板に並べた時と同じ（左6・右は区切りの箱が持つ）。
             padding: const EdgeInsets.fromLTRB(6, 4, 6, 12),
             children: [
-              for (final column in widget.board.columns)
-                _PanelSection(
-                  column: column,
-                  cards: grouped[column.id] ?? const [],
-                  expanded: _expanded.contains(column.id),
-                  selectedCardId: widget.selectedCardId,
-                  s: widget.s,
-                  onToggle: () => setState(() {
-                    if (!_expanded.remove(column.id)) _expanded.add(column.id);
-                  }),
-                  onOpenCard: widget.onOpenCard,
-                  onAddCard: () => widget.onAddCard(column.id),
-                  onMove: (card, index) =>
-                      widget.onMove(card, column.id, index),
+              // 開いているカードの選択の動き（設定>使い心地）を、状態をまたいで、1つの並びとして
+              // 出す（2026-12-05）。一覧と一緒に動くよう、並びは、一覧の中に置く。
+              LiquidTileGroup(
+                itemCount: order.length,
+                selectedIndex: selectedIndex < 0 ? null : selectedIndex,
+                itemIds: order,
+                ringRadius: 10,
+                ringOutlineOnly: true,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final column in widget.board.columns)
+                      _PanelSection(
+                        column: column,
+                        cards: grouped[column.id] ?? const [],
+                        indexOf: indexOf,
+                        expanded: _expanded.contains(column.id),
+                        s: widget.s,
+                        onToggle: () => setState(() {
+                          if (!_expanded.remove(column.id)) {
+                            _expanded.add(column.id);
+                          }
+                        }),
+                        onOpenCard: widget.onOpenCard,
+                        onAddCard: () => widget.onAddCard(column.id),
+                        onMove: (card, index) =>
+                            widget.onMove(card, column.id, index),
+                      ),
+                  ],
                 ),
+              ),
             ],
           ),
         ),
@@ -2356,7 +2379,7 @@ class _PanelSection extends ConsumerWidget {
     required this.column,
     required this.cards,
     required this.expanded,
-    required this.selectedCardId,
+    required this.indexOf,
     required this.s,
     required this.onToggle,
     required this.onOpenCard,
@@ -2367,7 +2390,9 @@ class _PanelSection extends ConsumerWidget {
   final BoardColumn column;
   final List<BoardCard> cards;
   final bool expanded;
-  final String selectedCardId;
+
+  /// カードidから、選択の動きの並び（[LiquidTileGroup]）の番号。
+  final Map<String, int> indexOf;
   final BoardStrings s;
   final VoidCallback onToggle;
   final void Function(BoardCard) onOpenCard;
@@ -2427,12 +2452,17 @@ class _PanelSection extends ConsumerWidget {
                         onAcceptWithDetails: (d) => onMove(d.data, i),
                         builder: (context, candidate, _) => Padding(
                           padding: const EdgeInsets.only(bottom: 8),
-                          child: _DraggableCard(
-                            card: card,
-                            s: s,
-                            highlight: candidate.isNotEmpty,
-                            selected: card.cardId == selectedCardId,
-                            onTap: () => onOpenCard(card),
+                          child: LiquidTile(
+                            // カードは幅いっぱいの箱。動いている間も、幅を保つ（2026-12-05）。
+                            fill: true,
+                            index: indexOf[card.cardId] ?? i,
+                            builder: (context, sel) => _DraggableCard(
+                              card: card,
+                              s: s,
+                              highlight: candidate.isNotEmpty,
+                              selected: sel,
+                              onTap: () => onOpenCard(card),
+                            ),
                           ),
                         ),
                       ),

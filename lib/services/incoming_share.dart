@@ -62,6 +62,10 @@ class IncomingShareService {
     if (!supported) return null;
     try {
       final media = await ShareHandlerPlatform.instance.getInitialSharedMedia();
+      // 一度受け取った初期の共有は消す。同じプロセスの中で、同じ共有を二度出さない（2026-12-05）。
+      if (media != null) {
+        await ShareHandlerPlatform.instance.resetInitialSharedMedia();
+      }
       return media == null ? null : _convert(media);
     } catch (e) {
       debugPrint('[incomingShare] initial failed: $e');

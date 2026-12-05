@@ -122,6 +122,13 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        // OSによる復元（プロセスだけが終了し、タスクが残っていた）で、前に共有された時のIntentが
+        // 残っていたら、共有ではない起動にする（2026-12-05）。`share_handler`が、`super.onCreate`の中で、
+        // このIntentを新しい共有として読み、共有していないのに転送先のポップアップが出ていた。
+        // 共有で新しく起動した時は、`savedInstanceState`が無いので、影響しない。
+        if (shouldDropStaleShareIntent(savedInstanceState != null, intent?.action)) {
+            intent.action = android.content.Intent.ACTION_MAIN
+        }
         super.onCreate(savedInstanceState)
         onBackPressedDispatcher.addCallback(this, lockedCallBackBlocker)
         handleCallIntent(intent, deliver = false)
@@ -558,3 +565,10 @@ class MainActivity : FlutterFragmentActivity() {
         if (isInPictureInPictureMode) dismissPipIfNoCall()
     }
 }
+
+/**
+ * OSによる復元で作り直された起動の、Intentが共有（ACTION_SEND・ACTION_SEND_MULTIPLE）なら、
+ * それは前に共有された時の古いIntentなので、捨てる。共有で新しく起動した時（復元ではない）は捨てない。
+ */
+internal fun shouldDropStaleShareIntent(restored: Boolean, action: String?): Boolean =
+    restored && (action == "android.intent.action.SEND" || action == "android.intent.action.SEND_MULTIPLE")

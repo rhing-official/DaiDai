@@ -23,6 +23,13 @@ class BackdropBase extends ThemeExtension<BackdropBase> {
 extension OpaqueScaffoldColor on ThemeData {
   Color get opaqueScaffoldBackground =>
       extension<BackdropBase>()?.color ?? scaffoldBackgroundColor;
+
+  /// 画面の一番下に敷く下地の色。背景の層（チョークの粉・意匠の画像）が有るスタイルは、画面の塗りの
+  /// 透明度が0で、不透明なスタイルへ切り替える間、テーマの補間で透明度が0から1へ動く。そのまま
+  /// 下地に使うと、途中で下地が透けて、後ろの白い地が一瞬見える（2026-12-05）。色だけ補間に従い、
+  /// 透明度は常に1にする。他の部品が使う[opaqueScaffoldBackground]は変えない（チョークの粉を
+  /// 隠さない為）。
+  Color get backdropFloorColor => opaqueScaffoldBackground.withValues(alpha: 1);
 }
 
 /// ペイン全体（アイコンの列・寄合一覧など、ブロックを並べる面）の塗りの色。背景の層（粒子・意匠・

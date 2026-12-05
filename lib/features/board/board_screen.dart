@@ -40,7 +40,6 @@ class BoardScreen extends StatelessWidget {
           currentUser: currentUser,
           canManage: canManage,
           allMemberIds: allMemberIds,
-          onBack: leave,
           onGone: leave,
         ),
       ),

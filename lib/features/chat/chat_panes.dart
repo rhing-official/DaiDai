@@ -1017,13 +1017,6 @@ class _DmChatPaneState extends ConsumerState<DmChatPane> {
           currentUser: currentUser,
           menuAnchorKey: _menuAnchorKey,
         ),
-        _BoardButton(
-          isDm: true,
-          parentId: dm.dmId,
-          currentUser: currentUser,
-          canManage: true,
-          allMemberIds: dm.participants,
-        ),
         TutorialTarget(
           id: TutorialTargetIds.chatCalendarButton,
           child: _CalendarButton(
@@ -1731,58 +1724,6 @@ class _PollButtonState extends ConsumerState<_PollButton> {
         AppUiStyle.kinari => KinariIconBadge(icon: Icons.how_to_vote_outlined),
       },
       onPressed: _openPollPopup,
-    );
-  }
-}
-
-/// 談論（プロジェクトボード）のアイコンボタン（2026-12-02追加）。タップで、談論の一覧と
-/// 中身をポップアップで出す（アルバム・ノートと同じ`showAlbumDetailPopup`）。広場・一対
-/// どちらも、単一モード・複数モードのどちらでも同じ入口。
-class _BoardButton extends ConsumerWidget {
-  const _BoardButton({
-    required this.isDm,
-    required this.parentId,
-    required this.currentUser,
-    required this.canManage,
-    required this.allMemberIds,
-  });
-
-  final bool isDm;
-  final String parentId;
-  final AppUser currentUser;
-  final bool canManage;
-  final List<String> allMemberIds;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final uiStyle = ref.watch(appUiStyleProvider);
-    const icon = Icons.view_kanban_outlined;
-    return IconButton(
-      tooltip: '',
-      icon: switch (uiStyle) {
-        AppUiStyle.gekiga => const GekigaIconBadge(
-          icon: icon,
-          size: 32,
-          seed: gekigaToolbarIconSeed,
-        ),
-        AppUiStyle.glass => const GlassIconBadge(
-          icon: icon,
-          size: 32,
-          opaque: true,
-        ),
-        AppUiStyle.block ||
-        AppUiStyle.chalk => const BlockIconBadge(icon: icon),
-        AppUiStyle.flat => FlatIconBadge(icon: icon),
-        AppUiStyle.kinari => KinariIconBadge(icon: icon),
-      },
-      onPressed: () => showBoardsPopup(
-        context,
-        isDm: isDm,
-        parentId: parentId,
-        currentUser: currentUser,
-        canManage: canManage,
-        allMemberIds: allMemberIds,
-      ),
     );
   }
 }
@@ -3216,17 +3157,6 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
           roomId: roomId,
           currentUser: currentUser,
           menuAnchorKey: _menuAnchorKey,
-        ),
-        _BoardButton(
-          isDm: false,
-          parentId: group.groupId,
-          currentUser: currentUser,
-          canManage: hasGroupPermission(
-            group: group,
-            userId: currentUser.userId,
-            permission: GroupPermission.manageBoards,
-          ),
-          allMemberIds: group.memberIds,
         ),
         TutorialTarget(
           id: TutorialTargetIds.chatCalendarButton,

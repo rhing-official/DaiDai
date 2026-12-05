@@ -96,7 +96,7 @@ const _kProfileSplitBreakpoint = 760.0;
 // 設定・運営タブのサイドバー（`_kSettingsSidebarWidth`/`_kSupportSidebarWidth`）
 // と幅をそろえる（以前は220でわずかにずれていた）。語らい一覧
 // （`talks_tab.dart`）とも揃えるため2026-08-14に240→260→250→260へ変更。
-// フォントサイズ別（小230・中270・大310px、2026-11-06、`sidebarWidthFor`）。
+// 2026-12-05から、項目名の実寸に合わせる（`categorySidebarWidth`）。標準の幅（`sidebarWidthFor`）が上限。
 
 /// ニックネーム・ステメ・プロフィールカードのローカル採番id。
 /// 以前は`Random().nextInt(1 << 32)`だったが、`1 << 32`はDart VM（ウィジェット
@@ -873,7 +873,13 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
-              width: sidebarWidthFor(ref.watch(appTextSizeProvider)),
+              width: categorySidebarWidth(
+                context,
+                style: ref.watch(appUiStyleProvider),
+                size: ref.watch(appTextSizeProvider),
+                ring: ref.watch(navBandMergedProvider),
+                titles: [for (final c in categories) c.title],
+              ),
               child: _ProfileCategoryList(
                 categories: categories,
                 selectedSection: selected.section,

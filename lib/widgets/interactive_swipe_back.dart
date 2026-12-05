@@ -77,7 +77,24 @@ class InteractiveSwipeBackController {
   bool isGestureActive = false;
   bool _disposed = false;
 
+  int _blocks = 0;
+
+  /// 戻るを止めているか（2026-12-05）。中の部品が、横方向のドラッグを、別の操作に使っている間
+  /// （談論の看板で、箱を掴んで動かす間）は、右へ動かしても、戻らない。
+  bool get blocked => _blocks > 0;
+
+  /// 戻るを止める。[unblock]と、必ず対にして呼ぶ。止めた時に、始まっていた戻る操作は、取り消す。
+  void block() {
+    _blocks++;
+    cancelExternalDrag();
+  }
+
+  void unblock() {
+    if (_blocks > 0) _blocks--;
+  }
+
   void syncFromExternalDrag(BuildContext context, double absoluteOffsetPx) {
+    if (blocked) return;
     if (!isGestureActive) {
       isGestureActive = true;
       _animationController.stop();
@@ -323,6 +340,10 @@ class _InteractiveSwipeBackTransitionState
               : null,
           onHorizontalDragUpdate: widget.enabled
               ? (details) {
+                  if (_controller.blocked) {
+                    _cumulativeDx = 0;
+                    return;
+                  }
                   _cumulativeDx += details.delta.dx;
                   if (_cumulativeDx > 0 || _controller.isGestureActive) {
                     _controller.syncFromExternalDrag(

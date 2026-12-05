@@ -14,6 +14,7 @@ class BackgroundScheduleStrings {
     required this.hint,
     required this.pickColor,
     required this.delete,
+    required this.kiwamiOnlyBody,
   });
 
   final String title;
@@ -25,6 +26,9 @@ class BackgroundScheduleStrings {
   final String pickColor;
   final String delete;
 
+  /// プリセット以外の背景色を自作するのは、極みの機能（2026-12-05）。
+  final String kiwamiOnlyBody;
+
   static const japanese = BackgroundScheduleStrings(
     title: '時間割',
     subtitle: '時刻ごとに、背景色を自動で切り替えます。オンの間は、上のカラーコードより優先されます。',
@@ -34,6 +38,7 @@ class BackgroundScheduleStrings {
     hint: '各項目は、次の項目の開始時刻まで続きます。',
     pickColor: '色を選択',
     delete: '削除',
+    kiwamiOnlyBody: '背景色を自分で作るのは、極みの機能です。プリセットの色は、誰でも使えます。',
   );
 
   static const english = BackgroundScheduleStrings(
@@ -46,6 +51,8 @@ class BackgroundScheduleStrings {
     hint: 'Each entry lasts until the next one starts.',
     pickColor: 'Choose a colour',
     delete: 'Delete',
+    kiwamiOnlyBody:
+        'Creating your own background colour is a Premium feature. The preset colours are free for everyone.',
   );
 
   static const french = BackgroundScheduleStrings(
@@ -58,6 +65,8 @@ class BackgroundScheduleStrings {
     hint: 'Chaque entrée dure jusqu’au début de la suivante.',
     pickColor: 'Choisir une couleur',
     delete: 'Supprimer',
+    kiwamiOnlyBody:
+        'Créer votre propre couleur de fond est réservé à Premium. Les couleurs prédéfinies sont ouvertes à tous.',
   );
 }
 

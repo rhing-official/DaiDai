@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/background_schedule_strings.dart';
 import '../../providers/background_schedule_provider.dart';
+import '../../providers/kiwami_providers.dart';
+import '../../providers/repository_providers.dart';
 import '../../utils/auto_dismiss_banner.dart';
 import '../../utils/color_hex.dart';
 import '../../widgets/app_time_picker.dart';
@@ -34,8 +36,10 @@ class BackgroundScheduleSection extends ConsumerWidget {
     if (picked == null) return;
     if (!context.mounted) return;
     // 時刻の後に、プリセットから色を選ぶ。決めなければ、項目は足さない。
+    final uid = ref.read(authStateProvider).value?.uid;
     final color = await showBackgroundPresetDialog(
       context,
+      allowCustom: uid != null && ref.read(isKiwamiProvider(uid)),
       current: schedule.entries.isEmpty
           ? const Color(0xFFFFFFFF)
           : const Color(0xFF23232B),
@@ -143,6 +147,8 @@ class _EntryRowState extends ConsumerState<_EntryRow> {
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(backgroundScheduleStringsProvider);
+    final uid = ref.watch(authStateProvider).value?.uid;
+    final kiwami = uid != null && ref.watch(isKiwamiProvider(uid));
     final e = widget.entry;
     final scheme = Theme.of(context).colorScheme;
     return Padding(
@@ -175,21 +181,59 @@ class _EntryRowState extends ConsumerState<_EntryRow> {
             ),
           ),
           const SizedBox(height: 4),
-          ColorCodeField(
-            controller: _controller,
-            currentColor: e.color,
-            errorText: _invalid ? s.invalidColor : null,
-            onApply: _apply,
-            extraActions: [
-              IconButton(
-                icon: const Icon(Icons.delete_outline),
-                tooltip: s.delete,
-                onPressed: () => ref
-                    .read(backgroundScheduleProvider.notifier)
-                    .removeEntry(widget.entry),
+          if (!kiwami)
+            // 極みでない間は、カラーコードを入力させず、プリセットから選び直す（2026-12-05）。
+            SizedBox(
+              width: kColorCodeFieldWidth,
+              child: Row(
+                children: [
+                  TextButton.icon(
+                    onPressed: () async {
+                      final c = await showBackgroundPresetDialog(
+                        context,
+                        current: e.color,
+                        allowCustom: false,
+                      );
+                      if (c == null) return;
+                      await ref
+                          .read(backgroundScheduleProvider.notifier)
+                          .addEntry(
+                            BackgroundScheduleEntry(
+                              e.minutes,
+                              c.withAlpha(0xFF),
+                            ),
+                          );
+                    },
+                    icon: const Icon(Icons.palette_outlined),
+                    label: Text(s.pickColor),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline),
+                    tooltip: s.delete,
+                    onPressed: () => ref
+                        .read(backgroundScheduleProvider.notifier)
+                        .removeEntry(widget.entry),
+                  ),
+                ],
               ),
-            ],
-          ),
+            )
+          else
+            ColorCodeField(
+              controller: _controller,
+              currentColor: e.color,
+              errorText: _invalid ? s.invalidColor : null,
+              onApply: _apply,
+              extraActions: [
+                IconButton(
+                  icon: const Icon(Icons.delete_outline),
+                  tooltip: s.delete,
+                  onPressed: () => ref
+                      .read(backgroundScheduleProvider.notifier)
+                      .removeEntry(widget.entry),
+                ),
+              ],
+            ),
         ],
       ),
     );

@@ -690,7 +690,7 @@ class DaiDaiApp extends ConsumerWidget {
                           // 粒子を切った後も敷いたままにする。切った瞬間に下地が消えると、画面の塗りが
                           // 不透明へ戻るまでの間（テーマの切り替えの補間）、背景の色が変わって見える。
                           ColoredBox(
-                            color: Theme.of(context).opaqueScaffoldBackground,
+                            color: Theme.of(context).backdropFloorColor,
                           ),
                         if (particles) const BackgroundParticles(),
                       ],
