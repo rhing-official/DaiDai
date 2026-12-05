@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../theme/gekiga/gekiga_shapes.dart';
 import '../../models/profile_card.dart';
 import '../always_animated_image.dart';
+import '../../utils/media_cache.dart';
 import '../focal_image.dart';
 import 'monochrome_box.dart';
 
@@ -74,13 +75,10 @@ class GekigaPhotoFrame extends StatelessWidget {
                       ? avatarBackdropColor(context, focal)
                       : Colors.transparent,
                   child:
-                      image is NetworkImage &&
+                      (image != null && imageProviderUrl(image!) != null) &&
                           focal != null &&
                           !focal!.isDefault
-                      ? FocalImage(
-                          url: (image as NetworkImage).url,
-                          focal: focal,
-                        )
+                      ? FocalImage(url: imageProviderUrl(image!)!, focal: focal)
                       : image != null
                       ? AlwaysAnimatedImage(
                           child: Image(image: image!, fit: BoxFit.cover),

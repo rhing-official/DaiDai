@@ -1,3 +1,4 @@
+import '../utils/media_cache.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
@@ -172,8 +173,8 @@ class LinkPreviewCard extends ConsumerWidget {
           // 大きく出して文字（SNSのURL等）を読めるようにする（2026-10-13、
           // 以前は高さ200で頭打ちになり、縦長は幅160ほどに縮んで文字が潰れていた）。
           constraints: const BoxConstraints(maxHeight: 460),
-          child: Image.network(
-            imageUrl,
+          child: Image(
+            image: cachedNetworkImage(imageUrl),
             // クロップせず元画像のアスペクト比のまま表示する（2026-09-24
             // 変更、以前はcoverで縦長/横長どちらの画像も切られていた）。
             // widthは指定しない（2026-09-24修正）。widthを与えると
@@ -187,8 +188,7 @@ class LinkPreviewCard extends ConsumerWidget {
             // デコード時のメモリ使用量を抑える（表示上の最大高さは200なので
             // Retina等を考慮してもこの幅で十分。アスペクト比はFlutterが
             // 自動で保持する）。
-            cacheWidth: 1000,
-            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
           ),
         ),
         if (isVideo)

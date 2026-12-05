@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../utils/media_cache.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -110,7 +111,19 @@ class AudioPlaybackNotifier extends Notifier<AudioPlaybackState> {
       await player.stop();
       // `stop`が出す停止の通知で上の状態が消えないよう、再生を始める前に状態を作り直す。
       state = AudioPlaybackState(messageId: messageId, title: title);
-      await player.play(UrlSource(url));
+      // キャッシュ済みの音声はファイルから再生する（オフラインでも聞ける）。
+      // 未取得なら、ネットワークから再生しつつ、裏でキャッシュへ保存する。
+      final cached = await MediaCache.cachedFile(url);
+      if (cached != null) {
+        await player.play(DeviceFileSource(cached.path));
+      } else {
+        if (MediaCache.enabled) {
+          unawaited(
+            MediaCache.files.downloadFile(url).then((_) {}, onError: (_) {}),
+          );
+        }
+        await player.play(UrlSource(url));
+      }
     } catch (_) {
       // 再生出来ない環境でもファイル自体のダウンロードは引き続き行える。
       state = AudioPlaybackState.idle;

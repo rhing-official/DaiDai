@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../utils/dialog_size.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/app_ui_style.dart';
@@ -305,7 +306,7 @@ class _ReportDetailDialogState extends ConsumerState<_ReportDetailDialog> {
       '${_targetTypeLabel(r.targetType)}の通報｜${_reasonLabel(r.reason)}',
     );
     final content = SizedBox(
-      width: 560,
+      width: double.maxFinite,
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -379,8 +380,19 @@ class _ReportDetailDialogState extends ConsumerState<_ReportDetailDialog> {
       ],
     ];
     return ref.watch(appUiStyleProvider) == AppUiStyle.glass
-        ? GlassAlertDialog(title: title, content: content, actions: actions)
-        : KeyboardAlertDialog(title: title, content: content, actions: actions);
+        ? GlassAlertDialog(
+            title: title,
+            content: content,
+            actions: actions,
+            constraints: dialogConstraints(context, DialogSize.wide),
+          )
+        : KeyboardAlertDialog(
+            title: title,
+            content: content,
+            actions: actions,
+            constraints: dialogConstraints(context, DialogSize.wide),
+            fillWidth: true,
+          );
   }
 }
 

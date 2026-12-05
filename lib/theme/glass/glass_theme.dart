@@ -176,11 +176,18 @@ class GlassTheme {
       // 確認ダイアログのような短い文言のみのAlertDialogが、アクション行の
       // 幅に引っ張られて横長・縦潰れになる問題（2026-09-01発覚）を避ける為、
       // ダイアログ全体の最大幅を統一する（フラットと同じ値）。
-      dialogTheme: const DialogThemeData(
-        backgroundColor: Colors.transparent,
+      // 背景は、半透明の面にする（2026-12-05）。以前は透明で、`GlassAlertDialog`・
+      // `glassAwareDialog`が自前の`GlassSurface`で包む前提だったが、素の`AlertDialog`・`Dialog`が
+      // 残る所（「この端末にアカウントを保存しますか？」など）では、面が無く、文字が背景に直に
+      // 乗っていた。包む側は、`backgroundColor: Colors.transparent`を自分で指定しているので、
+      // 二重にはならない。ぼかしは素の`Dialog`では出せない為、読める濃さの半透明にする。
+      dialogTheme: DialogThemeData(
+        backgroundColor: colorScheme.surfaceContainerHigh.withValues(
+          alpha: 0.94,
+        ),
         elevation: 0,
         surfaceTintColor: Colors.transparent,
-        constraints: BoxConstraints(maxWidth: 400),
+        constraints: const BoxConstraints(maxWidth: 400),
       ),
       // TextButtonの文字色はMaterial3既定だとcolorScheme.primary（アクセント
       // カラー）になる。確認ダイアログの「キャンセル」等の文字がアクセント

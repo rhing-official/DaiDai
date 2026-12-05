@@ -1,4 +1,5 @@
 import 'date_time_pick.dart';
+import '../../utils/dialog_size.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -339,7 +340,7 @@ class _CalendarEventFormDialogState
           : strings.calendarCreateDialogTitle,
     );
     final content = SizedBox(
-      width: 360,
+      width: double.maxFinite,
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -487,8 +488,19 @@ class _CalendarEventFormDialogState
     ];
 
     return isGlass
-        ? GlassAlertDialog(title: title, content: content, actions: actions)
-        : KeyboardAlertDialog(title: title, content: content, actions: actions);
+        ? GlassAlertDialog(
+            title: title,
+            content: content,
+            actions: actions,
+            constraints: dialogConstraints(context, DialogSize.form),
+          )
+        : KeyboardAlertDialog(
+            title: title,
+            content: content,
+            actions: actions,
+            constraints: dialogConstraints(context, DialogSize.form),
+            fillWidth: true,
+          );
   }
 }
 

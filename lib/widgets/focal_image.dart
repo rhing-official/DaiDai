@@ -1,3 +1,4 @@
+import '../utils/media_cache.dart';
 import 'dart:async';
 import 'dart:ui' as ui;
 
@@ -77,11 +78,9 @@ final _alphaCache = <String, Future<bool>>{};
 /// デコード後の画素で見る。大きい画像は長辺256px程度に縮めて調べる。取得・デコードに
 /// 失敗したらfalse。[ImageProvider]が[NetworkImage]なら、URL単位で結果を覚える。
 Future<bool> resolveImageHasAlpha(ImageProvider provider) {
-  if (provider is NetworkImage) {
-    return _alphaCache.putIfAbsent(
-      provider.url,
-      () => _computeImageHasAlpha(provider),
-    );
+  final url = imageProviderUrl(provider);
+  if (url != null) {
+    return _alphaCache.putIfAbsent(url, () => _computeImageHasAlpha(provider));
   }
   return _computeImageHasAlpha(provider);
 }
@@ -171,7 +170,7 @@ class FocalImage extends StatefulWidget {
 class _FocalImageState extends State<FocalImage> {
   late Size? _imageSize = _sizeCache[widget.url];
   bool _resolving = false;
-  late NetworkImage _provider = NetworkImage(widget.url);
+  late ImageProvider _provider = cachedNetworkImage(widget.url);
 
   bool get _hasFocal => widget.focal != null && !widget.focal!.isDefault;
 
@@ -179,7 +178,7 @@ class _FocalImageState extends State<FocalImage> {
   void didUpdateWidget(FocalImage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.url != widget.url) {
-      _provider = NetworkImage(widget.url);
+      _provider = cachedNetworkImage(widget.url);
       _imageSize = _sizeCache[widget.url];
     }
   }

@@ -1,3 +1,4 @@
+import '../../utils/media_cache.dart';
 import '../../utils/avatar_backdrop.dart';
 import '../../utils/contact_alias.dart';
 import '../../providers/contact_alias_providers.dart';
@@ -46,7 +47,7 @@ class CallParticipantAvatar extends ConsumerWidget {
       return GlassAvatar(
         size: radius * 2,
         focal: iconFocal,
-        image: iconUrl != null ? NetworkImage(iconUrl) : null,
+        image: iconUrl != null ? cachedNetworkImage(iconUrl) : null,
         fallback: iconUrl != null
             ? null
             : Text(
@@ -62,7 +63,7 @@ class CallParticipantAvatar extends ConsumerWidget {
       return CircleAvatar(
         radius: radius,
         backgroundColor: avatarBackdropColor(context, iconFocal),
-        backgroundImage: NetworkImage(iconUrl),
+        backgroundImage: cachedNetworkImage(iconUrl),
       );
     }
     return CircleAvatar(

@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
+import '../utils/media_cache.dart';
+
 /// `video_player`はiOS/Android/Web/macOSのみ対応（Linux/Windowsは非対応、
 /// 技術仕様書5.8参照）。動画を扱う画面はこの判定でインアプリ再生可否を
 /// 分岐する（`lib/features/chat/chat_screen.dart`の添付表示・
@@ -94,7 +96,20 @@ class _VideoThumbnailState extends State<VideoThumbnail> {
   void initState() {
     super.initState();
     if (!widget.canLoad || widget.thumbnailUrl != null) return;
-    final controller = VideoPlayerController.networkUrl(Uri.parse(widget.url));
+    _startPreview();
+  }
+
+  Future<void> _startPreview() async {
+    // キャッシュ済みの動画ならファイルから読むので、オフラインでもコマが出る。
+    // サムネ用に動画全体を新しく保存することはしない。
+    final controller = await MediaCache.videoController(
+      widget.url,
+      download: false,
+    );
+    if (!mounted) {
+      controller.dispose();
+      return;
+    }
     _controller = controller;
     controller
         .initialize()
@@ -120,8 +135,8 @@ class _VideoThumbnailState extends State<VideoThumbnail> {
 
   Widget _serverThumbnail(String thumbUrl) {
     final squareSize = widget.size;
-    Widget image(double? width) => Image.network(
-      thumbUrl,
+    Widget image(double? width) => Image(
+      image: cachedNetworkImage(thumbUrl),
       width: width,
       height: squareSize,
       fit: BoxFit.cover,

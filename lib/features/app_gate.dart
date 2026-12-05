@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'auth/auth_gate.dart';
 import 'auth/pending_account_add_bootstrap.dart';
+import 'billing/play_billing.dart';
 import 'calendar/calendar_sync_bootstrap.dart';
 import 'call/group_incoming_call_listener.dart';
 import 'call/incoming_call_listener.dart';
@@ -19,17 +20,20 @@ class AppGate extends StatelessWidget {
     return AuthGate(
       builder: (context, currentUser) => PendingAccountAddBootstrap(
         currentUser: currentUser,
-        child: PushNotificationBootstrap(
+        child: PlayBillingBootstrap(
           currentUserId: currentUser.userId,
-          child: CalendarSyncBootstrap(
+          child: PushNotificationBootstrap(
             currentUserId: currentUser.userId,
-            child: IncomingCallListener(
+            child: CalendarSyncBootstrap(
               currentUserId: currentUser.userId,
-              child: GroupIncomingCallListener(
-                currentUser: currentUser,
-                child: IncomingShareBootstrap(
-                  currentUserId: currentUser.userId,
-                  child: HomeScreen(currentUser: currentUser),
+              child: IncomingCallListener(
+                currentUserId: currentUser.userId,
+                child: GroupIncomingCallListener(
+                  currentUser: currentUser,
+                  child: IncomingShareBootstrap(
+                    currentUserId: currentUser.userId,
+                    child: HomeScreen(currentUser: currentUser),
+                  ),
                 ),
               ),
             ),

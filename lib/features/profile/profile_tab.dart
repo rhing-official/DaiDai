@@ -1,3 +1,4 @@
+import '../../utils/media_cache.dart';
 import '../../theme/kinari/kinari_theme.dart';
 import '../../widgets/kinari_surface.dart';
 import '../../utils/avatar_backdrop.dart';
@@ -2217,7 +2218,7 @@ class _AddConversationCardDialogState
           ? GlassAvatar(
               size: 40,
               focal: iconFocal,
-              image: iconUrl != null ? NetworkImage(iconUrl) : null,
+              image: iconUrl != null ? cachedNetworkImage(iconUrl) : null,
               fallback: iconUrl != null
                   ? null
                   : Icon(
@@ -2226,7 +2227,9 @@ class _AddConversationCardDialogState
                     ),
             )
           : CircleAvatar(
-              backgroundImage: iconUrl != null ? NetworkImage(iconUrl) : null,
+              backgroundImage: iconUrl != null
+                  ? cachedNetworkImage(iconUrl)
+                  : null,
               backgroundColor: avatarBackdropColor(context, iconFocal),
               foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
               child: iconUrl == null ? const Icon(Icons.person) : null,
@@ -2277,7 +2280,7 @@ class _AddConversationCardDialogState
       avatar: isGlass
           ? GlassAvatar(
               size: 40,
-              image: iconUrl != null ? NetworkImage(iconUrl) : null,
+              image: iconUrl != null ? cachedNetworkImage(iconUrl) : null,
               focal: group.profileCard?.iconFocal,
               fallback: iconUrl != null
                   ? null
@@ -2775,8 +2778,11 @@ class _MaterialSection extends StatelessWidget {
         GekigaSectionHeader('$title（$count/$max）'),
         const SizedBox(height: 8),
         SizedBox(
-          height: 88,
+          // 削除バッジはサムネの上へ4pxはみ出す。`ListView`は範囲外を切り取るので、その分の
+          // 余白を内側の上に取る（2026-12-05、バッジの上が途切れていた）。
+          height: 96,
           child: ListView(
+            padding: const EdgeInsets.only(top: 8),
             scrollDirection: Axis.horizontal,
             children: [
               ...children.map(
@@ -2907,8 +2913,8 @@ class _NetworkThumbImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlwaysAnimatedImage(
-      child: Image.network(
-        url,
+      child: Image(
+        image: cachedNetworkImage(url),
         fit: BoxFit.cover,
         loadingBuilder: (context, child, progress) {
           if (progress == null) return child;

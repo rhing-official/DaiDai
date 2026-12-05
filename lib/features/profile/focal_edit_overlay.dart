@@ -1,3 +1,4 @@
+import '../../utils/media_cache.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -55,10 +56,10 @@ class _FocalEditOverlayState extends ConsumerState<FocalEditOverlay> {
   @override
   void initState() {
     super.initState();
-    resolveImageSize(NetworkImage(widget.imageUrl)).then((size) {
+    resolveImageSize(cachedNetworkImage(widget.imageUrl)).then((size) {
       if (mounted && size != null) setState(() => _imageSize = size);
     });
-    resolveImageHasAlpha(NetworkImage(widget.imageUrl)).then((hasAlpha) {
+    resolveImageHasAlpha(cachedNetworkImage(widget.imageUrl)).then((hasAlpha) {
       if (mounted && hasAlpha) setState(() => _hasAlpha = true);
     });
   }

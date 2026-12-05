@@ -1,3 +1,4 @@
+import '../../utils/media_cache.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -535,8 +536,8 @@ class _AlbumPaneViewState extends ConsumerState<AlbumPaneView> {
                         size: constraints.maxWidth,
                       ),
                     )
-                  : Image.network(
-                      item.url,
+                  : Image(
+                      image: cachedNetworkImage(item.url),
                       fit: BoxFit.cover,
                       errorBuilder: (_, _, _) =>
                           const ColoredBox(color: Colors.black12),

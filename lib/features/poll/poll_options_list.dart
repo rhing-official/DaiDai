@@ -1,3 +1,4 @@
+import '../../utils/media_cache.dart';
 import 'package:flutter/material.dart';
 
 import '../../l10n/strings.dart';
@@ -100,8 +101,10 @@ class PollOptionsList extends StatelessWidget {
                                   )
                                 : ClipRRect(
                                     borderRadius: BorderRadius.circular(8),
-                                    child: Image.network(
-                                      poll.options[key]!.mediaUrl!,
+                                    child: Image(
+                                      image: cachedNetworkImage(
+                                        poll.options[key]!.mediaUrl!,
+                                      ),
                                       width: 56,
                                       height: 56,
                                       fit: BoxFit.cover,

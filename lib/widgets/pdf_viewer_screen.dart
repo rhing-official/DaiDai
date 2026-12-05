@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../utils/media_cache.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -65,8 +66,9 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
   void _toggleChrome() => setState(() => _chromeHidden = !_chromeHidden);
 
   // 文書の参照は1度だけ作る（ページ送りの再ビルドで読み込み直さない）。
-  late final PdfDocumentRef _documentRef = PdfDocumentRefUri(
-    Uri.parse(widget.url),
+  // キャッシュ済みならファイルから開く（オフラインでも出る）。
+  late final Future<PdfDocumentRef> _documentRefFuture = MediaCache.pdfRef(
+    widget.url,
   );
 
   @override
@@ -117,10 +119,19 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return FutureBuilder<PdfDocumentRef>(
+      future: _documentRefFuture,
+      builder: (context, snap) => snap.data == null
+          ? const SizedBox.shrink()
+          : _buildViewer(context, snap.data!),
+    );
+  }
+
+  Widget _buildViewer(BuildContext context, PdfDocumentRef documentRef) {
     final strings = ref.watch(appStringsProvider);
     final colorScheme = Theme.of(context).colorScheme;
     return PdfDocumentViewBuilder(
-      documentRef: _documentRef,
+      documentRef: documentRef,
       loadingBuilder: (context) => Scaffold(
         backgroundColor: Colors.transparent,
         // AppBarの裏まで本体を広げ、書面・画像を画面の縦中央に置く（2026-10-31）。

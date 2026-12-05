@@ -1,3 +1,5 @@
+import '../../utils/media_cache.dart';
+import '../../utils/dialog_size.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -398,7 +400,7 @@ class _ScheduledMessagesDialog extends ConsumerWidget {
       )),
     );
     final content = SizedBox(
-      width: 420,
+      width: double.maxFinite,
       child: Builder(
         builder: (context) {
           final items = snapshot.value ?? const <ScheduledMessage>[];
@@ -563,9 +565,20 @@ Widget _styledDialog({
       ),
     );
   }
+  final constraints = dialogConstraints(context, DialogSize.form);
   return uiStyle == AppUiStyle.glass
-      ? GlassAlertDialog(title: title, content: content, actions: actions)
-      : AlertDialog(title: title, content: content, actions: actions);
+      ? GlassAlertDialog(
+          title: title,
+          content: content,
+          actions: actions,
+          constraints: constraints,
+        )
+      : AlertDialog(
+          title: title,
+          content: content,
+          actions: actions,
+          constraints: constraints,
+        );
 }
 
 /// 送信予約の編集ダイアログ（文字と添付を直す）。保存したらtrue。
@@ -665,7 +678,7 @@ class _EditScheduledDialogState extends ConsumerState<_EditScheduledDialog> {
     final busy = _progress != null;
     final isSticker = widget.item.contentType == 'sticker';
     final content = SizedBox(
-      width: 420,
+      width: double.maxFinite,
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -873,10 +886,13 @@ class _ScheduledThumb extends StatelessWidget {
         errorBuilder: (_, _, _) => const Icon(Icons.emoji_emotions_outlined),
       );
     } else if (file!.isImage) {
-      child = Image.network(
-        file.url,
+      child = Image(
+        image: ResizeImage.resizeIfNeeded(
+          (_size * 2).round(),
+          null,
+          cachedNetworkImage(file.url),
+        ),
         fit: BoxFit.cover,
-        cacheWidth: (_size * 2).round(),
         errorBuilder: (_, _, _) => const Icon(Icons.image_outlined),
       );
     } else if (file.isVideo) {

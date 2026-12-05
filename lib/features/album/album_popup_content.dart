@@ -1,3 +1,4 @@
+import '../../utils/media_cache.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -292,8 +293,8 @@ class _AlbumPopupCard extends StatelessWidget {
           ClipRRect(
             borderRadius: BorderRadius.circular(6),
             child: coverUrl != null
-                ? Image.network(
-                    coverUrl,
+                ? Image(
+                    image: cachedNetworkImage(coverUrl),
                     width: 40,
                     height: 40,
                     fit: BoxFit.cover,

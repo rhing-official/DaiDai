@@ -1,3 +1,6 @@
+import '../../utils/media_cache.dart';
+import '../../utils/dialog_size.dart';
+import '../billing/play_billing.dart';
 import '../../providers/image_send_quality_provider.dart';
 import '../call/mic_denoiser.dart';
 import '../../models/image_send_quality.dart';
@@ -369,7 +372,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
         final title = Text(strings.residenceSurveyAppBarTitle);
         final content = SizedBox(
           width: 400,
-          height: 520,
+          height: dialogHeightFor(dialogContext, 520),
           child: _ResidenceEditor(
             userId: widget.currentUser.userId,
             onCompleted: () => Navigator.of(dialogContext).pop(),
@@ -2413,6 +2416,28 @@ class _KiwamiRow extends ConsumerWidget {
       label: kiwami ? strings.kiwamiManage : strings.kiwamiPurchase,
       onTap: () async {
         final overlay = Overlay.maybeOf(context);
+        if (playBillingActive()) {
+          // Google Playの経路は、Playの課金を使う。購入はPlayの購入画面、管理はPlayの
+          // 定期購入のページ。Stripeへは誘導しない。
+          if (kiwami) {
+            await launchUrl(
+              kPlaySubscriptionManageUri,
+              mode: LaunchMode.externalApplication,
+            );
+          } else {
+            final started = await startPlayKiwamiPurchase(
+              ProviderScope.containerOf(context),
+              currentUser.userId,
+            );
+            if (!started && overlay != null) {
+              showAutoDismissBannerIn(
+                overlay,
+                message: strings.kiwamiUnavailableOnStore,
+              );
+            }
+          }
+          return;
+        }
         final Uri uri;
         if (kiwami) {
           try {
@@ -6070,7 +6095,7 @@ class _BlockedUsersFolderState extends ConsumerState<_BlockedUsersFolder> {
                     contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                     leading: CircleAvatar(
                       backgroundImage: user.effectiveIcon?.url != null
-                          ? NetworkImage(user.effectiveIcon!.url)
+                          ? cachedNetworkImage(user.effectiveIcon!.url)
                           : null,
                       child: user.effectiveIcon?.url == null
                           ? Text(

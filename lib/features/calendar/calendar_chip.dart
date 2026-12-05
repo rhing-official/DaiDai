@@ -1,3 +1,4 @@
+import '../../utils/media_cache.dart';
 import '../../providers/contact_alias_providers.dart';
 import '../../utils/contact_alias.dart';
 import 'package:flutter/material.dart';
@@ -155,7 +156,7 @@ class CalendarResponseGroup extends ConsumerWidget {
                     radius: 11,
                     backgroundColor: GekigaColors.panel,
                     backgroundImage: iconUrl != null
-                        ? NetworkImage(iconUrl)
+                        ? cachedNetworkImage(iconUrl)
                         : null,
                     child: iconUrl == null
                         ? const Icon(
@@ -197,7 +198,7 @@ class CalendarResponseGroup extends ConsumerWidget {
                 CircleAvatar(
                   radius: 12,
                   backgroundImage: iconUrl != null
-                      ? NetworkImage(iconUrl)
+                      ? cachedNetworkImage(iconUrl)
                       : null,
                   child: iconUrl == null
                       ? const Icon(Icons.person, size: 14)
@@ -216,13 +217,15 @@ class CalendarResponseGroup extends ConsumerWidget {
       avatar: uiStyle == AppUiStyle.glass
           ? GlassAvatar(
               size: 28,
-              image: iconUrl != null ? NetworkImage(iconUrl) : null,
+              image: iconUrl != null ? cachedNetworkImage(iconUrl) : null,
               fallback: iconUrl != null
                   ? null
                   : Icon(Icons.person, size: 14, color: onSurfaceVariant),
             )
           : CircleAvatar(
-              backgroundImage: iconUrl != null ? NetworkImage(iconUrl) : null,
+              backgroundImage: iconUrl != null
+                  ? cachedNetworkImage(iconUrl)
+                  : null,
               child: iconUrl == null
                   ? const Icon(Icons.person, size: 14)
                   : null,

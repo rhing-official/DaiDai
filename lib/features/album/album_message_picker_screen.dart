@@ -1,3 +1,4 @@
+import '../../utils/media_cache.dart';
 import '../../utils/auto_dismiss_banner.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -209,8 +210,8 @@ class _AlbumMessagePickerScreenState
                                           size: constraints.maxWidth,
                                         ),
                                   )
-                                : Image.network(
-                                    url,
+                                : Image(
+                                    image: cachedNetworkImage(url),
                                     fit: BoxFit.cover,
                                     errorBuilder: (_, _, _) =>
                                         const ColoredBox(color: Colors.black12),

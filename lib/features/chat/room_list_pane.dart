@@ -968,7 +968,11 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
       ],
     );
 
-    return isGlass
+    // 背景の層（粒子など）が有る間は、ガラスでもペイン全面を塗らない（2026-12-05）。全面の
+    // `GlassSurface(chrome)`は、ぼかしと塗りで、背面の粒子を隠していた。隣のアイコンの列と同じ作り
+    // （ペインは透明、ブロックだけが面を持つ）にする。行は自分で`GlassSurface`を持つので読める。
+    final backdropVisible = Theme.of(context).scaffoldBackgroundColor.a < 1;
+    return isGlass && !backdropVisible
         ? GlassSurface(
             variant: GlassVariant.chrome,
             borderRadius: BorderRadius.zero,

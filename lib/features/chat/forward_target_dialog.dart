@@ -1,3 +1,5 @@
+import '../../utils/media_cache.dart';
+import '../../utils/dialog_size.dart';
 import '../../widgets/kinari_surface.dart';
 import '../../providers/contact_alias_providers.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -580,7 +582,7 @@ class _ForwardTargetDialogState extends ConsumerState<_ForwardTargetDialog> {
         // コンピューター（2ペイン）は、画面の高さに合わせて大きく出す。
         height: wide
             ? (MediaQuery.sizeOf(context).height * 0.72).clamp(440.0, 760.0)
-            : 440,
+            : dialogHeightFor(context, 440),
         child: wide
             ? Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -619,7 +621,7 @@ class _ForwardTargetDialogState extends ConsumerState<_ForwardTargetDialog> {
     return isGlass
         ? GlassAvatar(
             size: 40,
-            image: url != null ? NetworkImage(url) : null,
+            image: url != null ? cachedNetworkImage(url) : null,
             focal: focal,
             fallback: url != null
                 ? null
@@ -691,8 +693,8 @@ class _PreviewPane extends StatelessWidget {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        Image.network(
-                          m.url,
+                        Image(
+                          image: cachedNetworkImage(m.url),
                           fit: BoxFit.cover,
                           errorBuilder: (_, _, _) => ColoredBox(
                             color: scheme.surfaceContainerHighest,

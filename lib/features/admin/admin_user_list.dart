@@ -1,4 +1,5 @@
 import '../../models/kiwami_subscription_status.dart';
+import '../../utils/dialog_size.dart';
 import '../../models/subscription_plan.dart';
 import 'dart:async';
 
@@ -121,10 +122,22 @@ Widget _adminDialog(
   required Widget title,
   required Widget content,
   required List<Widget> actions,
+  BoxConstraints? constraints,
 }) {
   return ref.read(appUiStyleProvider) == AppUiStyle.glass
-      ? GlassAlertDialog(title: title, content: content, actions: actions)
-      : KeyboardAlertDialog(title: title, content: content, actions: actions);
+      ? GlassAlertDialog(
+          title: title,
+          content: content,
+          actions: actions,
+          constraints: constraints,
+        )
+      : KeyboardAlertDialog(
+          title: title,
+          content: content,
+          actions: actions,
+          constraints: constraints,
+          fillWidth: constraints != null,
+        );
 }
 
 /// 後戻りしにくい確定ボタンの固定の濃い赤（CLAUDE.mdのボタン配色規約）。
@@ -879,7 +892,7 @@ class _UserDetailDialogState extends ConsumerState<_UserDetailDialog> {
       ],
     );
     final content = SizedBox(
-      width: 420,
+      width: double.maxFinite,
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -957,7 +970,13 @@ class _UserDetailDialogState extends ConsumerState<_UserDetailDialog> {
         child: const Text('閉じる'),
       ),
     ];
-    return _adminDialog(ref, title: title, content: content, actions: actions);
+    return _adminDialog(
+      ref,
+      title: title,
+      content: content,
+      actions: actions,
+      constraints: dialogConstraints(context, DialogSize.wide),
+    );
   }
 }
 

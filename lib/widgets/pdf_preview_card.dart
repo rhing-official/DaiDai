@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../utils/media_cache.dart';
 import '../theme/block/block_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pdfrx/pdfrx.dart';
@@ -56,9 +57,16 @@ class _PdfPreviewCardState extends ConsumerState<PdfPreviewCard> {
   // 文書の参照は1度だけ作る。ビルドのたびに作り直すと（ポインターを乗せた時の
   // 再ビルド等で）別の参照とみなされて読み込み直され、枠内が白くなっていた
   // （2026-10-30修正）。
-  late final PdfDocumentRef _documentRef = PdfDocumentRefUri(
-    Uri.parse(widget.url),
-  );
+  PdfDocumentRef? _documentRef;
+
+  @override
+  void initState() {
+    super.initState();
+    // キャッシュ済みならファイルから開く（オフラインでも出る）。
+    MediaCache.pdfRef(widget.url).then((ref) {
+      if (mounted) setState(() => _documentRef = ref);
+    });
+  }
 
   // 画面遷移のアニメーションが終わるまで、文書の読み込み（pdfiumの初期化と1ページ目の
   // 描画）を始めない。縦表示でメッセージ画面を開く遷移中にこれが走ると、一瞬カクついた
@@ -119,9 +127,9 @@ class _PdfPreviewCardState extends ConsumerState<PdfPreviewCard> {
             child: const Center(child: CircularProgressIndicator()),
           ),
         );
-        if (!_ready) return loading();
+        if (!_ready || _documentRef == null) return loading();
         return PdfDocumentViewBuilder(
-          documentRef: _documentRef,
+          documentRef: _documentRef!,
           loadingBuilder: (context) => loading(),
           errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
           builder: (context, document) {

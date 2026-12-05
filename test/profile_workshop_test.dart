@@ -263,6 +263,12 @@ class _FakeUserRepository implements UserRepository {
   Future<Uri> createKiwamiPortalUrl() async => Uri.parse('https://example.com');
 
   @override
+  Future<void> verifyPlayPurchase({
+    required String productId,
+    required String purchaseToken,
+  }) async {}
+
+  @override
   Future<BulkSuspendResult> setAccountsSuspended(
     List<String> userIds,
     bool suspended,

@@ -1,4 +1,5 @@
 import '../../providers/kiwami_providers.dart';
+import '../../utils/dialog_size.dart';
 import '../../widgets/kiwami_only_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -37,12 +38,18 @@ Future<void> showDmSettingsDialog(
 }) {
   return showAppDialog<void>(
     context: context,
-    builder: (_) {
+    builder: (dialogContext) {
+      // 画面に合わせて幅を広げる。テーマの`dialogTheme`が400で頭打ちにする為、`Dialog`側の
+      // `constraints`でも同じ上限を指定する。
+      final maxWidth = dialogMaxWidth(
+        MediaQuery.sizeOf(dialogContext),
+        DialogSize.form,
+      );
       final constrained = ConstrainedBox(
         // 高さの上限は設けない（画面に収まる限り全項目を見せる。収まらない時は`Dialog`が
         // 画面の高さで頭打ちにし、一覧がスクロールする、2026-11-05）。
-        constraints: const BoxConstraints(
-          maxWidth: 420,
+        constraints: BoxConstraints(
+          maxWidth: maxWidth,
           maxHeight: double.infinity,
         ),
         child: DmSettingsPopup(
@@ -55,13 +62,17 @@ Future<void> showDmSettingsDialog(
           ? Dialog(
               backgroundColor: Colors.transparent,
               elevation: 0,
+              constraints: BoxConstraints(maxWidth: maxWidth),
               child: GlassSurface(
                 variant: GlassVariant.floating,
                 borderRadius: BorderRadius.circular(24),
                 child: constrained,
               ),
             )
-          : Dialog(child: constrained);
+          : Dialog(
+              constraints: BoxConstraints(maxWidth: maxWidth),
+              child: constrained,
+            );
     },
   );
 }

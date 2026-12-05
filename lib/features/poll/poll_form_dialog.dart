@@ -1,4 +1,5 @@
 import '../calendar/date_time_pick.dart';
+import '../../utils/dialog_size.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -265,7 +266,7 @@ class _PollFormDialogState extends ConsumerState<_PollFormDialog> {
 
     final title = Text(strings.pollCreateDialogTitle);
     final content = SizedBox(
-      width: 380,
+      width: double.maxFinite,
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -400,7 +401,18 @@ class _PollFormDialogState extends ConsumerState<_PollFormDialog> {
     ];
 
     return isGlass
-        ? GlassAlertDialog(title: title, content: content, actions: actions)
-        : KeyboardAlertDialog(title: title, content: content, actions: actions);
+        ? GlassAlertDialog(
+            title: title,
+            content: content,
+            actions: actions,
+            constraints: dialogConstraints(context, DialogSize.form),
+          )
+        : KeyboardAlertDialog(
+            title: title,
+            content: content,
+            actions: actions,
+            constraints: dialogConstraints(context, DialogSize.form),
+            fillWidth: true,
+          );
   }
 }

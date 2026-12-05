@@ -1,5 +1,7 @@
 import 'sticker_image.dart';
+import '../utils/forward_icon.dart';
 import '../utils/attachment_kind.dart';
+import '../utils/media_cache.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'dart:async';
 
@@ -299,7 +301,7 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
                 child: Row(
                   children: [
                     IconButton(
-                      icon: const Icon(Icons.forward),
+                      icon: const Icon(kForwardIcon),
                       tooltip: strings.mediaForwardTooltip,
                       onPressed: _forwardCurrent,
                     ),
@@ -498,7 +500,7 @@ class _ImageViewerPageState extends State<_ImageViewerPage> {
 
   ImageProvider get _provider => widget.bytes != null
       ? MemoryImage(widget.bytes!)
-      : NetworkImage(widget.url);
+      : cachedNetworkImage(widget.url);
 
   Widget _buildImage(BoxFit fit) => widget.bytes != null
       ? (looksLikeSvgBytes(widget.bytes!)
@@ -589,7 +591,7 @@ class _VideoViewerPage extends StatefulWidget {
 }
 
 class _VideoViewerPageState extends State<_VideoViewerPage> {
-  late final VideoPlayerController _controller;
+  late VideoPlayerController _controller;
   Future<void>? _initializeFuture;
 
   /// 中央の再生/一時停止＋10秒送り/戻しボタンの表示状態
@@ -633,15 +635,31 @@ class _VideoViewerPageState extends State<_VideoViewerPage> {
     _controller = VideoPlayerController.networkUrl(Uri.parse(widget.url));
   }
 
+  /// キャッシュ済みの動画なら、ファイルから再生する（オフラインでも見られる）。
+  /// 未取得なら、ネットワークから再生しつつ、裏でキャッシュへ保存する。
+  Future<void> _useCachedFile() async {
+    if (!MediaCache.enabled) return;
+    final fresh = await MediaCache.videoController(widget.url);
+    if (!mounted) {
+      await fresh.dispose();
+      return;
+    }
+    final old = _controller;
+    _controller = fresh;
+    await old.dispose();
+  }
+
   /// 動画の初期化（読み込み・デコーダーの用意）を始める。「吸い込み」で開く間は、
   /// 開き終わるまで待つ（重い処理がアニメーションと重なってカクつくため、2026-11-05）。
   void _startInitializing() {
     if (_initializeFuture != null) return;
-    _initializeFuture = _controller.initialize().then((_) {
-      if (widget.autoPlay) _controller.play();
-      if (mounted) setState(() {});
-      _resetControlsVisibility();
-    });
+    _initializeFuture = _useCachedFile()
+        .then((_) => _controller.initialize())
+        .then((_) {
+          if (widget.autoPlay) _controller.play();
+          if (mounted) setState(() {});
+          _resetControlsVisibility();
+        });
   }
 
   /// 開閉のアニメーション中は動画を隠す（2026-11-05）。Webの`<video>`は
@@ -904,8 +922,8 @@ class _VideoViewerPageState extends State<_VideoViewerPage> {
                       aspectRatio: 16 / 9,
                       child: ColoredBox(color: Colors.black),
                     )
-                  : Image.network(
-                      widget.thumbnailUrl!,
+                  : Image(
+                      image: cachedNetworkImage(widget.thumbnailUrl!),
                       // 画像の本来の大きさ（小さい）のままにならないよう、枠いっぱいに
                       // 広げる（動画の表示サイズに近づけ、読み込み後の飛びを減らす）。
                       width: double.infinity,
@@ -1032,8 +1050,10 @@ class _VideoViewerPageState extends State<_VideoViewerPage> {
                                           ? const ColoredBox(
                                               color: Colors.black,
                                             )
-                                          : Image.network(
-                                              widget.thumbnailUrl!,
+                                          : Image(
+                                              image: cachedNetworkImage(
+                                                widget.thumbnailUrl!,
+                                              ),
                                               fit: BoxFit.contain,
                                               errorBuilder: (_, _, _) =>
                                                   const ColoredBox(

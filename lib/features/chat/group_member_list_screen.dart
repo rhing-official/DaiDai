@@ -1,3 +1,4 @@
+import '../../utils/media_cache.dart';
 import '../../utils/avatar_backdrop.dart';
 import '../../utils/contact_alias.dart';
 import '../../providers/contact_alias_providers.dart';
@@ -495,11 +496,13 @@ class _JoinRequestTile extends ConsumerWidget {
           ? GlassAvatar(
               size: 40,
               focal: iconFocal,
-              image: iconUrl != null ? NetworkImage(iconUrl) : null,
+              image: iconUrl != null ? cachedNetworkImage(iconUrl) : null,
               fallback: iconUrl != null ? null : placeholder,
             )
           : CircleAvatar(
-              backgroundImage: iconUrl != null ? NetworkImage(iconUrl) : null,
+              backgroundImage: iconUrl != null
+                  ? cachedNetworkImage(iconUrl)
+                  : null,
               backgroundColor: avatarBackdropColor(context, iconFocal),
               foregroundColor: onSurfaceVariant,
               child: iconUrl == null ? placeholder : null,
@@ -594,7 +597,7 @@ class _MemberTile extends ConsumerWidget {
           ? GlassAvatar(
               size: 40,
               focal: iconFocal,
-              image: iconUrl != null ? NetworkImage(iconUrl) : null,
+              image: iconUrl != null ? cachedNetworkImage(iconUrl) : null,
               fallback: iconUrl != null
                   ? null
                   : Icon(
@@ -603,7 +606,9 @@ class _MemberTile extends ConsumerWidget {
                     ),
             )
           : CircleAvatar(
-              backgroundImage: iconUrl != null ? NetworkImage(iconUrl) : null,
+              backgroundImage: iconUrl != null
+                  ? cachedNetworkImage(iconUrl)
+                  : null,
               backgroundColor: avatarBackdropColor(context, iconFocal),
               foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
               child: iconUrl == null ? const Icon(Icons.person) : null,

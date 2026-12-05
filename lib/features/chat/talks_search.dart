@@ -1,3 +1,4 @@
+import '../../utils/media_cache.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -798,7 +799,7 @@ class MessageSearchHitTile extends ConsumerWidget {
     final avatar = uiStyle == AppUiStyle.glass
         ? GlassAvatar(
             size: avatarSize,
-            image: iconUrl != null ? NetworkImage(iconUrl) : null,
+            image: iconUrl != null ? cachedNetworkImage(iconUrl) : null,
             focal: iconFocal,
             fallback: iconUrl != null
                 ? null

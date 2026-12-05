@@ -1,3 +1,4 @@
+import '../../utils/media_cache.dart';
 import '../../theme/kinari/kinari_theme.dart';
 import '../../theme/block/block_theme.dart';
 import 'package:flutter/material.dart';
@@ -275,7 +276,9 @@ class GroupRoleListPopup extends ConsumerWidget {
                           ? GlassAvatar(
                               size: 28,
                               image: member.effectiveIcon?.url != null
-                                  ? NetworkImage(member.effectiveIcon!.url)
+                                  ? cachedNetworkImage(
+                                      member.effectiveIcon!.url,
+                                    )
                                   : null,
                               fallback: member.effectiveIcon?.url != null
                                   ? null
@@ -290,7 +293,9 @@ class GroupRoleListPopup extends ConsumerWidget {
                           : CircleAvatar(
                               radius: 14,
                               backgroundImage: member.effectiveIcon?.url != null
-                                  ? NetworkImage(member.effectiveIcon!.url)
+                                  ? cachedNetworkImage(
+                                      member.effectiveIcon!.url,
+                                    )
                                   : null,
                               child: member.effectiveIcon?.url == null
                                   ? const Icon(Icons.person, size: 16)

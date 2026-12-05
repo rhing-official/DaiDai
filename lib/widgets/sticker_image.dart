@@ -1,5 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+
+import '../utils/media_cache.dart';
 
 /// ぺったん画像のURLがSVGか（2026-11-17）。Storageのダウンロード用URLは
 /// `?alt=media&token=...`が付くため、クエリを除いたパスの拡張子で判定する。
@@ -33,6 +37,15 @@ class StickerImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (isSvgUrl(url)) {
+      if (MediaCache.enabled) {
+        return _CachedSvg(
+          url: url,
+          width: width,
+          height: height,
+          fit: fit,
+          errorBuilder: errorBuilder,
+        );
+      }
       return SvgPicture.network(
         url,
         width: width,
@@ -45,13 +58,73 @@ class StickerImage extends StatelessWidget {
                   errorBuilder!(context, error, stackTrace),
       );
     }
-    return Image.network(
-      url,
+    return Image(
+      image: ResizeImage.resizeIfNeeded(
+        cacheWidth,
+        null,
+        cachedNetworkImage(url),
+      ),
       width: width,
       height: height,
       fit: fit,
-      cacheWidth: cacheWidth,
       errorBuilder: errorBuilder,
+    );
+  }
+}
+
+/// アプリ版のSVG表示。ディスクキャッシュから読むので、オフラインでも出る。
+class _CachedSvg extends StatefulWidget {
+  const _CachedSvg({
+    required this.url,
+    this.width,
+    this.height,
+    required this.fit,
+    this.errorBuilder,
+  });
+
+  final String url;
+  final double? width;
+  final double? height;
+  final BoxFit fit;
+  final ImageErrorWidgetBuilder? errorBuilder;
+
+  @override
+  State<_CachedSvg> createState() => _CachedSvgState();
+}
+
+class _CachedSvgState extends State<_CachedSvg> {
+  late Future<Uint8List> _bytes = MediaCache.fetchBytes(widget.url);
+
+  @override
+  void didUpdateWidget(_CachedSvg old) {
+    super.didUpdateWidget(old);
+    if (old.url != widget.url) _bytes = MediaCache.fetchBytes(widget.url);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<Uint8List>(
+      future: _bytes,
+      builder: (context, snap) {
+        if (snap.hasError) {
+          return widget.errorBuilder?.call(
+                context,
+                snap.error!,
+                snap.stackTrace,
+              ) ??
+              SizedBox(width: widget.width, height: widget.height);
+        }
+        final data = snap.data;
+        if (data == null) {
+          return SizedBox(width: widget.width, height: widget.height);
+        }
+        return SvgPicture.memory(
+          data,
+          width: widget.width,
+          height: widget.height,
+          fit: widget.fit,
+        );
+      },
     );
   }
 }

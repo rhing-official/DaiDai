@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 
 import '../theme/motion.dart';
 import 'vertical_edge_fade.dart';
+import 'background_particles.dart';
+import '../providers/background_particles_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'interactive_swipe_back.dart';
 
 /// 設定・身だしなみの狭い画面ドリルダウン用。カテゴリ一覧（[master]、常時
@@ -149,8 +152,8 @@ class _SlideInDetailState extends State<_SlideInDetail>
         // detail内のListTile等がここより上にあるMaterial祖先の
         // 背景色/インク効果を隠してしまう（Flutterのアサーションで検出済み）
         // ため、それ自体がMaterial祖先になる`Material`を使う。
-        child: Material(
-          color: _opaqueBackdrop(Theme.of(context), settled: _settled),
+        child: _DetailBackdrop(
+          settled: _settled,
           child: _SettleTracker(
             animation: _controller,
             onChanged: _onSettled,
@@ -361,8 +364,8 @@ class _StackLayerState extends State<_StackLayer>
         consumeBack: layer.consumeBack,
         // 直下の階層へのヒットテスト透過・見た目上の欠けを防ぐため、不透明な
         // `Material`で裏打ちする（[_SlideInDetail]と同じ）。
-        child: Material(
-          color: _opaqueBackdrop(Theme.of(context), settled: _settled),
+        child: _DetailBackdrop(
+          settled: _settled,
           child: _SettleTracker(
             animation: _controller,
             onChanged: _onSettled,
@@ -370,6 +373,47 @@ class _StackLayerState extends State<_StackLayer>
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 粒子の設定を読む。粒子を切り替えると、画面の塗りの透明度も変わって作り直されるので、
+/// 購読はしない。状態の入れ物が無い環境（部品単体のテスト等）では、粒子なしとして扱う。
+bool _particlesEnabled(BuildContext context) {
+  try {
+    return ProviderScope.containerOf(
+      context,
+    ).read(backgroundParticlesEnabledProvider);
+  } on StateError {
+    return false;
+  }
+}
+
+/// 詳細の裏打ち（不透明な`Material`）。動いている間（スライドイン・右スワイプで引かれている間）は
+/// 裏の一覧が透けないよう不透明に塗るが、粒子の背景が有る時は、その塗りの上に、同じ粒子を重ねて描く
+/// （2026-12-05）。粒子の座標は画面全体のものなので、詳細が動いても、粒子は画面に固定されて見える。
+/// 止まっている間（[settled]）は、塗りが透明で、本物の背景の層が見えるので、重ねない。
+class _DetailBackdrop extends StatelessWidget {
+  const _DetailBackdrop({required this.settled, required this.child});
+
+  final bool settled;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final showParticles =
+        !settled &&
+        theme.scaffoldBackgroundColor.a < 1 &&
+        _particlesEnabled(context);
+    return Material(
+      color: _opaqueBackdrop(theme, settled: settled),
+      child: showParticles
+          ? Stack(
+              fit: StackFit.expand,
+              children: [const BackgroundParticlesOverlay(), child],
+            )
+          : child,
     );
   }
 }

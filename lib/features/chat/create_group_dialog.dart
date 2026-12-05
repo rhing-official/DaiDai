@@ -1,3 +1,4 @@
+import '../../utils/media_cache.dart';
 import '../../utils/avatar_backdrop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -488,7 +489,7 @@ class _CreateGroupDialogContentState
                           ? GlassAvatar(
                               size: 40,
                               image: icon != null
-                                  ? NetworkImage(icon.url)
+                                  ? cachedNetworkImage(icon.url)
                                   : null,
                               fallback: icon != null
                                   ? null
@@ -501,7 +502,7 @@ class _CreateGroupDialogContentState
                             )
                           : CircleAvatar(
                               backgroundImage: icon != null
-                                  ? NetworkImage(icon.url)
+                                  ? cachedNetworkImage(icon.url)
                                   : null,
                               backgroundColor: avatarBackdropColor(
                                 context,

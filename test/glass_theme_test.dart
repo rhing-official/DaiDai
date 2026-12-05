@@ -25,4 +25,11 @@ void main() {
     final extras = GlassTheme.light(accent).extension<GlassThemeExtras>()!;
     expect(extras.cardTintAlpha, greaterThan(extras.chromeTintAlpha));
   });
+
+  test('素のダイアログの背景が透明にならない（ライト・ダーク）', () {
+    for (final theme in [GlassTheme.light(accent), GlassTheme.dark(accent)]) {
+      final color = theme.dialogTheme.backgroundColor!;
+      expect(color.a, greaterThan(0.85));
+    }
+  });
 }

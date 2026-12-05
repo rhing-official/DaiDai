@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../utils/forward_icon.dart';
 import 'dart:convert';
 import 'dart:math' show Random;
 
@@ -1860,7 +1861,7 @@ class _NotePaneViewState extends ConsumerState<NotePaneView>
       onPressed: !_noteLoaded ? null : _toggleReadOnly,
     );
     final forwardAction = IconButton(
-      icon: const Icon(Icons.forward_outlined),
+      icon: const Icon(kForwardIcon),
       tooltip: '',
       onPressed: !_noteLoaded ? null : _forward,
     );
@@ -1949,7 +1950,7 @@ class _NotePaneViewState extends ConsumerState<NotePaneView>
                         ),
                       PressDragMenuItem(
                         value: 'forward',
-                        icon: Icons.forward_outlined,
+                        icon: kForwardIcon,
                         label: strings.mediaForwardTooltip,
                       ),
                       PressDragMenuItem(

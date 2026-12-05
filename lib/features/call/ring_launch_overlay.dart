@@ -1,3 +1,4 @@
+import '../../utils/media_cache.dart';
 import 'dart:async';
 import 'dart:io' show Platform;
 
@@ -259,7 +260,9 @@ class _RingAvatar extends StatelessWidget {
     return CircleAvatar(
       radius: 64,
       backgroundColor: Colors.grey.shade800,
-      foregroundImage: url == null || url.isEmpty ? null : NetworkImage(url),
+      foregroundImage: url == null || url.isEmpty
+          ? null
+          : cachedNetworkImage(url),
       child: Text(
         name.isEmpty ? '?' : name.characters.first,
         style: const TextStyle(color: Colors.white, fontSize: 44),

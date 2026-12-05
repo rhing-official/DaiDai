@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/profile_card.dart';
 import '../../utils/avatar_backdrop.dart';
 import '../always_animated_image.dart';
+import '../../utils/media_cache.dart';
 import '../focal_image.dart';
 import 'glass_surface.dart';
 
@@ -42,12 +43,15 @@ class GlassAvatar extends StatelessWidget {
             color: image != null
                 ? avatarBackdropColor(context, focal)
                 : Colors.transparent,
-            child: image is NetworkImage && focal != null && !focal!.isDefault
+            child:
+                (image != null && imageProviderUrl(image!) != null) &&
+                    focal != null &&
+                    !focal!.isDefault
                 ? SizedBox(
                     width: size,
                     height: size,
                     child: FocalImage(
-                      url: (image as NetworkImage).url,
+                      url: imageProviderUrl(image!)!,
                       focal: focal,
                     ),
                   )

@@ -1,3 +1,4 @@
+import '../../utils/media_cache.dart';
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -284,8 +285,8 @@ class _OfficialIconButton extends StatelessWidget {
                 ? const SizedBox.shrink()
                 : iconUrl == null
                 ? Icon(Icons.add, color: colorScheme.onSurfaceVariant, size: 28)
-                : Image.network(
-                    iconUrl!,
+                : Image(
+                    image: cachedNetworkImage(iconUrl!),
                     width: 72,
                     height: 72,
                     fit: BoxFit.cover,

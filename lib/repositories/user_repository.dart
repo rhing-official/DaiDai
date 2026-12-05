@@ -205,6 +205,13 @@ abstract class UserRepository {
   /// 契約が無い住人（手動付与など）は`not-found`で失敗する。
   Future<Uri> createKiwamiPortalUrl();
 
+  /// Google Playの購入トークンをサーバーで検証し、極みを付与する（Cloud Functions
+  /// `verifyPlayPurchase`経由、2026-12-05）。検証に失敗すると例外を投げる。
+  Future<void> verifyPlayPurchase({
+    required String productId,
+    required String purchaseToken,
+  });
+
   /// 住人の極みの契約状態をStripeから取得する（管理者のみ、Cloud Functions
   /// `getKiwamiSubscriptionStatus`経由、2026-10-18追加）。
   Future<KiwamiSubscriptionStatus> getKiwamiSubscriptionStatus(String userId);
@@ -727,6 +734,17 @@ class FirestoreUserRepository implements UserRepository {
     return KiwamiSubscriptionStatus.fromJson(
       Map<String, dynamic>.from(result.data as Map),
     );
+  }
+
+  @override
+  Future<void> verifyPlayPurchase({
+    required String productId,
+    required String purchaseToken,
+  }) async {
+    await _functions.httpsCallable('verifyPlayPurchase').call({
+      'productId': productId,
+      'purchaseToken': purchaseToken,
+    });
   }
 
   @override

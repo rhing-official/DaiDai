@@ -1,4 +1,6 @@
 import '../../utils/attachment_kind.dart';
+import '../../utils/forward_icon.dart';
+import '../../utils/media_cache.dart';
 import '../../providers/kiwami_providers.dart';
 import '../../providers/image_send_quality_provider.dart';
 import '../../theme/backdrop_base.dart';
@@ -2427,7 +2429,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (!mounted) return;
     await Future.wait(
       iconUrls.map(
-        (url) => precacheImage(NetworkImage(url), context).catchError((_) {}),
+        (url) =>
+            precacheImage(cachedNetworkImage(url), context).catchError((_) {}),
       ),
     );
     if (!mounted) return;
@@ -5553,8 +5556,8 @@ Widget? _replyPreviewThumbnail(Message target) {
       if (url == null) return null;
       return ClipRRect(
         borderRadius: BorderRadius.circular(4),
-        child: Image.network(
-          url,
+        child: Image(
+          image: cachedNetworkImage(url),
           width: size,
           height: size,
           fit: BoxFit.cover,
@@ -5584,8 +5587,8 @@ Widget? _replyPreviewThumbnail(Message target) {
       if (thumbUrl == null) return null;
       return ClipRRect(
         borderRadius: BorderRadius.circular(4),
-        child: Image.network(
-          thumbUrl,
+        child: Image(
+          image: cachedNetworkImage(thumbUrl),
           width: size,
           height: size,
           fit: BoxFit.cover,
@@ -8602,8 +8605,8 @@ class _MessageRow extends ConsumerWidget {
           fit: StackFit.expand,
           children: [
             if (thumb != null)
-              Image.network(
-                thumb,
+              Image(
+                image: cachedNetworkImage(thumb),
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) =>
                     const ColoredBox(color: Colors.black87),
@@ -9585,7 +9588,7 @@ class _MessageBubbleTapAreaState extends State<_MessageBubbleTapArea> {
         (
           action: _MessageMenuAction.forward,
           label: strings.mediaForwardTooltip,
-          icon: Icons.forward_outlined,
+          icon: kForwardIcon,
         ),
       if (widget.onReport != null)
         (
@@ -10257,7 +10260,7 @@ class _SenderAvatar extends ConsumerWidget {
       return GekigaPhotoFrame(
         size: size,
         focal: iconFocal,
-        image: iconUrl != null ? NetworkImage(iconUrl) : null,
+        image: iconUrl != null ? cachedNetworkImage(iconUrl) : null,
         fallback: iconUrl != null
             ? null
             : ColoredBox(
@@ -10279,7 +10282,7 @@ class _SenderAvatar extends ConsumerWidget {
       return GlassAvatar(
         size: size,
         focal: iconFocal,
-        image: iconUrl != null ? NetworkImage(iconUrl) : null,
+        image: iconUrl != null ? cachedNetworkImage(iconUrl) : null,
         fallback: iconUrl != null
             ? null
             : Text(
@@ -10328,7 +10331,7 @@ class _SenderAvatar extends ConsumerWidget {
                 : iconUrl != null
                 ? AlwaysAnimatedImage(
                     child: Image(
-                      image: NetworkImage(iconUrl),
+                      image: cachedNetworkImage(iconUrl),
                       fit: BoxFit.cover,
                     ),
                   )
@@ -10366,7 +10369,10 @@ class _SenderAvatar extends ConsumerWidget {
               ? FocalImage(url: iconUrl, focal: iconFocal)
               : iconUrl != null
               ? AlwaysAnimatedImage(
-                  child: Image(image: NetworkImage(iconUrl), fit: BoxFit.cover),
+                  child: Image(
+                    image: cachedNetworkImage(iconUrl),
+                    fit: BoxFit.cover,
+                  ),
                 )
               : ColoredBox(
                   color: color,
@@ -10531,17 +10537,26 @@ class _FileAttachmentBlockState extends ConsumerState<_FileAttachmentBlock>
     return '$minutes:$seconds';
   }
 
+  Future<List<int>?> _fetchMarkdownOverHttp() async {
+    final response = await http
+        .get(Uri.parse(widget.metadata.url))
+        .timeout(const Duration(seconds: 10));
+    if (response.statusCode != 200) return null;
+    return response.bodyBytes;
+  }
+
   Future<String?> _fetchMarkdown() async {
     try {
-      final response = await http
-          .get(Uri.parse(widget.metadata.url))
-          .timeout(const Duration(seconds: 10));
-      if (response.statusCode != 200) return null;
+      // アプリ版は、ディスクキャッシュ経由で取得する（オフラインでも読める）。
+      final bodyBytes = MediaCache.enabled
+          ? await MediaCache.fetchBytes(widget.metadata.url)
+          : await _fetchMarkdownOverHttp();
+      if (bodyBytes == null) return null;
       // `response.body`はContent-Typeのcharset宣言に依存し、未指定時は
       // latin1にフォールバックする。Firebase StorageのダウンロードURLは
       // .mdファイルにcharset=utf-8を明示しない為、日本語が文字化けする
       // （2026-08-10発覚）。常にUTF-8として復号する。
-      return utf8.decode(response.bodyBytes);
+      return utf8.decode(bodyBytes);
     } catch (_) {
       return null;
     }
@@ -10833,7 +10848,7 @@ class _FileAttachmentBlockState extends ConsumerState<_FileAttachmentBlock>
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
           if (widget.onForward != null) ...[
-            button(Icons.forward_outlined, widget.onForward!),
+            button(kForwardIcon, widget.onForward!),
             gap,
           ],
           button(Icons.share_outlined, () => _shareThisFile()),
@@ -11181,7 +11196,7 @@ class _FileAttachmentBlockState extends ConsumerState<_FileAttachmentBlock>
           const SizedBox(width: 6),
           if (widget.onForward != null) ...[
             _framedActionButton(
-              Icons.forward_outlined,
+              kForwardIcon,
               widget.onForward!,
               color: fg,
             ),

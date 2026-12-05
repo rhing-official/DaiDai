@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../utils/dialog_size.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/app_locale.dart';
@@ -295,7 +296,7 @@ class _CountryPickerDialogState extends ConsumerState<_CountryPickerDialog> {
     final title = Text(strings.residenceSurveyCountryLabel);
     final content = SizedBox(
       width: 360,
-      height: 440,
+      height: dialogHeightFor(context, 440),
       child: Column(
         children: [
           ClearableTextField(
@@ -363,7 +364,7 @@ class _PrefecturePickerDialogState
     final title = Text(strings.residenceSurveyPrefectureLabel);
     final content = SizedBox(
       width: 360,
-      height: 440,
+      height: dialogHeightFor(context, 440),
       child: Column(
         children: [
           ClearableTextField(

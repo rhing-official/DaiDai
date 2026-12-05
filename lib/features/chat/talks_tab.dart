@@ -1,3 +1,5 @@
+import '../../utils/media_cache.dart';
+import '../../utils/dialog_size.dart';
 import '../../utils/no_vertical_overscroll_behavior.dart';
 import '../call/urgent_call.dart';
 import '../call/pinned_call_overlay.dart';
@@ -1783,7 +1785,14 @@ class _TalksTabState extends ConsumerState<TalksTab>
       transitionDuration: const Duration(milliseconds: 220),
       pageBuilder: (stackedContext, animation, secondaryAnimation) {
         final content = ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420, maxHeight: 640),
+          // 広い画面では幅を広げ、低い画面（横向きのスマホ）では高さを画面に合わせる。
+          constraints: BoxConstraints(
+            maxWidth: dialogMaxWidth(
+              MediaQuery.sizeOf(stackedContext),
+              DialogSize.form,
+            ).clamp(420.0, 720.0),
+            maxHeight: dialogHeightFor(stackedContext, 640),
+          ),
           child: contentBuilder(() => Navigator.of(stackedContext).pop()),
         );
         return Center(
@@ -2071,6 +2080,10 @@ class _TalksTabState extends ConsumerState<TalksTab>
                                                 .talkCategoryDm,
                                             label: vocab.dm,
                                             count: directMessages.length,
+                                            unread: _dmUnreadTotal(
+                                              directMessages,
+                                              prefsById,
+                                            ),
                                             selected:
                                                 _category == _TalksCategory.dm,
                                             onTap: () =>
@@ -2085,6 +2098,10 @@ class _TalksTabState extends ConsumerState<TalksTab>
                                                 .talkCategoryGroup,
                                             label: vocab.plaza,
                                             count: groups.length,
+                                            unread: _groupUnreadTotal(
+                                              groups,
+                                              prefsById,
+                                            ),
                                             selected:
                                                 _category ==
                                                 _TalksCategory.group,
@@ -2122,6 +2139,10 @@ class _TalksTabState extends ConsumerState<TalksTab>
                                                           .talkCategoryDm,
                                                   label: vocab.dm,
                                                   count: directMessages.length,
+                                                  unread: _dmUnreadTotal(
+                                                    directMessages,
+                                                    prefsById,
+                                                  ),
                                                   selected:
                                                       _category ==
                                                       _TalksCategory.dm,
@@ -2139,6 +2160,10 @@ class _TalksTabState extends ConsumerState<TalksTab>
                                                           .talkCategoryGroup,
                                                   label: vocab.plaza,
                                                   count: groups.length,
+                                                  unread: _groupUnreadTotal(
+                                                    groups,
+                                                    prefsById,
+                                                  ),
                                                   selected:
                                                       _category ==
                                                       _TalksCategory.group,
@@ -2888,6 +2913,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
       tutorialTargetId: TutorialTargetIds.talkCategoryDm,
       label: vocab.dm,
       count: directMessages.length,
+      unread: _dmUnreadTotal(directMessages, prefsById),
       selected: _category == _TalksCategory.dm,
       onTap: () => _setCategory(_TalksCategory.dm),
     );
@@ -2896,6 +2922,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
       tutorialTargetId: TutorialTargetIds.talkCategoryGroup,
       label: vocab.plaza,
       count: groups.length,
+      unread: _groupUnreadTotal(groups, prefsById),
       selected: _category == _TalksCategory.group,
       onTap: () => _setCategory(_TalksCategory.group),
     );
@@ -2917,9 +2944,18 @@ class _TalksTabState extends ConsumerState<TalksTab>
       }
 
       // 左右の余白（14ずつ）を足す。
+      // 未読バッジが有る時は、その分（余白4＋バッジ幅）を足す。
+      double badgeWidth(int unread) {
+        if (unread <= 0) return 0;
+        final digits = unread > 99 ? 3 : '$unread'.length;
+        return 4 + 10 + digits * 7;
+      }
+
       return math.max(
-            textWidth('${vocab.dm} ${directMessages.length}'),
-            textWidth('${vocab.plaza} ${groups.length}'),
+            textWidth('${vocab.dm} ${directMessages.length}') +
+                badgeWidth(_dmUnreadTotal(directMessages, prefsById)),
+            textWidth('${vocab.plaza} ${groups.length}') +
+                badgeWidth(_groupUnreadTotal(groups, prefsById)),
           ) +
           28;
     }
@@ -4006,6 +4042,20 @@ class _TalksTabState extends ConsumerState<TalksTab>
     }
   }
 
+  /// 一対・広場それぞれの未読件数の合計（切り替えトグルのバッジ用、2026-12-05）。
+  int _dmUnreadTotal(
+    List<DirectMessage> dms,
+    Map<String, ConversationPrefs> prefsById,
+  ) => dms.fold(0, (sum, dm) => sum + (prefsById[dm.dmId]?.unreadCount ?? 0));
+
+  int _groupUnreadTotal(
+    List<Group> groups,
+    Map<String, ConversationPrefs> prefsById,
+  ) => groups.fold(
+    0,
+    (sum, g) => sum + (prefsById[g.groupId]?.unreadCount ?? 0),
+  );
+
   /// 相手が送った直近メッセージを、自分がまだ既読にしていないか
   /// （2026-09-02追加。未読管理の仕組み自体を持たない為、
   /// `DirectMessage.lastMessageSenderId`と`ConversationPrefs.lastReadAt`の
@@ -4088,10 +4138,14 @@ class CategoryTab extends ConsumerWidget {
     required this.count,
     required this.selected,
     required this.onTap,
+    this.unread = 0,
     this.tutorialTargetId,
     this.slidable = true,
     this.liquidIndex,
   });
+
+  /// この分類の未読の合計（2026-12-05）。1以上の時だけ、件数の右に小さなバッジで出す。
+  final int unread;
 
   /// 水が流れ込む並び（`LiquidTileGroup`）の中での番号（2026-11-26）。指定があれば、選択色を
   /// 水で移す。劇画は従来どおり即時に切り替える。
@@ -4154,17 +4208,16 @@ class CategoryTab extends ConsumerWidget {
               heightFactor: 1,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(
-                  '$label $count',
+                child: _CategoryTabLabel(
+                  text: '$label $count',
+                  unread: unread,
+                  fontSize: 16,
+                  color: fg,
+                  badgeColor: fg,
+                  badgeTextColor: selected
+                      ? GekigaColors.onPanel
+                      : GekigaColors.panel,
                   maxLines: 1,
-                  softWrap: false,
-                  style: TextStyle(
-                    color: fg,
-                    fontSize: 16,
-                    // 選択中も、同じ太さ（2026-11-27）。同梱のフォントは標準の太さだけで、太字は合成の為、選択中だけ
-                    // 太字にすると、環境によって、見た目と幅が非選択と食い違った。選択は、箱の色で表す。
-                    fontWeight: FontWeight.normal,
-                  ),
                 ),
               ),
             ),
@@ -4196,15 +4249,16 @@ class CategoryTab extends ConsumerWidget {
       // 幅が文字より広い時（囲みで2つのタブを同じ幅にした時）は、文字を中央に置く（2026-11-26）。
       child: Align(
         heightFactor: 1,
-        child: Text(
-          '$label $count',
-          style: TextStyle(
-            // 選択中も、同じ太さ（2026-11-27）。同梱のフォントは標準の太さだけで、太字は合成の為、選択中だけ
-            // 太字にすると、環境によって、見た目と幅が非選択と食い違った。選択は、箱の色で表す。
-            fontWeight: FontWeight.normal,
-            color: foreground,
-            fontSize: 13,
-          ),
+        child: _CategoryTabLabel(
+          text: '$label $count',
+          unread: unread,
+          fontSize: 13,
+          color: foreground,
+          // 選択中は塗りがアクセントなので、バッジは文字色の面にして埋もれさせない。
+          badgeColor: selected ? colorScheme.onPrimary : colorScheme.primary,
+          badgeTextColor: selected
+              ? colorScheme.primary
+              : colorScheme.onPrimary,
         ),
       ),
     );
@@ -4275,6 +4329,67 @@ class CategoryTab extends ConsumerWidget {
         borderRadius: BorderRadius.circular(20),
         child: content,
       ),
+    );
+  }
+}
+
+/// [CategoryTab]の文字。件数の右に、未読があれば小さな丸いバッジを添える（2026-12-05）。
+/// 選択中の塗りと同じ色にならないよう、バッジの色は呼び出し側が決める。
+class _CategoryTabLabel extends StatelessWidget {
+  const _CategoryTabLabel({
+    required this.text,
+    required this.unread,
+    required this.fontSize,
+    required this.color,
+    required this.badgeColor,
+    required this.badgeTextColor,
+    this.maxLines,
+  });
+
+  final String text;
+  final int unread;
+  final double fontSize;
+  final Color color;
+  final Color badgeColor;
+  final Color badgeTextColor;
+  final int? maxLines;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = Text(
+      text,
+      maxLines: maxLines,
+      softWrap: maxLines == null ? null : false,
+      style: TextStyle(
+        // 選択中も、同じ太さ（2026-11-27）。選択は、箱の色で表す。
+        fontWeight: FontWeight.normal,
+        color: color,
+        fontSize: fontSize,
+      ),
+    );
+    if (unread <= 0) return label;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        label,
+        const SizedBox(width: 4),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+          decoration: BoxDecoration(
+            color: badgeColor,
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Text(
+            unread > 99 ? '99+' : '$unread',
+            style: TextStyle(
+              color: badgeTextColor,
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+              height: 1.2,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -4443,7 +4558,7 @@ class _PendingGroupJoinRequestTile extends ConsumerWidget {
             ? GlassAvatar(
                 size: 40,
                 image: preview?.iconUrl != null
-                    ? NetworkImage(preview!.iconUrl!)
+                    ? cachedNetworkImage(preview!.iconUrl!)
                     : null,
                 fallback: preview?.iconUrl == null
                     ? Icon(
@@ -4454,7 +4569,7 @@ class _PendingGroupJoinRequestTile extends ConsumerWidget {
               )
             : CircleAvatar(
                 backgroundImage: preview?.iconUrl != null
-                    ? NetworkImage(preview!.iconUrl!)
+                    ? cachedNetworkImage(preview!.iconUrl!)
                     : null,
                 backgroundColor: avatarBackdropColor(
                   context,
@@ -4791,7 +4906,7 @@ class DirectMessageTile extends ConsumerWidget {
     final leadingWidget = isGlass
         ? GlassAvatar(
             size: 40,
-            image: iconUrl != null ? NetworkImage(iconUrl) : null,
+            image: iconUrl != null ? cachedNetworkImage(iconUrl) : null,
             focal: iconFocal,
             fallback: iconUrl != null
                 ? null
@@ -5001,7 +5116,7 @@ class GroupTile extends ConsumerWidget {
     final leadingWidget = isGlass
         ? GlassAvatar(
             size: 40,
-            image: iconUrl != null ? NetworkImage(iconUrl) : null,
+            image: iconUrl != null ? cachedNetworkImage(iconUrl) : null,
             focal: group.profileCard?.iconFocal,
             fallback: iconUrl != null
                 ? null
@@ -5211,7 +5326,7 @@ class _DirectMessageIconTile extends ConsumerWidget {
       avatar: isGlass
           ? GlassAvatar(
               size: 40,
-              image: iconUrl != null ? NetworkImage(iconUrl) : null,
+              image: iconUrl != null ? cachedNetworkImage(iconUrl) : null,
               focal: iconFocal,
               fallback: iconUrl != null
                   ? null
@@ -5283,7 +5398,7 @@ class _GroupIconTile extends ConsumerWidget {
       avatar: isGlass
           ? GlassAvatar(
               size: 40,
-              image: iconUrl != null ? NetworkImage(iconUrl) : null,
+              image: iconUrl != null ? cachedNetworkImage(iconUrl) : null,
               focal: group.profileCard?.iconFocal,
               fallback: iconUrl != null
                   ? null

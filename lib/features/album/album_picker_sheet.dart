@@ -1,3 +1,4 @@
+import '../../utils/media_cache.dart';
 import '../../utils/auto_dismiss_banner.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -193,8 +194,10 @@ class _AlbumPickerSheetState extends ConsumerState<_AlbumPickerSheet> {
                         leading: album.coverThumbnailUrl != null
                             ? ClipRRect(
                                 borderRadius: BorderRadius.circular(4),
-                                child: Image.network(
-                                  album.coverThumbnailUrl!,
+                                child: Image(
+                                  image: cachedNetworkImage(
+                                    album.coverThumbnailUrl!,
+                                  ),
                                   width: 40,
                                   height: 40,
                                   fit: BoxFit.cover,

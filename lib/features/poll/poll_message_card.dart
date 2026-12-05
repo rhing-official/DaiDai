@@ -1,3 +1,4 @@
+import '../../utils/media_cache.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -367,8 +368,8 @@ class _PollMessageCardState extends ConsumerState<PollMessageCard> {
             )
           : ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: Image.network(
-                option.mediaUrl!,
+              child: Image(
+                image: cachedNetworkImage(option.mediaUrl!),
                 width: 48,
                 height: 48,
                 fit: BoxFit.cover,

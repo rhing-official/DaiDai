@@ -1,3 +1,4 @@
+import '../utils/media_cache.dart';
 import 'package:flutter/material.dart';
 
 import '../models/profile_card.dart';
@@ -94,7 +95,10 @@ class FocalCircleAvatar extends StatelessWidget {
             child: url != null
                 ? (focal != null && !focal.isDefault
                       ? FocalImage(url: url, focal: focal)
-                      : Image.network(url, fit: BoxFit.cover))
+                      : Image(
+                          image: cachedNetworkImage(url),
+                          fit: BoxFit.cover,
+                        ))
                 : Center(
                     child: IconTheme(
                       data: IconThemeData(
@@ -126,7 +130,7 @@ class FocalCircleAvatar extends StatelessWidget {
     }
     return CircleAvatar(
       radius: radius,
-      backgroundImage: url != null ? NetworkImage(url) : null,
+      backgroundImage: url != null ? cachedNetworkImage(url) : null,
       backgroundColor: backdrop,
       foregroundColor: foregroundColor,
       child: url == null ? fallback : null,

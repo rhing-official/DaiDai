@@ -40,6 +40,12 @@ import { spawn } from "node:child_process";
 import ffmpeg from "fluent-ffmpeg";
 import { path as ffmpegPath } from "@ffmpeg-installer/ffmpeg";
 import Stripe from "stripe";
+import { androidpublisher, auth as googleAuth } from "@googleapis/androidpublisher";
+import {
+  decidePlaySubscription,
+  PLAY_KIWAMI_PRODUCT_ID,
+  PLAY_PACKAGE_NAME,
+} from "./playBilling";
 import { parseKiwamiReference } from "./kiwamiReference";
 import {
   ACTIVE_STATUSES,
@@ -4465,6 +4471,158 @@ export const createKiwamiPortalSession = onCall(
       return_url: "https://daidai.rhing.jp",
     });
     return { url: session.url };
+  },
+);
+
+let playPublisherClient: ReturnType<typeof androidpublisher> | null = null;
+
+/// Google Play Developer APIのクライアント。Cloud Functionsの実行用サービスアカウントで認証する。
+/// そのアカウントを、Play Consoleの「ユーザーと権限」に招待し、財務データの閲覧と注文の管理を
+/// 許可しておく（Play Console側の設定が要る）。
+function getPlayPublisher() {
+  if (!playPublisherClient) {
+    playPublisherClient = androidpublisher({
+      version: "v3",
+      auth: new googleAuth.GoogleAuth({
+        scopes: ["https://www.googleapis.com/auth/androidpublisher"],
+      }),
+    });
+  }
+  return playPublisherClient;
+}
+
+/// 購入トークンをPlayに問い合わせ、極みを有効としてよいかと期限を返す。
+async function fetchPlayKiwamiDecision(purchaseToken: string) {
+  const response = await getPlayPublisher().purchases.subscriptionsv2.get({
+    packageName: PLAY_PACKAGE_NAME,
+    token: purchaseToken,
+  });
+  const decision = decidePlaySubscription(response.data, Date.now());
+  return {
+    ...decision,
+    acknowledgementPending:
+      response.data.acknowledgementState === "ACKNOWLEDGEMENT_STATE_PENDING",
+    // アプリが購入時に付けた購入者のuid（`applicationUserName`）。
+    obfuscatedAccountId:
+      response.data.externalAccountIdentifiers?.obfuscatedExternalAccountId ?? null,
+  };
+}
+
+/**
+ * Google Playの課金（極みの月額、2026-12-05）。アプリが購入後に得た購入トークンを検証し、極みを
+ * 付与する。トークンの真偽と状態はPlay Developer APIで確かめ、クライアントの申告は信用しない。
+ * 他の住人が結び付けたトークンは、別の住人へ付け替えられない。購入の承認（acknowledge）が
+ * 済んでいなければ、ここで行う（3日以内に行わないとPlayが返金する）。
+ * Web・APK・iOSでは呼ばれない（Stripe・ストア別の経路）。
+ */
+export const verifyPlayPurchase = onCall(
+  { region: "asia-northeast1" },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError("unauthenticated", "ログインが必要です");
+    }
+    const purchaseToken = request.data?.purchaseToken;
+    const productId = request.data?.productId;
+    if (
+      typeof purchaseToken !== "string" ||
+      purchaseToken.length === 0 ||
+      purchaseToken.length > 4096 ||
+      productId !== PLAY_KIWAMI_PRODUCT_ID
+    ) {
+      throw new HttpsError("invalid-argument", "購入の情報が正しくありません");
+    }
+
+    const linked = await db
+      .collection("kiwamiSubscriptions")
+      .where("playPurchaseToken", "==", purchaseToken)
+      .limit(1)
+      .get();
+    if (!linked.empty && linked.docs[0].id !== uid) {
+      throw new HttpsError("permission-denied", "この購入は、別のアカウントに結び付いています");
+    }
+
+    let decision;
+    try {
+      decision = await fetchPlayKiwamiDecision(purchaseToken);
+    } catch (err) {
+      logger.error("Google Playの購入の確認に失敗しました", err);
+      throw new HttpsError("unavailable", "購入の確認に失敗しました。少し待って、もう一度お試しください");
+    }
+    if (!decision.active) {
+      throw new HttpsError("failed-precondition", "有効な購入が見つかりません");
+    }
+    // 購入時にアプリが付けたuidと、呼び出した住人が一致する購入だけを結び付ける。端末に別の
+    // 住人の購入が残っていても、ログインした別の住人へ付与されない。
+    if (decision.obfuscatedAccountId !== uid) {
+      throw new HttpsError("permission-denied", "この購入は、このアカウントのものではありません");
+    }
+    if (decision.acknowledgementPending) {
+      try {
+        await getPlayPublisher().purchases.subscriptions.acknowledge({
+          packageName: PLAY_PACKAGE_NAME,
+          subscriptionId: PLAY_KIWAMI_PRODUCT_ID,
+          token: purchaseToken,
+        });
+      } catch (err) {
+        // 端末側の`completePurchase`でも承認される。失敗しても付与は続ける。
+        logger.error("Google Playの購入の承認に失敗しました", err);
+      }
+    }
+
+    const userRef = db.collection("users").doc(uid);
+    if (!(await userRef.get()).exists) {
+      throw new HttpsError("not-found", "住人が見つかりません");
+    }
+    await db
+      .collection("kiwamiSubscriptions")
+      .doc(uid)
+      .set(
+        {
+          provider: "google_play",
+          channel: "googlePlay",
+          playPurchaseToken: purchaseToken,
+          playProductId: PLAY_KIWAMI_PRODUCT_ID,
+          playExpiryMillis: decision.expiryMillis,
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true },
+      );
+    await userRef.update({ subscriptionPlan: "kiwami" });
+    logger.info(`極みを付与（Google Play）: ${uid}`);
+    return { active: true, expiryMillis: decision.expiryMillis };
+  },
+);
+
+/**
+ * Google Playで購入された極みの、期限切れ・解約・返金を反映する（2026-12-05）。6時間ごとに、
+ * Playの購入を持つ住人の状態を、Play Developer APIで確かめ直す。無効になっていれば、極みを
+ * 解除する。確認に失敗した住人は、そのままにする（一時的な障害で解除しない）。
+ */
+export const syncPlaySubscriptions = onSchedule(
+  { schedule: "every 6 hours", timeZone: "Asia/Tokyo", region: "asia-northeast1" },
+  async () => {
+    const snapshot = await db
+      .collection("kiwamiSubscriptions")
+      .where("provider", "==", "google_play")
+      .get();
+    for (const doc of snapshot.docs) {
+      const token = doc.data().playPurchaseToken;
+      if (typeof token !== "string") continue;
+      try {
+        const decision = await fetchPlayKiwamiDecision(token);
+        await doc.ref.update({
+          playExpiryMillis: decision.expiryMillis,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        if (!decision.active) {
+          await db.collection("users").doc(doc.id).update({ subscriptionPlan: "free" });
+          logger.info(`極みを解除（Google Play）: ${doc.id}`);
+        }
+      } catch (err) {
+        logger.error(`Google Playの購入の再確認に失敗しました: ${doc.id}`, err);
+      }
+    }
   },
 );
 
