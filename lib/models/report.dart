@@ -17,6 +17,7 @@ enum ReportReason {
   harassment,
   spam,
   sexual,
+  childSafety,
   violence,
   illegal,
   impersonation,

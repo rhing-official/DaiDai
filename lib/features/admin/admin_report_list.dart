@@ -44,6 +44,7 @@ String _reasonLabel(ReportReason? reason) => switch (reason) {
   ReportReason.harassment => '嫌がらせ・誹謗中傷',
   ReportReason.spam => 'スパム・宣伝',
   ReportReason.sexual => '性的な内容',
+  ReportReason.childSafety => '子どもの安全に関わる内容',
   ReportReason.violence => '暴力・自傷をあおる内容',
   ReportReason.illegal => '違法な内容',
   ReportReason.impersonation => 'なりすまし',

@@ -571,6 +571,7 @@ final Strings _stringsFr = Strings._(
   reportReasonHarassment: 'Harcèlement ou propos injurieux',
   reportReasonSpam: 'Spam ou publicité',
   reportReasonSexual: 'Contenu sexuel',
+  reportReasonChildSafety: 'Sécurité des enfants',
   reportReasonViolence: 'Violence ou automutilation',
   reportReasonIllegal: 'Contenu illégal',
   reportReasonImpersonation: 'Usurpation d’identité',

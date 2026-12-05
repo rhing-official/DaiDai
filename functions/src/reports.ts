@@ -18,6 +18,7 @@ export const REPORT_REASONS = [
   "harassment",
   "spam",
   "sexual",
+  "childSafety",
   "violence",
   "illegal",
   "impersonation",

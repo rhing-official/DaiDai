@@ -91,6 +91,7 @@ class _ReportDialogState extends ConsumerState<ReportDialog> {
     ReportReason.harassment => strings.reportReasonHarassment,
     ReportReason.spam => strings.reportReasonSpam,
     ReportReason.sexual => strings.reportReasonSexual,
+    ReportReason.childSafety => strings.reportReasonChildSafety,
     ReportReason.violence => strings.reportReasonViolence,
     ReportReason.illegal => strings.reportReasonIllegal,
     ReportReason.impersonation => strings.reportReasonImpersonation,

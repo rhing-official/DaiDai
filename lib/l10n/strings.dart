@@ -472,6 +472,7 @@ class Strings {
     required this.reportReasonHarassment,
     required this.reportReasonSpam,
     required this.reportReasonSexual,
+    required this.reportReasonChildSafety,
     required this.reportReasonViolence,
     required this.reportReasonIllegal,
     required this.reportReasonImpersonation,
@@ -1961,6 +1962,7 @@ class Strings {
   final String reportReasonHarassment;
   final String reportReasonSpam;
   final String reportReasonSexual;
+  final String reportReasonChildSafety;
   final String reportReasonViolence;
   final String reportReasonIllegal;
   final String reportReasonImpersonation;
@@ -3704,6 +3706,7 @@ class Strings {
     reportReasonHarassment: '嫌がらせ・誹謗中傷',
     reportReasonSpam: 'スパム・宣伝',
     reportReasonSexual: '性的な内容',
+    reportReasonChildSafety: '子どもの安全に関わる内容',
     reportReasonViolence: '暴力・自傷をあおる内容',
     reportReasonIllegal: '違法な内容',
     reportReasonImpersonation: 'なりすまし',
@@ -5289,6 +5292,7 @@ class Strings {
     reportReasonHarassment: 'Harassment or abuse',
     reportReasonSpam: 'Spam or advertising',
     reportReasonSexual: 'Sexual content',
+    reportReasonChildSafety: 'Child safety concern',
     reportReasonViolence: 'Violence or self-harm',
     reportReasonIllegal: 'Illegal content',
     reportReasonImpersonation: 'Impersonation',
