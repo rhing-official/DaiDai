@@ -35,6 +35,9 @@ class MainActivity : FlutterFragmentActivity() {
     private var pipChannel: MethodChannel? = null
     private var callActive = false
 
+    /** 起動後に画面が真っ黒のまま進まない不具合の、記録と自動復帰（2026-12-06）。 */
+    private val blackScreenGuard = BlackScreenGuard(this)
+
     /** 設定と映像の有無から、Dart側が決めた「OS標準のPiPへ入ってよいか」（2026-11-18）。 */
     private var pipAllowed = true
     private var recordingCallback: AudioManager.AudioRecordingCallback? = null
@@ -130,6 +133,7 @@ class MainActivity : FlutterFragmentActivity() {
             intent.action = android.content.Intent.ACTION_MAIN
         }
         super.onCreate(savedInstanceState)
+        blackScreenGuard.onCreate()
         onBackPressedDispatcher.addCallback(this, lockedCallBackBlocker)
         handleCallIntent(intent, deliver = false)
         registerBgmSpikeReceiver()
@@ -263,6 +267,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        blackScreenGuard.attach(flutterEngine)
         setUpImeProgress(flutterEngine)
         // 変換中の文字の、キーボードが付けた背景色（カーソルの位置の表示）をFlutterへ送る（2026-11-26）。
         // 通話のマイクのノイズ除去（RNNoise、flutter_webrtcのパッチ版のネイティブ）。
@@ -500,7 +505,18 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        blackScreenGuard.onResume()
+    }
+
+    override fun onPause() {
+        blackScreenGuard.onPause()
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        blackScreenGuard.onDestroy()
         bgmSpikeReceiver?.let { unregisterReceiver(it) }
         bgmSpikeReceiver = null
         com.cloudwebrtc.webrtc.BgmAudioSource.stop()

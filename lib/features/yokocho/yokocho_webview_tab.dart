@@ -52,11 +52,24 @@ String yokochoAccentHex(Color c) {
   return '${two(c.r)}${two(c.g)}${two(c.b)}';
 }
 
-/// テスト用。WebViewへ差し込むCSS。粒子をWebViewの背面に描く為、ページの背景を透明にする規則が
-/// 入っていることを、テストで守る（2026-12-06）。
+/// テスト用。ページへ差し込む、粒子のJS。`<body>`が無い読み込みの始めは、できるまで待つ（2026-12-06）。
 @visibleForTesting
-String yokochoTransparentPageCssForTest() =>
-    _YokochoWebViewTabState._transparentPageCss;
+String yokochoParticlesJsForTest() => _YokochoWebViewTabState._particlesJs;
+
+/// 粒子を、ページの中に描く端末か（2026-12-06）。iOS・Android。
+@visibleForTesting
+bool yokochoDrawsParticlesInPage(TargetPlatform platform) =>
+    platform == TargetPlatform.iOS || platform == TargetPlatform.android;
+
+/// 差し込みJSが、横丁のトップと認めるクエリのキー（JSの配列、2026-12-06）。Dartの
+/// `isYokochoTopUri`と同じ集合（[kYokochoAppQueryKeys]）から作り、食い違わないようにする。
+@visibleForTesting
+String yokochoTopQueryKeysJs() => jsonEncode(kYokochoAppQueryKeys.toList());
+
+/// テスト用。WebViewへ差し込む、横丁の見た目のCSS。右上のバー（お気に入り・カート・アカウント）を
+/// 埋め込みでも出す規則が入っていることを、テストで守る（2026-12-06）。
+@visibleForTesting
+String yokochoInjectedCssForTest() => _YokochoWebViewTabState._injectedCss;
 
 /// ホームの「横丁」タブ（2026-11-28）。Android・iOSでは、横丁のWeb（HomePage）を
 /// WebViewでそのまま開く。見た目・機能は横丁と同じで、横丁を直せばアプリの更新無しで反映される。
@@ -216,8 +229,11 @@ class _YokochoWebViewTab extends ConsumerStatefulWidget {
 class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
   static const _hosts = {'rhing.jp', 'www.rhing.jp'};
 
-  /// 粒子を、Flutterの重ね描きではなく、ページの中に描くか。iOSの`WKWebView`の上は、重ね描きが見えない。
-  bool get _drawsParticlesInPage => defaultTargetPlatform == TargetPlatform.iOS;
+  /// 粒子は、iOS・Androidとも、ページの中に描く（[_particlesJs]、2026-12-06）。iOSの`WKWebView`の
+  /// 上は重ね描きが見えず、Androidは、WebViewの背面に描く作りで、実機で透明が効かなかった。
+  /// ページの中に描けば、WebViewの背景が不透明でも、ページの部品の背面に出る。
+  bool get _drawsParticlesInPage =>
+      yokochoDrawsParticlesInPage(defaultTargetPlatform);
 
   late final WebViewController _controller;
   bool _activated = false;
@@ -427,7 +443,7 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
 ''';
 
   /// ページの中に描く粒子（2026-12-05）。iOSの`WKWebView`の上には、Flutterの重ね描きが見えない為、
-  /// iOSだけ、ページへ`<canvas>`を差し込んで描く。見た目は`background_particles.dart`と同じ
+  /// iOS・Androidで、ページへ`<canvas>`を差し込んで描く。見た目は`background_particles.dart`と同じ
   /// （900×900に60個、点はロゴ4色、線は淡い緑灰、30fps）。触れる操作は通す。
   /// 粒子はページの部品の背面を通り、部品に隠れて見えなくなる（2026-12-06、ユーザー指示。
   /// 以前はz-indexを極端に大きくして全部品の前面に出していた）。
@@ -442,7 +458,9 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
     return;
   }
   if(window.__daidaiPRun)return;
-  if(!document.body)return;
+  // `<body>`がまだ無い時（読み込みの始め）は、できるまで待つ。読み込みの終わりを待たずに始める。
+  function start(){
+  if(window.__daidaiPRun||!document.body||!(window.__daidaiPCfg||{}).on)return;
   cv=document.createElement("canvas");
   cv.id="daidai-particles";
   cv.style.cssText="position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:-1";
@@ -499,6 +517,9 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
     window.removeEventListener("resize",resize);
     window.__daidaiPRun=false;
   };
+  }
+  if(document.body)start();
+  else document.addEventListener("DOMContentLoaded",start,{once:true});
 })();
 ''';
 
@@ -507,7 +528,10 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
   ///
   /// - 左上: ホームページでRhingのロゴが有る場所に、「daidai横丁」を置く。押すと横丁のトップへ移る。
   ///   要素は[_injectStyle]が作る（`#daidai-app-home`）。
-  /// - 右上: バー（お気に入り・カート・アカウント）は、ホームページのバーと同じ並び（左からお気に入り、
+  /// - 右上: バーは、サイトが全ページ共通のアカウントのメニュー（`AccountMenuLoader`）を`embed-hide`で包んだ為、
+  ///   埋め込みでは消える（2026-12-06）。`#account-chips-slot`を含む包みだけ、表示へ戻す。バーの選択は、翻訳される
+  ///   `aria-label`ではなく、`#account-chips-slot`を子に持つ`nav`にする。
+  ///   バー（お気に入り・カート・アカウント）は、ホームページのバーと同じ並び（左からお気に入り、
   ///   カート、アカウント）で、チップの間を縦線にして、上の端へ寄せる。ホームページの実装は
   ///   `DaidaiYokochoMenu.tsx`。狭い画面では、元の区切りが横線（`h-px w-6`）になる為、縦線に直す。
   ///   見た目は、ホームページのヘッダーのバー（半透明の面・細い縁・影・ぼかし・丸いボタン）に揃える。
@@ -515,17 +539,13 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
   static const _injectedCss = r'''
 html,body{overscroll-behavior:none!important}
 main{padding-top:4.5rem!important}
-nav[aria-label="お気に入り・カート・アカウント"]{flex-direction:row!important;background:color-mix(in srgb,var(--color-surface) 80%,transparent)!important;border:1px solid color-mix(in srgb,var(--color-outline-variant) 60%,transparent)!important;box-shadow:var(--shadow-elevation-3)!important;-webkit-backdrop-filter:blur(12px)!important;backdrop-filter:blur(12px)!important;border-radius:9999px!important}
-nav[aria-label="お気に入り・カート・アカウント"]>span[aria-hidden]{width:1px!important;height:1.5rem!important}
-nav[aria-label="お気に入り・カート・アカウント"] a,nav[aria-label="お気に入り・カート・アカウント"] button{border-radius:9999px!important}
+html[data-embed] .embed-hide:has(#account-chips-slot){display:block!important}
+nav:has(>#account-chips-slot){flex-direction:row!important;background:color-mix(in srgb,var(--color-surface) 80%,transparent)!important;border:1px solid color-mix(in srgb,var(--color-outline-variant) 60%,transparent)!important;box-shadow:var(--shadow-elevation-3)!important;-webkit-backdrop-filter:blur(12px)!important;backdrop-filter:blur(12px)!important;border-radius:9999px!important}
+nav:has(>#account-chips-slot) span[aria-hidden].block{width:1px!important;height:1.5rem!important}
+nav:has(>#account-chips-slot) a,nav:has(>#account-chips-slot) button{border-radius:9999px!important}
 .recede-hide.fixed{top:.75rem!important;right:.75rem!important;left:auto!important}
 #daidai-app-home{position:absolute;top:.75rem;left:1rem;height:48px;display:flex;align-items:center;z-index:50;font-family:var(--font-sans),sans-serif;font-size:1.25rem;font-weight:500;letter-spacing:.15em;color:var(--color-on-surface);text-decoration:none;-webkit-tap-highlight-color:transparent}
 ''';
-
-  /// ページの背景を透明にするCSS。粒子をFlutterの層（WebViewの背面）に描く側（Android）だけに差し込む。
-  /// iOSは、粒子をページの中のcanvasで描く為、透明にすると、下の層（白）が見えることが有る。
-  static const _transparentPageCss =
-      'html,body{background:transparent!important}';
 
   /// 背景をアプリの設定に合わせ、[_injectedCss]を差し込む。何度呼んでも同じ結果になる。
   /// 読み込みの始め・終わり・ページの移動のたびに呼ぶ（ページが作り直されても、差し込みが残るように）。
@@ -549,7 +569,7 @@ nav[aria-label="お気に入り・カート・アカウント"] a,nav[aria-label
   var id="daidai-app-style";
   var st=document.getElementById(id);
   if(!st){st=document.createElement("style");st.id=id;(document.head||e).appendChild(st);}
-  st.textContent=${jsonEncode(_drawsParticlesInPage ? _injectedCss : '$_injectedCss\n$_transparentPageCss')};
+  st.textContent=${jsonEncode(_injectedCss)};
   if(!window.__daidaiTitleObserver){
     var hideTitle=function(){
       var hs=document.querySelectorAll("h1");
@@ -602,7 +622,7 @@ nav[aria-label="お気に入り・カート・アカウント"] a,nav[aria-label
     // 道筋だけでは、トップの一覧と決められない（実機で、詳細の内容が出ている間に、道筋が一覧へ戻って
     // いた）。画面に、一覧の検索欄が有り、何も入力していない時だけ、トップとする。
     var q=document.querySelector('input[aria-label="検索"]');
-    var top=location.pathname.replace(/\\/+\$/,"")==="/daidai-yokocho"&&!!q&&q.value===""&&Array.from(new URLSearchParams(location.search).keys()).every(function(k){return k==="embed"||k==="platform"||k==="theme"||k==="kind";});
+    var top=location.pathname.replace(/\\/+\$/,"")==="/daidai-yokocho"&&!!q&&q.value===""&&Array.from(new URLSearchParams(location.search).keys()).every(function(k){return ${yokochoTopQueryKeysJs()}.indexOf(k)>=0;});
     var tab=function(d){if(window.DaidaiTab)DaidaiTab.postMessage(d);};
     if(top){
       // ぺったん／意匠のスイッチが有れば、横へ引いて切り替える。切り替えられない端（ぺったんで右、
@@ -664,13 +684,9 @@ $_particlesJs
         _loaded = false;
       });
     }
-    // Android・Webは、粒子を、WebViewの背面（Flutterの層）に描く。WebViewとページの背景が不透明だと、
-    // 粒子が隠れて見えない（2026-12-06、再発）。ページの背景は差し込みのCSSで透明にし、ここも透明にして、
-    // 色は、背面の`ColoredBox`が出す。iOSは、ページの中に粒子を描くので、従来どおり色を持たせる。
+    // 粒子はページの中に描く（[_particlesJs]）ので、WebViewの背景は、アプリの背景色の不透明にする。
     await _controller.setBackgroundColor(
-      _drawsParticlesInPage
-          ? yokochoBackgroundColor(Theme.of(context))
-          : Colors.transparent,
+      yokochoBackgroundColor(Theme.of(context)),
     );
     String? token;
     try {
@@ -761,11 +777,8 @@ $_particlesJs
                 color: yokochoBackgroundColor(Theme.of(context)),
                 child: Stack(
                   children: [
-                    // 背景の粒子は、横丁の部品の背面を通る（2026-12-06、ユーザー指示。以前は
-                    // 前面に重ねていたが、部品が粒子の点・線で隠れて見づらくなっていた）。
-                    // チップの帯の裏の粒子と、1つの群れで続く。iOSは、ページの中に描く
-                    // （[_particlesJs]）。
-                    if (particles && !_drawsParticlesInPage)
+                    // 開く前（WebViewを作る前）は、Flutterの粒子が見える。
+                    if (particles && !_activated)
                       const Positioned.fill(
                         child: BackgroundParticlesOverlay(),
                       ),
@@ -776,7 +789,10 @@ $_particlesJs
                         child: AnimatedSwitcher(
                           duration: const Duration(milliseconds: 220),
                           child: _activated && !_loaded && !_failed
-                              ? const YokochoSkeleton(key: ValueKey('skeleton'))
+                              ? YokochoSkeleton(
+                                  key: const ValueKey('skeleton'),
+                                  particles: particles,
+                                )
                               : const SizedBox.shrink(key: ValueKey('none')),
                         ),
                       ),

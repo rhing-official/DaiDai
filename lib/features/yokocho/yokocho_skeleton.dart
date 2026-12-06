@@ -5,13 +5,18 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../theme/motion.dart';
+import '../../widgets/background_particles.dart';
 
 /// 横丁の読み込み中に出す、骨組みの表示（2026-11-29）。左上の見出し、右上のバー、検索欄、
 /// ぺったんのカードの並びの形をしている。各ブロックは、文字が打たれるように、左から右へ
 /// 1コマずつ伸びて現れる（type reveal）。読み込みが速い時にちらつかないよう、
 /// 出して少し経ってから見え始める。
 class YokochoSkeleton extends StatefulWidget {
-  const YokochoSkeleton({super.key});
+  const YokochoSkeleton({this.particles = false, super.key});
+
+  /// 覆いの背景に、アプリの粒子（Flutterの層）を描くか。読み込み中は、ページの中の粒子が
+  /// まだ無いので、覆いが粒子の無い面にならないよう、覆いの側で描く（2026-12-06）。
+  final bool particles;
 
   @override
   State<YokochoSkeleton> createState() => _YokochoSkeletonState();
@@ -21,16 +26,19 @@ class _YokochoSkeletonState extends State<YokochoSkeleton>
     with SingleTickerProviderStateMixin {
   static const _delay = Duration(milliseconds: 250);
 
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 2600),
-  );
+  // 作るのはinitStateで。`late final`の遅延初期化だと、250ms前に消えた時、dispose()で初めて作られ、
+  // 外れた要素の祖先を引いて落ちる（読み込みが速い時に起きる）。
+  late final AnimationController _controller;
   Timer? _timer;
   bool _shown = false;
 
   @override
   void initState() {
     super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2600),
+    );
     _timer = Timer(_delay, () {
       if (!mounted) return;
       setState(() => _shown = true);
@@ -47,80 +55,94 @@ class _YokochoSkeletonState extends State<YokochoSkeleton>
 
   @override
   Widget build(BuildContext context) {
-    if (!_shown) return const SizedBox.shrink();
+    final background = Theme.of(context).opaqueScaffoldBackground;
+    // 覆いの背景と粒子は、最初から出す。棒だけ、少し経ってから出す（読み込みが速い時の
+    // ちらつき対策）。
+    if (!_shown) {
+      return ColoredBox(
+        color: background,
+        child: widget.particles ? const BackgroundParticlesOverlay() : null,
+      );
+    }
     final color = Theme.of(context).colorScheme.onSurface;
     final still = reduceMotion(context);
     return ColoredBox(
-      color: Theme.of(context).opaqueScaffoldBackground,
-      child: SafeArea(
-        bottom: false,
-        child: AnimatedBuilder(
-          animation: _controller,
-          builder: (context, _) {
-            var index = 0;
-            // 打たれる順番ごとに、始まりを少しずつ遅らせる。
-            Widget bar(double width, double height, {double radius = 6}) {
-              final start = (index++ * 0.035) % 0.6;
-              final p = still
-                  ? 1.0
-                  : ((_controller.value - start) / 0.28).clamp(0.0, 1.0);
-              return _TypedBlock(
-                width: width,
-                height: height,
-                radius: radius,
-                progress: p,
-                color: color,
-              );
-            }
+      color: background,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (widget.particles) const BackgroundParticlesOverlay(),
+          SafeArea(
+            bottom: false,
+            child: AnimatedBuilder(
+              animation: _controller,
+              builder: (context, _) {
+                var index = 0;
+                // 打たれる順番ごとに、始まりを少しずつ遅らせる。
+                Widget bar(double width, double height, {double radius = 6}) {
+                  final start = (index++ * 0.035) % 0.6;
+                  final p = still
+                      ? 1.0
+                      : ((_controller.value - start) / 0.28).clamp(0.0, 1.0);
+                  return _TypedBlock(
+                    width: width,
+                    height: height,
+                    radius: radius,
+                    progress: p,
+                    color: color,
+                  );
+                }
 
-            Widget card() => Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  AspectRatio(
-                    aspectRatio: 1,
-                    child: LayoutBuilder(
-                      builder: (context, c) =>
-                          bar(c.maxWidth, c.maxWidth, radius: 12),
-                    ),
+                Widget card() => Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AspectRatio(
+                        aspectRatio: 1,
+                        child: LayoutBuilder(
+                          builder: (context, c) =>
+                              bar(c.maxWidth, c.maxWidth, radius: 12),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      bar(110, 14),
+                      const SizedBox(height: 6),
+                      bar(70, 12),
+                    ],
                   ),
-                  const SizedBox(height: 10),
-                  bar(110, 14),
-                  const SizedBox(height: 6),
-                  bar(70, 12),
-                ],
-              ),
-            );
+                );
 
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 12, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [bar(120, 24), bar(150, 48, radius: 24)],
-                  ),
-                  const SizedBox(height: 20),
-                  LayoutBuilder(
-                    builder: (context, c) =>
-                        bar(c.maxWidth - 4, 44, radius: 22),
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 12, 0),
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [card(), const SizedBox(width: 12), card()],
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [bar(120, 24), bar(150, 48, radius: 24)],
+                      ),
+                      const SizedBox(height: 20),
+                      LayoutBuilder(
+                        builder: (context, c) =>
+                            bar(c.maxWidth - 4, 44, radius: 22),
+                      ),
+                      const SizedBox(height: 20),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [card(), const SizedBox(width: 12), card()],
+                      ),
+                      const SizedBox(height: 20),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [card(), const SizedBox(width: 12), card()],
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 20),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [card(), const SizedBox(width: 12), card()],
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

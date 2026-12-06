@@ -306,12 +306,22 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         !await confirmUrgentCall(context, ref.read(appStringsProvider)))
       return;
     if (!context.mounted) return;
-    // 通話中の再発信で二重通話にならないよう、進行中の通話があればその画面を開き直す
-    // （2026-11-13）。
+    // 通話は寄合ごとに別々で、同時に入れるのは1つだけ（2026-12-06）。同じ寄合の通話中なら
+    // 進行中の通話画面を開き直し、別の通話中なら切り替える確認を出す（黙って切らない）。
     final ongoing = ref.read(activeCallSessionProvider);
-    if (ongoing != null && !ongoing.hasEnded) {
+    final hasOngoing = ongoing != null && !ongoing.hasEnded;
+    if (hasOngoing &&
+        ongoing is OneToOneCallSession &&
+        ongoing.call.dmId == dm.dmId &&
+        ongoing.call.roomId == roomId) {
       reopenActiveCall(ref.read, ongoing);
       return;
+    }
+    if (hasOngoing) {
+      if (!await confirmSwitchCall(context, ref.read(appStringsProvider)))
+        return;
+      await ongoing.endCall();
+      if (!context.mounted) return;
     }
     final callRepository = ref.read(callRepositoryProvider);
     final other = AppUser(

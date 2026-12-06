@@ -880,11 +880,14 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                 ring: ref.watch(navBandMergedProvider),
                 titles: [for (final c in categories) c.title],
               ),
-              child: _ProfileCategoryList(
-                categories: categories,
-                selectedSection: selected.section,
-                onSelect: (category) =>
-                    setState(() => _selectedSection = category.section),
+              child: VerticalEdgeFade(
+                enabled: backdropLayered(context),
+                child: _ProfileCategoryList(
+                  categories: categories,
+                  selectedSection: selected.section,
+                  onSelect: (category) =>
+                      setState(() => _selectedSection = category.section),
+                ),
               ),
             ),
             // 囲みの大きなブロックの右端が区切り線に重ならないよう、語らい一覧と同じ幅の

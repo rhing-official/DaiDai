@@ -58,14 +58,6 @@ abstract class BoardRepository {
     required List<String> memberIds,
   });
 
-  /// 看板の面での、箱（列）の位置を保存する。談論のメンバーなら誰でもできる（2026-12-02）。
-  Future<void> setPositions({
-    required bool isDm,
-    required String parentId,
-    required String boardId,
-    required Map<String, BoardPoint> positions,
-  });
-
   Stream<List<BoardCard>> watchCards({
     required bool isDm,
     required String parentId,
@@ -276,16 +268,6 @@ class FirestoreBoardRepository implements BoardRepository {
     required String boardId,
     required List<String> memberIds,
   }) => _board(isDm, parentId, boardId).update({'memberIds': memberIds});
-
-  @override
-  Future<void> setPositions({
-    required bool isDm,
-    required String parentId,
-    required String boardId,
-    required Map<String, BoardPoint> positions,
-  }) => _board(isDm, parentId, boardId).update({
-    'positions': {for (final e in positions.entries) e.key: e.value.toJson()},
-  });
 
   @override
   Stream<List<BoardCard>> watchCards({

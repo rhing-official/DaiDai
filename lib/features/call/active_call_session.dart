@@ -294,8 +294,11 @@ class ActiveCallSessionNotifier extends Notifier<ActiveCallSession?> {
     final current = state;
     if (current == null || current.hasEnded) return true;
     if (current is OneToOneCallSession) {
+      // 同じ会話でも、別の寄合の通話は受けない（寄合ごとに別々で、同時に入れるのは1つだけ、
+      // 2026-12-06）。同じ寄合の古い通話の上に来た新しい通話は受ける。
       return current.call.callId == call.callId ||
-          current.call.dmId == call.dmId;
+          (current.call.dmId == call.dmId &&
+              current.call.roomId == call.roomId);
     }
     return false;
   }

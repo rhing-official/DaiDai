@@ -222,7 +222,7 @@ class ChatScreen extends ConsumerStatefulWidget {
     this.isLoadingOlderMessages = false,
     this.hasMoreHistory = true,
     this.disabled = false,
-    this.hideToolbarRule = false,
+    this.hideToolbar = false,
     this.roomId,
     this.forceShowSenderInfo = false,
     this.onOpenNote,
@@ -443,10 +443,11 @@ class ChatScreen extends ConsumerStatefulWidget {
   /// 見せる為、2026-08-05追加）。
   final bool disabled;
 
-  /// 上部バーの下端の線（ガラスの光彩線）を描かない。談論のカードの返信のように、上に別の線
-  /// （`StyledPaneRule`）を引いてから埋め込む時に、線が2本にならないようにする（2026-12-02）。
-  /// 版画の太線は、この指定に関係なく、メッセージ画面では常に描かない。
-  final bool hideToolbarRule;
+  /// 上部バー（寄合のハンバーガーや通話のボタンが並ぶ行）を出さず、その高さも取らない。談論のカードの
+  /// 返信のように、上に別の見出し行を置いて埋め込む時に使う。メッセージの一覧は、その見出しの下から
+  /// 始まる（寄合のメッセージ画面と同じ上限、2026-12-06）。選択モード中だけは、操作のボタン（削除・
+  /// スクリーンショット）が要るので、上部バーを出す。
+  final bool hideToolbar;
 
   /// 寄合単位の下書き同期（`draftSyncEnabledProvider`、2026-08-13追加）の
   /// キーに使う現在表示中の寄合id。[conversationId]が一対のdmId/広場の
@@ -1785,6 +1786,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     return true;
   }
 
+  /// 上部バーを出していないか（[ChatScreen.hideToolbar]、選択中を除く）。
+  bool get _toolbarHidden =>
+      widget.hideToolbar && !_selecting && !_screenshotSelecting;
+
   /// 一覧の[index]行が、上部バー・入力欄の裏を除いた見える範囲に完全に収まって
   /// いるか（[isItemFullyVisible]）。
   bool _isItemFullyVisible(int index) {
@@ -1792,7 +1797,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (box is! RenderBox || !box.hasSize) return false;
     for (final position in _itemPositionsListener.itemPositions.value) {
       if (position.index != index) continue;
-      final topInset = widget.banner == null
+      final topInset = widget.banner == null && !_toolbarHidden
           ? kToolbarHeight + MediaQuery.paddingOf(context).top
           : 0.0;
       return isItemFullyVisible(
@@ -3985,11 +3990,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         leading: bar.leading,
         actions: bar.actions,
         automaticallyImplyLeading: bar.automaticallyImplyLeading,
-        showBottomEdge: !widget.hideToolbarRule,
+        // メッセージ画面の上部の横線は、全てのデザインで引かない（2026-12-06、ユーザー指示）。
+        showBottomEdge: false,
       );
     }
 
-    final appBar = wrapToolbar(buildToolbar());
+    // 上部バーを出さない埋め込みは、高さ0にして、一覧を見出しの直下から始める（選択中を除く）。
+    final toolbarHidden = _toolbarHidden;
+    final PreferredSizeWidget appBar = toolbarHidden
+        ? const PreferredSize(
+            preferredSize: Size.zero,
+            child: SizedBox.shrink(),
+          )
+        : wrapToolbar(buildToolbar());
 
     final scaffold = Scaffold(
       // フラット・劇画UIも含め全スタイルでAppBarの裏までメッセージ一覧を
@@ -4449,7 +4462,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           ),
                       };
 
-                      final listTopInset = widget.banner != null
+                      final listTopInset =
+                          widget.banner != null || toolbarHidden
                           ? 0.0
                           : appBar.preferredSize.height +
                                 MediaQuery.paddingOf(context).top;

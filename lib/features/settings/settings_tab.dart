@@ -594,10 +594,13 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                 ring: ref.watch(navBandMergedProvider),
                 titles: [for (final c in categories) c.title],
               ),
-              child: _CategoryList(
-                categories: categories,
-                selectedId: selected.id,
-                onSelect: _onCategorySelected,
+              child: VerticalEdgeFade(
+                enabled: backdropLayered(context),
+                child: _CategoryList(
+                  categories: categories,
+                  selectedId: selected.id,
+                  onSelect: _onCategorySelected,
+                ),
               ),
             ),
             // 囲みの大きなブロックの右端が区切り線に重ならないよう、語らい一覧と同じ幅の

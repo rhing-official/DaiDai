@@ -18,9 +18,7 @@ void main() {
     });
     test('名前・説明の部分一致で絞る', () {
       expect(filterPublicPlazas(plazas, '猫').map((p) => p.name), ['猫の広場']);
-      expect(filterPublicPlazas(plazas, '開発').map((p) => p.name), [
-        'Flutter部',
-      ]);
+      expect(filterPublicPlazas(plazas, '開発').map((p) => p.name), ['Flutter部']);
     });
     test('大文字小文字・ひらがなとカタカナを区別しない', () {
       expect(filterPublicPlazas(plazas, 'flutter').length, 1);

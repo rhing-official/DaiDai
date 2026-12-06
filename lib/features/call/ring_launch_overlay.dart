@@ -248,11 +248,10 @@ class _RingLaunchOverlayState extends ConsumerState<RingLaunchOverlay> {
     }
 
     if (ring.isGroup) {
-      final groupId = ring.groupId;
-      if (groupId == null) return;
+      // 通話は寄合ごとに別々の為、広場のidではなく通話のidで購読する（2026-12-06）。
       _watch = ref
           .read(groupCallRepositoryProvider)
-          .watchActiveGroupCall(groupId)
+          .watchGroupCall(ring.callId)
           .listen((g) => check(group: g), onError: (_) {});
     } else {
       _watch = ref

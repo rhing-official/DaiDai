@@ -34,22 +34,30 @@ abstract class GroupCallRepository {
   /// `groupActiveCallPointers/{groupId}`（現在アクティブな通話idだけを
   /// 指す軽量なポインタドキュメント）を読み書きすることで、
   /// 「無ければ作る」を原子的に行う。
+  ///
+  /// 通話は寄合ごとに別々に同時進行できる（2026-12-06）。ポインタは
+  /// [groupCallScopeId]（広場id＋寄合id）ごとに持つ。[memberIds]は、その
+  /// 寄合のメンバー（通話に入れる人）。省略時は広場のメンバー全員。
   Future<GroupCall> getOrCreateActiveGroupCall({
     required Group group,
     required AppUser initiator,
     bool isVideo = false,
     String? roomId,
     bool urgent = false,
+    List<String>? memberIds,
   });
 
-  /// その広場で現在進行中の通話（あれば1件）を監視する。
-  Stream<GroupCall?> watchActiveGroupCall(String groupId);
+  /// その範囲（[groupCallScopeId]、広場id＋寄合id）で現在進行中の通話（あれば1件）を監視する。
+  Stream<GroupCall?> watchActiveGroupCall(String scopeId);
 
   /// 自分がメンバーになっている広場全てを横断して、現在進行中の通話一覧を
   /// 監視する（着信バナー表示用）。
   Stream<List<GroupCall>> watchActiveGroupCallsForMember(String userId);
 
   Future<GroupCall?> getGroupCall(String groupCallId);
+
+  /// 通話1件の購読（終了していればnull）。着信の全画面表示が、通話idだけで終了を検知する為に使う。
+  Stream<GroupCall?> watchGroupCall(String groupCallId);
 
   /// 進行中の通話に参加する（参加者ドキュメントを作成する）。[isVideo]は
   /// 参加する時点で自分がビデオ通話として参加するかどうか（参加者毎に
@@ -170,8 +178,8 @@ class FirestoreGroupCallRepository implements GroupCallRepository {
   /// トランザクション内でクエリを使わずに単一ドキュメント参照として
   /// 読み書き出来るようにしている（Firestoreのトランザクションは
   /// 特定のドキュメント参照の読み取りしか許可されず、クエリは使えない為）。
-  DocumentReference<Map<String, dynamic>> _activeCallPointer(String groupId) =>
-      _firestore.collection('groupActiveCallPointers').doc(groupId);
+  DocumentReference<Map<String, dynamic>> _activeCallPointer(String scopeId) =>
+      _firestore.collection('groupActiveCallPointers').doc(scopeId);
 
   CollectionReference<Map<String, dynamic>> _participantsOf(
     String groupCallId,
@@ -215,8 +223,11 @@ class FirestoreGroupCallRepository implements GroupCallRepository {
     bool isVideo = false,
     String? roomId,
     bool urgent = false,
+    List<String>? memberIds,
   }) async {
-    final pointerRef = _activeCallPointer(group.groupId);
+    final pointerRef = _activeCallPointer(
+      groupCallScopeId(group.groupId, roomId),
+    );
     return _firestore.runTransaction<GroupCall>((transaction) async {
       final pointerSnap = await transaction.get(pointerRef);
       final existingCallId = pointerSnap.data()?['activeCallId'] as String?;
@@ -242,7 +253,7 @@ class FirestoreGroupCallRepository implements GroupCallRepository {
         groupCallId: newCallRef.id,
         groupId: group.groupId,
         initiatorId: initiator.userId,
-        memberIds: group.memberIds,
+        memberIds: memberIds ?? group.memberIds,
         status: GroupCallStatus.active,
         isVideo: isVideo,
         roomId: roomId,
@@ -254,19 +265,19 @@ class FirestoreGroupCallRepository implements GroupCallRepository {
     });
   }
 
-  /// ポインタ（`groupActiveCallPointers/{groupId}`）→通話の単一ドキュメント、の順に購読する
+  /// ポインタ（`groupActiveCallPointers/{scopeId}`）→通話の単一ドキュメント、の順に購読する
   /// （2026-11-16）。以前は`groupCalls`を`groupId`・`status`だけで絞って購読しており、ルール
   /// （`uid in resource.data.memberIds`）をクエリが証明できず`permission-denied`で拒否され、
   /// キャッシュの最初の1回だけ返って以後は更新されなかった（読み込み後に始まった通話のバナーが、
   /// 再読み込みするまで出ない不具合）。単一ドキュメントの購読ならルールを満たし、インデックスも要らない。
   @override
-  Stream<GroupCall?> watchActiveGroupCall(String groupId) {
+  Stream<GroupCall?> watchActiveGroupCall(String scopeId) {
     late final StreamController<GroupCall?> controller;
     StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? pointerSub;
     StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? callSub;
     controller = StreamController<GroupCall?>(
       onListen: () {
-        pointerSub = _activeCallPointer(groupId).snapshots().listen((pointer) {
+        pointerSub = _activeCallPointer(scopeId).snapshots().listen((pointer) {
           final id = pointer.data()?['activeCallId'] as String?;
           callSub?.cancel();
           callSub = null;
@@ -304,6 +315,12 @@ class FirestoreGroupCallRepository implements GroupCallRepository {
               .toList(),
         );
   }
+
+  @override
+  Stream<GroupCall?> watchGroupCall(String groupCallId) => _groupCalls
+      .doc(groupCallId)
+      .snapshots()
+      .map((doc) => activeGroupCallFromData(doc.id, doc.data()));
 
   @override
   Future<GroupCall?> getGroupCall(String groupCallId) async {
@@ -395,7 +412,9 @@ class FirestoreGroupCallRepository implements GroupCallRepository {
     // ポインタが既に別の新しい通話idを指している場合は触らない
     // （トランザクション内で現在指している値を確認してから解除する）。
     if (call != null) {
-      final pointerRef = _activeCallPointer(call.groupId);
+      final pointerRef = _activeCallPointer(
+        groupCallScopeId(call.groupId, call.roomId),
+      );
       await _firestore.runTransaction((transaction) async {
         final pointerSnap = await transaction.get(pointerRef);
         if (pointerSnap.data()?['activeCallId'] == groupCallId) {

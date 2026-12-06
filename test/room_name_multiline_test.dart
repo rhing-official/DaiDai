@@ -4,8 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:daidai/widgets/gekiga/gekiga_panel_box.dart';
 
-Widget _name(String s) =>
-    Text(s, maxLines: 3, overflow: TextOverflow.ellipsis);
+Widget _name(String s) => Text(s, maxLines: 3, overflow: TextOverflow.ellipsis);
 
 void main() {
   testWidgets('劇画の箱でも、長い寄合名は複数行になり、あふれない', (tester) async {

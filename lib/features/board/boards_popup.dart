@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -18,7 +17,6 @@ import '../../utils/board_order.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/glass/glass_dialog.dart';
-import '../../widgets/interactive_swipe_back.dart';
 import '../../widgets/pane_modal_popup.dart';
 import '../../theme/gekiga/gekiga_colors.dart';
 import '../../widgets/gekiga/gekiga_rect_box.dart';
@@ -33,8 +31,8 @@ import '../../widgets/kinari_surface.dart';
 import '../../widgets/styled_pane_rule.dart';
 import '../../theme/block/block_theme.dart';
 import '../chat/button_anchored_menu.dart';
-import '../../utils/board_layout.dart';
 import '../../widgets/pane_divider_box.dart';
+import '../../widgets/vertical_edge_fade.dart';
 import '../../widgets/liquid_tile_group.dart';
 import '../../widgets/press_drag_menu.dart';
 import '../chat/chat_screen.dart';
@@ -803,23 +801,6 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
   /// 狭い画面で、メッセージ画面の代わりに、状態のパネルを全幅で出しているか。
   bool _narrowShowPanel = false;
 
-  /// 直近の描画で、広い画面（左にパネルを並べる幅）だったか。
-  bool _wide = true;
-
-  /// 看板へ戻る。広い画面では、パネルを左へ収納してから切り替える。
-  Future<void> _backToBoard() async {
-    if (_wide && _panelOpen) {
-      setState(() => _panelOpen = false);
-      await Future<void>.delayed(slideDuration);
-      if (!mounted) return;
-    }
-    setState(() {
-      _cardId = null;
-      _panelOpen = true;
-      _narrowShowPanel = false;
-    });
-  }
-
   /// 開いているカード。談論から出て（別の寄合へ移る・別の画面へ行く）戻っても、元の画面になるよう、
   /// 画面の外（談論ごとの記憶）に持つ（2026-12-02）。
   String? get _cardId =>
@@ -910,28 +891,10 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
     );
     if (name == null || name.isEmpty) return;
     final id = 'c${DateTime.now().microsecondsSinceEpoch}';
-    // 新しい箱は、今ある箱の一番右の隣（上端）に置く。
-    final position = nextColumnPosition(
-      resolvePositions([
-        for (final c in widget.board.columns) c.id,
-      ], widget.board.positions),
-    );
     await _saveColumns([
       ...widget.board.columns,
       BoardColumn(id: id, name: name),
     ]);
-    await _savePositions({...widget.board.positions, id: position});
-  }
-
-  /// 看板の面での、箱の位置を保存する。談論のメンバーなら誰でもできる。
-  Future<void> _savePositions(Map<String, BoardPoint> positions) {
-    final (repo, isDm, parentId, boardId) = _repo;
-    return repo.setPositions(
-      isDm: isDm,
-      parentId: parentId,
-      boardId: boardId,
-      positions: positions,
-    );
   }
 
   Future<void> _columnAction(BoardColumn column, String action) async {
@@ -1116,90 +1079,12 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
         final opened = _cardId == null
             ? null
             : cards.where((c) => c.cardId == _cardId).firstOrNull;
-        if (opened != null) {
-          return LayoutBuilder(
-            builder: (context, constraints) {
-              final wide = constraints.maxWidth >= 720;
-              _wide = wide;
-              final wideNotifier = ref.read(
-                boardPaneWideProvider(board.boardId).notifier,
-              );
-              WidgetsBinding.instance.addPostFrameCallback(
-                (_) => wideNotifier.set(wide),
-              );
-              final cardView = BoardCardView(
-                board: board,
-                card: opened,
-                isDm: widget.isDm,
-                currentUser: widget.currentUser,
-                canManage: widget.canManage,
-                panelOpen: wide ? _panelOpen : _narrowShowPanel,
-                onTogglePanel: () => setState(() {
-                  if (wide) {
-                    _panelOpen = !_panelOpen;
-                  } else {
-                    _narrowShowPanel = !_narrowShowPanel;
-                  }
-                }),
-              );
-              final column =
-                  board.columns
-                      .where((c) => c.id == opened.columnId)
-                      .firstOrNull ??
-                  (board.columns.isEmpty ? null : board.columns.first);
-              if (column == null) return cardView;
-              final panel = BoardStatusPanel(
-                board: board,
-                cards: cards,
-                selectedCardId: opened.cardId,
-                openedColumnId: column.id,
-                canManage: widget.canManage,
-                s: s,
-                onOpenCard: (c) => setState(() {
-                  _cardId = c.cardId;
-                  _narrowShowPanel = false;
-                }),
-                onAddCard: (columnId) => _addCard(columnId, cards),
-                onMove: (card, columnId, index) =>
-                    _moveCard(card, columnId, index, cards),
-                onBack: _backToBoard,
-                // 狭い画面では、パネルが全幅になるので、メッセージ画面へ戻るボタンを持つ。
-                onClose: wide
-                    ? null
-                    : () => setState(() => _narrowShowPanel = false),
-              );
-              // 狭い画面は、メッセージ画面の代わりに、パネルを全幅で出す。
-              if (!wide) return _narrowShowPanel ? panel : cardView;
-              // 広い画面は、メッセージ画面の左に、状態のパネルを並べる。パネルは、左へ滑って
-              // 収納・展開する（2026-12-02）。区切りの線は、パネルと一緒に動く。
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _SlidingPanel(
-                    open: _panelOpen,
-                    width: kBoardStatusPanelWidth + kPaneDividerWidth,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        SizedBox(width: kBoardStatusPanelWidth, child: panel),
-                        // 他の区切り（寄合一覧など）と同じ部品。
-                        const PaneDividerBox(),
-                      ],
-                    ),
-                  ),
-                  // 返信のスワイプで動くメッセージ（アイコン含む）が、左のパネルへはみ出さない
-                  // よう、メッセージ画面の枠で切る（寄合のペインと同じ、2026-12-02）。
-                  Expanded(child: ClipRect(child: cardView)),
-                ],
-              );
-            },
-          );
-        }
         // 戻ってきた直後は、カードの読み込みが終わるまで、看板を一瞬出さない。
         if (_cardId != null && !snapshot.hasData) {
           return const SizedBox.shrink();
         }
-        if (_cardId != null && snapshot.hasData) {
+        // 開いていたカードが消えていた時は、カードを開いていない状態へ戻す。
+        if (_cardId != null && opened == null) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) {
               setState(() {
@@ -1210,44 +1095,92 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
             }
           });
         }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 8, 8, 4),
-              child: Row(
-                children: [
-                  // 戻る矢印は出さない（ユーザー指示、2026-12-05）。
-                  const SizedBox(width: 12),
-                  // 談論の名前は、見出しに出さない（一覧に出ている、2026-12-02）。
-                  const Spacer(),
-                  // 状態の箱を足す「＋」。ハンバーガーの左隣（2026-12-02）。
-                  if (widget.canManage)
-                    BoardHeaderIconButton(
-                      icon: Icons.add,
-                      onPressed: _addColumn,
-                    ),
-                  // 寄合と同じハンバーガーメニュー（2026-12-02）。
-                  if (widget.canManage) _buildMenuButton(),
-                ],
-              ),
-            ),
-            const StyledPaneRule(),
-            Expanded(
-              child: _KanbanView(
-                board: board,
-                cards: cards,
-                canManage: widget.canManage,
-                s: s,
-                onOpenCard: (c) => setState(() => _cardId = c.cardId),
-                onAddCard: (columnId) => _addCard(columnId, cards),
-                onMove: (card, columnId, index) =>
-                    _moveCard(card, columnId, index, cards),
-                onSavePositions: _savePositions,
-                onColumnAction: _columnAction,
-              ),
-            ),
-          ],
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 720;
+            final wideNotifier = ref.read(
+              boardPaneWideProvider(board.boardId).notifier,
+            );
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => wideNotifier.set(wide),
+            );
+            final cardView = opened == null
+                ? null
+                : BoardCardView(
+                    board: board,
+                    card: opened,
+                    isDm: widget.isDm,
+                    currentUser: widget.currentUser,
+                    canManage: widget.canManage,
+                    panelOpen: wide ? _panelOpen : _narrowShowPanel,
+                    onTogglePanel: () => setState(() {
+                      if (wide) {
+                        _panelOpen = !_panelOpen;
+                      } else {
+                        _narrowShowPanel = !_narrowShowPanel;
+                      }
+                    }),
+                  );
+            final openedColumn = opened == null
+                ? null
+                : board.columns
+                          .where((c) => c.id == opened.columnId)
+                          .firstOrNull ??
+                      board.columns.firstOrNull;
+            // 看板。談論を開くと、まずこれを出す（2026-12-06）。状態ごとの区画に、カードを縦に並べる。
+            final panel = BoardStatusPanel(
+              board: board,
+              cards: cards,
+              selectedCardId: opened?.cardId,
+              openedColumnId: openedColumn?.id,
+              canManage: widget.canManage,
+              s: s,
+              onOpenCard: (c) => setState(() {
+                _cardId = c.cardId;
+                _narrowShowPanel = false;
+              }),
+              onAddCard: (columnId) => _addCard(columnId, cards),
+              onMove: (card, columnId, index) =>
+                  _moveCard(card, columnId, index, cards),
+              onAddColumn: widget.canManage ? _addColumn : null,
+              menuButton: widget.canManage ? _buildMenuButton() : null,
+              onColumnAction: _columnAction,
+              // 狭い画面で、カードを開いている時は、メッセージ画面へ戻るボタンを持つ。
+              onClose: !wide && opened != null
+                  ? () => setState(() => _narrowShowPanel = false)
+                  : null,
+            );
+            // 狭い画面は、看板を全幅で出す。カードを開いている時は、メッセージ画面と切り替える。
+            if (!wide) {
+              return opened == null || _narrowShowPanel ? panel : cardView!;
+            }
+            // 広い画面は、左に看板、右にメッセージ画面を並べる。カードを開くまで、右は空。看板は、
+            // 左へ滑って収納・展開する（2026-12-02）。区切りの線は、看板と一緒に動く。
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _SlidingPanel(
+                  open: opened == null || _panelOpen,
+                  width: kBoardStatusPanelWidth + kPaneDividerWidth,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(width: kBoardStatusPanelWidth, child: panel),
+                      // 他の区切り（寄合一覧など）と同じ部品。
+                      const PaneDividerBox(),
+                    ],
+                  ),
+                ),
+                // 返信のスワイプで動くメッセージ（アイコン含む）が、左の看板へはみ出さない
+                // よう、メッセージ画面の枠で切る（寄合のペインと同じ、2026-12-02）。
+                Expanded(
+                  child: cardView == null
+                      ? const SizedBox.shrink()
+                      : ClipRect(child: cardView),
+                ),
+              ],
+            );
+          },
         );
       },
     );
@@ -1257,560 +1190,12 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
 /// リポジトリ・一対か・親のid・談論のidの組。
 typedef BoardRepositoryRef = (BoardRepository, bool, String, String);
 
-class _KanbanView extends StatefulWidget {
-  const _KanbanView({
-    required this.board,
-    required this.cards,
-    required this.canManage,
-    required this.s,
-    required this.onOpenCard,
-    required this.onAddCard,
-    required this.onMove,
-    required this.onSavePositions,
-    required this.onColumnAction,
-  });
-
-  final Board board;
-  final List<BoardCard> cards;
-  final bool canManage;
-  final BoardStrings s;
-  final void Function(BoardCard) onOpenCard;
-  final void Function(String columnId) onAddCard;
-  final void Function(BoardCard card, String columnId, int index) onMove;
-
-  /// 箱の位置を保存する（離した時に1回。談論のメンバーなら誰でもできる）。
-  final Future<void> Function(Map<String, BoardPoint> positions)
-  onSavePositions;
-  final void Function(BoardColumn column, String action) onColumnAction;
-
-  @override
-  State<_KanbanView> createState() => _KanbanViewState();
-}
-
-/// 看板。箱（状態）を、縦横にスクロールする広い面の上に、自由に置ける（2026-12-02）。
-/// 箱は、三点リーダ以外のどこを掴んでも動かせる。位置は、談論のデータに保存され、全員に同じ配置が見える。
-class _KanbanViewState extends State<_KanbanView> {
-  final _horizontal = ScrollController();
-  final _vertical = ScrollController();
-
-  /// 箱を動かしている間の位置（保存が済むまで、画面の中だけ）。
-  Map<String, BoardPoint>? _live;
-
-  /// 今、掴んでいる箱。掴んでいる間は、面のスクロールを止める。
-  String? _draggingId;
-
-  /// 最後に掴んだ箱。一番手前に描く。
-  String? _frontId;
-
-  /// 掴んだ時の、箱の位置と、面のスクロール位置。動かしている間の位置は、これらから、毎回
-  /// 計算する（差分を足し込まない。端で止まった分のずれが溜まって、ポインタから離れていた）。
-  BoardPoint _grabStart = const BoardPoint(0, 0);
-  Offset _grabScroll = Offset.zero;
-
-  /// 面の左端で、さらに右へ引いた量（右スワイプの「戻る」へ中継する、2026-12-03）。寄合の
-  /// メッセージ吹き出しが、右方向のドラッグを戻るへ中継するのと同じ。面の横スクロールが右への
-  /// ドラッグを吸収する為、戻れなかった。
-  double _relayDx = 0;
-  InteractiveSwipeBackController? _relaying;
-
-  /// 箱を掴んで動かしている間、右スワイプの「戻る」を止めている先（2026-12-05）。箱の移動は、
-  /// ジェスチャーの競り合いに入らない生のポインタで受ける為、戻るのドラッグが同時に働いてしまう。
-  InteractiveSwipeBackController? _blockedSwipeBack;
-
-  void _blockSwipeBack() {
-    if (_blockedSwipeBack != null) return;
-    final swipeBack = InteractiveSwipeBackScope.maybeOf(context);
-    if (swipeBack == null) return;
-    _blockedSwipeBack = swipeBack..block();
-    // 中継中の戻るも、始まっていれば、やめる。
-    _relaying = null;
-    _relayDx = 0;
-  }
-
-  void _unblockSwipeBack() {
-    _blockedSwipeBack?.unblock();
-    _blockedSwipeBack = null;
-  }
-
-  bool _onScrollNotification(ScrollNotification n) {
-    if (n.metrics.axis != Axis.horizontal) return false;
-    final swipeBack = InteractiveSwipeBackScope.maybeOf(context);
-    if (swipeBack == null) return false;
-    if (n is OverscrollNotification &&
-        n.dragDetails != null &&
-        n.overscroll < 0) {
-      // 中継先が、今は受けない状態（語らい一覧が畳まれていない広い画面）なら、流さない
-      // （2026-12-06）。流すと、右へ引いただけで、語らい一覧が隠れる。寄合のメッセージ吹き出し
-      // （`chat_screen.dart`の`_onDragUpdate`）と同じく、引いている最中は流し続ける。
-      if (!swipeBack.isGestureActive &&
-          !(swipeBack.relayEnabled?.call() ?? true)) {
-        return false;
-      }
-      // 左端（先頭）で、右へ引いている。
-      _relayDx -= n.overscroll;
-      _relaying = swipeBack;
-      swipeBack.syncFromExternalDrag(context, _relayDx);
-    } else if (_relaying != null &&
-        n is ScrollUpdateNotification &&
-        n.dragDetails != null) {
-      // 中継中に、左へ戻した分だけ、引いた量を減らす。
-      _relayDx = (_relayDx - (n.scrollDelta ?? 0)).clamp(0.0, double.infinity);
-      swipeBack.syncFromExternalDrag(context, _relayDx);
-    } else if (_relaying != null && n is ScrollEndNotification) {
-      final relaying = _relaying!;
-      _relaying = null;
-      _relayDx = 0;
-      relaying.endExternalDrag(context, n.dragDetails?.primaryVelocity);
-    }
-    return false;
-  }
-
-  @override
-  void dispose() {
-    _unblockSwipeBack();
-    _relaying?.abandonExternalDrag();
-    _relaying = null;
-    _horizontal.dispose();
-    _vertical.dispose();
-    super.dispose();
-  }
-
-  /// 保存済みの位置（動かしている最中の位置を含まない）。
-  Map<String, BoardPoint> _resolvedSaved() => resolvePositions([
-    for (final c in widget.board.columns) c.id,
-  ], widget.board.positions);
-
-  Map<String, BoardPoint> _resolved() => {
-    ...resolvePositions([
-      for (final c in widget.board.columns) c.id,
-    ], widget.board.positions),
-    ...?_live,
-  };
-
-  void _dragStart(String id) {
-    _blockSwipeBack();
-    final all = _resolved();
-    setState(() {
-      _draggingId = id;
-      _frontId = id;
-      _live = Map.of(all);
-      _grabStart = all[id] ?? const BoardPoint(0, 0);
-      _grabScroll = Offset(
-        _horizontal.hasClients ? _horizontal.offset : 0,
-        _vertical.hasClients ? _vertical.offset : 0,
-      );
-    });
-  }
-
-  /// [total]は、掴んだ位置からの、ポインタの移動量の合計。面がスクロールした分も足す。
-  void _dragUpdate(String id, Offset total) {
-    final live = _live;
-    if (live == null) return;
-    final scrollNow = Offset(
-      _horizontal.hasClients ? _horizontal.offset : 0,
-      _vertical.hasClients ? _vertical.offset : 0,
-    );
-    final scrolled = scrollNow - _grabScroll;
-    setState(
-      () => live[id] = clampPoint(
-        _grabStart.x + total.dx + scrolled.dx,
-        _grabStart.y + total.dy + scrolled.dy,
-      ),
-    );
-  }
-
-  /// マウスのホイール（縦回転）。縦に動かせる間は、面の縦スクロールが先に受ける（内側の
-  /// `Scrollable`が先に登録する）。縦に動かせない（箱が縦に収まっている）時は、ここが受けて、
-  /// 横へ動かす。箱の中の一覧が動かせる時は、その一覧が先に受ける（2026-12-02）。
-  void _onWheel(PointerSignalEvent event) {
-    if (event is! PointerScrollEvent) return;
-    if (event.scrollDelta.dy.abs() <= event.scrollDelta.dx.abs()) return;
-    GestureBinding.instance.pointerSignalResolver.register(event, (e) {
-      if (!_horizontal.hasClients) return;
-      final position = _horizontal.position;
-      final target =
-          (position.pixels + (e as PointerScrollEvent).scrollDelta.dy).clamp(
-            position.minScrollExtent,
-            position.maxScrollExtent,
-          );
-      _horizontal.jumpTo(target);
-    });
-  }
-
-  /// 箱を動かす操作を取り消して、元の位置へ戻す（カードのドラッグが始まった時）。
-  void _dragCancel() {
-    _unblockSwipeBack();
-    setState(() {
-      _draggingId = null;
-      _live = null;
-    });
-  }
-
-  Future<void> _dragEnd(String id) async {
-    final moved = _live?[id];
-    _unblockSwipeBack();
-    setState(() => _draggingId = null);
-    // 動かしていない（タップ・ボタンの押下だけ）時は、保存しない。
-    if (moved == null || moved == _resolvedSaved()[id]) {
-      if (mounted) setState(() => _live = null);
-      return;
-    }
-    try {
-      await widget.onSavePositions({...widget.board.positions, id: moved});
-    } finally {
-      // 保存した位置は、データの側に入っている。画面の中だけの位置は、もう要らない。
-      if (mounted) setState(() => _live = null);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final grouped = groupCardsByColumn(widget.board.columns, widget.cards);
-    final positions = _resolved();
-    // 最後に掴んだ箱を、一番手前（最後）に描く。
-    final columns = [
-      for (final c in widget.board.columns)
-        if (c.id != _frontId) c,
-      for (final c in widget.board.columns)
-        if (c.id == _frontId) c,
-    ];
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final size = canvasSize(
-          positions: positions,
-          cardCounts: {
-            for (final c in widget.board.columns)
-              c.id: grouped[c.id]?.length ?? 0,
-          },
-          viewportWidth: constraints.maxWidth,
-          viewportHeight: constraints.maxHeight,
-        );
-        // 左端で右へ引いた分を、戻るへ中継する為、端で止まる物理にする（端で跳ね返る物理では、
-        // 端を越えた通知が来ない）。
-        final physics = _draggingId == null
-            ? const ClampingScrollPhysics()
-            : const NeverScrollableScrollPhysics();
-        // マウスのドラッグでも、面を動かせるようにする（標準はタッチだけ）。縦のホイールは縦、
-        // Shift＋ホイール・トラックパッドの横スワイプは横へ動く。
-        return Listener(
-          onPointerSignal: _onWheel,
-          child: NotificationListener<ScrollNotification>(
-            onNotification: _onScrollNotification,
-            child: ScrollConfiguration(
-              behavior: ScrollConfiguration.of(context).copyWith(
-                dragDevices: {
-                  ...ScrollConfiguration.of(context).dragDevices,
-                  PointerDeviceKind.mouse,
-                },
-              ),
-              child: SingleChildScrollView(
-                controller: _vertical,
-                physics: physics,
-                child: SingleChildScrollView(
-                  controller: _horizontal,
-                  scrollDirection: Axis.horizontal,
-                  physics: physics,
-                  child: SizedBox(
-                    width: size.width,
-                    height: size.height,
-                    child: Stack(
-                      children: [
-                        for (final column in columns)
-                          // 列のidで見分ける。掴んだ箱を最前面（最後）へ並べ替えるので、鍵が無いと、
-                          // 並べ替えで、位置が同じ番号の別の箱へ、掴んでいる操作（ポインタ）の
-                          // 受け手が入れ替わり、別の箱が動いていた。
-                          Positioned(
-                            key: ValueKey('board-column-${column.id}'),
-                            left: positions[column.id]!.x,
-                            top: positions[column.id]!.y,
-                            child: _ColumnView(
-                              column: column,
-                              cards: grouped[column.id] ?? const [],
-                              canManage: widget.canManage,
-                              s: widget.s,
-                              onOpenCard: widget.onOpenCard,
-                              onAddCard: () => widget.onAddCard(column.id),
-                              onMove: (card, index) =>
-                                  widget.onMove(card, column.id, index),
-                              onAction: (action) =>
-                                  widget.onColumnAction(column, action),
-                              onDragStart: () => _dragStart(column.id),
-                              onDragUpdate: (d) => _dragUpdate(column.id, d),
-                              onDragEnd: () => _dragEnd(column.id),
-                              onDragCancel: _dragCancel,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _ColumnView extends ConsumerStatefulWidget {
-  const _ColumnView({
-    required this.column,
-    required this.cards,
-    required this.canManage,
-    required this.s,
-    required this.onOpenCard,
-    required this.onAddCard,
-    required this.onMove,
-    required this.onAction,
-    required this.onDragStart,
-    required this.onDragUpdate,
-    required this.onDragEnd,
-    required this.onDragCancel,
-  });
-
-  /// 箱の、三点リーダ以外のどこを掴んでも、箱を動かせる（看板の面の上の位置を変える）。
-  /// [onDragUpdate]には、掴んだ位置からの、ポインタの移動量の合計を渡す。
-  final VoidCallback onDragStart;
-  final ValueChanged<Offset> onDragUpdate;
-  final VoidCallback onDragEnd;
-
-  /// カードのドラッグが始まった時、箱を動かす操作を取り消して、元の位置へ戻す。
-  final VoidCallback onDragCancel;
-  final BoardColumn column;
-  final List<BoardCard> cards;
-  final bool canManage;
-  final BoardStrings s;
-  final void Function(BoardCard) onOpenCard;
-  final VoidCallback onAddCard;
-  final void Function(BoardCard card, int index) onMove;
-  final void Function(String action) onAction;
-
-  @override
-  ConsumerState<_ColumnView> createState() => _ColumnViewState();
-}
-
-class _ColumnViewState extends ConsumerState<_ColumnView> {
-  /// カードの一覧のスクロール。箱が上限の高さを超えている間、一覧を縦にドラッグすると、箱では
-  /// なく、一覧が動く（スクロールを優先する）。
-  final _cardsScroll = ScrollController();
-
-  /// 内側の部品（三点リーダ・スクロール中の一覧）が、この押下を、箱のドラッグに使わせない印。
-  /// ポインタの通知は、内側から外側の順に届くので、内側が立てた印を、外側が見て、下ろす。
-  bool _blocked = false;
-
-  /// 今、箱を動かしている最中か。
-  bool _dragging = false;
-
-  /// 掴んだ時の、ポインタの画面上の位置。動きは、毎回の差分の足し算ではなく、ここからの
-  /// 合計で渡す（足し算だと、箱が端で止まった分や、取りこぼした分が、ずれとして溜まる）。
-  Offset _grabAt = Offset.zero;
-
-  @override
-  void dispose() {
-    _cardsScroll.dispose();
-    super.dispose();
-  }
-
-  bool get _listScrollable =>
-      _cardsScroll.hasClients && _cardsScroll.position.maxScrollExtent > 0;
-
-  void _onDown(PointerDownEvent e) {
-    if (_blocked) {
-      _blocked = false;
-      _dragging = false;
-      return;
-    }
-    _dragging = true;
-    _grabAt = e.position;
-    widget.onDragStart();
-  }
-
-  void _onMove(PointerMoveEvent e) {
-    if (_dragging) widget.onDragUpdate(e.position - _grabAt);
-  }
-
-  void _onUp(PointerEvent e) {
-    if (!_dragging) return;
-    _dragging = false;
-    widget.onDragEnd();
-  }
-
-  /// カードのドラッグが始まったら、箱の移動は、取り消す。
-  void _cancelBoxDrag() {
-    if (!_dragging) return;
-    _dragging = false;
-    widget.onDragCancel();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final column = widget.column;
-    final cards = widget.cards;
-    final canManage = widget.canManage;
-    final s = widget.s;
-    final uiStyle = ref.watch(appUiStyleProvider);
-    final brightness = Theme.of(context).brightness;
-    final foreground = popupCardForeground(brightness, uiStyle);
-    final body = DefaultTextStyle.merge(
-      style: TextStyle(color: foreground),
-      child: IconTheme.merge(
-        data: IconThemeData(color: foreground),
-        child: Column(
-          // 箱の高さは、カードの数に合わせる（上限は、看板の高さ。超えたら、箱の中でスクロール）。
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 4, 0),
-              child: Row(
-                children: [
-                  // 箱は、三点リーダ以外のどこを掴んでも動く。
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      child: Text(
-                        '${column.name}  ${cards.length}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                    ),
-                  ),
-                  // 列のメニュー。プルダウンは、必ず、押したまま項目へなぞって選べる部品
-                  // （`PressDragMenuButton`）にする（CLAUDE.md、2026-12-02）。
-                  if (canManage)
-                    // 三点リーダは、箱のドラッグに使わせない。
-                    Listener(
-                      behavior: HitTestBehavior.translucent,
-                      onPointerDown: (_) => _blocked = true,
-                      child: PressDragMenuButton<String>(
-                        onSelected: widget.onAction,
-                        menuWidth: 200,
-                        items: [
-                          PressDragMenuItem(
-                            value: 'rename',
-                            icon: Icons.edit_outlined,
-                            label: s.rename,
-                          ),
-                          PressDragMenuItem(
-                            value: 'delete',
-                            icon: Icons.delete_outline,
-                            label: s.delete,
-                          ),
-                        ],
-                        child: IconButton(
-                          tooltip: '',
-                          iconSize: 20,
-                          icon: const Icon(Icons.more_vert),
-                          // 押下は`PressDragMenuButton`（Listener）が受ける。
-                          onPressed: () {},
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            Flexible(
-              // 列の空いている所（末尾）へ落とすと、列の最後に入る。
-              child: DragTarget<BoardCard>(
-                onWillAcceptWithDetails: (_) => true,
-                onAcceptWithDetails: (d) => widget.onMove(d.data, cards.length),
-                builder: (context, candidate, _) => Listener(
-                  behavior: HitTestBehavior.translucent,
-                  // 一覧が縦にスクロールできる間は、その上の押下は、一覧のスクロールに使う。
-                  onPointerDown: (_) {
-                    if (_listScrollable) _blocked = true;
-                  },
-                  child: ListView(
-                    controller: _cardsScroll,
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-                    children: [
-                      for (final (i, card) in cards.indexed)
-                        DragTarget<BoardCard>(
-                          onWillAcceptWithDetails: (d) =>
-                              d.data.cardId != card.cardId,
-                          // カードの上へ落とすと、そのカードの前に入る。
-                          onAcceptWithDetails: (d) => widget.onMove(d.data, i),
-                          builder: (context, candidate, _) => Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: _DraggableCard(
-                              card: card,
-                              s: s,
-                              highlight: candidate.isNotEmpty,
-                              onTap: () => widget.onOpenCard(card),
-                              onDragStarted: _cancelBoxDrag,
-                            ),
-                          ),
-                        ),
-                      TextButton.icon(
-                        onPressed: widget.onAddCard,
-                        icon: const Icon(Icons.add, size: 18),
-                        label: Text(s.addCard),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    // 列の面は、UIスタイルに合わせる。劇画は黒い面にギザギザの太線、版画は太枠と硬い影、
-    // チョークは手描きの枠、紙肌はへこんだ面、フラット・ガラスは中立の面に細い線
-    // （ポップアップのカードと同じ装飾、2026-12-02）。
-    // 高さの変化（カードの追加・削除・移動）は、滑らかに伸び縮みさせる。
-    final box = uiStyle == AppUiStyle.gekiga
-        ? Container(
-            width: 270,
-            margin: const EdgeInsets.only(right: 12),
-            child: GekigaRectBox(child: body),
-          )
-        : Container(
-            width: 270,
-            margin: const EdgeInsets.only(right: 12),
-            decoration: popupCardDecoration(
-              context,
-              brightness,
-              uiStyle,
-              radius: 12,
-            ),
-            child: body,
-          );
-    // 高さは、カードの数に合わせる。10件を超えたら、上限の高さで止まり、箱の中でスクロールする。
-    // 箱のどこを掴んでも動かせる（三点リーダ・スクロール中の一覧を除く）。面のスクロールの掴みと
-    // 取り合わないよう、生のポインタで受ける（掴んでいる間、面のスクロールは止まる）。
-    return MouseRegion(
-      cursor: SystemMouseCursors.grab,
-      child: Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerDown: _onDown,
-        onPointerMove: _onMove,
-        onPointerUp: _onUp,
-        onPointerCancel: _onUp,
-        child: AnimatedSize(
-          alignment: Alignment.topCenter,
-          duration: slideDuration,
-          curve: Curves.easeOutCubic,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: kBoardColumnMaxHeight),
-            child: box,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _DraggableCard extends StatelessWidget {
   const _DraggableCard({
     required this.card,
     required this.s,
     required this.highlight,
     required this.onTap,
-    this.onDragStarted,
     this.selected = false,
   });
 
@@ -1821,9 +1206,6 @@ class _DraggableCard extends StatelessWidget {
   final BoardStrings s;
   final bool highlight;
   final VoidCallback onTap;
-
-  /// カードのドラッグが始まった時（箱を動かす操作の取り消しに使う）。
-  final VoidCallback? onDragStarted;
 
   @override
   Widget build(BuildContext context) {
@@ -1837,7 +1219,6 @@ class _DraggableCard extends StatelessWidget {
     return LongPressDraggable<BoardCard>(
       data: card,
       delay: const Duration(milliseconds: 150),
-      onDragStarted: onDragStarted,
       feedback: Material(
         type: MaterialType.transparency,
         child: SizedBox(
@@ -2135,11 +1516,10 @@ class BoardCardView extends ConsumerWidget {
             ],
           ),
         ),
-        const StyledPaneRule(),
         Expanded(
           child: ChatScreen(
             key: ValueKey('board-card-${card.cardId}'),
-            hideToolbarRule: true,
+            hideToolbar: true,
             title: card.title,
             currentUserId: currentUser.userId,
             isDm: isDm,
@@ -2263,23 +1643,35 @@ class BoardStatusPanel extends ConsumerStatefulWidget {
     required this.onOpenCard,
     required this.onAddCard,
     required this.onMove,
-    required this.onBack,
+    required this.onColumnAction,
+    this.onAddColumn,
+    this.menuButton,
     this.onClose,
     super.key,
   });
 
   final Board board;
   final List<BoardCard> cards;
-  final String selectedCardId;
 
-  /// 開いているカードが入っている状態。最初から展開する。
-  final String openedColumnId;
+  /// 開いているカード。開いていなければnull（談論を開いた直後）。
+  final String? selectedCardId;
+
+  /// 開いているカードが入っている状態。最初から展開する。カードを開いていなければnull。
+  final String? openedColumnId;
   final bool canManage;
   final BoardStrings s;
   final void Function(BoardCard) onOpenCard;
   final void Function(String columnId) onAddCard;
   final void Function(BoardCard card, String columnId, int index) onMove;
-  final VoidCallback onBack;
+
+  /// 状態の三点リーダ（改名・削除）。
+  final void Function(BoardColumn column, String action) onColumnAction;
+
+  /// 状態を足す「＋」。nullなら出さない（権限が無い）。
+  final VoidCallback? onAddColumn;
+
+  /// 談論のメニュー（ハンバーガー）。nullなら出さない（権限が無い）。
+  final Widget? menuButton;
 
   /// 狭い画面で、パネルを閉じて、メッセージ画面へ戻る。nullなら、ボタンを出さない。
   final VoidCallback? onClose;
@@ -2289,14 +1681,23 @@ class BoardStatusPanel extends ConsumerStatefulWidget {
 }
 
 class _BoardStatusPanelState extends ConsumerState<BoardStatusPanel> {
-  late final Set<String> _expanded = {widget.openedColumnId};
+  // カードを開いていなければ、全ての状態を展開する（一覧性）。開いていれば、その状態だけ。
+  late final Set<String> _expanded = widget.openedColumnId != null
+      ? {widget.openedColumnId!}
+      : {for (final c in widget.board.columns) c.id};
 
   @override
   void didUpdateWidget(covariant BoardStatusPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     // 開いているカードが、別の状態へ移った時は、その状態を展開する。
-    if (oldWidget.openedColumnId != widget.openedColumnId) {
-      _expanded.add(widget.openedColumnId);
+    final opened = widget.openedColumnId;
+    if (opened != null && oldWidget.openedColumnId != opened) {
+      _expanded.add(opened);
+    }
+    // 新しく足した状態は、展開して出す。
+    final oldIds = {for (final c in oldWidget.board.columns) c.id};
+    for (final c in widget.board.columns) {
+      if (!oldIds.contains(c.id)) _expanded.add(c.id);
     }
   }
 
@@ -2310,68 +1711,76 @@ class _BoardStatusPanelState extends ConsumerState<BoardStatusPanel> {
           card.cardId,
     ];
     final indexOf = {for (final (i, id) in order.indexed) id: i};
-    final selectedIndex = order.indexOf(widget.selectedCardId);
+    final selectedId = widget.selectedCardId;
+    final selectedIndex = selectedId == null ? -1 : order.indexOf(selectedId);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(6, 8, 6, 4),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.start,
             children: [
               if (widget.onClose != null)
                 BoardHeaderIconButton(
                   icon: Icons.view_sidebar,
                   onPressed: widget.onClose!,
                 ),
-              // 「看板へ戻る」は、箱（ブロック）にする。面は、状態の箱と同じ（UIスタイルごと）。
-              // 箱の横幅は、文字に合わせる（パネルの幅を超える時は、文字を省略する）。
-              Flexible(
-                child: _BackBlock(
-                  label: widget.s.backToBoard,
-                  onTap: widget.onBack,
+              const Spacer(),
+              // 状態を足す「＋」。ハンバーガーの左隣（2026-12-06）。
+              if (widget.onAddColumn != null)
+                BoardHeaderIconButton(
+                  icon: Icons.add,
+                  onPressed: widget.onAddColumn!,
                 ),
-              ),
+              // 談論のメニュー（改名・見られる人・削除）。寄合と同じハンバーガー。
+              ?widget.menuButton,
             ],
           ),
         ),
         Expanded(
-          child: ListView(
-            // 左右の余白は、看板に並べた時と同じ（左6・右は区切りの箱が持つ）。
-            padding: const EdgeInsets.fromLTRB(6, 4, 6, 12),
-            children: [
-              // 開いているカードの選択の動き（設定>使い心地）を、状態をまたいで、1つの並びとして
-              // 出す（2026-12-05）。一覧と一緒に動くよう、並びは、一覧の中に置く。
-              LiquidTileGroup(
-                itemCount: order.length,
-                selectedIndex: selectedIndex < 0 ? null : selectedIndex,
-                itemIds: order,
-                ringRadius: 10,
-                ringOutlineOnly: true,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final column in widget.board.columns)
-                      _PanelSection(
-                        column: column,
-                        cards: grouped[column.id] ?? const [],
-                        indexOf: indexOf,
-                        expanded: _expanded.contains(column.id),
-                        s: widget.s,
-                        onToggle: () => setState(() {
-                          if (!_expanded.remove(column.id)) {
-                            _expanded.add(column.id);
-                          }
-                        }),
-                        onOpenCard: widget.onOpenCard,
-                        onAddCard: () => widget.onAddCard(column.id),
-                        onMove: (card, index) =>
-                            widget.onMove(card, column.id, index),
-                      ),
-                  ],
+          // 背景の層が見える面だけ、上下端を透明へ滲ませる（2026-12-06）。
+          child: VerticalEdgeFade(
+            enabled: backdropLayered(context),
+            child: ListView(
+              // 左右の余白は、看板に並べた時と同じ（左6・右は区切りの箱が持つ）。
+              padding: const EdgeInsets.fromLTRB(6, 4, 6, 12),
+              children: [
+                // 開いているカードの選択の動き（設定>使い心地）を、状態をまたいで、1つの並びとして
+                // 出す（2026-12-05）。一覧と一緒に動くよう、並びは、一覧の中に置く。
+                LiquidTileGroup(
+                  itemCount: order.length,
+                  selectedIndex: selectedIndex < 0 ? null : selectedIndex,
+                  itemIds: order,
+                  ringRadius: 10,
+                  ringOutlineOnly: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final column in widget.board.columns)
+                        _PanelSection(
+                          column: column,
+                          cards: grouped[column.id] ?? const [],
+                          indexOf: indexOf,
+                          expanded: _expanded.contains(column.id),
+                          s: widget.s,
+                          onToggle: () => setState(() {
+                            if (!_expanded.remove(column.id)) {
+                              _expanded.add(column.id);
+                            }
+                          }),
+                          onOpenCard: widget.onOpenCard,
+                          onAddCard: () => widget.onAddCard(column.id),
+                          onMove: (card, index) =>
+                              widget.onMove(card, column.id, index),
+                          canManage: widget.canManage,
+                          onAction: (action) =>
+                              widget.onColumnAction(column, action),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ],
@@ -2392,11 +1801,17 @@ class _PanelSection extends ConsumerWidget {
     required this.onOpenCard,
     required this.onAddCard,
     required this.onMove,
+    required this.canManage,
+    required this.onAction,
   });
 
   final BoardColumn column;
   final List<BoardCard> cards;
   final bool expanded;
+  final bool canManage;
+
+  /// 状態の三点リーダの選択（改名・削除）。
+  final void Function(String action) onAction;
 
   /// カードidから、選択の動きの並び（[LiquidTileGroup]）の番号。
   final Map<String, int> indexOf;
@@ -2433,6 +1848,32 @@ class _PanelSection extends ConsumerWidget {
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
                     ),
+                    // 状態のメニュー。プルダウンは、押したまま項目へなぞって選べる部品
+                    // （`PressDragMenuButton`、CLAUDE.md、2026-12-02）。
+                    if (canManage)
+                      PressDragMenuButton<String>(
+                        onSelected: onAction,
+                        menuWidth: 200,
+                        items: [
+                          PressDragMenuItem(
+                            value: 'rename',
+                            icon: Icons.edit_outlined,
+                            label: s.rename,
+                          ),
+                          PressDragMenuItem(
+                            value: 'delete',
+                            icon: Icons.delete_outline,
+                            label: s.delete,
+                          ),
+                        ],
+                        child: IconButton(
+                          tooltip: '',
+                          iconSize: 20,
+                          icon: const Icon(Icons.more_vert),
+                          // 押下は`PressDragMenuButton`（Listener）が受ける。
+                          onPressed: () {},
+                        ),
+                      ),
                     AnimatedRotation(
                       turns: expanded ? 0.5 : 0,
                       duration: slideDuration,
@@ -2535,67 +1976,6 @@ class _Collapsible extends StatelessWidget {
         );
       },
       child: child,
-    );
-  }
-}
-
-/// パネルの上端の「看板へ戻る」の箱。状態の箱と同じ面（UIスタイルごと。劇画は黒い面にギザギザの
-/// 太線、版画は太枠と硬い影、チョークは手描きの枠、紙肌はへこんだ面、フラット・ガラスは中立の面に
-/// 細い線）で、全幅。押すと、波紋と、手のカーソル。
-class _BackBlock extends ConsumerWidget {
-  const _BackBlock({required this.label, required this.onTap});
-
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final uiStyle = ref.watch(appUiStyleProvider);
-    final brightness = Theme.of(context).brightness;
-    final foreground = popupCardForeground(brightness, uiStyle);
-    final content = Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: DefaultTextStyle.merge(
-            style: TextStyle(color: foreground, fontWeight: FontWeight.bold),
-            child: IconTheme.merge(
-              data: IconThemeData(color: foreground),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.view_kanban_outlined, size: 18),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: uiStyle == AppUiStyle.gekiga
-          ? GekigaRectBox(child: content)
-          : DecoratedBox(
-              decoration: popupCardDecoration(
-                context,
-                brightness,
-                uiStyle,
-                radius: 12,
-              ),
-              child: content,
-            ),
     );
   }
 }

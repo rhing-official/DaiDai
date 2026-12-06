@@ -43,13 +43,26 @@ bool yokochoTabAvailable(Size size) {
       defaultTargetPlatform == TargetPlatform.iOS;
 }
 
+/// アプリが横丁のURLへ付ける、絞り込みではないクエリのキー（2026-12-06）。`embed`・`platform`・
+/// `theme`・`bg`・`accent`はアプリが最初のURLへ付け、`kind`はぺったん・意匠の切り替え。
+/// アプリが新しいキーをURLへ足す時は、ここにも足す（足し忘れると、トップと判定されず、横スワイプが
+/// 働かなくなる。`bg`・`accent`を足した時に漏れて、実際に動かなくなった）。差し込みのJS
+/// （`yokocho_webview_tab.dart`）も、この集合を使う。
+const kYokochoAppQueryKeys = {
+  'embed',
+  'platform',
+  'theme',
+  'bg',
+  'accent',
+  'kind',
+};
+
 /// 横丁のトップの一覧か（2026-11-29）。道筋が横丁のトップと一致し、検索語などの絞り込みが
-/// 無い時だけ真。アプリが付ける`embed`・`platform`・`theme`と、ぺったん・意匠の切り替え`kind`は、絞り込みに数えない。
+/// 無い時だけ真。[kYokochoAppQueryKeys]のキーは、絞り込みに数えない。
 /// 横丁のタブの横スワイプは、ここが真の時だけタブの移動になり、それ以外は戻る・進む。
 /// 差し込みのJS（`yokocho_webview_tab.dart`）の判定と、同じ内容にする。
 bool isYokochoTopUri(Uri uri) {
   final path = uri.path.replaceAll(RegExp(r'/+$'), '');
   if (path != Uri.parse(kYokochoUrl).path) return false;
-  const appParams = {'embed', 'platform', 'theme', 'kind'};
-  return uri.queryParameters.keys.every(appParams.contains);
+  return uri.queryParameters.keys.every(kYokochoAppQueryKeys.contains);
 }

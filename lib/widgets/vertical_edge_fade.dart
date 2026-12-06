@@ -81,3 +81,56 @@ class VerticalEdgeFade extends StatelessWidget {
     );
   }
 }
+
+/// [child]の左端と右端を、透明へ滲ませる（2026-12-06）。[VerticalEdgeFade]の横版で、横スクロールの
+/// 領域（寄合タブバーなど）の端が、くっきり切り取られて見えないようにする。背景色は重ねず、
+/// アルファだけを落とす。[enabled]がfalseの間は全て不透明で、`ShaderMask`は常に挟む。
+class HorizontalEdgeFade extends StatelessWidget {
+  const HorizontalEdgeFade({
+    required this.child,
+    this.left = defaultFade,
+    this.right = defaultFade,
+    this.enabled = true,
+    super.key,
+  });
+
+  final Widget child;
+
+  /// 左端・右端の、透明から不透明になるまでの長さ。
+  final double left;
+  final double right;
+  final bool enabled;
+
+  /// 横は、タブバーなど高さの低い領域に使うので、縦より短い。
+  static const double defaultFade = 16;
+
+  @override
+  Widget build(BuildContext context) {
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (rect) {
+        if (!enabled) {
+          return ui.Gradient.linear(
+            Offset.zero,
+            Offset(math.max(rect.width, 1), 0),
+            const [Color(0xFFFFFFFF), Color(0xFFFFFFFF)],
+          );
+        }
+        // 境目の計算は、縦と同じ（幅を高さの代わりに渡す）。
+        final (a, b) = VerticalEdgeFade.fadeFractions(rect.width, left, right);
+        return ui.Gradient.linear(
+          Offset(rect.left, 0),
+          Offset(rect.right, 0),
+          const [
+            Color(0x00FFFFFF),
+            Color(0xFFFFFFFF),
+            Color(0xFFFFFFFF),
+            Color(0x00FFFFFF),
+          ],
+          [0.0, a, b, 1.0],
+        );
+      },
+      child: child,
+    );
+  }
+}

@@ -1601,6 +1601,10 @@ final Strings _stringsFr = Strings._(
   urgentCallConfirmBody:
       'L’appel sonnera même si l’appareil de l’autre personne est en mode Ne pas déranger. Cela ne fonctionne que si elle l’a autorisé dans les réglages de son appareil. À utiliser uniquement en cas d’urgence.',
   urgentCallConfirmAction: 'Appeler en urgence',
+  switchCallConfirmTitle: 'Passer à un autre appel ?',
+  switchCallConfirmBody:
+      'Votre appel en cours sera terminé pour rejoindre celui-ci. Vous ne pouvez participer qu\'à un seul appel à la fois.',
+  switchCallConfirmAction: 'Changer',
   settingsUrgentCallTitle:
       'Faire sonner les appels urgents en mode Ne pas déranger',
   settingsUrgentCallDescription:

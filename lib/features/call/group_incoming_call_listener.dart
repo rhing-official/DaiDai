@@ -21,6 +21,7 @@ import '../../models/profile_card.dart' show ImageFocal;
 import '../../widgets/focal_circle_avatar.dart';
 import '../../widgets/nav_chip.dart';
 import 'active_call_session.dart';
+import 'urgent_call.dart';
 import 'call_banner_card.dart';
 import 'call_log.dart';
 import 'call_ring_timeout.dart';
@@ -236,6 +237,25 @@ class _GroupIncomingCallListenerState
 
   Future<void> _joinCall(GroupCall call) async {
     callLog('group join: start ${call.groupCallId} mounted=$mounted');
+    // 同時に入れる通話は1つだけ（2026-12-06）。別の通話に入っている時は、黙って切らず、
+    // 切り替える確認を出す。やめた時は、バナーを残す。
+    final ongoing = ref.read(activeCallSessionProvider);
+    if (ongoing != null &&
+        !ongoing.hasEnded &&
+        !(ongoing is GroupCallSession &&
+            ongoing.groupCallId == call.groupCallId)) {
+      final navContext = ref
+          .read(goRouterProvider)
+          .routerDelegate
+          .navigatorKey
+          .currentContext;
+      if (navContext == null ||
+          !await confirmSwitchCall(navContext, ref.read(appStringsProvider))) {
+        return;
+      }
+      await ongoing.endCall();
+      if (!mounted) return;
+    }
     // 参加（応答）したら着信音を止める（2026-10-13、以前は3回鳴り終わるまで
     // 鳴り続けていた）。
     ref.read(groupCallBannersProvider.notifier).remove(call.groupCallId);

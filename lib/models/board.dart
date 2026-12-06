@@ -16,28 +16,6 @@ class BoardColumn {
       BoardColumn(id: id, name: name ?? this.name);
 }
 
-/// 看板の面の上の、箱の左上の位置（論理px）。
-class BoardPoint {
-  const BoardPoint(this.x, this.y);
-
-  final double x;
-  final double y;
-
-  factory BoardPoint.fromJson(Map<String, dynamic> json) => BoardPoint(
-    (json['x'] as num?)?.toDouble() ?? 0,
-    (json['y'] as num?)?.toDouble() ?? 0,
-  );
-
-  Map<String, dynamic> toJson() => {'x': x, 'y': y};
-
-  @override
-  bool operator ==(Object other) =>
-      other is BoardPoint && other.x == x && other.y == y;
-
-  @override
-  int get hashCode => Object.hash(x, y);
-}
-
 /// 談論（プロジェクトボード）または内談論（鍵付き、2026-12-02追加）。
 /// 広場は`groups/{id}/boards/{boardId}`、一対は`directMessages/{id}/boards/{boardId}`に置く。
 class Board {
@@ -50,7 +28,6 @@ class Board {
     required this.columns,
     required this.createdBy,
     this.createdAt,
-    this.positions = const {},
   });
 
   final String boardId;
@@ -72,10 +49,6 @@ class Board {
   final String createdBy;
   final Timestamp? createdAt;
 
-  /// 看板の面での、箱（列）の位置。列のid→位置。無い列は、今までの横一列の並びに置く
-  /// （`lib/utils/board_layout.dart`）。談論のメンバーなら誰でも動かせる（2026-12-02）。
-  final Map<String, BoardPoint> positions;
-
   factory Board.fromJson(String boardId, Map<String, dynamic> json) {
     final columnsJson = json['columns'];
     return Board(
@@ -92,19 +65,7 @@ class Board {
           : const [],
       createdBy: json['createdBy'] as String? ?? '',
       createdAt: json['createdAt'] as Timestamp?,
-      positions: _positionsFrom(json['positions']),
     );
-  }
-
-  static Map<String, BoardPoint> _positionsFrom(Object? raw) {
-    if (raw is! Map) return const {};
-    return {
-      for (final e in raw.entries)
-        if (e.value is Map)
-          e.key as String: BoardPoint.fromJson(
-            Map<String, dynamic>.from(e.value as Map),
-          ),
-    };
   }
 
   Map<String, dynamic> toJson() => {
@@ -115,8 +76,6 @@ class Board {
     'columns': [for (final c in columns) c.toJson()],
     'createdBy': createdBy,
     'createdAt': createdAt ?? FieldValue.serverTimestamp(),
-    if (positions.isNotEmpty)
-      'positions': {for (final e in positions.entries) e.key: e.value.toJson()},
   };
 }
 

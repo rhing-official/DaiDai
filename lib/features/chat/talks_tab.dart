@@ -25,6 +25,7 @@ import '../../theme/chalk/chalk_paint.dart';
 import '../../theme/chalk/chalk_theme.dart';
 import '../../theme/kinari/kinari_theme.dart';
 import '../../widgets/nav_chip_halo.dart';
+import '../../widgets/vertical_edge_fade.dart';
 import '../../widgets/kinari_surface.dart';
 import 'talks_header_metrics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -3108,12 +3109,14 @@ class _TalksTabState extends ConsumerState<TalksTab>
         ]);
       }
       // 一対・広場を切り替えても、それぞれのスクロール位置を覚える（2026-11-14）。
-      return ListView(
-        key: PageStorageKey<String>('talksIconRailList-${category.name}'),
-        // 上下端で跳ね返らないようにする（2026-11-23追加）。
-        physics: const ClampingScrollPhysics(),
-        padding: EdgeInsets.zero,
-        children: tiles,
+      return _edgeFade(
+        ListView(
+          key: PageStorageKey<String>('talksIconRailList-${category.name}'),
+          // 上下端で跳ね返らないようにする（2026-11-23追加）。
+          physics: const ClampingScrollPhysics(),
+          padding: EdgeInsets.zero,
+          children: tiles,
+        ),
       );
     }
 
@@ -3423,20 +3426,22 @@ class _TalksTabState extends ConsumerState<TalksTab>
             onTap: () => _openDirectMessage(dm),
           ),
       ];
-      return SingleChildScrollView(
-        key: const PageStorageKey<String>('talksDmListGekiga'),
-        // 上下端で跳ね返らないようにする（2026-11-23追加）。
-        physics: const ClampingScrollPhysics(),
-        // ヘッダー（一対/広場切り替えタブの行）と同じ左右の余白
-        // （`EdgeInsets.fromLTRB(16, 12, 16, 0)`）に揃える（2026-08-04
-        // 修正。以前は左右の余白が無く、一覧の箱がサイドバーの左端に
-        // ぴったり付いてしまい、ヘッダーのタブより左に飛び出して見える
-        // 不具合があった）。
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: GekigaJointedTileList(
-          seeds: seeds,
-          selectedFlags: selectedFlags,
-          children: children,
+      return _edgeFade(
+        SingleChildScrollView(
+          key: const PageStorageKey<String>('talksDmListGekiga'),
+          // 上下端で跳ね返らないようにする（2026-11-23追加）。
+          physics: const ClampingScrollPhysics(),
+          // ヘッダー（一対/広場切り替えタブの行）と同じ左右の余白
+          // （`EdgeInsets.fromLTRB(16, 12, 16, 0)`）に揃える（2026-08-04
+          // 修正。以前は左右の余白が無く、一覧の箱がサイドバーの左端に
+          // ぴったり付いてしまい、ヘッダーのタブより左に飛び出して見える
+          // 不具合があった）。
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: GekigaJointedTileList(
+            seeds: seeds,
+            selectedFlags: selectedFlags,
+            children: children,
+          ),
         ),
       );
     }
@@ -3449,35 +3454,37 @@ class _TalksTabState extends ConsumerState<TalksTab>
     );
     final dmList = RingListBlock(
       fitContent: true,
-      child: ListView(
-        shrinkWrap: ringFit,
-        key: const PageStorageKey<String>('talksDmList'),
-        // 上下端で跳ね返らないようにする（2026-11-23追加）。
-        physics: const ClampingScrollPhysics(),
-        // 選択中タイルの塗り潰し（selectedTileColor）がカラム間の
-        // VerticalDividerに接して重なって見えないよう左右に余白を持たせる
-        // （2026-08-12追加、settings_tab.dart/profile_tab.dartの一覧と
-        // 同じ手法）。
-        padding: ringListPadding(ringFit),
-        children: [
-          for (final request in incomingRequests)
-            _pendingRequestTile(request, compact: false),
-          for (final request in outgoingRequests)
-            _pendingRequestTile(request, compact: false),
-          for (final (i, dm) in sortedDms.indexed)
-            LiquidRowIndex(
-              index: dmPending + i,
-              child: DirectMessageTile(
-                currentUser: widget.currentUser,
-                dm: dm,
-                pinned: prefsById[dm.dmId]?.pinned ?? false,
-                muted: prefsById[dm.dmId]?.notificationsMuted ?? false,
-                unreadCount: prefsById[dm.dmId]?.unreadCount ?? 0,
-                selected: _isSplit && _selectedDm?.dmId == dm.dmId,
-                onTap: () => _openDirectMessage(dm),
+      child: _edgeFade(
+        ListView(
+          shrinkWrap: ringFit,
+          key: const PageStorageKey<String>('talksDmList'),
+          // 上下端で跳ね返らないようにする（2026-11-23追加）。
+          physics: const ClampingScrollPhysics(),
+          // 選択中タイルの塗り潰し（selectedTileColor）がカラム間の
+          // VerticalDividerに接して重なって見えないよう左右に余白を持たせる
+          // （2026-08-12追加、settings_tab.dart/profile_tab.dartの一覧と
+          // 同じ手法）。
+          padding: ringListPadding(ringFit),
+          children: [
+            for (final request in incomingRequests)
+              _pendingRequestTile(request, compact: false),
+            for (final request in outgoingRequests)
+              _pendingRequestTile(request, compact: false),
+            for (final (i, dm) in sortedDms.indexed)
+              LiquidRowIndex(
+                index: dmPending + i,
+                child: DirectMessageTile(
+                  currentUser: widget.currentUser,
+                  dm: dm,
+                  pinned: prefsById[dm.dmId]?.pinned ?? false,
+                  muted: prefsById[dm.dmId]?.notificationsMuted ?? false,
+                  unreadCount: prefsById[dm.dmId]?.unreadCount ?? 0,
+                  selected: _isSplit && _selectedDm?.dmId == dm.dmId,
+                  onTap: () => _openDirectMessage(dm),
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
     // 囲みでない時は、選択色を、並びの動き（液体・描き・滑り）で移す（2026-11-27）。
@@ -3550,20 +3557,22 @@ class _TalksTabState extends ConsumerState<TalksTab>
             onTap: () => _openGroup(group),
           ),
       ];
-      return SingleChildScrollView(
-        key: const PageStorageKey<String>('talksGroupListGekiga'),
-        // 上下端で跳ね返らないようにする（2026-11-23追加）。
-        physics: const ClampingScrollPhysics(),
-        // ヘッダー（一対/広場切り替えタブの行）と同じ左右の余白
-        // （`EdgeInsets.fromLTRB(16, 12, 16, 0)`）に揃える（2026-08-04
-        // 修正。以前は左右の余白が無く、一覧の箱がサイドバーの左端に
-        // ぴったり付いてしまい、ヘッダーのタブより左に飛び出して見える
-        // 不具合があった）。
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: GekigaJointedTileList(
-          seeds: seeds,
-          selectedFlags: selectedFlags,
-          children: children,
+      return _edgeFade(
+        SingleChildScrollView(
+          key: const PageStorageKey<String>('talksGroupListGekiga'),
+          // 上下端で跳ね返らないようにする（2026-11-23追加）。
+          physics: const ClampingScrollPhysics(),
+          // ヘッダー（一対/広場切り替えタブの行）と同じ左右の余白
+          // （`EdgeInsets.fromLTRB(16, 12, 16, 0)`）に揃える（2026-08-04
+          // 修正。以前は左右の余白が無く、一覧の箱がサイドバーの左端に
+          // ぴったり付いてしまい、ヘッダーのタブより左に飛び出して見える
+          // 不具合があった）。
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: GekigaJointedTileList(
+            seeds: seeds,
+            selectedFlags: selectedFlags,
+            children: children,
+          ),
         ),
       );
     }
@@ -3576,37 +3585,40 @@ class _TalksTabState extends ConsumerState<TalksTab>
     );
     final groupList = RingListBlock(
       fitContent: true,
-      child: ListView(
-        shrinkWrap: ringFit,
-        key: const PageStorageKey<String>('talksGroupList'),
-        // 上下端で跳ね返らないようにする（2026-11-23追加）。
-        physics: const ClampingScrollPhysics(),
-        // 選択中タイルの塗り潰し（selectedTileColor）がカラム間の
-        // VerticalDividerに接して重なって見えないよう左右に余白を持たせる
-        // （2026-08-12追加、settings_tab.dart/profile_tab.dartの一覧と
-        // 同じ手法）。
-        padding: ringListPadding(ringFit),
-        children: [
-          for (final request in pendingRequests)
-            _PendingGroupJoinRequestTile(
-              request: request,
-              isSplit: _isSplit,
-              onSelectPending: _selectPendingScreen,
-            ),
-          for (final (i, group) in sortedGroups.indexed)
-            LiquidRowIndex(
-              index: groupPending + i,
-              child: GroupTile(
-                currentUserId: widget.currentUser.userId,
-                group: group,
-                pinned: prefsById[group.groupId]?.pinned ?? false,
-                muted: prefsById[group.groupId]?.notificationsMuted ?? false,
-                unreadCount: prefsById[group.groupId]?.unreadCount ?? 0,
-                selected: _isSplit && _selectedGroup?.groupId == group.groupId,
-                onTap: () => _openGroup(group),
+      child: _edgeFade(
+        ListView(
+          shrinkWrap: ringFit,
+          key: const PageStorageKey<String>('talksGroupList'),
+          // 上下端で跳ね返らないようにする（2026-11-23追加）。
+          physics: const ClampingScrollPhysics(),
+          // 選択中タイルの塗り潰し（selectedTileColor）がカラム間の
+          // VerticalDividerに接して重なって見えないよう左右に余白を持たせる
+          // （2026-08-12追加、settings_tab.dart/profile_tab.dartの一覧と
+          // 同じ手法）。
+          padding: ringListPadding(ringFit),
+          children: [
+            for (final request in pendingRequests)
+              _PendingGroupJoinRequestTile(
+                request: request,
+                isSplit: _isSplit,
+                onSelectPending: _selectPendingScreen,
               ),
-            ),
-        ],
+            for (final (i, group) in sortedGroups.indexed)
+              LiquidRowIndex(
+                index: groupPending + i,
+                child: GroupTile(
+                  currentUserId: widget.currentUser.userId,
+                  group: group,
+                  pinned: prefsById[group.groupId]?.pinned ?? false,
+                  muted: prefsById[group.groupId]?.notificationsMuted ?? false,
+                  unreadCount: prefsById[group.groupId]?.unreadCount ?? 0,
+                  selected:
+                      _isSplit && _selectedGroup?.groupId == group.groupId,
+                  onTap: () => _openGroup(group),
+                ),
+              ),
+          ],
+        ),
       ),
     );
     // 囲みでない時は、選択色を、並びの動き（液体・描き・滑り）で移す（2026-11-27）。
@@ -3621,6 +3633,10 @@ class _TalksTabState extends ConsumerState<TalksTab>
             child: groupList,
           );
   }
+
+  /// 一覧の上下端を、背景の層が見える面だけ、透明へ滲ませる（2026-12-06、`VerticalEdgeFade`）。
+  Widget _edgeFade(Widget child) =>
+      VerticalEdgeFade(enabled: backdropLayered(context), child: child);
 
   /// 一対/広場切り替えタブの真下に置く検索欄（2026-08-30追加）。
   /// 語らい一覧の並べ替え順を選ぶボタン（検索欄の右隣、2026-09-02追加）。
@@ -7075,10 +7091,14 @@ class _DmDetailWithRoomsState extends ConsumerState<_DmDetailWithRooms> {
     String? roomId,
     bool urgent = false,
   }) async {
-    // 通話中の再発信で二重通話にならないよう、進行中の通話があればその画面を開き直す
-    // （2026-11-13）。
+    // 通話は寄合ごとに別々で、同時に入れるのは1つだけ（2026-12-06）。同じ寄合の通話中なら
+    // 進行中の通話画面を開き直し、別の通話中なら切り替える確認を出す（黙って切らない）。
     final ongoing = ref.read(activeCallSessionProvider);
-    if (ongoing != null && !ongoing.hasEnded) {
+    final hasOngoing = ongoing != null && !ongoing.hasEnded;
+    if (hasOngoing &&
+        ongoing is OneToOneCallSession &&
+        ongoing.call.dmId == dm.dmId &&
+        ongoing.call.roomId == roomId) {
       reopenActiveCall(ref.read, ongoing);
       return;
     }
@@ -7087,6 +7107,12 @@ class _DmDetailWithRoomsState extends ConsumerState<_DmDetailWithRooms> {
         !await confirmUrgentCall(context, ref.read(appStringsProvider)))
       return;
     if (!mounted) return;
+    if (hasOngoing) {
+      if (!await confirmSwitchCall(context, ref.read(appStringsProvider)))
+        return;
+      await ongoing.endCall();
+      if (!mounted) return;
+    }
     final callRepository = ref.read(callRepositoryProvider);
     final currentUser = widget.currentUser;
     final other = AppUser(

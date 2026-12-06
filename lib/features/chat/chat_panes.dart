@@ -25,6 +25,7 @@ import '../../models/conversation_prefs.dart';
 import '../../models/direct_message.dart';
 import '../../models/dm_room.dart';
 import '../../models/group.dart';
+import '../../models/group_call.dart' show groupCallScopeId;
 import '../../models/group_role.dart';
 import '../../models/message.dart';
 import '../../utils/attachment_upload.dart';
@@ -2486,12 +2487,31 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
     required bool isVideo,
     bool urgent = false,
   }) async {
-    // 通話中（ミニ表示を含む）に通話ボタンを押したら、新しい通話は始めず、ミニ表示を
-    // タップした時と同じく進行中の通話画面を開き直す（一対の`startCall`と同じ挙動）。
+    // 通話は寄合ごとに別々で、同時に入れるのは1つだけ（2026-12-06）。この寄合の通話に既に
+    // 入っているなら、新しい通話は始めず、ミニ表示をタップした時と同じく通話画面を開き直す。
+    // 別の通話に入っているなら、切り替える確認を出す（黙って切らない）。
     final ongoing = ref.read(activeCallSessionProvider);
-    if (ongoing != null && !ongoing.hasEnded) {
+    final thisRoomCall = ref
+        .read(
+          activeGroupCallProvider(
+            groupCallScopeId(widget.group.groupId, _currentRoomId),
+          ),
+        )
+        .value;
+    final hasOngoing = ongoing != null && !ongoing.hasEnded;
+    if (hasOngoing &&
+        ongoing is GroupCallSession &&
+        thisRoomCall != null &&
+        ongoing.groupCallId == thisRoomCall.groupCallId) {
       reopenActiveCall(ref.read, ongoing);
       return;
+    }
+    if (hasOngoing) {
+      if (!await confirmSwitchCall(context, ref.read(appStringsProvider))) {
+        return;
+      }
+      await ongoing.endCall();
+      if (!context.mounted) return;
     }
     // 緊急の発信（長押し）は、初めて使う時に確認する（2026-11-25）。
     if (urgent &&
@@ -2509,12 +2529,19 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
     // 参加者がバラバラの通話に分かれてしまう不具合があった。
     // getOrCreateActiveGroupCallはFirestoreのトランザクションで
     // 「無ければ作る」を原子的に行うため、この競合が起きない。
+    // 通話に入れるのは、その寄合のメンバーだけ（2026-12-06）。
+    final rooms = await ref
+        .read(groupRepositoryProvider)
+        .watchRooms(groupId: group.groupId, userId: currentUser.userId)
+        .first;
+    final room = rooms.firstWhereOrNull((r) => r.roomId == _currentRoomId);
     final call = await groupCallRepository.getOrCreateActiveGroupCall(
       group: group,
       initiator: currentUser,
       isVideo: isVideo,
       roomId: _currentRoomId,
       urgent: urgent,
+      memberIds: room?.memberIds,
     );
 
     final participants = await groupCallRepository
@@ -2854,7 +2881,7 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
                 : null,
           );
     final activeGroupCall = ref
-        .watch(activeGroupCallProvider(group.groupId))
+        .watch(activeGroupCallProvider(groupCallScopeId(group.groupId, roomId)))
         .value;
     final sortedMemberIds = ([...group.memberIds]..sort()).join(',');
     final chatScreenCore = ChatScreen(
@@ -2890,6 +2917,7 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
         children: [
           GroupCallJoinBanner(
             groupId: group.groupId,
+            roomId: roomId,
             onJoin: (isVideo) => _handleCallPressed(context, isVideo: isVideo),
           ),
           JoinRequestBanner(group: group, currentUser: currentUser),

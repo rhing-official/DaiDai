@@ -19,12 +19,20 @@ void main() {
     expect(yokochoBackgroundColor(theme), const Color(0xFF223322));
   });
 
-  // 粒子は、横丁の部品の背面（WebViewの背面のFlutterの層）に描く。ページの背景が不透明だと、粒子が
-  // 隠れて見えない。この不具合は再発した（2026-12-06）ので、規則を外したらテストが落ちるようにする。
-  test('横丁へ差し込むCSSは、ページの背景を透明にする（背面の粒子を見せる為）', () {
-    final css = yokochoTransparentPageCssForTest();
-    expect(css, contains('html,body{'));
-    expect(css, contains('background:transparent!important'));
+  // 粒子は、iOS・Androidとも、ページの中に描く（2026-12-06）。Androidで、WebViewの背面のFlutterの層に
+  // 描く作りは、実機で透明が効かず、見えなかった。
+  test('粒子は、iOS・Androidとも、ページの中に描く', () {
+    expect(yokochoDrawsParticlesInPage(TargetPlatform.iOS), isTrue);
+    expect(yokochoDrawsParticlesInPage(TargetPlatform.android), isTrue);
+    expect(yokochoDrawsParticlesInPage(TargetPlatform.linux), isFalse);
+  });
+
+  test('粒子のJSは、bodyが無い読み込みの始めは、DOMContentLoadedまで待って始める', () {
+    final js = yokochoParticlesJsForTest();
+    expect(js, contains('DOMContentLoaded'));
+    expect(js, contains('if(document.body)start();'));
+    // 何度差し込んでも、動かすのは1組だけ。
+    expect(js, contains('window.__daidaiPRun'));
   });
 
   test('アクセントカラーは、透明度を捨てたRRGGBBで、横丁へ渡す', () {

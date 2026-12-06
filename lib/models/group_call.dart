@@ -5,6 +5,22 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 /// 絞っている（2026-07-24、ユーザー確認の上で決定。SFU導入は将来検討）。
 const kMaxGroupCallParticipants = 5;
 
+/// 広場の通話の範囲を表すid（2026-12-06）。通話は寄合ごとに別々に同時進行できる為、
+/// `groupActiveCallPointers`のドキュメントidと、通話中の状態の購読キーに使う。
+/// 寄合が無い通話（古いデータ）は、広場のidそのもの。
+/// firestore.rulesが`split('__')[0]`で広場idを取り出す為、区切りは変えない。
+String groupCallScopeId(String groupId, String? roomId) =>
+    (roomId == null || roomId.isEmpty) ? groupId : '${groupId}__$roomId';
+
+/// [groupCallScopeId]の逆。広場idを取り出す。
+String groupIdOfCallScope(String scopeId) => scopeId.split('__').first;
+
+/// [groupCallScopeId]の逆。寄合idを取り出す。無ければnull。
+String? roomIdOfCallScope(String scopeId) {
+  final index = scopeId.indexOf('__');
+  return index < 0 ? null : scopeId.substring(index + 2);
+}
+
 /// グループ通話の状態。1対1の`CallStatus`と異なり、着信（ringing）の概念を
 /// 持たない。「進行中の通話に途中から参加する」プル型モデルの為。
 enum GroupCallStatus {

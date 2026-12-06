@@ -2364,18 +2364,22 @@ service cloud.firestore {
       }
     }
 
-    // groupActiveCallPointers/{groupId}: 広場ごとに1件だけ存在する、
-    // 「現在アクティブな通話id」を指す軽量なポインタ（2026-07-26追加）。
+    // groupActiveCallPointers/{scopeId}: 広場の寄合ごとに1件だけ存在する、
+    // 「現在アクティブな通話id」を指す軽量なポインタ（2026-07-26追加、2026-12-06に
+    // 広場ごとから寄合ごとへ変更）。ドキュメントidは「広場id__寄合id」で、寄合の無い
+    // 古い通話は広場idそのもの。広場idはFirestoreの自動idで「__」を含まないため、
+    // split('__')[0]で取り出せる。
     // 複数のメンバーがほぼ同時に通話開始ボタンを押しても全員が同じ通話に
     // 入れるよう、GroupCallRepository.getOrCreateActiveGroupCallが
     // Firestoreのトランザクションでこのドキュメントを読み書きして
     // 「無ければ作る」を原子的に行うために使う
     // （lib/repositories/group_call_repository.dart参照）。
     // 中身はactiveCallId（文字列またはnull）のみで機微な情報を含まない。
-    match /groupActiveCallPointers/{groupId} {
+    // 通話そのもの（groupCalls）はmemberIds（その寄合のメンバー）で守られる。
+    match /groupActiveCallPointers/{scopeId} {
       allow read, create, update: if request.auth != null
         && request.auth.uid in
-          get(/databases/$(database)/documents/groups/$(groupId)).data.memberIds;
+          get(/databases/$(database)/documents/groups/$(scopeId.split('__')[0])).data.memberIds;
       allow delete: if false;
     }
 

@@ -21,6 +21,38 @@ Future<int> _alphaAt(WidgetTester tester, GlobalKey key, int y) async {
   return data.getUint8((y * image.width + x) * 4 + 3);
 }
 
+Future<int> _alphaAtX(WidgetTester tester, GlobalKey key, int x) async {
+  final boundary =
+      key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+  late ui.Image image;
+  await tester.runAsync(() async {
+    image = await boundary.toImage();
+  });
+  late ByteData data;
+  await tester.runAsync(() async {
+    data = (await image.toByteData())!;
+  });
+  final y = image.height ~/ 2;
+  return data.getUint8((y * image.width + x) * 4 + 3);
+}
+
+Widget _horizontalApp(GlobalKey key, {required bool enabled}) => Directionality(
+  textDirection: TextDirection.ltr,
+  child: Center(
+    child: RepaintBoundary(
+      key: key,
+      child: SizedBox(
+        width: 200,
+        height: 100,
+        child: HorizontalEdgeFade(
+          enabled: enabled,
+          child: const ColoredBox(color: Color(0xFFFF0000)),
+        ),
+      ),
+    ),
+  ),
+);
+
 Widget _app(GlobalKey key, {required bool enabled, double height = 200}) =>
     Directionality(
       textDirection: TextDirection.ltr,
@@ -56,6 +88,22 @@ void main() {
     await tester.pumpWidget(_app(key, enabled: false));
     expect(await _alphaAt(tester, key, 0), 255);
     expect(await _alphaAt(tester, key, 199), 255);
+  });
+
+  testWidgets('横の滲み: 左端・右端が薄く、中央は不透明', (tester) async {
+    final key = GlobalKey();
+    await tester.pumpWidget(_horizontalApp(key, enabled: true));
+    expect(await _alphaAtX(tester, key, 0), lessThan(20));
+    expect(await _alphaAtX(tester, key, 199), lessThan(20));
+    expect(await _alphaAtX(tester, key, 100), 255);
+    expect(await _alphaAtX(tester, key, 8), inInclusiveRange(60, 200));
+  });
+
+  testWidgets('横の滲み: enabled: false なら、端まで不透明', (tester) async {
+    final key = GlobalKey();
+    await tester.pumpWidget(_horizontalApp(key, enabled: false));
+    expect(await _alphaAtX(tester, key, 0), 255);
+    expect(await _alphaAtX(tester, key, 199), 255);
   });
 
   test('高さが短くても、境目は重ならず単調に増える', () {

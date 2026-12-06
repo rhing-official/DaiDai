@@ -6,7 +6,7 @@ import '../../l10n/strings.dart';
 import '../../models/app_ui_style.dart';
 import '../../providers/app_ui_style_provider.dart';
 import '../../providers/group_call_banner_dismissals.dart';
-import '../../models/group_call.dart' show liveParticipants;
+import '../../models/group_call.dart' show groupCallScopeId, liveParticipants;
 import '../../providers/group_call_providers.dart';
 import '../../theme/gekiga/gekiga_colors.dart';
 import '../../widgets/chalk_banner.dart';
@@ -24,18 +24,24 @@ import '../call/call_participants_strip.dart';
 class GroupCallJoinBanner extends ConsumerWidget {
   const GroupCallJoinBanner({
     required this.groupId,
+    required this.roomId,
     required this.onJoin,
     super.key,
   });
 
   final String groupId;
 
+  /// 今開いている寄合。通話は寄合ごとに別々で、この寄合の通話だけを出す（2026-12-06）。
+  final String roomId;
+
   /// タップで通話に参加する（通話の種別は進行中の通話のものを使う）。
   final void Function(bool isVideo) onJoin;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final call = ref.watch(activeGroupCallProvider(groupId)).value;
+    final call = ref
+        .watch(activeGroupCallProvider(groupCallScopeId(groupId, roomId)))
+        .value;
     final session = ref.watch(activeCallSessionProvider);
     final joinedId = session is GroupCallSession ? session.groupCallId : null;
     ref.watch(callPresenceTickProvider);
@@ -53,7 +59,10 @@ class GroupCallJoinBanner extends ConsumerWidget {
     if (!show || call == null) return const SizedBox.shrink();
 
     final participants =
-        ref.watch(conversationCallProvider(groupId))?.users ?? const [];
+        ref
+            .watch(roomCallProvider((conversationId: groupId, roomId: roomId)))
+            ?.users ??
+        const [];
     final strings = ref.watch(appStringsProvider);
     final colorScheme = Theme.of(context).colorScheme;
     final uiStyle = ref.watch(appUiStyleProvider);

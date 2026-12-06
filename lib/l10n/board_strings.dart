@@ -14,7 +14,6 @@ class BoardStrings {
     required this.privateSwitch,
     required this.privateHint,
     required this.nameRequired,
-    required this.backToBoard,
     required this.privateRoomSwitch,
     required this.noticeReadOnly,
     required this.noticeFailed,
@@ -55,9 +54,6 @@ class BoardStrings {
   /// 名前が空のまま「作る」を押した時に、入力欄の下へ出す案内。
   final String nameRequired;
 
-  /// カードを開いている時の、左のパネルの「看板へ戻る」。
-  final String backToBoard;
-
   /// 内寄合にするスイッチ（2026-12-02）。
   final String privateRoomSwitch;
 
@@ -92,7 +88,7 @@ class BoardStrings {
   final String noCards;
   final String back;
 
-  /// 新しい談論に最初から付ける看板の名前（左から）。
+  /// 新しい談論に最初から付ける状態の名前（左から）。
   final List<String> defaultColumns;
   final String columnLabel;
   final String editBoard;
@@ -106,7 +102,6 @@ class BoardStrings {
     privateSwitch: '内談論にする',
     privateHint: '選んだ人だけが見られます',
     nameRequired: '名前を入力してください',
-    backToBoard: '看板へ戻る',
     privateRoomSwitch: '内寄合にする',
     noticeReadOnly: 'このお触れは、投稿できる人が限られています',
     noticeFailed: '操作に失敗しました。権限や通信を確かめて、もう一度お試しください',
@@ -124,18 +119,18 @@ class BoardStrings {
     deleteBoardConfirm: _jaDeleteBoard,
     deleteCardConfirm: 'この話題と返信を削除しますか？',
     deleteColumnConfirm: _jaDeleteColumn,
-    addColumn: '看板を足す',
-    columnNameHint: '看板の名前',
+    addColumn: '状態を足す',
+    columnNameHint: '状態の名前',
     addCard: '話題を足す',
     cardTitleHint: '話題の題名',
     repliesCount: _jaReplies,
     noCards: '話題が有りません',
     back: '戻る',
     defaultColumns: ['未着手', '進行中', '完了'],
-    columnLabel: '看板',
+    columnLabel: '状態',
     editBoard: '設定',
     replyLabel: '返信',
-    lastColumnCannotDelete: '最後の看板は削除できません',
+    lastColumnCannotDelete: '最後の状態は削除できません',
   );
 
   static const english = BoardStrings(
@@ -145,7 +140,6 @@ class BoardStrings {
     privateSwitch: 'Make it a Private Project Board',
     privateHint: 'Only the people you choose can see it',
     nameRequired: 'Please enter a name',
-    backToBoard: 'Back to board',
     privateRoomSwitch: 'Make it a Private Room',
     noticeReadOnly: 'Only people with permission can post in this Notice Room',
     noticeFailed:
@@ -164,18 +158,18 @@ class BoardStrings {
     deleteBoardConfirm: _enDeleteBoard,
     deleteCardConfirm: 'Delete this topic and its replies?',
     deleteColumnConfirm: _enDeleteColumn,
-    addColumn: 'Add a kanban',
-    columnNameHint: 'Kanban name',
+    addColumn: 'Add a status',
+    columnNameHint: 'Status name',
     addCard: 'Add a topic',
     cardTitleHint: 'Topic title',
     repliesCount: _enReplies,
     noCards: 'No topics',
     back: 'Back',
     defaultColumns: ['To do', 'In progress', 'Done'],
-    columnLabel: 'Kanban',
+    columnLabel: 'Status',
     editBoard: 'Settings',
     replyLabel: 'Replies',
-    lastColumnCannotDelete: 'The last kanban cannot be deleted',
+    lastColumnCannotDelete: 'The last status cannot be deleted',
   );
 
   static const french = BoardStrings(
@@ -185,7 +179,6 @@ class BoardStrings {
     privateSwitch: 'En faire un tableau de projet privé',
     privateHint: 'Seules les personnes choisies peuvent le voir',
     nameRequired: 'Veuillez saisir un nom',
-    backToBoard: 'Retour au tableau',
     privateRoomSwitch: 'En faire un salon privé',
     noticeReadOnly:
         'Seules les personnes autorisées peuvent publier dans ce salon d’avis',
@@ -205,18 +198,18 @@ class BoardStrings {
     deleteBoardConfirm: _frDeleteBoard,
     deleteCardConfirm: 'Supprimer ce sujet et ses réponses ?',
     deleteColumnConfirm: _frDeleteColumn,
-    addColumn: 'Ajouter un kanban',
-    columnNameHint: 'Nom du kanban',
+    addColumn: 'Ajouter un statut',
+    columnNameHint: 'Nom du statut',
     addCard: 'Ajouter un sujet',
     cardTitleHint: 'Titre du sujet',
     repliesCount: _frReplies,
     noCards: 'Aucun sujet',
     back: 'Retour',
     defaultColumns: ['À faire', 'En cours', 'Terminé'],
-    columnLabel: 'Kanban',
+    columnLabel: 'Statut',
     editBoard: 'Réglages',
     replyLabel: 'Réponses',
-    lastColumnCannotDelete: 'Le dernier kanban ne peut pas être supprimé',
+    lastColumnCannotDelete: 'Le dernier statut ne peut pas être supprimé',
   );
 }
 
@@ -225,17 +218,17 @@ String _enDeleteNotice(String name) => 'Delete “$name” and all its posts?';
 String _frDeleteNotice(String name) =>
     'Supprimer « $name » et toutes ses publications ?';
 String _jaDeleteBoard(String name) => '「$name」を、話題と返信ごと削除しますか？';
-String _jaDeleteColumn(String name) => '看板「$name」を削除しますか？ 中の話題は、先頭の看板に移ります';
+String _jaDeleteColumn(String name) => '状態「$name」を削除しますか？ 中の話題は、先頭の状態に移ります';
 String _jaReplies(int n) => '返信$n件';
 String _enDeleteBoard(String name) =>
     'Delete "$name" with all its topics and replies?';
 String _enDeleteColumn(String name) =>
-    'Delete the kanban "$name"? Its topics move to the first kanban';
+    'Delete the status "$name"? Its topics move to the first status';
 String _enReplies(int n) => n == 1 ? '1 reply' : '$n replies';
 String _frDeleteBoard(String name) =>
     'Supprimer « $name » avec tous ses sujets et réponses ?';
 String _frDeleteColumn(String name) =>
-    'Supprimer le kanban « $name » ? Ses sujets passent dans le premier kanban';
+    'Supprimer le statut « $name » ? Ses sujets passent dans le premier statut';
 String _frReplies(int n) => n <= 1 ? '$n réponse' : '$n réponses';
 
 final boardStringsProvider = Provider<BoardStrings>((ref) {

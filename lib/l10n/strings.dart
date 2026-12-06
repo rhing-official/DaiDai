@@ -1329,6 +1329,9 @@ class Strings {
     required this.urgentCallConfirmTitle,
     required this.urgentCallConfirmBody,
     required this.urgentCallConfirmAction,
+    required this.switchCallConfirmTitle,
+    required this.switchCallConfirmBody,
+    required this.switchCallConfirmAction,
     required this.settingsUrgentCallTitle,
     required this.settingsUrgentCallDescription,
     required this.settingsUrgentCallAllowed,
@@ -3103,6 +3106,11 @@ class Strings {
   final String urgentCallConfirmTitle;
   final String urgentCallConfirmBody;
   final String urgentCallConfirmAction;
+
+  /// 通話中に、別の寄合の通話へ入る時の確認（2026-12-06）。
+  final String switchCallConfirmTitle;
+  final String switchCallConfirmBody;
+  final String switchCallConfirmAction;
   final String settingsUrgentCallTitle;
   final String settingsUrgentCallDescription;
   final String settingsUrgentCallAllowed;
@@ -4632,6 +4640,9 @@ class Strings {
     urgentCallConfirmBody:
         '相手の端末がおやすみモードでも鳴ります。相手が端末の設定で許可している時だけ届きます。緊急の時だけ使ってください。',
     urgentCallConfirmAction: '緊急で発信',
+    switchCallConfirmTitle: '別の通話に切り替えますか',
+    switchCallConfirmBody: '今の通話を終了して、この通話に入ります。同時に入れる通話は1つだけです。',
+    switchCallConfirmAction: '切り替える',
     settingsUrgentCallTitle: '緊急の着信をおやすみモード中も鳴らす',
     settingsUrgentCallDescription:
         '相手が通話ボタンを長押しして発信した緊急の着信だけを、おやすみモード中も鳴らします。端末の「おやすみモードの許可」が必要です。',
@@ -6307,6 +6318,10 @@ class Strings {
     urgentCallConfirmBody:
         'It will ring even if the other person’s device is in Do Not Disturb. This only works if they have allowed it in their device settings. Please use it only in an emergency.',
     urgentCallConfirmAction: 'Call urgently',
+    switchCallConfirmTitle: 'Switch to another call?',
+    switchCallConfirmBody:
+        'This will end your current call and join this one. You can only be in one call at a time.',
+    switchCallConfirmAction: 'Switch',
     settingsUrgentCallTitle: 'Ring urgent calls in Do Not Disturb',
     settingsUrgentCallDescription:
         'Only urgent calls, made by long-pressing the call button, ring in Do Not Disturb. This needs “Do Not Disturb access” in your device settings.',

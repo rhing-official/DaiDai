@@ -51,7 +51,9 @@ void main() {
 
   test('拡張子の分類の表が、サーバーのJSONと一致する', () {
     final json =
-        jsonDecode(File('functions/src/attachmentKinds.json').readAsStringSync())
+        jsonDecode(
+              File('functions/src/attachmentKinds.json').readAsStringSync(),
+            )
             as Map<String, dynamic>;
     final server = {
       for (final k in json['kinds'] as List)

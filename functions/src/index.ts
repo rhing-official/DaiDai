@@ -7207,10 +7207,12 @@ export const onGroupCallCreated = onDocumentCreated(
       call.isVideo === true,
     );
     const sentAtMs = Date.now();
+    // 通話は寄合ごとに別々（2026-12-06）。ミュートも通知のタップ先も、その寄合で見る。
+    const callRoomId = typeof call.roomId === "string" ? call.roomId : "";
 
     const targets: RecipientTokens[] = [];
     for (const recipientId of recipientIds) {
-      if (await isConversationMuted(recipientId, groupId, "")) continue;
+      if (await isConversationMuted(recipientId, groupId, callRoomId)) continue;
       const recipientDoc = await db.doc(`users/${recipientId}`).get();
       const tokens = await loadFcmTokens(recipientId, recipientDoc.data()?.fcmTokens);
       const target = tokensOfRecipient(recipientId, tokens);
@@ -7243,7 +7245,7 @@ export const onGroupCallCreated = onDocumentCreated(
           previewUrl: "",
           isDm: "false",
           conversationId: groupId,
-          roomId: "",
+          roomId: callRoomId,
           isMention: "false",
           sentAt: String(sentAtMs),
           // Androidは着信通知（CallStyle、応答・拒否ボタン付き）として表示する（2026-11-12）。
@@ -7270,7 +7272,7 @@ export const onGroupCallCreated = onDocumentCreated(
           data: {
             isDm: "false",
             conversationId: groupId,
-            roomId: "",
+            roomId: callRoomId,
             isMention: "false",
             recipientId,
           },
@@ -7428,7 +7430,7 @@ export const onCallCreated = onDocumentCreated(
     const dmId = call.dmId as string | undefined;
     if (!callerId || !calleeId || !dmId) return;
     if (await isBlockedBy(calleeId, callerId)) return;
-    if (await isConversationMuted(calleeId, dmId, "")) return;
+    if (await isConversationMuted(calleeId, dmId, typeof call.roomId === "string" ? call.roomId : "")) return;
 
     const [callerDoc, calleeDoc] = await Promise.all([
       db.doc(`users/${callerId}`).get(),
@@ -7777,7 +7779,10 @@ export const sweepStaleCalls = onSchedule(
       });
       if (live.length > 0) continue;
       await doc.ref.update({ status: "ended", endedAt: FieldValue.serverTimestamp() });
-      const pointer = db.doc(`groupActiveCallPointers/${data.groupId}`);
+      // 通話は寄合ごとに別々（2026-12-06）。ポインタの識別子は、広場id＋"__"＋寄合id。
+      // 寄合が無い通話は広場idそのもの。
+      const scopeId = data.roomId ? `${data.groupId}__${data.roomId}` : data.groupId;
+      const pointer = db.doc(`groupActiveCallPointers/${scopeId}`);
       const pointerDoc = await pointer.get();
       if (pointerDoc.data()?.activeCallId === doc.id) {
         await pointer.update({ activeCallId: null });

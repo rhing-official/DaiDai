@@ -48,17 +48,27 @@ class CallPresenceMark extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final presence = ref.watch(conversationCallProvider(conversationId));
-    if (presence == null) return const SizedBox.shrink();
-    if (roomId != null && presence.roomId != roomId) {
+    // 通話は寄合ごとに別々に持つ（2026-12-06）。寄合を指定した時は、その寄合の通話を選ぶ。
+    final calls = ref.watch(conversationCallsProvider(conversationId));
+    ConversationCallPresence? presence;
+    if (roomId == null) {
+      presence = calls
+          .where(
+            (p) => unplacedAmong == null || !unplacedAmong!.contains(p.roomId),
+          )
+          .firstOrNull;
+    } else {
+      presence = calls.where((p) => p.roomId == roomId).firstOrNull;
       final ids = fallbackRoomIds;
-      final unplaced =
+      if (presence == null &&
           ids != null &&
           ids.isNotEmpty &&
-          ids.first == roomId &&
-          !ids.contains(presence.roomId);
-      if (!unplaced) return const SizedBox.shrink();
+          ids.first == roomId) {
+        // 寄合が不明・削除済みの通話は、並びの先頭の寄合に出す。
+        presence = calls.where((p) => !ids.contains(p.roomId)).firstOrNull;
+      }
     }
+    if (presence == null) return const SizedBox.shrink();
     if (unplacedAmong != null && unplacedAmong!.contains(presence.roomId)) {
       return const SizedBox.shrink();
     }
@@ -124,8 +134,8 @@ class CallPresenceMark extends ConsumerWidget {
   }
 }
 
-/// 寄合タブの下に出す、通話中の細い帯（2026-11-17）。通話は広場（一対）単位で、特定の寄合には
-/// 属さないため、タブのどれにも付けず、バーとは別に1行で出す。通話が無ければ高さ0。
+/// 寄合タブの下に出す、通話中の細い帯（2026-11-17）。寄合が不明・削除済みの通話は、
+/// タブのどれにも付けられないため、バーとは別に1行で出す。通話が無ければ高さ0。
 class CallPresenceBar extends ConsumerWidget {
   const CallPresenceBar({
     required this.conversationId,
@@ -141,11 +151,11 @@ class CallPresenceBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final presence = ref.watch(conversationCallProvider(conversationId));
-    if (presence == null ||
-        (roomIds != null && roomIds!.contains(presence.roomId))) {
-      return const SizedBox.shrink();
-    }
+    final calls = ref.watch(conversationCallsProvider(conversationId));
+    final hasUnplaced = calls.any(
+      (p) => roomIds == null || !roomIds!.contains(p.roomId),
+    );
+    if (!hasUnplaced) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Align(
@@ -154,6 +164,7 @@ class CallPresenceBar extends ConsumerWidget {
           conversationId: conversationId,
           color: Theme.of(context).colorScheme.onSurface,
           label: true,
+          unplacedAmong: roomIds,
         ),
       ),
     );

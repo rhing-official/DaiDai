@@ -4,15 +4,16 @@ import '../features/call/call_log.dart';
 import '../models/group_call.dart';
 import 'repository_providers.dart';
 
-/// その広場で現在進行中の通話（あれば1件）をリアルタイムに参照する。
+/// その範囲（[groupCallScopeId]、広場id＋寄合id）で現在進行中の通話（あれば1件）をリアルタイムに参照する。
+/// 通話は寄合ごとに別々に同時進行できる（2026-12-06）。
 /// `GroupChatPane`のAppBarで「新規に通話を始める」か「進行中の通話に
 /// 参加する」かをボタン押下時に切り替える為に使う。
 ///
 /// 退出処理が走らずに`active`のまま残った通話（タブを閉じた等）は、誰も生きて
 /// 残っていなければ`null`として扱い、後始末（終了扱い）も行う（2026-10-22）。
 final activeGroupCallProvider = Provider.family<AsyncValue<GroupCall?>, String>(
-  (ref, groupId) {
-    final raw = ref.watch(_rawActiveGroupCallProvider(groupId));
+  (ref, scopeId) {
+    final raw = ref.watch(_rawActiveGroupCallProvider(scopeId));
     final call = raw.value;
     if (call == null) return raw;
     // ハートビート切れは時間経過で成立する為、定期的に再評価する。
@@ -38,10 +39,10 @@ final activeGroupCallProvider = Provider.family<AsyncValue<GroupCall?>, String>(
 
 final _rawActiveGroupCallProvider = StreamProvider.family<GroupCall?, String>((
   ref,
-  groupId,
+  scopeId,
 ) {
   return _resubscribing(
-    () => ref.read(groupCallRepositoryProvider).watchActiveGroupCall(groupId),
+    () => ref.read(groupCallRepositoryProvider).watchActiveGroupCall(scopeId),
   );
 });
 
