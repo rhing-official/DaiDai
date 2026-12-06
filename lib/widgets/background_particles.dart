@@ -48,15 +48,21 @@ class ParticleField extends ChangeNotifier {
         particles.add(_spawn());
       }
     } else {
+      // サイズが変わった時は、古いサイズに対する相対位置を保ったまま新サイズへ
+      // 比例移動する（2026-12-06）。単純clampだと、一時的に小さいconstraintsで
+      // 生成された粒子が元の小さい矩形に取り残され、そこから時間経過で画面全体へ
+      // 拡散していくように見えてしまっていた。
+      final sx = s.width / old.width;
+      final sy = s.height / old.height;
+      for (final p in particles) {
+        p.x = (p.x * sx).clamp(0, s.width);
+        p.y = (p.y * sy).clamp(0, s.height);
+      }
       while (particles.length > want) {
         particles.removeLast();
       }
       while (particles.length < want) {
         particles.add(_spawn());
-      }
-      for (final p in particles) {
-        p.x = p.x.clamp(0, s.width);
-        p.y = p.y.clamp(0, s.height);
       }
     }
   }
@@ -99,11 +105,12 @@ class ParticleField extends ChangeNotifier {
 }
 
 /// 粒子の状態は、アプリ全体で1つ（2026-12-02）。背景の層（[BackgroundParticles]）が動かし、
-/// 横丁の上に重ねる層（[BackgroundParticlesOverlay]）も同じ粒子を描くので、チップの帯の裏から
-/// 横丁の上まで、1つの粒子の群れとして続いて見える。
+/// 横丁の部品の背面を通る層（[BackgroundParticlesOverlay]）も同じ粒子を描くので、チップの帯の裏から
+/// 横丁の部品の背面まで、1つの粒子の群れとして続いて見える。
 final particleField = ParticleField();
 
-/// 背景の層と同じ粒子を、別の場所（横丁のWebView・iframeの上）へ重ねて描く。触れる操作は通す。
+/// 背景の層と同じ粒子を、別の場所（横丁のWebView・iframeの部品の背面）へ重ねて描く。触れる操作は通す。
+/// 部品の背面を通るので、部品が不透明な間は粒子は隠れて見えない（2026-12-06）。
 /// 粒子の座標は画面全体のもの。この部品の画面上の位置の分だけずらして描く。
 class BackgroundParticlesOverlay extends StatefulWidget {
   const BackgroundParticlesOverlay({super.key});

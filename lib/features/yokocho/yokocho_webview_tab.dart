@@ -150,6 +150,11 @@ class _YokochoIframeTabState extends ConsumerState<_YokochoIframeTab> {
           color: yokochoBackgroundColor(Theme.of(context)),
           child: Stack(
             children: [
+              // 背景の粒子は、横丁の部品の背面を通る（2026-12-06、ユーザー指示。以前は
+              // 前面に重ねていたが、部品が粒子の点・線で隠れて見づらくなっていた）。
+              // チップの帯の裏の粒子と、1つの群れで続く。
+              if (particles)
+                const Positioned.fill(child: BackgroundParticlesOverlay()),
               if (uri != null)
                 Positioned.fill(
                   child: yokochoIframe(
@@ -159,9 +164,6 @@ class _YokochoIframeTabState extends ConsumerState<_YokochoIframeTab> {
                     },
                   ),
                 ),
-              // 背景の粒子を、横丁の上にも重ねる（チップの帯の裏の粒子と、1つの群れで続く）。
-              if (particles)
-                const Positioned.fill(child: BackgroundParticlesOverlay()),
               Positioned.fill(
                 child: IgnorePointer(
                   child: AnimatedSwitcher(
@@ -403,6 +405,8 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
   /// ページの中に描く粒子（2026-12-05）。iOSの`WKWebView`の上には、Flutterの重ね描きが見えない為、
   /// iOSだけ、ページへ`<canvas>`を差し込んで描く。見た目は`background_particles.dart`と同じ
   /// （900×900に60個、点はロゴ4色、線は淡い緑灰、30fps）。触れる操作は通す。
+  /// 粒子はページの部品の背面を通り、部品に隠れて見えなくなる（2026-12-06、ユーザー指示。
+  /// 以前はz-indexを極端に大きくして全部品の前面に出していた）。
   /// 設定は`window.__daidaiPCfg`（on・dark）で受け取る。何度差し込んでも、動かすのは1組だけ。
   static const _particlesJs = r'''
 (function(){
@@ -417,7 +421,7 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
   if(!document.body)return;
   cv=document.createElement("canvas");
   cv.id="daidai-particles";
-  cv.style.cssText="position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2147483000";
+  cv.style.cssText="position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:-1";
   document.body.appendChild(cv);
   var ctx=cv.getContext("2d");
   var cols=["46,204,113","231,76,60","238,120,0","125,178,154"];
@@ -711,13 +715,15 @@ $_particlesJs
                 color: yokochoBackgroundColor(Theme.of(context)),
                 child: Stack(
                   children: [
-                    if (_activated) WebViewWidget(controller: _controller),
-                    // 背景の粒子を、横丁の上にも重ねる（チップの帯の裏の粒子と、1つの群れで続く）。
-                    // iOSは、ページの中に描く（[_particlesJs]）。
+                    // 背景の粒子は、横丁の部品の背面を通る（2026-12-06、ユーザー指示。以前は
+                    // 前面に重ねていたが、部品が粒子の点・線で隠れて見づらくなっていた）。
+                    // チップの帯の裏の粒子と、1つの群れで続く。iOSは、ページの中に描く
+                    // （[_particlesJs]）。
                     if (particles && !_drawsParticlesInPage)
                       const Positioned.fill(
                         child: BackgroundParticlesOverlay(),
                       ),
+                    if (_activated) WebViewWidget(controller: _controller),
                     // 読み込みが終わるまで骨組みを出し、終わると薄れて消える。
                     Positioned.fill(
                       child: IgnorePointer(

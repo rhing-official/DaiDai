@@ -7,6 +7,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   overlayTests();
+  test('サイズが変わると、既存粒子は相対位置を保ったまま新サイズへ広がる', () {
+    final field = ParticleField();
+    field.resize(const Size(100, 100));
+    field.particles.first.x = 50;
+    field.particles.first.y = 25;
+    field.resize(const Size(400, 200));
+    expect(field.particles.first.x, closeTo(200, 0.001));
+    expect(field.particles.first.y, closeTo(50, 0.001));
+  });
   test('標準は表示する。保存した値を次の起動で読む', () async {
     SharedPreferences.setMockInitialValues({});
     expect(await loadInitialBackgroundParticlesEnabled(), isTrue);
