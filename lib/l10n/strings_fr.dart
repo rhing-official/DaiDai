@@ -1622,8 +1622,6 @@ final Strings _stringsFr = Strings._(
   callFullMessageTemplate: (max) => 'Cet appel est complet (limite : $max)',
   callDeclineButton: 'Refuser',
   callAnswerButton: 'Répondre',
-  groupCallParticipantCountTemplate: (count) =>
-      '$count participant${count == 1 ? '' : 's'}',
   groupCallWaitingForOthers: 'En attente des autres participants…',
   callReturnChip: 'En communication – touchez pour revenir',
   workshopStandardCardHint:

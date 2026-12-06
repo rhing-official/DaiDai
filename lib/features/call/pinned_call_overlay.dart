@@ -266,8 +266,8 @@ PipContent pickPipContent(ActiveCallSession session) {
 
 /// 映像が無い間（音声のみの通話、又はビデオ通話でも相手・自分どちらも
 /// 映像を出していない間）に中央へ表示するアバター情報（userId・rhingSeed・
-/// 会話id）。通話画面の音声通話時（`CallScreen._audioBody`/
-/// `GroupCallScreen._audioBody`）と同じ[CallParticipantAvatar]を、
+/// 会話id）。通話画面のウィンドウの中央（`CallScreen`・
+/// `GroupCallScreen`の`_videoTile`）と同じ[CallParticipantAvatar]を、
 /// 代表1人分だけ小さく表示する（2026-08-19追加、音声通話でもミニ表示を
 /// 出すようにした際に追加）。
 ({String userId, String rhingSeed, String? conversationId}) callPlaceholderInfo(

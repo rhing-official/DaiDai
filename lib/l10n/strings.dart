@@ -1344,7 +1344,6 @@ class Strings {
     required this.callFullMessageTemplate,
     required this.callDeclineButton,
     required this.callAnswerButton,
-    required this.groupCallParticipantCountTemplate,
     required this.groupCallWaitingForOthers,
     required this.callReturnChip,
     required this.workshopStandardCardHint,
@@ -3121,7 +3120,6 @@ class Strings {
   /// 通話の着信バナーの「拒否」「応答（広場は参加）」ボタンの説明（2026-11-12）。
   final String callDeclineButton;
   final String callAnswerButton;
-  final String Function(int count) groupCallParticipantCountTemplate;
   final String groupCallWaitingForOthers;
   final String callReturnChip;
   final String workshopStandardCardHint;
@@ -4650,7 +4648,6 @@ class Strings {
     callFullMessageTemplate: (max) => 'この通話は満員です（上限$max人）',
     callDeclineButton: '拒否',
     callAnswerButton: '応答',
-    groupCallParticipantCountTemplate: (count) => '参加者$count人',
     groupCallWaitingForOthers: '他の参加者を待っています…',
     callReturnChip: '通話中 - タップして戻る',
     workshopStandardCardHint:
@@ -6328,8 +6325,6 @@ class Strings {
     callFullMessageTemplate: (max) => 'This call is full (limit: $max)',
     callDeclineButton: 'Decline',
     callAnswerButton: 'Answer',
-    groupCallParticipantCountTemplate: (count) =>
-        '$count participant${count == 1 ? '' : 's'}',
     groupCallWaitingForOthers: 'Waiting for others to join…',
     callReturnChip: 'In call – tap to return',
     workshopStandardCardHint:

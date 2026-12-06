@@ -138,15 +138,6 @@ class _GroupCallScreenState extends ConsumerState<GroupCallScreen> {
     });
   }
 
-  /// 自分か、現在つながっている参加者の誰か1人でもビデオ通話中なら
-  /// ビデオ通話レイアウトを使う（音声⇔ビデオ切替は参加者毎に独立している
-  /// ため、全員が同じ種別とは限らない）。
-  bool get _anyVideo =>
-      _controller.isVideo ||
-      _controller.remoteParticipants.any((p) => p.isVideo) ||
-      _controller.isScreenSharing ||
-      _controller.anyRemoteScreenShown;
-
   @override
   Widget build(BuildContext context) {
     // ロック中に戻るボタンで端末の認証に成功したら、通常の戻る操作を行う。
@@ -166,22 +157,21 @@ class _GroupCallScreenState extends ConsumerState<GroupCallScreen> {
         if (!didPop && !_intentionalPop) _onBack();
       },
       child: Scaffold(
-        backgroundColor: _anyVideo ? colorScheme.surface : displayAreaGrey,
-        body: _anyVideo
-            ? Stack(
-                children: [
-                  Positioned.fill(child: _videoBody(displayAreaGrey)),
-                  if (_waitingForPeers) _establishingBanner(),
-                  Positioned(
-                    left: 0,
-                    top: 0,
-                    child: CallAudioSinks(
-                      renderers: _undisplayedRemoteRenderers(),
-                    ),
-                  ),
-                ],
-              )
-            : _dockable(_audioBody()),
+        // 音声だけの通話も、ビデオ通話と同じく、アカウント毎のウィンドウで出す（2026-12-06、
+        // ユーザー指示。以前の、アイコンの横並び`_audioBody`は削除した）。映像が無い人は、
+        // ウィンドウの中央にアイコンを出す（[_videoTile]）。
+        backgroundColor: colorScheme.surface,
+        body: Stack(
+          children: [
+            Positioned.fill(child: _videoBody(displayAreaGrey)),
+            if (_waitingForPeers) _establishingBanner(),
+            Positioned(
+              left: 0,
+              top: 0,
+              child: CallAudioSinks(renderers: _undisplayedRemoteRenderers()),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -247,87 +237,6 @@ class _GroupCallScreenState extends ConsumerState<GroupCallScreen> {
         if (_controller.remoteRenderers[id] != null)
           _controller.remoteRenderers[id]!,
     ];
-  }
-
-  Widget _audioBody() {
-    final remoteParticipants = _controller.remoteParticipants;
-    final tiles = <(String userId, String rhingSeed)>[
-      (widget.currentUser.userId, widget.currentUser.rhingSeed),
-      ...remoteParticipants.map((p) => (p.userId, p.rhingSeed)),
-    ];
-
-    return SafeArea(
-      child: Column(
-        children: [
-          // 音声のみの通話でもリモートの音声を再生する為にレンダラーを紐づける
-          // （0×0だとモバイルのブラウザが再生しないことがある為、1×1・ほぼ
-          // 透明の[CallAudioSinks]にした、2026-10-21）。
-          CallAudioSinks(
-            renderers: _controller.remoteRenderers.values.toList(),
-          ),
-          const SizedBox(height: 24),
-          Text(
-            ref
-                .read(appStringsProvider)
-                .groupCallParticipantCountTemplate(tiles.length),
-            style: const TextStyle(color: Colors.white70),
-          ),
-          if (_waitingForPeers)
-            Padding(
-              key: const ValueKey('connection-establishing'),
-              padding: const EdgeInsets.only(top: 8, left: 24, right: 24),
-              child: Text(
-                ref.read(appStringsProvider).callEstablishingGroup,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white54, fontSize: 12),
-              ),
-            ),
-          const Spacer(),
-          Wrap(
-            spacing: 24,
-            runSpacing: 24,
-            alignment: WrapAlignment.center,
-            children: [
-              for (final (userId, rhingSeed) in tiles)
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CallParticipantAvatar(
-                      userId: userId,
-                      rhingSeed: rhingSeed,
-                      conversationId: widget.groupId,
-                      radius: 40,
-                      fontSize: 28,
-                    ),
-                    const SizedBox(height: 8),
-                    CallParticipantNameLabel(
-                      userId: userId,
-                      rhingSeed: rhingSeed,
-                      conversationId: widget.groupId,
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                    if (userId != widget.currentUser.userId &&
-                        _controller.state == GroupCallConnectionState.active &&
-                        !_controller.isPeerEstablished(userId))
-                      Text(
-                        ref.read(appStringsProvider).callPeerConnecting,
-                        style: const TextStyle(
-                          color: Colors.white54,
-                          fontSize: 11,
-                        ),
-                      ),
-                  ],
-                ),
-            ],
-          ),
-          const Spacer(),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 48),
-            child: _controls(),
-          ),
-        ],
-      ),
-    );
   }
 
   Widget _videoBody(Color placeholderColor) {
