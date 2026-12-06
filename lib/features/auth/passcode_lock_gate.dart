@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../providers/call_answer_providers.dart';
 import '../../providers/passcode_lock_provider.dart';
 import '../../providers/repository_providers.dart';
+import '../../providers/ring_launch_provider.dart';
+import '../call/active_call_session.dart';
 import 'passcode_lock_screen.dart';
 import '../../widgets/delayed_spinner.dart';
 
@@ -32,7 +35,17 @@ class _PasscodeLockGateState extends ConsumerState<PasscodeLockGate> {
   @override
   Widget build(BuildContext context) {
     final unlocked = ref.watch(isAppUnlockedProvider);
-    if (unlocked) return widget.child;
+    // 着信・通話中は、OSの電話アプリがパスコード無しで応答できるのと同じ考え方で、
+    // パスコードロックを一時的にスキップしてすぐ通話画面を表示する（2026-12-06、
+    // ユーザー決定）。このゲートの内側にある応答処理（`IncomingCallListener`・
+    // `GroupIncomingCallListener`）自体がロック中は一切動かず、着信に応答できなかった
+    // 不具合（iOS・Android共通、2026-12-06判明）の対応を兼ねる。通話が終わって
+    // これらのプロバイダが全て空になれば、ロックされたままの端末は通常通り再度隠れる。
+    final hasIncomingOrActiveCall =
+        ref.watch(ringLaunchProvider) != null ||
+        ref.watch(pendingCallAnswerProvider) != null ||
+        ref.watch(activeCallSessionProvider) != null;
+    if (unlocked || hasIncomingOrActiveCall) return widget.child;
 
     return FutureBuilder<bool>(
       future: _isPasscodeSetFuture,

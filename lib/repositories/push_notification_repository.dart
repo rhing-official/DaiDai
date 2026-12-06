@@ -40,6 +40,11 @@ abstract class PushNotificationRepository {
   /// [userId]以外のアカウント宛ての通知を、この端末へ送らない。ログイン・切り替えの度と、
   /// 設定を変えた時に呼ぶ。トークンが無い・対応外のプラットフォームでは何もしない。
   Future<void> claimDevice(String userId, {required bool onlyActive});
+
+  /// iOSの着信表示（CallKit）用のVoIPトークンを[userId]の`private/fcm`へ登録する
+  /// （`voipTokens`、通常のAPNsトークンとは別の配列、2026-12-06追加）。
+  /// `flutter_callkit_incoming`の`getDevicePushTokenVoIP()`で取得した値を渡す。
+  Future<void> registerVoipToken(String userId, String voipToken);
 }
 
 class FirebaseMessagingPushNotificationRepository
@@ -80,7 +85,9 @@ class FirebaseMessagingPushNotificationRepository
       final kept = current.length > _maxTokens
           ? current.sublist(current.length - _maxTokens)
           : current;
-      transaction.set(doc, {'tokens': kept});
+      // mergeせず書くと、同じドキュメントに同居するvoipTokens（2026-12-06追加）を
+      // 消してしまう。
+      transaction.set(doc, {'tokens': kept}, SetOptions(merge: true));
     });
   }
 
@@ -180,7 +187,7 @@ class FirebaseMessagingPushNotificationRepository
       final kept = next.length > _maxTokens
           ? next.sublist(next.length - _maxTokens)
           : next;
-      transaction.set(doc, {'tokens': kept});
+      transaction.set(doc, {'tokens': kept}, SetOptions(merge: true));
     });
   }
 
@@ -215,6 +222,24 @@ class FirebaseMessagingPushNotificationRepository
       'activeUid': userId,
       'onlyActive': onlyActive,
       'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  @override
+  Future<void> registerVoipToken(String userId, String voipToken) {
+    final doc = _tokenDoc(userId);
+    return _firestore.runTransaction((transaction) async {
+      final snap = await transaction.get(doc);
+      final current = <Map<String, dynamic>>[
+        for (final e in (snap.data()?['voipTokens'] as List?) ?? const [])
+          if (e is Map) Map<String, dynamic>.from(e),
+      ];
+      if (current.any((e) => e['token'] == voipToken)) return;
+      current.add(FcmTokenEntry(token: voipToken, platform: 'ios').toJson());
+      final kept = current.length > _maxTokens
+          ? current.sublist(current.length - _maxTokens)
+          : current;
+      transaction.set(doc, {'voipTokens': kept}, SetOptions(merge: true));
     });
   }
 }

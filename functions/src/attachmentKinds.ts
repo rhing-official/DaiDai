@@ -42,8 +42,10 @@ export function bracket(label: string): string {
   return `[${label}]`;
 }
 
-/** 「[分類] ファイル名」。名前が無ければ、見出しだけ。 */
+/** 「分類 ファイル名」。名前が無ければ、見出しだけ。角括弧は付けない
+ * （画像・ぺったんと同じ扱いで、サムネイルからは分からないファイル名を主な情報とする為、
+ * 2026-12-06）。 */
 export function attachmentHeadline(fileName: string, mimeType = ""): string {
-  const label = bracket(attachmentKindOf(fileName, mimeType).label);
+  const label = attachmentKindOf(fileName, mimeType).label;
   return fileName === "" ? label : `${label} ${fileName}`;
 }

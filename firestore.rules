@@ -218,12 +218,16 @@ service cloud.firestore {
           && request.resource.data.countryCode.size() == 2;
         // private/fcm: プッシュ通知（FCM）の送信先端末トークン（最大10件、2026-11-07、
         // 旧`users/{uid}.fcmTokens`から移動。他の住人から端末トークンを読めないように
-        // 本人のみ読み書き可能なここへ置く）。
+        // 本人のみ読み書き可能なここへ置く）。`voipTokens`はiOSの着信表示（CallKit）用の
+        // VoIPトークン（2026-12-06追加、通常のAPNsトークンとは別物のため別フィールド）。
         allow write: if request.auth != null && request.auth.uid == userId
           && docId == 'fcm'
-          && request.resource.data.keys().hasOnly(['tokens'])
+          && request.resource.data.keys().hasOnly(['tokens', 'voipTokens'])
           && request.resource.data.tokens is list
-          && request.resource.data.tokens.size() <= 10;
+          && request.resource.data.tokens.size() <= 10
+          && (!('voipTokens' in request.resource.data)
+            || (request.resource.data.voipTokens is list
+              && request.resource.data.voipTokens.size() <= 10));
       }
 
       // users/{userId}/ownedStickerPacks/{packId}: 所有しているペタピタ

@@ -87,6 +87,9 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>
+		<!-- 着信表示（CallKit/PushKit、2026-12-06追加）。VoIPプッシュを終了中のアプリでも
+		     受け取るために必要。 -->
+		<string>voip</string>
 	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>

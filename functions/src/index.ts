@@ -22,6 +22,7 @@ import {
 } from "@simplewebauthn/server";
 import { logger } from "firebase-functions";
 import { defineSecret, defineString } from "firebase-functions/params";
+import { ApnsClient, Notification as ApnsVoipNotification, PushType, Priority, Host as ApnsHost } from "apns2";
 import {
   onDocumentCreated,
   onDocumentDeleted,
@@ -224,7 +225,7 @@ import {
   createdNoticeBody,
 } from "./notificationFormat";
 import { resolveEmojiInText } from "./notificationEmoji";
-import { attachmentHeadline, bracket } from "./attachmentKinds";
+import { attachmentHeadline } from "./attachmentKinds";
 import {
   EMPTY_LOGIN_LIMIT_STATE,
   LOGIN_ACCOUNT_MAX_FAILURES,
@@ -254,6 +255,53 @@ const turnKeyApiToken = defineSecret("TURN_KEY_API_TOKEN");
 
 /** ログインの失敗回数の制限用の塩（2026-12-02）。IPを生のまま保存せず、HMACにして持つ。 */
 const loginLimitSalt = defineSecret("LOGIN_LIMIT_SALT");
+
+/** iOSの着信表示（CallKit）用のVoIPプッシュに使うAPNs認証キー（2026-12-06）。
+ * FCMはVoIP型プッシュ（apns-push-type: voip）を送れないため、Apple宛てに直接送る
+ * （`apns2`パッケージ）。Firebase Console用に2026-12-05に作成したキーと同じもの
+ * （トークン認証の鍵はpush-type・topicを問わず同じチームで使える為、流用）。
+ * `firebase functions:secrets:set APNS_AUTH_KEY`で.p8ファイルの中身を設定する。 */
+const apnsAuthKey = defineSecret("APNS_AUTH_KEY");
+const APNS_KEY_ID = "WRYM4P5F4U";
+const APNS_TEAM_ID = "BJCD35S5D7";
+const APNS_VOIP_TOPIC = "jp.rhing.daidai.voip";
+
+let apnsVoipClient: ApnsClient | null = null;
+function getApnsVoipClient(): ApnsClient {
+  if (!apnsVoipClient) {
+    apnsVoipClient = new ApnsClient({
+      team: APNS_TEAM_ID,
+      keyId: APNS_KEY_ID,
+      signingKey: apnsAuthKey.value(),
+      defaultTopic: APNS_VOIP_TOPIC,
+      // 開発ビルド（Xcodeから直接実機へ）のVoIPトークンはサンドボックスでしか有効でない為、
+      // 実機確認が済むまではdevelopmentを使う。TestFlight配布後はproductionへ切り替える
+      // （2026-12-06時点では未切り替え、実機確認の項目を参照）。
+      host: ApnsHost.development,
+    });
+  }
+  return apnsVoipClient;
+}
+
+/** iOSのVoIPプッシュ（着信表示、CallKit）を1件送る。通話自体は他プラットフォームでも
+ * 継続できるため、失敗しても例外を投げず警告ログのみに留める。 */
+async function sendVoipPush(
+  voipToken: string,
+  data: Record<string, string>,
+): Promise<void> {
+  try {
+    const note = new ApnsVoipNotification(voipToken, {
+      type: PushType.voip,
+      topic: APNS_VOIP_TOPIC,
+      priority: Priority.immediate,
+      expiration: Math.floor(Date.now() / 1000) + 10,
+      data,
+    });
+    await getApnsVoipClient().send(note);
+  } catch (e) {
+    logger.warn(`VoIPプッシュの送信に失敗しました: ${e}`);
+  }
+}
 
 let stripeClient: Stripe | null = null;
 function getStripeClient(): Stripe {
@@ -5019,6 +5067,13 @@ async function loadFcmTokens(
   return filterTokensForUser(entries, userId, states);
 }
 
+/** iOSの着信表示（CallKit）用のVoIPトークン（2026-12-06追加）。通常のAPNsトークンとは
+ * 別物のため、`private/fcm`の`tokens`とは別の`voipTokens`配列に保存されている。 */
+async function loadVoipTokens(userId: string): Promise<FcmTokenEntry[]> {
+  const snap = await db.doc(`users/${userId}/private/fcm`).get();
+  return mergeFcmTokenEntries(undefined, snap.data()?.voipTokens);
+}
+
 /** [lib/models/app_user.dart]の`effectiveIconFor`/`effectiveNicknameFor`と
  * 同じ解決ロジック（工房カードの会話ごとの上書き→標準の工房カード→
  * 個別の蔵アイテム、の順）をTypeScript側に移植したもの。DMの通知タイトル・
@@ -5088,7 +5143,7 @@ async function resolveStoragePathToUrl(path: string): Promise<string | null> {
  * contentType別プレビュー文言。スタンプ・動画のみプレビュー画像を返す。 */
 async function buildMessagePreview(
   message: FirebaseFirestore.DocumentData,
-): Promise<{ body: string; previewUrl: string | null; kind: string | null }> {
+): Promise<{ body: string; iosBody: string; previewUrl: string | null; kind: string | null }> {
   const base = buildBaseMessagePreview(message);
   // 本文の絵文字（2026-12-01）: 標準は文字に置換済み。広場のカスタム絵文字は、
   // 他に添える画像が無い時だけ、最初の1つを画像として添える。
@@ -5098,14 +5153,26 @@ async function buildMessagePreview(
   // 添付と一緒に送った文字（`caption`、2026-11-01）があれば、通知本文の先頭に付ける。
   const caption =
     typeof message.caption === "string" ? message.caption.trim() : "";
-  if (caption === "" || base.body === "") return base;
-  return { ...base, body: `${caption.slice(0, 60)} ${base.body}` };
+  if (caption === "" || base.body === "") {
+    return caption === "" || base.iosBody === ""
+      ? base
+      : { ...base, iosBody: `${caption.slice(0, 60)} ${base.iosBody}` };
+  }
+  return {
+    ...base,
+    body: `${caption.slice(0, 60)} ${base.body}`,
+    iosBody: base.iosBody === "" ? base.iosBody : `${caption.slice(0, 60)} ${base.iosBody}`,
+  };
 }
 
 function buildBaseMessagePreview(
   message: FirebaseFirestore.DocumentData,
 ): {
   body: string;
+  /** iOS向け（2026-12-06追加）。角括弧文字では無く実際の絵文字を使う為、標準の`body`とは
+   * 別に持つ（ぺったん・画像は、画像自体が内容を表す為、角括弧文字を付けず空にする。
+   * こちらは全プラットフォーム共通でAndroid・Webの`body`にも反映される）。 */
+  iosBody: string;
   previewUrl: string | null;
   kind: string | null;
   customEmojiPath?: string | null;
@@ -5116,46 +5183,58 @@ function buildBaseMessagePreview(
         String(message.content ?? ""),
         message.customEmojis,
       );
+      // 独自絵文字1個だけのメッセージは、ぺったん・画像と同じく画像だけを添え、
+      // 角括弧の文字は空にする（2026-12-06）。
       return {
-        body: emoji.text.slice(0, 80),
+        body: emoji.soleCustomEmoji ? "" : emoji.text.slice(0, 80),
+        iosBody: emoji.soleCustomEmoji ? "" : emoji.iosText.slice(0, 80),
         previewUrl: null,
         kind: null,
         customEmojiPath: emoji.firstCustomPath,
       };
     }
     case "sticker":
+      // 角括弧文字（「[ぺったん]」）は付けない。画像自体が内容を表す為（2026-12-06）。
       return {
-        body: bracket("ぺったん"),
+        body: "",
+        iosBody: "",
         previewUrl: (message.stickerData?.stickerUrl as string) ?? null,
         kind: "sticker",
       };
     case "image":
       // サムネイルがあればそれ、無ければ元の画像。端末が通知用に縮める。
+      // 角括弧文字（「[画像]」）は付けない。画像自体が内容を表す為（2026-12-06）。
       return {
-        body: bracket("画像"),
+        body: "",
+        iosBody: "",
         previewUrl:
           (message.fileMetadata?.thumbnailUrl as string) ??
           (message.fileMetadata?.url as string) ??
           null,
         kind: "image",
       };
-    case "video":
+    case "video": {
+      const body = attachmentHeadline(
+        (message.fileMetadata?.fileName as string) ?? "",
+        "video/mp4",
+      );
       return {
-        body: attachmentHeadline(
-          (message.fileMetadata?.fileName as string) ?? "",
-          "video/mp4",
-        ),
+        body,
+        iosBody: body,
         previewUrl: (message.fileMetadata?.thumbnailUrl as string) ?? null,
         kind: "video",
       };
+    }
     case "file": {
       const fileName = (message.fileMetadata?.fileName as string) ?? "";
       const mime = String(message.fileMetadata?.mimeType ?? "");
       const thumb = (message.fileMetadata?.thumbnailUrl as string) ?? null;
       // 「[分類] ファイル名」。分類は拡張子ごとの表（`attachmentKinds.json`）から決める。
       // PDFの1枚目は、サムネイルがあれば画像として添える。
+      const body = attachmentHeadline(fileName, mime);
       return {
-        body: attachmentHeadline(fileName, mime),
+        body,
+        iosBody: body,
         previewUrl: mime === "application/pdf" ? thumb : null,
         kind: mime === "application/pdf" && thumb ? "pdf" : null,
       };
@@ -5176,20 +5255,22 @@ function buildBaseMessagePreview(
       if (videos.length > 0) parts.push(`動画${videos.length}本`);
       if (files > 0) parts.push(`ファイル${files}件`);
       const first = items.find((a) => a.mimeType?.startsWith("image/") || a.thumbnailUrl);
+      // 角括弧は付けない。プレビューは1枚しか出せず枚数が分からなくなる為、
+      // 文字は残して角括弧だけ外す（2026-12-06）。
+      const body = parts.join("・") || "添付";
       return {
-        body: bracket(parts.join("・") || "添付"),
+        body,
+        iosBody: body,
         previewUrl: first?.mimeType?.startsWith("image/")
           ? (first.url ?? null)
           : (first?.thumbnailUrl ?? null),
         kind: first ? "multi" : null,
       };
     }
-    default:
-      return {
-        body: createdNoticeBody(message.contentType, message.content) ?? "",
-        previewUrl: null,
-        kind: null,
-      };
+    default: {
+      const body = createdNoticeBody(message.contentType, message.content) ?? "";
+      return { body, iosBody: body, previewUrl: null, kind: null };
+    }
   }
 }
 
@@ -5506,6 +5587,13 @@ async function sendMessageNotification(params: {
   // 通知の会話表示（Android、MessagingStyle）用。送信者名は別に表示するため、
   // 本文には送信者名を付けない。一対は題が相手の呼び名、広場は送信者の呼び名。
   const plainBody = preview.body;
+  // iOS向け（2026-12-06）。送信者名は本文へ連結せず`subtitle`で別に表示する為、
+  // Web向けのbodyとは異なりここでは連結しない（絵文字は実際の文字のiosBodyを使う）。
+  const iosBody = dmAssistantTitle
+    ? preview.iosBody
+    : botName !== null
+    ? `${botLabel}: ${preview.iosBody}`
+    : preview.iosBody;
   // Webの通知の題。送信先の語らいが分かるよう、「題・語らい名」にする。
   const webTitle = destination !== "" ? `${title}・${destination}` : title;
   const notificationSenderName = dmAssistantTitle
@@ -5607,9 +5695,13 @@ async function sendMessageNotification(params: {
     (recipientId) =>
       iosAlertMessage({
         title: webTitle,
-        body,
+        body: iosBody,
+        // 広場は送信者名を本文へ連結せず、subtitleとして別に表示する（2026-12-06）。
+        // 一対はtitleが既に相手の呼び名のため、subtitleは付けない。
+        subtitle: isDm ? undefined : notificationSenderName,
         threadId: `${conversationId}:${roomId}`,
         data: {
+          previewUrl: previewUrl ?? "",
           isDm: String(isDm),
           conversationId,
           roomId,
@@ -7085,7 +7177,7 @@ export const onGroupMessageDeleted = onDocumentDeleted(
  * アプリを開いている間は、アプリ内のバナー（`GroupIncomingCallListener`）もある。
  */
 export const onGroupCallCreated = onDocumentCreated(
-  { document: "groupCalls/{groupCallId}", region: "asia-northeast1" },
+  { document: "groupCalls/{groupCallId}", region: "asia-northeast1", secrets: [apnsAuthKey] },
   async (event) => {
     const call = event.data?.data();
     if (!call || call.status !== "active") return;
@@ -7123,6 +7215,21 @@ export const onGroupCallCreated = onDocumentCreated(
       const tokens = await loadFcmTokens(recipientId, recipientDoc.data()?.fcmTokens);
       const target = tokensOfRecipient(recipientId, tokens);
       if (hasAnyToken(target)) targets.push(target);
+      // iOSは着信をCallKitで表示するため、VoIPプッシュで別経路で送る（2026-12-06）。
+      const voipTokens = await loadVoipTokens(recipientId);
+      for (const voip of voipTokens) {
+        await sendVoipPush(voip.token, {
+          type: "incoming_group_call",
+          callId: event.params.groupCallId,
+          groupId,
+          title,
+          callerName: identity.name,
+          iconUrl: iconUrl ?? "",
+          isVideo: call.isVideo === true ? "true" : "false",
+          urgent: call.urgent === true ? "true" : "false",
+          recipientId,
+        });
+      }
     }
     if (targets.length === 0) return;
 
@@ -7191,12 +7298,17 @@ function hasAnyToken(target: RecipientTokens): boolean {
  * iOS向けのアラート通知（2026-12-05）。AndroidのようにアプリがローカルAPIで組み立てる
  * ことはせず、OS（APNs）が表示する。タップで該当の語らいを開くための情報は[data]に入れる
  * （値は文字列のみ）。[threadId]が同じ通知は、通知センターで1つにまとまる。
- * 画像・送信者アイコン・返信ボタンのリッチ通知は、Notification Service Extensionを
- * 作るまで未対応。
+ * [data]に`previewUrl`を入れると、Notification Service Extension
+ * （`ios/NotificationService/`、2026-12-06追加）が画像をダウンロードして添付する。
+ * 添付させる為、`mutable-content`は常に1にする（`previewUrl`が無い通知では拡張機能側が
+ * 何もせず素通りする為、害は無い）。[subtitle]（広場の送信者名等、2026-12-06追加）を
+ * 入れると、タイトルと本文の間に別の行として表示される（本文へ連結しない為）。
+ * 送信者アイコン・返信ボタンはまだ未対応。
  */
 function iosAlertMessage(params: {
   title: string;
   body: string;
+  subtitle?: string;
   threadId?: string;
   data: Record<string, string>;
 }): Omit<MulticastMessage, "tokens"> {
@@ -7207,7 +7319,13 @@ function iosAlertMessage(params: {
       headers: { "apns-priority": "10", "apns-push-type": "alert" },
       payload: {
         aps: {
+          alert: {
+            title: params.title,
+            body: params.body,
+            ...(params.subtitle ? { subtitle: params.subtitle } : {}),
+          },
           sound: "default",
+          "mutable-content": 1,
           ...(params.threadId ? { "thread-id": params.threadId } : {}),
         },
       },
@@ -7269,28 +7387,39 @@ function tokensOfRecipient(
  * 拒否された時に、Androidの着信通知（CallStyle）を取り消す。 */
 async function sendCallCancel(userIds: string[], callId: string): Promise<void> {
   const androidTokens: string[] = [];
+  const voipTokens: string[] = [];
   for (const userId of userIds) {
     const userDoc = await db.doc(`users/${userId}`).get();
     const tokens = await loadFcmTokens(userId, userDoc.data()?.fcmTokens);
     for (const entry of tokens) {
       if (entry.platform === "android") androidTokens.push(entry.token);
     }
+    for (const entry of await loadVoipTokens(userId)) {
+      voipTokens.push(entry.token);
+    }
   }
-  if (androidTokens.length === 0) return;
-  await getMessaging().sendEachForMulticast({
-    tokens: androidTokens,
-    data: { type: "call_cancel", callId },
-    android: { priority: "high" },
-  });
+  if (androidTokens.length > 0) {
+    await getMessaging().sendEachForMulticast({
+      tokens: androidTokens,
+      data: { type: "call_cancel", callId },
+      android: { priority: "high" },
+    });
+  }
+  // iOSの着信画面（CallKit）を他端末でも消すため、終了を知らせるVoIPプッシュを送る
+  // （2026-12-06）。
+  for (const token of voipTokens) {
+    await sendVoipPush(token, { type: "call_cancel", callId });
+  }
 }
 
 /**
  * 一対の通話の着信を、アプリを閉じている相手にも知らせる（2026-11-12）。Androidは着信通知
  * （CallStyle、右が緑の応答・左が赤の拒否）、アプリを開いている間はアプリ内のバナーが知らせる。
- * ブロック中の相手・ミュート中の一対には送らない。iOS・Webは対象外。
+ * ブロック中の相手・ミュート中の一対には送らない。iOSはVoIPプッシュ（CallKit）で着信表示
+ * する（2026-12-06）。Webは対象外。
  */
 export const onCallCreated = onDocumentCreated(
-  { document: "calls/{callId}", region: "asia-northeast1" },
+  { document: "calls/{callId}", region: "asia-northeast1", secrets: [apnsAuthKey] },
   async (event) => {
     const call = event.data?.data();
     if (!call || call.status !== "ringing") return;
@@ -7312,6 +7441,20 @@ export const onCallCreated = onDocumentCreated(
     const androidTokens = tokens
       .filter((entry) => entry.platform === "android")
       .map((entry) => entry.token);
+    // iOSは着信をCallKitで表示するため、VoIPプッシュで別経路で送る（2026-12-06）。
+    const voipTokens = await loadVoipTokens(calleeId);
+    for (const voip of voipTokens) {
+      await sendVoipPush(voip.token, {
+        type: "incoming_call",
+        callId: event.params.callId,
+        dmId,
+        callerName: identity.name,
+        iconUrl: identity.iconUrl ?? "",
+        isVideo: call.isVideo === true ? "true" : "false",
+        urgent: call.urgent === true ? "true" : "false",
+        recipientId: calleeId,
+      });
+    }
     if (androidTokens.length === 0) return;
     await getMessaging().sendEachForMulticast({
       tokens: androidTokens,
@@ -7336,7 +7479,7 @@ export const onCallCreated = onDocumentCreated(
 
 /** 一対の通話が呼び出し中でなくなったら（応答・拒否・終了・不在）、着信通知を消す。 */
 export const onCallRingEnded = onDocumentUpdated(
-  { document: "calls/{callId}", region: "asia-northeast1" },
+  { document: "calls/{callId}", region: "asia-northeast1", secrets: [apnsAuthKey] },
   async (event) => {
     const before = event.data?.before.data();
     const after = event.data?.after.data();
@@ -7350,7 +7493,7 @@ export const onCallRingEnded = onDocumentUpdated(
 
 /** 広場の通話が終わったら、まだ鳴っている着信通知を消す。 */
 export const onGroupCallRingEnded = onDocumentUpdated(
-  { document: "groupCalls/{groupCallId}", region: "asia-northeast1" },
+  { document: "groupCalls/{groupCallId}", region: "asia-northeast1", secrets: [apnsAuthKey] },
   async (event) => {
     const before = event.data?.before.data();
     const after = event.data?.after.data();

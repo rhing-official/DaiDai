@@ -5,6 +5,8 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_callkit_incoming/entities/entities.dart';
+import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
 
@@ -68,6 +70,7 @@ class _RingLaunchOverlayState extends ConsumerState<RingLaunchOverlay> {
   void initState() {
     super.initState();
     _takePending();
+    _listenCallKitEvents();
   }
 
   /// アプリが起動した時に溜まっている着信の情報（早い段階で、ログイン前でも受け取る）。
@@ -83,6 +86,108 @@ class _RingLaunchOverlayState extends ConsumerState<RingLaunchOverlay> {
       // 想定外の環境。何もしない。
     } on PlatformException {
       // 同上。
+    }
+  }
+
+  /// iOSの着信表示（CallKit）の応答・拒否・終了の受け取り（2026-12-06、`RingLaunchOverlay`が
+  /// ログイン確認・パスコードロックより前段（`lib/main.dart`でルーター直下）に置かれている
+  /// ことを利用し、このクラスへ集約した。以前は`PushNotificationBootstrap`（ログイン確認・
+  /// パスコードロックの内側）が受け取っていたが、パスコードロックが有効な状態でロック画面
+  /// から応答すると、そのクラス自体が生成されておらず応答処理が一切走らなかった
+  /// （2026-12-06判明。「ロック状態で応答しても実際には繋がらない」不具合の原因）。
+  /// 応答は`_acceptFromCallKit`（Androidの`takePendingRing`→[_accept]と同じ役割）で
+  /// [pendingCallAnswerProvider]へ渡し、その先のWebRTC接続・画面表示は無改造の既存の流れ
+  /// （[IncomingCallBannerOverlay]・`GroupIncomingCallListener`）に任せる。
+  Future<void> _listenCallKitEvents() async {
+    if (kIsWeb || !Platform.isIOS) return;
+    _registerVoipTokenIfNeeded();
+    FlutterCallkitIncoming.onEvent.listen((event) {
+      if (!mounted || event == null) return;
+      switch (event) {
+        case CallEventActionCallAccept(:final callKitParams):
+          _acceptFromCallKit(callKitParams.extra);
+        case CallEventActionCallDecline(:final callKitParams):
+          _updateCallKitCallStatus(callKitParams.extra, CallStatus.declined);
+        case CallEventActionCallEnded(:final callKitParams):
+          _updateCallKitCallStatus(callKitParams.extra, CallStatus.ended);
+        case CallEventActionDidUpdateDevicePushTokenVoip():
+          _registerVoipTokenIfNeeded();
+        default:
+          break;
+      }
+    });
+    // ロック画面・アプリ終了状態からの応答は、CallKit側の応答操作（スライドで応答）が
+    // 上のイベント購読の開始より先に処理され、ACTION_CALL_ACCEPTイベントを取りこぼす
+    // ことがある。取りこぼしたイベントは再送されないため、購読を始めた直後に、
+    // 既に応答済みの通話が無いか確認して拾う。
+    _checkMissedCallKitAccept();
+  }
+
+  Future<void> _checkMissedCallKitAccept() async {
+    try {
+      final calls = await FlutterCallkitIncoming.activeCalls();
+      for (final call in calls) {
+        if (call.isAccepted) _acceptFromCallKit(call.extra);
+      }
+    } catch (_) {
+      // 次のイベント・起動時に改めて拾われる。
+    }
+  }
+
+  /// VoIPプッシュのペイロード（`functions/src/index.ts`の`sendVoipPush`呼び出し箇所参照）の
+  /// `extra`から、[pendingCallAnswerProvider]へ渡す。使っていないアカウント宛ての着信は、
+  /// [_accept]と同じく宛先へ切り替えてから応答する（2026-11-24の仕組みを踏襲）。
+  void _acceptFromCallKit(Map<String, dynamic>? extra) {
+    if (!mounted) return;
+    final callId = extra?['callId'] as String?;
+    if (callId == null || callId.isEmpty) return;
+    final kind = extra?['type'] == 'incoming_group_call' ? 'group' : 'dm';
+    final groupId = extra?['groupId'] as String?;
+    final recipientId = extra?['recipientId'] as String?;
+    if (needsAccountSwitch(recipientId, signedInAccountId)) {
+      pendingNotificationTarget.value = NotificationTarget(
+        kind: NotificationTargetKind.callAnswer,
+        recipientId: recipientId!,
+        data: {'kind': kind, 'callId': callId, 'groupId': groupId},
+        createdAtMs: DateTime.now().millisecondsSinceEpoch,
+      );
+      return;
+    }
+    ref
+        .read(pendingCallAnswerProvider.notifier)
+        .set(PendingCallAnswer(kind: kind, callId: callId, groupId: groupId));
+  }
+
+  /// 一対の通話をCallKitの画面から拒否・終了した時、Firestoreへ反映する
+  /// （`WebrtcCallController.decline()`/`hangUp()`と同じ書き込み）。広場（pull型の参加）には
+  /// 拒否・終了の概念が無いため対象外。
+  Future<void> _updateCallKitCallStatus(
+    Map<String, dynamic>? extra,
+    CallStatus status,
+  ) async {
+    if (extra?['type'] != 'incoming_call') return;
+    final callId = extra?['callId'] as String?;
+    if (callId == null || callId.isEmpty) return;
+    try {
+      await ref.read(callRepositoryProvider).updateStatus(callId, status);
+    } catch (_) {
+      // 既に終わっている等の失敗は無視してよい（CallKit側の表示は既に消えている）。
+    }
+  }
+
+  Future<void> _registerVoipTokenIfNeeded() async {
+    if (kIsWeb || !Platform.isIOS) return;
+    final userId = signedInAccountId;
+    if (userId == null) return;
+    try {
+      final token = await FlutterCallkitIncoming.getDevicePushTokenVoIP();
+      if (token != null && token.isNotEmpty && mounted) {
+        await ref
+            .read(pushNotificationRepositoryProvider)
+            .registerVoipToken(userId, token);
+      }
+    } catch (_) {
+      // ログイン後、`PushNotificationBootstrap`側からも改めて試みる。
     }
   }
 

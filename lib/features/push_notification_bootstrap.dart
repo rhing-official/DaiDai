@@ -5,6 +5,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart' show debugPrint, kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -52,6 +53,7 @@ class _PushNotificationBootstrapState
     pendingNotificationTarget.addListener(_onPendingTarget);
     _maybeAutoRequest();
     _listenCallAnswers();
+    _registerVoipTokenIfNeeded();
     WidgetsBinding.instance.addPostFrameCallback((_) => _resumeTargets());
   }
 
@@ -237,6 +239,26 @@ class _PushNotificationBootstrapState
       _setAnswer(await _callActionChannel.invokeMethod('takePendingAction'));
     } on MissingPluginException {
       // 想定外の環境。何もしない。
+    }
+  }
+
+  /// iOSのVoIPプッシュトークン登録（CallKit、2026-12-06追加）。応答・拒否・終了の受け取り
+  /// 自体は、ログイン確認・パスコードロックより前段（`lib/features/call/ring_launch_overlay.dart`
+  /// の`RingLaunchOverlay`）へ移した（2026-12-06）。パスコードロックが有効な状態でロック画面
+  /// から応答すると、このクラス自体がまだ生成されておらず応答処理が一切走らなかった不具合の
+  /// 対応（詳細は`RingLaunchOverlay`のコメント参照）。トークン登録は時間的制約が無いため、
+  /// ログイン確定後に動くこのクラスからも引き続き試みる。
+  Future<void> _registerVoipTokenIfNeeded() async {
+    if (kIsWeb || !Platform.isIOS) return;
+    try {
+      final token = await FlutterCallkitIncoming.getDevicePushTokenVoIP();
+      if (token != null && token.isNotEmpty && mounted) {
+        await ref
+            .read(pushNotificationRepositoryProvider)
+            .registerVoipToken(widget.currentUserId, token);
+      }
+    } catch (_) {
+      // 次回の起動・イベントで再試行される。
     }
   }
 
