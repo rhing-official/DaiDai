@@ -43,7 +43,6 @@ class StickerPickerContent extends ConsumerStatefulWidget {
     this.scrollLocked = false,
     this.onGridVerticalDragUpdate,
     this.onGridVerticalDragEnd,
-    this.onGridOverscrollTop,
     this.dismissing,
     this.customEmojis = const {},
     this.onEmojiSelected,
@@ -72,10 +71,6 @@ class StickerPickerContent extends ConsumerStatefulWidget {
   final bool scrollLocked;
   final void Function(double dy)? onGridVerticalDragUpdate;
   final void Function(double velocity)? onGridVerticalDragEnd;
-
-  /// グリッドが先頭にいる状態でさらに下へ引かれ、一定量たまった時（ドックが
-  /// 拡大から半分へ縮む合図）。
-  final VoidCallback? onGridOverscrollTop;
 
   /// trueになったら、ポップアップが閉じ始めた合図（2026-11-21）。拡大プレビューは別の
   /// オーバーレイなので、閉じる動きの間も残らないよう、すぐ消す。
@@ -157,9 +152,19 @@ class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
   PageController? _pageController;
   final _railController = ScrollController();
   bool _pageAnimating = false;
-  // 拡大中の下引きで縮小する判定用（[_buildPager]参照）。
-  Offset? _collapseStart;
+  // 拡大中の下引きで縮小する判定用（[_withPullDown]参照）。
+  Offset? _pullStart;
+  Offset? _pullLast;
+  VelocityTracker? _pullVelocity;
+  bool _pulling = false;
   bool _gridAtTop = true;
+
+  /// 一覧の縦スクロールの物理。半分の間と、下引きでドックを縮めている間は、一覧を動かさない。
+  ScrollPhysics? get _gridPhysics => widget.onGridVerticalDragUpdate == null
+      ? null
+      : (widget.scrollLocked || _pulling)
+      ? const NeverScrollableScrollPhysics()
+      : const ClampingScrollPhysics();
 
   /// タブの並び（レールと同じ: 最近、全て(null)、所持ぺったん）。
   List<String?> _tabIds(List<StickerPack> packs) => [
@@ -502,22 +507,20 @@ class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
   );
 
   Widget _buildEmojiGrid(Strings strings) {
-    return EmojiPickerPane(
-      customEmojis: widget.customEmojis,
-      recentNames: ref.watch(recentEmojisProvider),
-      query: _query,
-      strings: strings,
-      controller: _emojiController,
-      physics: widget.onGridVerticalDragUpdate == null
-          ? null
-          : widget.scrollLocked
-          ? const NeverScrollableScrollPhysics()
-          : const ClampingScrollPhysics(),
-      wrap: _withDockDrag,
-      onSelected: (name) {
-        ref.read(recentEmojisProvider.notifier).record(name);
-        widget.onEmojiSelected?.call(name);
-      },
+    return _withPullDown(
+      EmojiPickerPane(
+        customEmojis: widget.customEmojis,
+        recentNames: ref.watch(recentEmojisProvider),
+        query: _query,
+        strings: strings,
+        controller: _emojiController,
+        physics: _gridPhysics,
+        wrap: _withDockDrag,
+        onSelected: (name) {
+          ref.read(recentEmojisProvider.notifier).record(name);
+          widget.onEmojiSelected?.call(name);
+        },
+      ),
     );
   }
 
@@ -660,24 +663,68 @@ class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
         });
       }
     }
-    // 拡大中の「先頭から下へ引くと半分へ縮む」は、ジェスチャーの競り合い
-    // （横のPageView／縦のGridView）やオーバースクロール通知に頼らず、ポインターの
-    // 動きを直接見て判定する（実機でオーバースクロールが発火しなかった為）。
+    return _withPullDown(
+      PageView.builder(
+        controller: controller,
+        itemCount: tabs.length,
+        onPageChanged: (i) => _onPageChanged(tabs, i),
+        itemBuilder: (context, i) => _buildGrid(strings, packs, mode, tabs[i]),
+      ),
+    );
+  }
+
+  /// 拡大中、一覧が先頭にある時に下へ引くと、ドックの高さが指に追従して縮む（つまみを引いた時と
+  /// 同じ。離すと、親の`snap`が、半分・閉じるの最寄りへ収める、2026-12-06）。ジェスチャーの競り合い
+  /// （横のPageView／縦のGridView）やオーバースクロール通知に頼らず、ポインターの動きを直接見る
+  /// （実機でオーバースクロールが発火しなかった為）。縮めている間は、一覧のスクロールを止める。
+  /// ぺったんの一覧と絵文字の一覧の、両方を包む。ドックから処理を渡されない時（PCのポップアップ）と、
+  /// 半分の間（一覧自体が[_withDockDrag]で引ける）は、何もしない。
+  Widget _withPullDown(Widget child) {
+    if (widget.onGridVerticalDragUpdate == null) return child;
+    void reset() {
+      _pullStart = null;
+      _pullLast = null;
+      _pullVelocity = null;
+      if (_pulling && mounted) setState(() => _pulling = false);
+    }
+
     return Listener(
-      onPointerDown: (event) =>
-          _collapseStart = _gridAtTop ? event.position : null,
-      onPointerMove: (event) {
-        final start = _collapseStart;
-        if (start == null || widget.scrollLocked) return;
-        final delta = event.position - start;
-        // 縦優先（斜めでも）で下へ約40px動いたら縮小を通知する。
-        if (delta.dy > 40 && delta.dy > delta.dx.abs() * 1.5) {
-          _collapseStart = null;
-          widget.onGridOverscrollTop?.call();
-        }
+      onPointerDown: (event) {
+        _pullStart = _gridAtTop && !widget.scrollLocked ? event.position : null;
+        _pullLast = event.position;
+        _pullVelocity = VelocityTracker.withKind(event.kind)
+          ..addPosition(event.timeStamp, event.position);
       },
-      onPointerUp: (_) => _collapseStart = null,
-      onPointerCancel: (_) => _collapseStart = null,
+      onPointerMove: (event) {
+        final start = _pullStart;
+        if (start == null || widget.scrollLocked) return;
+        _pullVelocity?.addPosition(event.timeStamp, event.position);
+        if (!_pulling) {
+          final delta = event.position - start;
+          // 縦優先（斜めでも）で下へ約12px動いたら、縮める操作とみなす。
+          if (delta.dy > 12 && delta.dy > delta.dx.abs() * 1.5) {
+            setState(() => _pulling = true);
+            // 始めの12pxも含めて、指に追従させる。
+            _pullLast = start;
+          } else {
+            return;
+          }
+        }
+        final last = _pullLast ?? event.position;
+        widget.onGridVerticalDragUpdate?.call(event.position.dy - last.dy);
+        _pullLast = event.position;
+      },
+      onPointerUp: (event) {
+        if (_pulling) {
+          final v = _pullVelocity?.getVelocity().pixelsPerSecond.dy ?? 0;
+          widget.onGridVerticalDragEnd?.call(v);
+        }
+        reset();
+      },
+      onPointerCancel: (_) {
+        if (_pulling) widget.onGridVerticalDragEnd?.call(0);
+        reset();
+      },
       child: NotificationListener<ScrollNotification>(
         onNotification: (notification) {
           if (notification.metrics.axis == Axis.vertical) {
@@ -687,13 +734,7 @@ class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
           }
           return false;
         },
-        child: PageView.builder(
-          controller: controller,
-          itemCount: tabs.length,
-          onPageChanged: (i) => _onPageChanged(tabs, i),
-          itemBuilder: (context, i) =>
-              _buildGrid(strings, packs, mode, tabs[i]),
-        ),
+        child: child,
       ),
     );
   }
@@ -781,11 +822,7 @@ class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
     final grid = GridView.builder(
       // ドックから縦ドラッグの処理を渡された時（モバイル）だけ、半分の間は
       // スクロールを止め、端でのクランプにそろえる。
-      physics: widget.onGridVerticalDragUpdate == null
-          ? null
-          : widget.scrollLocked
-          ? const NeverScrollableScrollPhysics()
-          : const ClampingScrollPhysics(),
+      physics: _gridPhysics,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 4,

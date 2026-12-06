@@ -880,6 +880,43 @@ class _TalksTabState extends ConsumerState<TalksTab>
   /// 語らい一覧の幅（`build`で更新）。検索ボックスを寄合一覧の右端まで伸ばす長さの計算に使う。
   double _lastComputerListWidth = 260;
 
+  /// 見出しが収まる最小幅の変化（未読バッジが付く・消える・件数の桁が変わる）に合わせて、
+  /// 一覧の幅をスライドさせる（2026-12-06）。区切り線のドラッグは、この最小幅を動かさない
+  /// ので、ドラッグ中の幅は、遅れずに追従する。
+  late final AnimationController _minWidthAnim = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 260),
+  )..addListener(() => setState(() {}));
+  double? _minWidthFrom;
+  double? _minWidthTo;
+  double? _minWidthTarget;
+
+  /// [target]（その時点で必要な最小幅）へ向かう途中の値。最初の1回は、動かさずに[target]を返す。
+  double _animatedMinWidth(double target) {
+    if (_minWidthTarget == null) {
+      _minWidthTarget = _minWidthFrom = _minWidthTo = target;
+      return target;
+    }
+    if (target != _minWidthTarget) {
+      _minWidthTarget = target;
+      // `build`の最中に、アニメーションを始めない（始めの通知で`setState`が走る為）。
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _minWidthFrom = _lerpMinWidth();
+        _minWidthTo = _minWidthTarget;
+        _minWidthAnim.forward(from: 0);
+      });
+    }
+    return _lerpMinWidth();
+  }
+
+  double _lerpMinWidth() {
+    final from = _minWidthFrom!;
+    final to = _minWidthTo!;
+    return from +
+        (to - from) * Curves.easeOutCubic.transform(_minWidthAnim.value);
+  }
+
   /// 置き物（元の位置の検索欄）の幅。寄合一覧が無い語らいで、浮いた検索欄をこの幅にする。
   double _searchPlaceholderWidth = 228;
 
@@ -960,6 +997,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
     _iconSplitCollapseAnimController.dispose();
     _iconSplitSwipeBackController.dispose();
     _chatExpandCollapse.dispose();
+    _minWidthAnim.dispose();
     _chatExpandAnimController.dispose();
     _chatExpandedSwipeBackController.dispose();
     super.dispose();
@@ -2307,13 +2345,17 @@ class _TalksTabState extends ConsumerState<TalksTab>
                   // 標準の幅は設定・身だしなみと同じ（フォントサイズ別、2026-11-06）。
                   // 下限は、ヘッダー行（タブ・並べ替え・探す・＋）が収まる幅（2026-12-04）。探すボタンが
                   // 有る設定なら、一対のタブを見ている時も、同じ広い幅で固定する。
-                  final minListWidth = talksListMinWidth(
-                    context,
-                    ref.watch(appUiStyleProvider),
-                    dmLabel: vocab.dm,
-                    dmCount: directMessages.length,
-                    groupLabel: vocab.plaza,
-                    groupCount: groups.length,
+                  final minListWidth = _animatedMinWidth(
+                    talksListMinWidth(
+                      context,
+                      ref.watch(appUiStyleProvider),
+                      dmLabel: vocab.dm,
+                      dmCount: directMessages.length,
+                      groupLabel: vocab.plaza,
+                      groupCount: groups.length,
+                      dmUnread: _dmUnreadTotal(directMessages, prefsById),
+                      groupUnread: _groupUnreadTotal(groups, prefsById),
+                    ),
                   );
                   final computerListWidth =
                       (ref.watch(iconSplitLayoutProvider).computerListWidth ??
@@ -2990,10 +3032,14 @@ class _TalksTabState extends ConsumerState<TalksTab>
             itemCount: 2,
             slidePosition: _categorySlidePos,
             selectedIndex: _category == _TalksCategory.dm ? 0 : 1,
-            child: IntrinsicWidth(
+            // 縦に並べても、左端を揃える（2026-12-06、ユーザー指示）。幅は、それぞれの文字
+            // （と未読バッジ）の長さに合わせ、変わる時は滑らせる。
+            child: Align(
+              alignment: Alignment.centerLeft,
+              heightFactor: 1,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [dmTab, const SizedBox(height: 4), groupTab],
               ),
             ),
@@ -4173,9 +4219,21 @@ class CategoryTab extends ConsumerWidget {
                 _buildTab(context, ref, selectedOverride: sel),
           )
         : _buildTab(context, ref);
+    // 未読バッジが付く・消える・桁が変わると、箱の幅が変わる。その変わり目を滑らせる
+    // （2026-12-06）。左端を固定して、右へ伸び縮みさせる。影は箱の外へ描かれるので、切らない。
+    // 劇画は、2つの箱を1つの枠で囲む作りで、枠が幅の変化に追従しないため対象外。
+    final animated = ref.watch(appUiStyleProvider) == AppUiStyle.gekiga
+        ? built
+        : AnimatedSize(
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.centerLeft,
+            clipBehavior: Clip.none,
+            child: built,
+          );
     final tab = slidable
-        ? PickZone(onEnter: selected ? null : onTap, child: built)
-        : built;
+        ? PickZone(onEnter: selected ? null : onTap, child: animated)
+        : animated;
     final id = tutorialTargetId;
     return id == null ? tab : TutorialTarget(id: id, child: tab);
   }

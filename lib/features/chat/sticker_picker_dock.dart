@@ -152,15 +152,10 @@ class StickerPickerDock extends ConsumerWidget {
                     onEmojiSelected: onEmojiSelected,
                     // 半分の間は一覧のスクロールを止め、一覧の縦ドラッグでも
                     // バーと同じく展開・縮小する。拡大中は普通にスクロールし、
-                    // 先頭からさらに下へ引くと半分へ戻る。
+                    // 先頭からさらに下へ引くと、指に追従して縮む。
                     scrollLocked: stage == StickerDockStage.half,
                     onGridVerticalDragUpdate: onDragUpdate,
                     onGridVerticalDragEnd: onDragEnd,
-                    onGridOverscrollTop: () {
-                      if (stage == StickerDockStage.expanded) {
-                        onStageChanged(StickerDockStage.half);
-                      }
-                    },
                   ),
                 ),
               ),

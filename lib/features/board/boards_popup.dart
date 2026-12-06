@@ -1339,6 +1339,13 @@ class _KanbanViewState extends State<_KanbanView> {
     if (n is OverscrollNotification &&
         n.dragDetails != null &&
         n.overscroll < 0) {
+      // 中継先が、今は受けない状態（語らい一覧が畳まれていない広い画面）なら、流さない
+      // （2026-12-06）。流すと、右へ引いただけで、語らい一覧が隠れる。寄合のメッセージ吹き出し
+      // （`chat_screen.dart`の`_onDragUpdate`）と同じく、引いている最中は流し続ける。
+      if (!swipeBack.isGestureActive &&
+          !(swipeBack.relayEnabled?.call() ?? true)) {
+        return false;
+      }
       // 左端（先頭）で、右へ引いている。
       _relayDx -= n.overscroll;
       _relaying = swipeBack;

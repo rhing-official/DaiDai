@@ -42,6 +42,8 @@ double talksListMinWidth(
   required int dmCount,
   required String groupLabel,
   required int groupCount,
+  int dmUnread = 0,
+  int groupUnread = 0,
 }) {
   final gekiga = style == AppUiStyle.gekiga;
   final base = Theme.of(context).textTheme.bodyMedium ?? const TextStyle();
@@ -58,10 +60,30 @@ double talksListMinWidth(
     return painter.width;
   }
 
+  // 未読バッジの幅（2026-12-06）。文字の右に、余白4・バッジの横余白5ずつ・件数の文字
+  // （10pxの太字、99件を超えたら「99+」）が付く。
+  final badgeStyle = base.copyWith(
+    fontSize: 10,
+    fontWeight: FontWeight.bold,
+    height: 1.2,
+  );
+  double badgeWidth(int unread) {
+    if (unread <= 0) return 0;
+    final painter = TextPainter(
+      text: TextSpan(text: unread > 99 ? '99+' : '$unread', style: badgeStyle),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    return 4 + 10 + painter.width;
+  }
+
   final pad = gekiga ? 14.0 : 8.0;
   final tabs =
       textWidth('$dmLabel $dmCount') +
+      badgeWidth(dmUnread) +
       textWidth('$groupLabel $groupCount') +
+      badgeWidth(groupUnread) +
       pad * 4 +
       // 2つのタブの間（劇画は枠の分、他は6）。
       (gekiga ? 8.0 : 6.0);

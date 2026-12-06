@@ -10309,6 +10309,57 @@ class _SenderAvatar extends ConsumerWidget {
         ),
       );
     }
+    // 紙肌・チョークは、フラットと同じ円のまま、縁の作りだけを、それぞれのデザインにする
+    // （2026-12-06、ユーザー指示）。中身（画像・頭文字）は、フラットと同じ。
+    if (uiStyle == AppUiStyle.kinari || uiStyle == AppUiStyle.chalk) {
+      final content = ColoredBox(
+        color: iconUrl != null
+            ? avatarBackdropColor(context, iconFocal)
+            : Colors.transparent,
+        child: iconUrl != null && iconFocal != null && !iconFocal.isDefault
+            ? FocalImage(url: iconUrl, focal: iconFocal)
+            : iconUrl != null
+            ? AlwaysAnimatedImage(
+                child: Image(
+                  image: cachedNetworkImage(iconUrl),
+                  fit: BoxFit.cover,
+                ),
+              )
+            : ColoredBox(
+                color: color,
+                child: Center(
+                  child: Text(
+                    id[0].toUpperCase(),
+                    style: TextStyle(color: Colors.white, fontSize: fontSize),
+                  ),
+                ),
+              ),
+      );
+      if (uiStyle == AppUiStyle.chalk) {
+        // チョーク: 縁を、チョークで引いた線の円にする（他の箱と同じ`blockMaterialBox`）。
+        return SizedBox(
+          width: size,
+          height: size,
+          child: blockMaterialBox(
+            context,
+            radius: size / 2,
+            color: Colors.transparent,
+            child: content,
+          ),
+        );
+      }
+      // 紙肌: 紙のへこんだ丸の窪みに、画像が嵌まる（メニューチップの帯・一覧の行と同じへこみ）。
+      return SizedBox(
+        width: size,
+        height: size,
+        child: KinariInset(
+          color: Theme.of(context).colorScheme.surface,
+          radius: size / 2,
+          padding: const EdgeInsets.all(3),
+          child: ClipOval(child: content),
+        ),
+      );
+    }
     // フラットも紙に墨で書いたような細い枠付きの円にする（旧デッサン
     // スタイルの`DessinPhotoFrame`を統合、2026-08-27）。
     return Container(

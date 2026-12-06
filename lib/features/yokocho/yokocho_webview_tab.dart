@@ -2,7 +2,8 @@ import '../../theme/backdrop_base.dart';
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -10,6 +11,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../models/app_user.dart';
 import '../../models/nav_chip_layout.dart';
+import '../../providers/accent_color_provider.dart';
 import '../../providers/background_particles_provider.dart';
 import '../../providers/home_shell_providers.dart';
 import '../../providers/nav_chip_layout_provider.dart';
@@ -40,6 +42,21 @@ String yokochoBackgroundHex(ThemeData theme) {
   String two(double v) => ch(v).toRadixString(16).padLeft(2, '0');
   return '${two(c.r)}${two(c.g)}${two(c.b)}';
 }
+
+/// アプリのアクセントカラーを、横丁のURLへ渡す`RRGGBB`にする（2026-12-06）。透明度は捨てる。
+/// 横丁は、この色で、青い部分を置き換える。
+@visibleForTesting
+String yokochoAccentHex(Color c) {
+  int ch(double v) => (v * 255).round().clamp(0, 255);
+  String two(double v) => ch(v).toRadixString(16).padLeft(2, '0');
+  return '${two(c.r)}${two(c.g)}${two(c.b)}';
+}
+
+/// テスト用。WebViewへ差し込むCSS。粒子をWebViewの背面に描く為、ページの背景を透明にする規則が
+/// 入っていることを、テストで守る（2026-12-06）。
+@visibleForTesting
+String yokochoTransparentPageCssForTest() =>
+    _YokochoWebViewTabState._transparentPageCss;
 
 /// ホームの「横丁」タブ（2026-11-28）。Android・iOSでは、横丁のWeb（HomePage）を
 /// WebViewでそのまま開く。見た目・機能は横丁と同じで、横丁を直せばアプリの更新無しで反映される。
@@ -80,13 +97,15 @@ class _YokochoIframeTabState extends ConsumerState<_YokochoIframeTab> {
   bool _starting = false;
   Brightness? _brightness;
   String? _bg;
+  String? _accent;
   String? _userId;
 
-  Future<void> _start(Brightness brightness, String bg) async {
+  Future<void> _start(Brightness brightness, String bg, String accent) async {
     if (_starting) return;
     _starting = true;
     _brightness = brightness;
     _bg = bg;
+    _accent = accent;
     _userId = widget.currentUser.userId;
     if (mounted) {
       setState(() {
@@ -112,6 +131,7 @@ class _YokochoIframeTabState extends ConsumerState<_YokochoIframeTab> {
           'platform': 'web',
           'theme': brightness == Brightness.dark ? 'dark' : 'light',
           'bg': bg,
+          'accent': accent,
         },
         fragment: token == null ? null : 'token=$token',
       );
@@ -123,17 +143,19 @@ class _YokochoIframeTabState extends ConsumerState<_YokochoIframeTab> {
     final brightness = Theme.of(context).brightness;
     final particles = ref.watch(backgroundParticlesEnabledProvider);
     final bg = yokochoBackgroundHex(Theme.of(context));
+    final accent = yokochoAccentHex(ref.watch(accentColorProvider));
     final selected =
         ref.watch(homeSelectedTabProvider) == HomeTabId.yokocho.index;
-    // 初めて開いた時に読み込む。明るさ・アカウントが変わったら読み込み直す。
+    // 初めて開いた時に読み込む。明るさ・アクセントカラー・アカウントが変わったら読み込み直す。
     if (selected &&
         !_starting &&
         (_uri == null && _brightness == null ||
             _brightness != brightness ||
             _bg != bg ||
+            _accent != accent ||
             _userId != widget.currentUser.userId)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _start(brightness, bg);
+        if (mounted) _start(brightness, bg, accent);
       });
     }
     final uri = _uri;
@@ -365,6 +387,8 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
     timer=setTimeout(function(){animate(d);},80);
   }
   function onNavigate(e){
+    // 同じページの置き換え（ぺったん／意匠の切り替えなど、URLの書き換えだけ）は、ページ移動ではない。
+    if(e.navigationType==="replace")return;
     var d="forward";
     if(e.navigationType==="traverse"&&e.destination&&window.navigation&&navigation.currentEntry){
       d=e.destination.index<navigation.currentEntry.index?"back":"forward";
@@ -498,10 +522,16 @@ nav[aria-label="お気に入り・カート・アカウント"] a,nav[aria-label
 #daidai-app-home{position:absolute;top:.75rem;left:1rem;height:48px;display:flex;align-items:center;z-index:50;font-family:var(--font-sans),sans-serif;font-size:1.25rem;font-weight:500;letter-spacing:.15em;color:var(--color-on-surface);text-decoration:none;-webkit-tap-highlight-color:transparent}
 ''';
 
+  /// ページの背景を透明にするCSS。粒子をFlutterの層（WebViewの背面）に描く側（Android）だけに差し込む。
+  /// iOSは、粒子をページの中のcanvasで描く為、透明にすると、下の層（白）が見えることが有る。
+  static const _transparentPageCss =
+      'html,body{background:transparent!important}';
+
   /// 背景をアプリの設定に合わせ、[_injectedCss]を差し込む。何度呼んでも同じ結果になる。
   /// 読み込みの始め・終わり・ページの移動のたびに呼ぶ（ページが作り直されても、差し込みが残るように）。
   String _injectionScript() {
     final hex = _backgroundHex();
+    final accentHex = yokochoAccentHex(ref.read(accentColorProvider));
     final dark = Theme.of(context).brightness == Brightness.dark;
     final transition = ref.read(slideTransitionStyleProvider);
     final pageParticles =
@@ -511,13 +541,15 @@ nav[aria-label="お気に入り・カート・アカウント"] a,nav[aria-label
   var e=document.documentElement;
   if(!e)return;
   e.style.setProperty("--color-surface","#$hex");
+  // 青い部分を、アプリのアクセントカラーに置き換える。アプリで色を変えた時も、読み直さずに反映する。
+  try{window.sessionStorage.setItem("rhing-embed-accent","$accentHex");if(window.__rhingApplyAccent)window.__rhingApplyAccent();}catch(_){}
   // サイト側の明るさの設定（保存値・OSの設定）に関わらず、アプリの明るさに揃える。
   e.classList.toggle("dark",$dark);
   e.style.colorScheme=${dark ? '"dark"' : '"light"'};
   var id="daidai-app-style";
   var st=document.getElementById(id);
   if(!st){st=document.createElement("style");st.id=id;(document.head||e).appendChild(st);}
-  st.textContent=${jsonEncode(_injectedCss)};
+  st.textContent=${jsonEncode(_drawsParticlesInPage ? _injectedCss : '$_injectedCss\n$_transparentPageCss')};
   if(!window.__daidaiTitleObserver){
     var hideTitle=function(){
       var hs=document.querySelectorAll("h1");
@@ -573,9 +605,15 @@ nav[aria-label="お気に入り・カート・アカウント"] a,nav[aria-label
     var top=location.pathname.replace(/\\/+\$/,"")==="/daidai-yokocho"&&!!q&&q.value===""&&Array.from(new URLSearchParams(location.search).keys()).every(function(k){return k==="embed"||k==="platform"||k==="theme"||k==="kind";});
     var tab=function(d){if(window.DaidaiTab)DaidaiTab.postMessage(d);};
     if(top){
-      if(dx>0)tab("prev");
-      else if(window.navigation&&navigation.canGoForward)history.forward();
-      else tab("next");
+      // ぺったん／意匠のスイッチが有れば、横へ引いて切り替える。切り替えられない端（ぺったんで右、
+      // 意匠で左）では、隣のタブへ移る。切り替えは、スイッチのボタンを押して、サイトの処理に任せる。
+      var sw=document.querySelector('button[role="switch"]');
+      var design=!!sw&&sw.getAttribute("aria-checked")==="true";
+      if(dx>0){
+        if(sw&&design)sw.click();else tab("prev");
+      }else{
+        if(sw&&!design)sw.click();else tab("next");
+      }
     }else{
       if(dx>0)history.back();else history.forward();
     }
@@ -626,8 +664,13 @@ $_particlesJs
         _loaded = false;
       });
     }
+    // Android・Webは、粒子を、WebViewの背面（Flutterの層）に描く。WebViewとページの背景が不透明だと、
+    // 粒子が隠れて見えない（2026-12-06、再発）。ページの背景は差し込みのCSSで透明にし、ここも透明にして、
+    // 色は、背面の`ColoredBox`が出す。iOSは、ページの中に粒子を描くので、従来どおり色を持たせる。
     await _controller.setBackgroundColor(
-      yokochoBackgroundColor(Theme.of(context)),
+      _drawsParticlesInPage
+          ? yokochoBackgroundColor(Theme.of(context))
+          : Colors.transparent,
     );
     String? token;
     try {
@@ -644,6 +687,7 @@ $_particlesJs
         'platform': platform,
         'theme': brightness == Brightness.dark ? 'dark' : 'light',
         'bg': bg,
+        'accent': yokochoAccentHex(ref.read(accentColorProvider)),
       },
       fragment: token == null ? null : 'token=$token',
     );
@@ -656,6 +700,8 @@ $_particlesJs
     // （2026-11-29）。タブを先に開いた場合は、その場で始める。チップを消している間は読まない。
     // 画面遷移の設定が変わったら、差し込み直す（`_injectionScript`の中身が変わる）。
     ref.watch(slideTransitionStyleProvider);
+    // アクセントカラーが変わったら組み直し、差し込みを新しい色で入れ直す。
+    ref.watch(accentColorProvider);
     final particles = ref.watch(backgroundParticlesEnabledProvider);
     final selected =
         ref.watch(homeSelectedTabProvider) == HomeTabId.yokocho.index;
