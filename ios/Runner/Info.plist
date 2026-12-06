@@ -37,6 +37,12 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>FirebaseMessagingAutoInitEnabled</key>
+	<!-- firebase_messagingプラグインがプラグイン登録時に自動でregisterForRemoteNotificationsを
+	     呼ぶ処理を止める（2026-12-06）。AppDelegate.swiftのdidFinishLaunchingWithOptionsで
+	     起動直後に1回だけ呼んでおり、両方が呼ぶとAPNsトークンが永久に届かなくなる
+	     （詳細はAppDelegate.swiftのコメント参照）。 -->
+	<false/>
 	<key>GIDClientID</key>
 	<!-- GoogleService-Info.plistのCLIENT_ID。google_sign_in（ネイティブSDK）が
 	     GoogleSignIn.instance.initialize()で読む為必須（2026-11-22追加、これが無いと
