@@ -40,3 +40,22 @@ Map<String, List<BoardCard>> groupCardsByColumn(
   }
   return result;
 }
+
+/// 進行中を表す状態の名前。日本語・英語・フランス語の既定名。
+const kBoardInProgressNames = {'進行中', 'In progress', 'En cours'};
+
+/// 横画面で談論を開いた時に、自動で選ぶカード（2026-12-07）。名前が進行中の状態の先頭、
+/// 無い、または空なら、看板の上から数えて最初のカード。カードが無ければnull。
+BoardCard? pickInitialBoardCard(Board board, Iterable<BoardCard> cards) {
+  final grouped = groupCardsByColumn(board.columns, cards);
+  for (final column in board.columns) {
+    if (!kBoardInProgressNames.contains(column.name.trim())) continue;
+    final list = grouped[column.id];
+    if (list != null && list.isNotEmpty) return list.first;
+  }
+  for (final column in board.columns) {
+    final list = grouped[column.id];
+    if (list != null && list.isNotEmpty) return list.first;
+  }
+  return null;
+}

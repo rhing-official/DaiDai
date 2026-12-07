@@ -505,6 +505,16 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // 背景に長くいた後の前面化は、プロセスごと作り直す（黒画面の予防、2026-12-07）。
+        blackScreenGuard.restartIfStale(
+            skip = callActive || showWhenLockedOn || shownOverLock ||
+                pendingCallAction != null || pendingRingLaunch != null ||
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode),
+        )
+    }
+
     override fun onResume() {
         super.onResume()
         blackScreenGuard.onResume()
@@ -554,6 +564,7 @@ class MainActivity : FlutterFragmentActivity() {
     // 画面の消灯でも止まるため、操作できる状態（点灯中）の時だけ「閉じられた」とみなして通話を終える。
     override fun onStop() {
         super.onStop()
+        blackScreenGuard.onStop()
         // 通話が無いのに、ロック画面の上に表示する設定が残っていたら外す（2026-11-26）。Dartからの
         // 解除（`releaseOverLock`）が届かなかった場合の保険。
         if (!callActive && showWhenLockedOn) releaseOverLock()

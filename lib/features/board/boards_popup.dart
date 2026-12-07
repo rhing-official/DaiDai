@@ -798,6 +798,9 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
   set _panelOpen(bool v) =>
       ref.read(boardPanelOpenProvider(widget.board.boardId).notifier).set(v);
 
+  /// 横画面で、自動で選んだカード。利用者が選んだ`_cardId`とは別に持つ。
+  String? _autoCardId;
+
   /// 狭い画面で、メッセージ画面の代わりに、状態のパネルを全幅で出しているか。
   bool _narrowShowPanel = false;
 
@@ -1076,7 +1079,7 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
       stream: _cards,
       builder: (context, snapshot) {
         final cards = snapshot.data ?? const <BoardCard>[];
-        final opened = _cardId == null
+        final manualOpened = _cardId == null
             ? null
             : cards.where((c) => c.cardId == _cardId).firstOrNull;
         // 戻ってきた直後は、カードの読み込みが終わるまで、看板を一瞬出さない。
@@ -1084,7 +1087,7 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
           return const SizedBox.shrink();
         }
         // 開いていたカードが消えていた時は、カードを開いていない状態へ戻す。
-        if (_cardId != null && opened == null) {
+        if (_cardId != null && manualOpened == null) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) {
               setState(() {
@@ -1098,6 +1101,14 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
         return LayoutBuilder(
           builder: (context, constraints) {
             final wide = constraints.maxWidth >= 720;
+            // 横画面は、何も選んでいない時、進行中の先頭のカードを自動で選ぶ（2026-12-07）。
+            // 縦画面は、利用者が選んだカードだけを開く。自動の選択は、画面の記憶へ書かない。
+            final autoOpened = wide && manualOpened == null && snapshot.hasData
+                ? cards.where((c) => c.cardId == _autoCardId).firstOrNull ??
+                      pickInitialBoardCard(board, cards)
+                : null;
+            if (wide && manualOpened == null) _autoCardId = autoOpened?.cardId;
+            final opened = manualOpened ?? autoOpened;
             final wideNotifier = ref.read(
               boardPaneWideProvider(board.boardId).notifier,
             );

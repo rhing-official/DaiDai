@@ -88,17 +88,45 @@ class BlackScreenGuard(private val activity: Activity) {
             activity.recreate()
         } else {
             note("復帰2: プロセスごと再起動する")
-            val launch = activity.packageManager.getLaunchIntentForPackage(activity.packageName)
-                ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-            if (launch != null) activity.startActivity(launch)
-            handler.postDelayed({ Process.killProcess(Process.myPid()) }, 300)
+            restartProcess(
+                activity.packageManager.getLaunchIntentForPackage(activity.packageName),
+            )
         }
+    }
+
+    private fun restartProcess(base: Intent?) {
+        val launch = base?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        if (launch != null) activity.startActivity(launch)
+        handler.postDelayed({ Process.killProcess(Process.myPid()) }, 300)
+    }
+
+    /** 画面を離れた時刻を覚える（プロセスの間だけ。保存しない）。 */
+    fun onStop() {
+        lastStopAt = SystemClock.elapsedRealtime()
+    }
+
+    /**
+     * 背景に[STALE_MS]以上いたプロセスを前面に戻す時は、背景のエンジンが壊れている恐れがあるため、
+     * プロセスごと作り直す（予防）。通話中・着信・ロック画面の上・小窓は、対象外（[skip]）。
+     * 起動の時のIntent（通知のタップ先など）は、そのまま引き継ぐ。作り直した場合はtrue。
+     */
+    fun restartIfStale(skip: Boolean): Boolean {
+        val stoppedAt = lastStopAt
+        if (stoppedAt == 0L || skip) return false
+        val away = SystemClock.elapsedRealtime() - stoppedAt
+        if (away < STALE_MS) return false
+        note("背景に${away / 1000}秒いたので、プロセスごと作り直す")
+        lastStopAt = 0L
+        restartProcess(Intent(activity.intent))
+        return true
     }
 
     private fun logFile() = File(activity.filesDir, LOG_NAME)
 
     private fun note(message: String) {
         Log.w(TAG, message)
+        // ファイルへの記録は、デバッグ版だけ（一般の利用者の端末には、記録のファイルを残さない）。
+        if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0) return
         try {
             val file = logFile()
             if (file.length() > MAX_LOG_BYTES) file.writeText(file.readText().takeLast(MAX_LOG_BYTES / 2))
@@ -115,6 +143,8 @@ class BlackScreenGuard(private val activity: Activity) {
         private const val WINDOW_MS = 120_000L
         private const val MAX_ATTEMPTS = 2
         private const val CAPTURE_MS = 5000L
+        private const val STALE_MS = 30 * 60 * 1000L
+        private var lastStopAt = 0L
         private const val MAX_LOG_BYTES = 64 * 1024
     }
 }

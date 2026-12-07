@@ -2953,6 +2953,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
 
     final dmTab = CategoryTab(
       liquidIndex: 0,
+      labelAlignment: Alignment.centerLeft,
       tutorialTargetId: TutorialTargetIds.talkCategoryDm,
       label: vocab.dm,
       count: directMessages.length,
@@ -2962,6 +2963,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
     );
     final groupTab = CategoryTab(
       liquidIndex: 1,
+      labelAlignment: Alignment.centerLeft,
       tutorialTargetId: TutorialTargetIds.talkCategoryGroup,
       label: vocab.plaza,
       count: groups.length,
@@ -3014,17 +3016,20 @@ class _TalksTabState extends ConsumerState<TalksTab>
                 final width = constraints.hasBoundedWidth
                     ? math.min(gekigaTabWidth(), constraints.maxWidth)
                     : gekigaTabWidth();
-                return GekigaJointedTileList(
-                  axis: Axis.vertical,
-                  seeds: [vocab.dm.hashCode, vocab.plaza.hashCode],
-                  selectedFlags: [
-                    _category == _TalksCategory.dm,
-                    _category == _TalksCategory.group,
-                  ],
-                  children: [
-                    SizedBox(width: width, child: dmTab),
-                    SizedBox(width: width, child: groupTab),
-                  ],
+                return Center(
+                  heightFactor: 1,
+                  child: GekigaJointedTileList(
+                    axis: Axis.vertical,
+                    seeds: [vocab.dm.hashCode, vocab.plaza.hashCode],
+                    selectedFlags: [
+                      _category == _TalksCategory.dm,
+                      _category == _TalksCategory.group,
+                    ],
+                    children: [
+                      SizedBox(width: width, child: dmTab),
+                      SizedBox(width: width, child: groupTab),
+                    ],
+                  ),
                 );
               },
             ),
@@ -3035,13 +3040,16 @@ class _TalksTabState extends ConsumerState<TalksTab>
             selectedIndex: _category == _TalksCategory.dm ? 0 : 1,
             // 縦に並べても、左端を揃える（2026-12-06、ユーザー指示）。幅は、それぞれの文字
             // （と未読バッジ）の長さに合わせ、変わる時は滑らせる。
-            child: Align(
-              alignment: Alignment.centerLeft,
+            // 2つの箱は同じ幅（長いほうに合わせる）にして、箱ごと中央に置く。文字は、箱の中で
+            // 左に寄せ、左端を揃える（2026-12-07、ユーザー指示）。
+            child: Center(
               heightFactor: 1,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [dmTab, const SizedBox(height: 4), groupTab],
+              child: IntrinsicWidth(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [dmTab, const SizedBox(height: 4), groupTab],
+                ),
               ),
             ),
           );
@@ -4204,7 +4212,11 @@ class CategoryTab extends ConsumerWidget {
     this.tutorialTargetId,
     this.slidable = true,
     this.liquidIndex,
+    this.labelAlignment = Alignment.center,
   });
+
+  /// 箱の中の文字の位置。縦に並べた時は、左端を揃える為に左にする（2026-12-07）。
+  final Alignment labelAlignment;
 
   /// この分類の未読の合計（2026-12-05）。1以上の時だけ、件数の右に小さなバッジで出す。
   final int unread;
@@ -4279,7 +4291,9 @@ class CategoryTab extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
             // 幅が文字より広い時（縦に並べて同じ幅に揃えた時）は、文字を中央に置く。
             child: Align(
+              alignment: labelAlignment,
               heightFactor: 1,
+              widthFactor: 1,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: _CategoryTabLabel(
@@ -4322,7 +4336,9 @@ class CategoryTab extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       // 幅が文字より広い時（囲みで2つのタブを同じ幅にした時）は、文字を中央に置く（2026-11-26）。
       child: Align(
+        alignment: labelAlignment,
         heightFactor: 1,
+        widthFactor: 1,
         child: _CategoryTabLabel(
           text: '$label $count',
           unread: unread,

@@ -4130,7 +4130,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         );
                       }
                       final messages = snapshot.data ?? [];
-                      _notifyViewed(messages);
+                      // 裏に隠れているだけの画面（選択を外した会話・別の語らい）では、既読にしない。
+                      // 見えるようになった時に、この構築で改めて既読にする（2026-12-07）。
+                      final viewing = PaneVisibility.of(context);
+                      if (viewing) _notifyViewed(messages);
                       if (messages.isEmpty) {
                         return Padding(
                           padding: EdgeInsets.only(bottom: _composerAreaHeight),
@@ -4141,7 +4144,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           ),
                         );
                       }
-                      _markUnreadMessages(messages);
+                      if (viewing) _markUnreadMessages(messages);
 
                       // 直近50件（messages、購読中）に、返信先ジャンプで一時的に
                       // 取得したメッセージ（_extraMessages、購読していない）を

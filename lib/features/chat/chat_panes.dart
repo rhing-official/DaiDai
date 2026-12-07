@@ -20,6 +20,7 @@ import '../../models/standard_emoji.dart';
 import '../../models/album.dart';
 import '../../models/app_ui_style.dart';
 import '../../widgets/pane_modal_popup.dart';
+import '../../widgets/pane_visibility.dart';
 import '../../models/app_user.dart';
 import '../../models/conversation_prefs.dart';
 import '../../models/direct_message.dart';
@@ -308,7 +309,10 @@ class _DmChatPaneState extends ConsumerState<DmChatPane> {
     String roomId,
     int count,
   ) {
-    if (count <= 0 || _unreadResetPending) return;
+    // 裏に隠れているだけの画面は、既読にしない（2026-12-07）。
+    if (count <= 0 || _unreadResetPending || !PaneVisibility.of(context)) {
+      return;
+    }
     _unreadResetPending = true;
     Future.microtask(() async {
       try {
@@ -2196,7 +2200,10 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
     String roomId,
     int count,
   ) {
-    if (count <= 0 || _unreadResetPending) return;
+    // 裏に隠れているだけの画面は、既読にしない（2026-12-07）。
+    if (count <= 0 || _unreadResetPending || !PaneVisibility.of(context)) {
+      return;
+    }
     _unreadResetPending = true;
     Future.microtask(() async {
       try {
