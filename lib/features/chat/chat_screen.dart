@@ -7054,6 +7054,22 @@ class _MessageRow extends ConsumerWidget {
                     isPdfPreview ||
                     isAudioWithCaption;
                 if (!mediaOnly) return text;
+                // 添えた文字が絵文字1個だけなら、吹き出しで囲まず、大きく出す（文字だけの
+                // メッセージと同じ）。引用が付く時は、今までどおり吹き出し。
+                if (noMentions && !quoteInCaptionBubble) {
+                  final customPath = singleCustomEmojiPath(
+                    caption,
+                    message.customEmojis,
+                  );
+                  if (customPath != null || isSingleEmoji(caption)) {
+                    return _bigEmojiContent(
+                      context,
+                      onBubbleColor,
+                      customPath: customPath,
+                      text: caption,
+                    );
+                  }
+                }
                 return wrapInBubble(
                   quoteInCaptionBubble
                       ? Column(
@@ -8505,7 +8521,9 @@ class _MessageRow extends ConsumerWidget {
     BuildContext context,
     Color onBubbleColor, {
     String? customPath,
+    String? text,
   }) {
+    final source = text ?? message.content;
     // ぺったんと同じ大きさ（[_stickerContent]）。画面幅の6割を、160〜260に収める。
     final size = (MediaQuery.sizeOf(context).width * 0.6).clamp(160.0, 260.0);
     if (customPath != null) {
@@ -8513,7 +8531,7 @@ class _MessageRow extends ConsumerWidget {
       final tap = onTapCustomEmoji;
       if (tap == null || isBuiltinEmojiPath(customPath)) return image;
       // 本文は`:名前:`だけ（[singleCustomEmojiPath]）。名前を取り出して、ポップアップへ渡す。
-      final name = message.content.trim().replaceAll(':', '');
+      final name = source.trim().replaceAll(':', '');
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => tap(name, customPath),
@@ -8523,7 +8541,7 @@ class _MessageRow extends ConsumerWidget {
     return Text.rich(
       TextSpan(
         children: emojiSpans(
-          message.content.trim(),
+          source.trim(),
           TextStyle(color: onBubbleColor, fontSize: size * 0.7, height: 1.1),
         ),
       ),
