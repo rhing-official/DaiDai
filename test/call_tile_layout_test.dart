@@ -83,7 +83,28 @@ void main() {
     });
   });
 
+  group('callTilesPortrait', () {
+    test('2枚は、幅が高さの2倍以上の時だけ横に並べる', () {
+      expect(callTilesPortrait(2, const Size(960, 860)), isTrue);
+      expect(callTilesPortrait(2, const Size(960, 600)), isTrue);
+      expect(callTilesPortrait(2, const Size(960, 480)), isFalse);
+      expect(callTilesPortrait(2, const Size(800, 300)), isFalse);
+      expect(callTilesPortrait(2, const Size(300, 600)), isTrue);
+    });
+
+    test('3枚以上は、領域の形に合わせる', () {
+      expect(callTilesPortrait(3, const Size(960, 860)), isFalse);
+      expect(callTilesPortrait(4, const Size(300, 600)), isTrue);
+    });
+  });
+
   group('CallTileStage', () {
+    testWidgets('少し横長の領域の2枚は、縦に並ぶ', (tester) async {
+      await tester.pumpWidget(_stage(const Size(700, 560), ['a', 'b']));
+      expect(_r(tester, 'a').left, _r(tester, 'b').left);
+      expect(_r(tester, 'a').bottom, lessThan(_r(tester, 'b').top));
+    });
+
     testWidgets('縦長の2枚は縦に並ぶ', (tester) async {
       await tester.pumpWidget(_stage(const Size(300, 600), ['a', 'b']));
       expect(_r(tester, 'a').left, _r(tester, 'b').left);

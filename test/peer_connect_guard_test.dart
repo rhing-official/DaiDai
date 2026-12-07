@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:daidai/features/call/peer_connect_guard.dart';
@@ -50,6 +51,32 @@ void main() {
       expect(f(true, false, true), isFalse); // コンピューターの縦長ウィンドウ
       expect(f(true, true, false), isFalse);
       expect(f(false, true, true), isFalse); // アプリ版
+    });
+  });
+
+  group('shouldRequestFourThreeVideo', () {
+    bool f(TargetPlatform platform, {bool web = true, bool touch = false}) =>
+        shouldRequestFourThreeVideo(
+          isWeb: web,
+          platform: platform,
+          hasMultiTouch: touch,
+        );
+
+    test('コンピューターのブラウザは4:3を要求しない', () {
+      expect(f(TargetPlatform.windows), isFalse);
+      expect(f(TargetPlatform.windows, touch: true), isFalse);
+      expect(f(TargetPlatform.linux), isFalse);
+      expect(f(TargetPlatform.macOS), isFalse);
+    });
+
+    test('スマホ・タブレットのブラウザは4:3を要求する', () {
+      expect(f(TargetPlatform.android, touch: true), isTrue);
+      expect(f(TargetPlatform.iOS, touch: true), isTrue);
+      expect(f(TargetPlatform.macOS, touch: true), isTrue); // iPadOS
+    });
+
+    test('アプリ版は4:3を要求しない', () {
+      expect(f(TargetPlatform.android, web: false, touch: true), isFalse);
     });
   });
 

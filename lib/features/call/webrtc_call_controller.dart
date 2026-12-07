@@ -475,11 +475,23 @@ class WebrtcCallController extends ChangeNotifier {
     _screenGain?.setGain(_screenSendVolume);
   }
 
-  Future<void> _replaceOutgoingAudio(MediaStreamTrack track) async {
+  /// 一対の相手は1人なので、混合の送信先の名前は固定する。
+  static const _bgmPeerId = 'peer';
+
+  Future<void> _replaceOutgoingAudio(
+    MediaStreamTrack Function(String peerId) trackFor,
+  ) async {
     for (final sender in await _peerConnection?.getSenders() ?? []) {
-      if (sender.track?.kind == 'audio') await sender.replaceTrack(track);
+      if (sender.track?.kind == 'audio') {
+        await sender.replaceTrack(trackFor(_bgmPeerId));
+      }
     }
   }
+
+  static const _bgmVolumePrefix = 'bgm:vol:';
+
+  /// 自分が聞くBGMの音量を、流している相手へ伝える（2026-12-07）。
+  void sendBgmListenVolume() => _sendControl('$_bgmVolumePrefix${bgm.volume}');
 
   static const _bgmOnPrefix = 'bgm:state:';
   static const _bgmOffMessage = 'bgm:off';
@@ -1312,6 +1324,7 @@ class WebrtcCallController extends ChangeNotifier {
         if (state == null) return;
         // 同時に流せるのは1人。後から始めた相手を優先し、自分のは止める。
         if (_remoteBgm == null && bgm.playing) unawaited(bgm.stop());
+        if (_remoteBgm == null) sendBgmListenVolume();
         _remoteBgm = state;
         notifyListeners();
       } else if (text.startsWith(_screenOnPrefix)) {
@@ -1354,6 +1367,11 @@ class WebrtcCallController extends ChangeNotifier {
           _remoteScreenAttached = false;
         }
         notifyListeners();
+      } else if (text.startsWith(_bgmVolumePrefix)) {
+        final volume = double.tryParse(text.substring(_bgmVolumePrefix.length));
+        if (volume != null && volume.isFinite) {
+          bgm.setSendVolume(_bgmPeerId, volume);
+        }
       } else if (text == _bgmOffMessage) {
         _remoteBgm = null;
         notifyListeners();

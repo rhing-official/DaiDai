@@ -121,6 +121,8 @@ class CallParticipant {
     this.bgmTitle,
     this.bgmPaused = false,
     this.bgmCover,
+    this.bgmAdjustable = false,
+    this.bgmListenVolume,
     this.screenLabel,
     this.screenFailedFor = const [],
   });
@@ -139,6 +141,10 @@ class CallParticipant {
   /// BGMを一時停止中か・縮小したジャケット画像（base64のJPEG。表示用、2026-11-15追加）。
   final bool bgmPaused;
   final String? bgmCover;
+
+  /// 流す側が聞く人ごとの音量に対応しているか・この参加者が聞くBGMの音量（0〜1、2026-12-07）。
+  final bool bgmAdjustable;
+  final double? bgmListenVolume;
 
   /// 画面共有（配信）中の画質の表示（`720P 30FPS`）。配信していなければnull（2026-11-15追加）。
   final String? screenLabel;
@@ -177,6 +183,8 @@ class CallParticipant {
       bgmTitle: json['bgmTitle'] as String?,
       bgmPaused: json['bgmPaused'] as bool? ?? false,
       bgmCover: json['bgmCover'] as String?,
+      bgmAdjustable: json['bgmAdjustable'] as bool? ?? false,
+      bgmListenVolume: (json['bgmListenVolume'] as num?)?.toDouble(),
       screenLabel: json['screenLabel'] as String?,
       screenFailedFor: [
         for (final v in (json['screenFailedFor'] as List? ?? const []))
@@ -196,6 +204,8 @@ class CallParticipant {
       if (bgmTitle != null) 'bgmTitle': bgmTitle,
       if (bgmTitle != null) 'bgmPaused': bgmPaused,
       if (bgmCover != null) 'bgmCover': bgmCover,
+      if (bgmAdjustable) 'bgmAdjustable': true,
+      if (bgmListenVolume != null) 'bgmListenVolume': bgmListenVolume,
       if (screenLabel != null) 'screenLabel': screenLabel,
     };
   }

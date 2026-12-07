@@ -8,43 +8,72 @@ import 'call_sounds.dart';
 /// 用途毎に専用の`AudioPlayer`を持つことで、同時に発生しても
 /// （例: 入室直後に別の人が退室）互いの再生を打ち切らないようにする。
 class CallSoundPlayer {
-  final _ringtonePlayer = AudioPlayer();
-  final _callingPlayer = AudioPlayer();
-  final _joinPlayer = AudioPlayer();
-  final _leavePlayer = AudioPlayer();
-  final _previewPlayer = AudioPlayer();
+  /// [createPlayer]は、テストで再生器を差し替える為のもの。
+  CallSoundPlayer({AudioPlayer Function() createPlayer = AudioPlayer.new})
+    : _ringtonePlayer = createPlayer(),
+      _callingPlayer = createPlayer(),
+      _joinPlayer = createPlayer(),
+      _leavePlayer = createPlayer(),
+      _previewPlayer = createPlayer();
+
+  final AudioPlayer _ringtonePlayer;
+  final AudioPlayer _callingPlayer;
+  final AudioPlayer _joinPlayer;
+  final AudioPlayer _leavePlayer;
+  final AudioPlayer _previewPlayer;
+
+  /// 着信音・呼出音を止めた回数。再生の開始は準備を待つので、待つ間に[stopRingtone]が
+  /// 呼ばれたかを、この値の変化で知る。知らずに再生すると、応答した後も鳴り続ける（2026-12-07）。
+  int _stopCount = 0;
+
+  /// 着信音・呼出音を鳴らしてよい状態か。止めた後に、次の再生を始めていれば真。
+  bool _ringing = false;
 
   /// [source]は`sound_preset.dart`の`SoundCategoryPresets.resolveSource`で
   /// 解決した値（`http`で始まればカスタムアップロード音源のURL、それ以外は
   /// `AssetSource`用の相対パス）。着信側（発信者ではない方）が呼ぶ
   /// （2026-09-06、ユーザー毎のカスタム着信音対応で`source`引数を追加）。
-  Future<void> startRingtoneLoop(String source) async {
+  Future<void> startRingtoneLoop(String source) =>
+      _startLoop(_ringtonePlayer, source);
+
+  /// 呼出音（発信者が相手の応答を待つ間に聞く音、2026-09-06新設）。
+  Future<void> startCallingLoop(String source) =>
+      _startLoop(_callingPlayer, source);
+
+  Future<void> _startLoop(AudioPlayer player, String source) async {
+    final stopCount = _stopCount;
+    _ringing = true;
     try {
-      await _ringtonePlayer.setReleaseMode(ReleaseMode.loop);
-      await _ringtonePlayer.play(_sourceFor(source));
+      await player.setReleaseMode(ReleaseMode.loop);
+      if (stopCount != _stopCount) return;
+      await player.play(_sourceFor(source));
+      await _stopIfStopped(player, stopCount);
     } catch (_) {
       // Web等、ユーザー操作前の自動再生がブロックされる環境がある。無視して継続。
     }
   }
 
-  /// 呼出音（発信者が相手の応答を待つ間に聞く音、2026-09-06新設）。
-  Future<void> startCallingLoop(String source) async {
-    try {
-      await _callingPlayer.setReleaseMode(ReleaseMode.loop);
-      await _callingPlayer.play(_sourceFor(source));
-    } catch (_) {
-      // Web等、ユーザー操作前の自動再生がブロックされる環境がある。無視して継続。
-    }
+  /// 再生の開始を待つ間に止められていたら、止め直す。止めた後に次の再生が始まっていれば、
+  /// その音は止めない。
+  Future<void> _stopIfStopped(AudioPlayer player, int stopCount) async {
+    if (stopCount != _stopCount && !_ringing) await player.stop();
   }
 
   /// 通話終了時に呼ぶ。発信者/着信者どちらの終了時も一律で呼ばれるため
   /// （`ActiveCallSessionNotifier._teardown`参照）、着信音・呼出音の両方の
   /// ループをまとめて止める。
   Future<void> stopRingtone() async {
+    _stopCount++;
+    _ringing = false;
     // `playRingtoneTimes`の回数カウント用の購読も止める（停止後に残さない）。
-    await _ringtoneTimesSub?.cancel();
+    // 購読の取り消しを待たずに、再生もすぐ止める。
+    final sub = _ringtoneTimesSub;
     _ringtoneTimesSub = null;
-    await Future.wait([_ringtonePlayer.stop(), _callingPlayer.stop()]);
+    await Future.wait([
+      ?sub?.cancel(),
+      _ringtonePlayer.stop(),
+      _callingPlayer.stop(),
+    ]);
   }
 
   StreamSubscription<void>? _ringtoneTimesSub;
@@ -53,12 +82,15 @@ class CallSoundPlayer {
   /// （3コール）だけ鳴らして自動的に止める。
   Future<void> playRingtoneTimes(int times, String source) async {
     if (times <= 0) return;
+    final stopCount = _stopCount;
+    _ringing = true;
     try {
       await _ringtoneTimesSub?.cancel();
       await _ringtonePlayer.setReleaseMode(ReleaseMode.stop);
+      if (stopCount != _stopCount) return;
       var remaining = times - 1;
       _ringtoneTimesSub = _ringtonePlayer.onPlayerComplete.listen((_) async {
-        if (remaining <= 0) {
+        if (remaining <= 0 || stopCount != _stopCount) {
           await _ringtoneTimesSub?.cancel();
           _ringtoneTimesSub = null;
           return;
@@ -67,6 +99,7 @@ class CallSoundPlayer {
         await _ringtonePlayer.play(_sourceFor(source));
       });
       await _ringtonePlayer.play(_sourceFor(source));
+      await _stopIfStopped(_ringtonePlayer, stopCount);
     } catch (_) {
       // Web等、ユーザー操作前の自動再生がブロックされる環境がある。無視して継続。
     }
@@ -105,6 +138,9 @@ class CallSoundPlayer {
       source.startsWith('http') ? UrlSource(source) : AssetSource(source);
 
   Future<void> dispose() async {
+    // 開始を待っている再生が、破棄の後に鳴り出さないようにする。
+    _stopCount++;
+    _ringing = false;
     await _ringtoneTimesSub?.cancel();
     await _ringtonePlayer.dispose();
     await _callingPlayer.dispose();

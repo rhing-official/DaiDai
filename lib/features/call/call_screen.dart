@@ -97,7 +97,13 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     if (_controller.state == CallConnectionState.ended) {
       // 相手の切断・自分の切断どちらでも、少し見せてから画面を閉じる。映像通話は、
       // 音声通話の画面などが一瞬出ないよう、すぐ閉じる（2026-11-15）。
-      Future.delayed(Duration(milliseconds: _hadVideo ? 0 : 400), () {
+      // 別の通話へ切り替える時は待たない。遅れて閉じると、先に開いた新しい通話画面の方が
+      // 閉じてしまう（2026-12-07）。
+      final switching = ref
+          .read(activeCallSessionProvider.notifier)
+          .wasEndedForSwitch(_session);
+      final wait = switching || _hadVideo ? 0 : 400;
+      Future.delayed(Duration(milliseconds: wait), () {
         if (mounted) _popIntentionally();
       });
       return;
@@ -536,6 +542,8 @@ class _CallScreenState extends ConsumerState<CallScreen> {
       ),
       screenShare: oneToOneScreenShare(_controller, widget.currentUserId),
       remoteBgm: _controller.remoteBgm,
+      listenerBgm: _controller.bgm,
+      onListenVolumeChangeEnd: _controller.sendBgmListenVolume,
       videoFailed: _controller.videoFailed,
       micUnavailable: _controller.micUnavailable,
       micBusyAtJoin: _controller.micBusyAtJoin,

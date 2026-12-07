@@ -294,14 +294,96 @@ class BgmMiniPlayer extends StatelessWidget {
   }
 }
 
-/// 相手が流している曲の、細いプレーヤー（ジャケット・曲名・前へ・一時停止・次へ）。表示のみで、押しても何も起きない。
-class BgmRemoteMiniPlayer extends StatelessWidget {
-  const BgmRemoteMiniPlayer({required this.nowPlaying, super.key});
+/// BGMの音量の行（−・スライダー・＋・％）。BGMのシートと、相手の曲の細いプレーヤーで共通。
+/// [onChangeEnd]は、操作を終えた時（指を離した・−＋を押した）に呼ぶ。
+class BgmVolumeRow extends StatelessWidget {
+  const BgmVolumeRow({
+    required this.bgm,
+    required this.strings,
+    this.onChangeEnd,
+    super.key,
+  });
 
-  final BgmNowPlaying nowPlaying;
+  final CallBgm bgm;
+  final Strings strings;
+  final VoidCallback? onChangeEnd;
+
+  void _step(double delta) {
+    bgm.setVolume(bgm.volume + delta);
+    onChangeEnd?.call();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final percent = '${(bgm.volume * 100).round()}%';
+    return Row(
+      children: [
+        Text(strings.callBgmVolume),
+        IconButton(
+          tooltip: strings.callBgmVolumeDown,
+          visualDensity: VisualDensity.compact,
+          icon: const Icon(Icons.remove),
+          onPressed: () => _step(-0.01),
+        ),
+        Expanded(
+          child: Slider(
+            value: bgm.volume,
+            divisions: 100,
+            label: percent,
+            onChanged: bgm.setVolume,
+            onChangeEnd: onChangeEnd == null ? null : (_) => onChangeEnd!(),
+          ),
+        ),
+        IconButton(
+          tooltip: strings.callBgmVolumeUp,
+          visualDensity: VisualDensity.compact,
+          icon: const Icon(Icons.add),
+          onPressed: () => _step(0.01),
+        ),
+        SizedBox(
+          width: 44,
+          child: Text(
+            percent,
+            textAlign: TextAlign.end,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 相手が流している曲の、細いプレーヤー（ジャケット・曲名・前へ・一時停止・次へ・音量）。
+/// 再生の操作は表示のみ。音量ボタンは、自分に聞こえる大きさの行を開く（2026-12-07）。
+class BgmRemoteMiniPlayer extends StatefulWidget {
+  const BgmRemoteMiniPlayer({
+    required this.nowPlaying,
+    this.bgm,
+    this.strings,
+    this.onVolumeChangeEnd,
+    super.key,
+  });
+
+  final BgmNowPlaying nowPlaying;
+
+  /// 音量を持つ側。nullか、流す側が未対応なら、音量ボタンを出さない。
+  final CallBgm? bgm;
+  final Strings? strings;
+  final VoidCallback? onVolumeChangeEnd;
+
+  @override
+  State<BgmRemoteMiniPlayer> createState() => _BgmRemoteMiniPlayerState();
+}
+
+class _BgmRemoteMiniPlayerState extends State<BgmRemoteMiniPlayer> {
+  bool _volumeOpen = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final nowPlaying = widget.nowPlaying;
+    final bgm = widget.bgm;
+    final strings = widget.strings;
+    final adjustable = nowPlaying.adjustable && bgm != null && strings != null;
     final scheme = Theme.of(context).colorScheme;
     final muted = scheme.onSurface.withValues(alpha: 0.6);
     final thumb = nowPlaying.thumb;
@@ -310,48 +392,84 @@ class BgmRemoteMiniPlayer extends StatelessWidget {
       child: _MiniPlayerSurface(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-          child: Row(
+          child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: SizedBox(
-                  width: 36,
-                  height: 36,
-                  child: thumb == null
-                      ? ColoredBox(
-                          color: scheme.onSurface.withValues(alpha: 0.08),
-                          child: Icon(Icons.music_note, size: 18, color: muted),
-                        )
-                      : Image.memory(
-                          thumb,
-                          fit: BoxFit.cover,
-                          gaplessPlayback: true,
-                          errorBuilder: (_, _, _) =>
-                              Icon(Icons.music_note, size: 18, color: muted),
-                        ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: SizedBox(
+                      width: 36,
+                      height: 36,
+                      child: thumb == null
+                          ? ColoredBox(
+                              color: scheme.onSurface.withValues(alpha: 0.08),
+                              child: Icon(
+                                Icons.music_note,
+                                size: 18,
+                                color: muted,
+                              ),
+                            )
+                          : Image.memory(
+                              thumb,
+                              fit: BoxFit.cover,
+                              gaplessPlayback: true,
+                              errorBuilder: (_, _, _) => Icon(
+                                Icons.music_note,
+                                size: 18,
+                                color: muted,
+                              ),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 140),
+                      child: Text(
+                        nowPlaying.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: scheme.onSurface),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Icon(Icons.skip_previous, color: scheme.onSurface),
+                  const SizedBox(width: 8),
+                  Icon(
+                    nowPlaying.paused ? Icons.play_circle : Icons.pause_circle,
+                    size: 32,
+                    color: scheme.onSurface,
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(Icons.skip_next, color: scheme.onSurface),
+                  if (adjustable)
+                    IconButton(
+                      key: const ValueKey('remote-bgm-volume'),
+                      tooltip: strings.callBgmVolume,
+                      visualDensity: VisualDensity.compact,
+                      color: scheme.onSurface,
+                      icon: const Icon(Icons.volume_up),
+                      onPressed: () =>
+                          setState(() => _volumeOpen = !_volumeOpen),
+                    ),
+                ],
+              ),
+              if (adjustable && _volumeOpen)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 340),
+                  child: ListenableBuilder(
+                    listenable: bgm,
+                    builder: (context, _) => BgmVolumeRow(
+                      bgm: bgm,
+                      strings: strings,
+                      onChangeEnd: widget.onVolumeChangeEnd,
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 140),
-                child: Text(
-                  nowPlaying.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: scheme.onSurface),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Icon(Icons.skip_previous, color: scheme.onSurface),
-              const SizedBox(width: 8),
-              Icon(
-                nowPlaying.paused ? Icons.play_circle : Icons.pause_circle,
-                size: 32,
-                color: scheme.onSurface,
-              ),
-              const SizedBox(width: 8),
-              Icon(Icons.skip_next, color: scheme.onSurface),
             ],
           ),
         ),

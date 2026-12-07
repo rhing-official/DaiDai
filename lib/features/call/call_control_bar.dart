@@ -41,6 +41,8 @@ class CallControlBar extends ConsumerWidget {
     this.soundboardBinding,
     this.screenShare,
     this.remoteBgm,
+    this.listenerBgm,
+    this.onListenVolumeChangeEnd,
     this.videoFailed = false,
     this.micUnavailable = false,
     this.micBusyAtJoin = false,
@@ -94,8 +96,12 @@ class CallControlBar extends ConsumerWidget {
   /// 画面共有の操作（対応しない環境はnull。ボタンを出さない）。
   final CallScreenShareBinding? screenShare;
 
-  /// 相手が流している曲（細いプレーヤーで表示のみ。Web以外の端末にも出す）。
+  /// 相手が流している曲（細いプレーヤー。Web以外の端末にも出す）。
   final BgmNowPlaying? remoteBgm;
+
+  /// 相手の曲を自分が聞く音量と、操作を終えた時に流す側へ伝える処理。
+  final CallBgm? listenerBgm;
+  final VoidCallback? onListenVolumeChangeEnd;
 
   /// 映像をオンにできなかった直後（注意書きを出す、2026-11-03）。
   final bool videoFailed;
@@ -243,7 +249,12 @@ class CallControlBar extends ConsumerWidget {
     final ownPlaying = binding?.bgm.playing ?? false;
     final remote = remoteBgm;
     final remotePlayer = !ownPlaying && remote != null
-        ? BgmRemoteMiniPlayer(nowPlaying: remote)
+        ? BgmRemoteMiniPlayer(
+            nowPlaying: remote,
+            bgm: listenerBgm,
+            strings: ref.watch(appStringsProvider),
+            onVolumeChangeEnd: onListenVolumeChangeEnd,
+          )
         : null;
     final micNotice = micUnavailable || micBusyAtJoin;
     if (!videoFailed &&

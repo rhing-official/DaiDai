@@ -18,6 +18,9 @@ import 'bgm_track.dart';
 /// スライダーでより細かく調整できるようにする（2026-11-15）。
 const kBgmMaxGain = 0.5;
 
+/// 聞く音量が分からない相手へ送る時の、スライダーの値（2026-12-07）。
+const kBgmDefaultVolume = 0.5;
+
 class CallBgm extends ChangeNotifier {
   CallBgm({
     required this.storage,
@@ -25,7 +28,7 @@ class CallBgm extends ChangeNotifier {
     required this.replaceOutgoingAudio,
     required this.onPlayingChanged,
     BgmMixer? mixer,
-    double initialVolume = 0.5,
+    double initialVolume = kBgmDefaultVolume,
     BgmPlayOrder initialOrder = BgmPlayOrder.inOrder,
     this.onPreferencesChanged,
     this.onLastPlayedChanged,
@@ -49,8 +52,9 @@ class CallBgm extends ChangeNotifier {
   /// 元のマイクのトラック（無ければnull）。
   final MediaStreamTrack? Function() micTrack;
 
-  /// 送信中の音声トラックを、全ての相手に対して差し替える。
-  final Future<void> Function(MediaStreamTrack track) replaceOutgoingAudio;
+  /// 送信中の音声トラックを、全ての相手に対して差し替える。送るトラックは相手ごとに違う。
+  final Future<void> Function(MediaStreamTrack Function(String peerId) trackFor)
+  replaceOutgoingAudio;
 
   /// 自分の再生が始まった／一時停止・再開した／止まった（null）時に、相手へ知らせる。
   final void Function(BgmNowPlaying? nowPlaying) onPlayingChanged;
@@ -130,6 +134,7 @@ class CallBgm extends ChangeNotifier {
     return BgmNowPlaying(
       title: track.name,
       paused: _paused,
+      adjustable: true,
       thumb: _thumbTrackId == track.id ? _thumb : null,
     );
   }
@@ -148,11 +153,44 @@ class CallBgm extends ChangeNotifier {
   double _volume;
   double get volume => _volume;
 
-  MediaStreamTrack? _mixed;
+  /// 送信を混合の経路へ差し替えている間はtrue。
+  bool _mixing = false;
 
-  /// 混合中の送信トラック（流していなければnull）。通話の途中で相手が増えた時、
+  /// 相手ごとの、聞く音量（スライダーの値）。
+  final Map<String, double> _listenVolumes = {};
+
+  /// [peerId]へ送る混合中のトラック（混合していなければnull）。通話の途中で相手が増えた時、
   /// その相手へはマイクの代わりにこれを送る。
-  MediaStreamTrack? get mixedTrack => _mixed;
+  MediaStreamTrack? trackFor(String peerId) =>
+      _mixing ? _outputFor(peerId) : null;
+
+  MediaStreamTrack? _outputFor(String peerId) {
+    _applySendVolume(peerId);
+    return _mixer.outputFor(peerId);
+  }
+
+  void _applySendVolume(String peerId) => _mixer.setSendVolume(
+    peerId,
+    (_listenVolumes[peerId] ?? kBgmDefaultVolume) * kBgmMaxGain,
+  );
+
+  /// 聞く人が選んだ音量（0〜1）を、その相手へ送る曲に反映する。
+  void setSendVolume(String peerId, double value) {
+    final volume = value.clamp(0.0, 1.0).toDouble();
+    if (_listenVolumes[peerId] == volume) return;
+    _listenVolumes[peerId] = volume;
+    _applySendVolume(peerId);
+  }
+
+  /// 抜けた相手の送信先を外す。選んだ音量は、つなぎ直しに備えて残す。
+  void removePeer(String peerId) => _mixer.removePeer(peerId);
+
+  /// 混合の経路へ差し替える。
+  Future<void> _startMixing(MediaStreamTrack mic) async {
+    _mixer.attach(mic);
+    _mixing = true;
+    await replaceOutgoingAudio((peerId) => _outputFor(peerId) ?? mic);
+  }
 
   bool _disposed = false;
 
@@ -715,11 +753,7 @@ class CallBgm extends ChangeNotifier {
     if (mic == null) return;
     final bytes = await storage.bytes(track.id);
     if (bytes == null || _disposed) return;
-    if (_mixed == null) {
-      final mixed = _mixer.attach(mic);
-      _mixed = mixed;
-      await replaceOutgoingAudio(mixed);
-    }
+    if (!_mixing) await _startMixing(mic);
     _mixer.volume = _volume * kBgmMaxGain;
     _current = track;
     _paused = false;
@@ -806,11 +840,7 @@ class CallBgm extends ChangeNotifier {
   }) async {
     final mic = micTrack();
     if (mic == null || _disposed) return;
-    if (_mixer.replacesTrack && _mixed == null) {
-      final mixed = _mixer.attach(mic);
-      _mixed = mixed;
-      await replaceOutgoingAudio(mixed);
-    }
+    if (_mixer.replacesTrack && !_mixing) await _startMixing(mic);
     _activeEffects++;
     try {
       if (!_mixer.replacesTrack) {
@@ -828,12 +858,12 @@ class CallBgm extends ChangeNotifier {
       _effectsPrepared = null;
       unawaited(onEffectsChanged?.call(false));
     }
-    if (_activeEffects == 0 && _current == null && _mixed != null) {
-      _mixed = null;
+    if (_activeEffects == 0 && _current == null && _mixing) {
+      _mixing = false;
       final mic = micTrack();
       if (mic != null && !_disposed) {
         unawaited(
-          replaceOutgoingAudio(mic).catchError((Object _) {
+          replaceOutgoingAudio((_) => mic).catchError((Object _) {
             // 通話が既に切れている等。
           }),
         );
@@ -841,6 +871,7 @@ class CallBgm extends ChangeNotifier {
     }
   }
 
+  /// 自分に聞こえるBGMの音量。相手へ届く大きさは変えない（[setSendVolume]）。
   void setVolume(double value) {
     _volume = value.clamp(0.0, 1.0);
     _mixer.volume = _volume * kBgmMaxGain;
@@ -850,13 +881,13 @@ class CallBgm extends ChangeNotifier {
 
   /// 流すのを止め、送信を元のマイクのトラックへ戻す。
   Future<void> stop() async {
-    if (_current == null && _mixed == null) return;
+    if (_current == null && !_mixing) return;
     _reportLastPlayed();
     final fadeOut = _mixer.stop();
     _stopProgress();
     // 効果音が鳴っている間は混合の経路を残す（鳴り終わった時に元へ戻す）。
-    final hadMixed = _mixed != null && _activeEffects == 0;
-    if (_activeEffects == 0) _mixed = null;
+    final hadMixed = _mixing && _activeEffects == 0;
+    if (_activeEffects == 0) _mixing = false;
     _current = null;
     _paused = false;
     if (!_disposed) notifyListeners();
@@ -865,7 +896,7 @@ class CallBgm extends ChangeNotifier {
     final mic = micTrack();
     if (hadMixed && mic != null) {
       try {
-        await replaceOutgoingAudio(mic);
+        await replaceOutgoingAudio((_) => mic);
       } catch (_) {
         // 通話が既に切れている等。
       }

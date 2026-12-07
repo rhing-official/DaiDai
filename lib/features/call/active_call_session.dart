@@ -345,6 +345,19 @@ class ActiveCallSessionNotifier extends Notifier<ActiveCallSession?> {
     await session.endCall();
   }
 
+  /// 別の通話へ切り替える為に終えた通話の実体。
+  Object? _endedForSwitch;
+
+  /// 別の通話へ切り替える為に[session]を終了する。この通話の終了では、寄合へ飛ばない
+  /// （`CallEndJump`）。飛ぶと、切り替えの途中の画面や、新しい通話画面が閉じる（2026-12-07）。
+  Future<void> endForSwitch(ActiveCallSession session) {
+    _endedForSwitch = session.controllerKey;
+    return session.endCall();
+  }
+
+  bool wasEndedForSwitch(ActiveCallSession session) =>
+      identical(_endedForSwitch, session.controllerKey);
+
   void setMinimized(bool value) {
     final session = state;
     if (session == null || session.minimized == value) return;

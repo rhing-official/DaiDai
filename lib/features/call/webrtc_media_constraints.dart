@@ -54,7 +54,11 @@ Map<String, dynamic> buildVideoConstraints({
     isPortraitScreen: isPortraitScreen,
   ),
   frontCamera: frontCamera,
-  fourThree: kIsWeb,
+  fourThree: shouldRequestFourThreeVideo(
+    isWeb: kIsWeb,
+    platform: defaultTargetPlatform,
+    hasMultiTouch: hasMultiTouch,
+  ),
   // `deviceId`は`{ideal: ...}`のマップで渡すが、Android（flutter_webrtc）はこれを文字列として
   // 読もうとして`ClassCastException`でアプリが落ちる（映像をオフ→オンした時、2026-11-15に
   // ログで確認）。ネイティブは`facingMode`だけでカメラを選ぶ（向きは切替で追跡している）。
@@ -70,6 +74,19 @@ bool shouldRequestPortraitVideo({
   required bool isMobileOs,
   required bool isPortraitScreen,
 }) => isWeb && isMobileOs && isPortraitScreen;
+
+/// 4:3の映像を要求するか。スマホ・タブレットのブラウザだけ。コンピューターのカメラは
+/// 16:9が一般的で、4:3を要求すると左右が切り落とされて画角が近くなる（2026-12-07）。
+/// iPadOSのブラウザはmacOSと判定されるので、タッチへの対応で見分ける。
+bool shouldRequestFourThreeVideo({
+  required bool isWeb,
+  required TargetPlatform platform,
+  required bool hasMultiTouch,
+}) =>
+    isWeb &&
+    (platform == TargetPlatform.android ||
+        platform == TargetPlatform.iOS ||
+        (platform == TargetPlatform.macOS && hasMultiTouch));
 
 /// [buildVideoConstraints]の中身（向きを引数にした純粋な関数、テスト用）。
 /// [fourThree]がtrueなら、センサー全体を使う4:3（縦向き720x960・横向き960x720）を

@@ -45,11 +45,13 @@ class _PasscodeLockGateState extends ConsumerState<PasscodeLockGate> {
         ref.watch(ringLaunchProvider) != null ||
         ref.watch(pendingCallAnswerProvider) != null ||
         ref.watch(activeCallSessionProvider) != null;
-    if (unlocked || hasIncomingOrActiveCall) return widget.child;
-
+    // 常に`FutureBuilder`で包み、判定は中で行う。通話の有無で包み方を変えると木の形が変わり、
+    // 通話の開始と終了のたびにホーム以下が丸ごと作り直される。通話の切り替えは、今の通話が
+    // 終わった瞬間に呼び出し元が破棄され、切り替え先に入れなかった（2026-12-07）。
     return FutureBuilder<bool>(
       future: _isPasscodeSetFuture,
       builder: (context, snapshot) {
+        if (unlocked || hasIncomingOrActiveCall) return widget.child;
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(body: DelayedSpinner());
         }

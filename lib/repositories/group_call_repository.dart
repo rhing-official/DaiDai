@@ -111,6 +111,7 @@ abstract class GroupCallRepository {
     String? bgmTitle,
     bool? bgmPaused,
     String? bgmCover,
+    double? bgmListenVolume,
     bool clearBgm = false,
 
     /// 画面共有中の画質の表示。[clearScreen]がtrueなら消す（共有していない状態）。
@@ -458,6 +459,7 @@ class FirestoreGroupCallRepository implements GroupCallRepository {
     String? bgmTitle,
     bool? bgmPaused,
     String? bgmCover,
+    double? bgmListenVolume,
     bool clearBgm = false,
     String? screenLabel,
     bool clearScreen = false,
@@ -472,12 +474,15 @@ class FirestoreGroupCallRepository implements GroupCallRepository {
       data['bgmTitle'] = bgmTitle;
       data['bgmPaused'] = bgmPaused ?? false;
       data['bgmCover'] = bgmCover ?? FieldValue.delete();
+      data['bgmAdjustable'] = true;
     }
     if (clearBgm) {
       data['bgmTitle'] = FieldValue.delete();
       data['bgmPaused'] = FieldValue.delete();
       data['bgmCover'] = FieldValue.delete();
+      data['bgmAdjustable'] = FieldValue.delete();
     }
+    if (bgmListenVolume != null) data['bgmListenVolume'] = bgmListenVolume;
     if (screenLabel != null) data['screenLabel'] = screenLabel;
     if (clearScreen) data['screenLabel'] = FieldValue.delete();
     if (screenFailedAdd != null) {

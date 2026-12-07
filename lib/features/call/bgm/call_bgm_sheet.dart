@@ -447,39 +447,8 @@ class _CallBgmSheetState extends ConsumerState<_CallBgmSheet> {
     );
   }
 
-  Widget _volumeRow(Strings strings, CallBgm bgm) => Row(
-    children: [
-      Text(strings.callBgmVolume),
-      IconButton(
-        tooltip: strings.callBgmVolumeDown,
-        visualDensity: VisualDensity.compact,
-        icon: const Icon(Icons.remove),
-        onPressed: () => bgm.setVolume(bgm.volume - 0.01),
-      ),
-      Expanded(
-        child: Slider(
-          value: bgm.volume,
-          divisions: 100,
-          label: '${(bgm.volume * 100).round()}%',
-          onChanged: bgm.setVolume,
-        ),
-      ),
-      IconButton(
-        tooltip: strings.callBgmVolumeUp,
-        visualDensity: VisualDensity.compact,
-        icon: const Icon(Icons.add),
-        onPressed: () => bgm.setVolume(bgm.volume + 0.01),
-      ),
-      SizedBox(
-        width: 44,
-        child: Text(
-          '${(bgm.volume * 100).round()}%',
-          textAlign: TextAlign.end,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      ),
-    ],
-  );
+  Widget _volumeRow(Strings strings, CallBgm bgm) =>
+      BgmVolumeRow(bgm: bgm, strings: strings);
 
   /// 右の大きなプレーヤー（ジャケット・曲名・アーティスト・シークバー・操作・音量）。
   Widget _bigPlayer(Strings strings, CallBgm bgm) {

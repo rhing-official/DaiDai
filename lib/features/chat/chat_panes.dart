@@ -5,6 +5,7 @@ import '../../widgets/kiwami_only_dialog.dart';
 import '../../providers/selection_motion_provider.dart';
 import '../../providers/kiwami_providers.dart';
 import '../guide/tutorial/tutorial_target.dart';
+import 'room_member_memory.dart';
 import 'room_viewing_presence.dart';
 import '../../l10n/tutorial_content.dart';
 import 'dart:async';
@@ -2628,7 +2629,7 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
       if (!await confirmSwitchCall(context, ref.read(appStringsProvider))) {
         return;
       }
-      await ongoing.endCall();
+      await ref.read(activeCallSessionProvider.notifier).endForSwitch(ongoing);
       if (!context.mounted) return;
     }
     // 緊急の発信（長押し）は、初めて使う時に確認する（2026-11-25）。
@@ -2743,6 +2744,11 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
                 final currentRoom = rooms.firstWhereOrNull(
                   (r) => r.roomId == roomId,
                 );
+                // 次に切り替えた時の名前の行の為に、全ての寄合のメンバーを覚える。
+                final memory = ref.read(roomMemberMemoryProvider);
+                for (final r in rooms) {
+                  memory.remember(group.groupId, r.roomId, r.memberIds);
+                }
                 Color? senderNameColorFor(String userId) => resolveSenderColor(
                   group: group,
                   currentRoom: currentRoom,
@@ -3002,17 +3008,23 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
         .watch(activeGroupCallProvider(groupCallScopeId(group.groupId, roomId)))
         .value;
     final sortedMemberIds = ([...group.memberIds]..sort()).join(',');
+    final lineMembers = nameLineMembers(
+      roomsEnabled: group.roomsEnabled,
+      groupMemberIds: group.memberIds,
+      loaded: currentRoom?.memberIds,
+      remembered: ref
+          .read(roomMemberMemoryProvider)
+          .recall(group.groupId, roomId),
+    );
     final chatScreenCore = ChatScreen(
       key: ValueKey('group-${group.groupId}-$roomId'),
       title: roomName,
       nameLine: ChatNameLineData(
         name: group.roomsEnabled ? roomName : group.name,
-        memberIds: group.roomsEnabled
-            ? (currentRoom?.memberIds ?? group.memberIds)
-            : group.memberIds,
+        memberIds: lineMembers.memberIds,
         conversationId: group.groupId,
-        // 寄合の情報が届くまでは、直前の並びを保つ（広場の全員が一瞬出るのを避ける）。
-        pending: group.roomsEnabled && currentRoom == null,
+        // 寄合のメンバーが分からない間は、数字を出さず、アイコンは直前の並びを保つ。
+        pending: lineMembers.pending,
       ),
       currentUserId: currentUser.userId,
       isDm: false,

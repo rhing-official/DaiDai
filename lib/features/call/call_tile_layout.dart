@@ -302,8 +302,17 @@ class ScreenReceivingView extends ConsumerWidget {
   }
 }
 
+/// [area]に[count]枚を並べる時に、縦長の並べ方にするか。2枚は、横に並べた各ウィンドウが
+/// 縦長にならない場合（幅が高さの2倍以上）だけ横に並べる。領域が少し横長なだけで横に
+/// 並べると、縦長のウィンドウが2枚になり、ブラウザの高さの小さな違いで並びが入れ替わった
+/// （2026-12-07）。他の枚数は、領域の形に合わせる。
+bool callTilesPortrait(int count, Size area) =>
+    count == 2 ? area.width < area.height * 2 : area.height > area.width;
+
 /// 通話のウィンドウ（参加者・画面共有）の1行あたりの枚数（上の行から、2026-11-16）。
 /// 一対・広場で共通の規則。画面共有も1枚と数える（2人が両方共有なら4枚）。
+///
+/// 縦長かどうかは[callTilesPortrait]で決める。
 ///
 /// - 縦長（[portrait]）: 1=[1]、2=[1,1]、3以上は1行2枚で、奇数は最上行が1枚。
 /// - 横長: 1=[1]、2=[2]、3〜8は2行（上=n÷2の切り捨て、下=残り。3=[1,2]、5=[2,3]、6=[3,3]）、
@@ -601,7 +610,7 @@ class _CallTileStageState extends ConsumerState<CallTileStage> {
     final spacing = widget.spacing;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final portrait = constraints.maxHeight > constraints.maxWidth;
+        final portrait = callTilesPortrait(windows.length, constraints.biggest);
         final sizes = callTileRowSizes(windows.length, portrait: portrait);
         if (sizes == null) return const SizedBox.shrink();
         final maxPerRow = sizes.reduce(math.max);

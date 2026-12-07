@@ -5,6 +5,7 @@
 ///
 /// 提供するAPI:
 /// - `bool get isPortraitScreen`（Webで縦向きか。Web以外は常にfalse）
+/// - `bool get hasMultiTouch`（Webで2点以上のタッチに対応するか。Web以外は常にfalse）
 ///
 /// 以前あった向きの変化の通知（`screenOrientationChanges`）は、向きが変わった後に
 /// カメラを取り直す処理の為のものだったが、取り直すと映像が横長に戻る不具合に

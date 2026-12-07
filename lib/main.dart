@@ -23,6 +23,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'features/guide/tutorial/tutorial_overlay.dart';
 import 'features/call/call_overlay.dart';
 import 'features/call/incoming_call_banner.dart';
+import 'features/call/urgent_call.dart';
 import 'features/call/call_end_jump.dart';
 import 'features/call/lock_screen_guard.dart';
 import 'features/call/ring_launch_overlay.dart';
@@ -730,6 +731,8 @@ class DaiDaiApp extends ConsumerWidget {
                           const CallEndJump(),
                           // 広場の通話開始バナーは全ルート・ボタン・ミニ表示より最前面に出す。
                           const GroupCallBannerOverlay(),
+                          // 通話の切り替えの確認は、通話画面とバナーより前に出す（2026-12-07）。
+                          const CallSwitchPromptOverlay(),
                           // 操作を促すガイドの案内の層（2026-10-17追加）。実行中だけ全ルートの
                           // 前面に出る。
                           const TutorialOverlay(),

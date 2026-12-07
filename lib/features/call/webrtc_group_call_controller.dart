@@ -342,12 +342,29 @@ class WebrtcGroupCallController extends ChangeNotifier {
         .catchError((_) {}),
   )..addListener(notifyListeners);
 
-  Future<void> _replaceOutgoingAudio(MediaStreamTrack track) async {
-    for (final pc in _peerConnections.values) {
-      for (final sender in await pc.getSenders()) {
-        if (sender.track?.kind == 'audio') await sender.replaceTrack(track);
+  Future<void> _replaceOutgoingAudio(
+    MediaStreamTrack Function(String peerId) trackFor,
+  ) async {
+    for (final entry in _peerConnections.entries.toList()) {
+      for (final sender in await entry.value.getSenders()) {
+        if (sender.track?.kind == 'audio') {
+          await sender.replaceTrack(trackFor(entry.key));
+        }
       }
     }
+  }
+
+  /// 自分が聞くBGMの音量を、流している参加者へ伝える（2026-12-07）。
+  void sendBgmListenVolume() {
+    unawaited(
+      _repository
+          .updateParticipantState(
+            groupCallId: groupCallId,
+            userId: currentUser.userId,
+            bgmListenVolume: bgm.volume,
+          )
+          .catchError((_) {}),
+    );
   }
 
   /// 映像トラックが実際に届いて流れている相手（2026-11-03）。相手が申告した
@@ -372,6 +389,7 @@ class WebrtcGroupCallController extends ChangeNotifier {
     final title = p?.bgmTitle;
     if (p == null || title == null) return null;
     return BgmNowPlaying(
+      adjustable: p.bgmAdjustable,
       title: title,
       paused: p.bgmPaused,
       thumb: BgmNowPlaying.thumbFromBase64(p.bgmCover),
@@ -675,6 +693,21 @@ class WebrtcGroupCallController extends ChangeNotifier {
         )) {
       unawaited(bgm.stop());
     }
+    // 参加者が選んだBGMの音量を、その人へ送る曲に反映する。
+    for (final p in participants) {
+      final volume = p.bgmListenVolume;
+      if (p.userId != currentUser.userId && volume != null) {
+        bgm.setSendVolume(p.userId, volume);
+      }
+    }
+    // 誰かが流している間は、自分の聞く音量を知らせておく（書いた値と同じなら書かない）。
+    if (mine != null &&
+        mine.bgmListenVolume != bgm.volume &&
+        participants.any(
+          (p) => p.userId != currentUser.userId && p.bgmTitle != null,
+        )) {
+      sendBgmListenVolume();
+    }
     // 他の参加者が映像をオンにした・画面共有を始めたら、こちらもスピーカーにする
     // （2026-11-25）。最初のスナップショットと、新しく入った人は対象外。
     for (final p in participants) {
@@ -832,7 +865,7 @@ class WebrtcGroupCallController extends ChangeNotifier {
 
     for (final track in _localStream!.getTracks()) {
       // BGMを流している間に入ってきた相手には、マイクの代わりに混合トラックを送る。
-      final mixed = bgm.mixedTrack;
+      final mixed = bgm.trackFor(otherUserId);
       await peerConnection.addTrack(
         track.kind == 'audio' && mixed != null ? mixed : track,
         _localStream!,
@@ -1279,6 +1312,7 @@ class WebrtcGroupCallController extends ChangeNotifier {
     _peerLinkSubs.remove(otherUserId)?.cancel();
     _peerCandidateSubs.remove(otherUserId)?.cancel();
     _peerConnections.remove(otherUserId)?.close();
+    bgm.removePeer(otherUserId);
     remoteRenderers.remove(otherUserId)?.dispose();
     _remoteDescriptionSet.remove(otherUserId);
     _pendingRemoteCandidates.remove(otherUserId);

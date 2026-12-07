@@ -211,9 +211,15 @@ class _GroupIncomingCallListenerState
       );
       // おやすみモード中の通常の発信は鳴らさない（2026-11-25）。
       unawaited(() async {
-        if (await shouldRingInApp(urgent: call.urgent)) {
-          await _soundPlayer.playRingtoneTimes(3, ringtoneSource);
+        if (!await shouldRingInApp(urgent: call.urgent)) return;
+        // 判定を待つ間に、参加した・閉じた時は鳴らさない（2026-12-07）。
+        if (!mounted ||
+            !ref
+                .read(groupCallBannersProvider)
+                .any((b) => b.call.groupCallId == call.groupCallId)) {
+          return;
         }
+        await _soundPlayer.playRingtoneTimes(3, ringtoneSource);
       }());
     }
   }
@@ -253,7 +259,7 @@ class _GroupIncomingCallListenerState
           !await confirmSwitchCall(navContext, ref.read(appStringsProvider))) {
         return;
       }
-      await ongoing.endCall();
+      await ref.read(activeCallSessionProvider.notifier).endForSwitch(ongoing);
       if (!mounted) return;
     }
     // 参加（応答）したら着信音を止める（2026-10-13、以前は3回鳴り終わるまで

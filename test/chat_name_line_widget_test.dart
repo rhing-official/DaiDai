@@ -16,6 +16,7 @@ void main() {
     double width,
     String name, {
     Group? group,
+    bool pending = false,
   }) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -37,6 +38,7 @@ void main() {
                     memberIds: const ['a', 'b', 'c', 'd', 'e'],
                     conversationId: 'c',
                     ownerFirst: group != null,
+                    pending: pending,
                   ),
                   color: Colors.black,
                 ),
@@ -71,6 +73,14 @@ void main() {
     expect(find.byType(MemberAvatar), findsNothing);
     expect(find.textContaining('+'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('メンバーが分からない間は、数字も+nも出さない', (tester) async {
+    const name = 'デバッグ';
+    await pump(tester, 220, name, pending: true);
+    expect(find.text(name), findsOneWidget);
+    expect(find.textContaining('('), findsNothing);
+    expect(find.textContaining('+'), findsNothing);
   });
 
   testWidgets('広場に居ない住人は、人数にもアイコンにも出さない', (tester) async {

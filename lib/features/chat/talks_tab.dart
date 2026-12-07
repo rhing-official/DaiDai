@@ -7068,7 +7068,7 @@ class _DmDetailWithRoomsState extends ConsumerState<_DmDetailWithRooms> {
     if (hasOngoing) {
       if (!await confirmSwitchCall(context, ref.read(appStringsProvider)))
         return;
-      await ongoing.endCall();
+      await ref.read(activeCallSessionProvider.notifier).endForSwitch(ongoing);
       if (!mounted) return;
     }
     final callRepository = ref.read(callRepositoryProvider);

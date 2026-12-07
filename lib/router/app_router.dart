@@ -324,7 +324,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
     if (hasOngoing) {
       if (!await confirmSwitchCall(context, ref.read(appStringsProvider)))
         return;
-      await ongoing.endCall();
+      await ref.read(activeCallSessionProvider.notifier).endForSwitch(ongoing);
       if (!context.mounted) return;
     }
     final callRepository = ref.read(callRepositoryProvider);

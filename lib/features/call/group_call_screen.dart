@@ -84,7 +84,12 @@ class _GroupCallScreenState extends ConsumerState<GroupCallScreen> {
     if (!mounted) return;
     setState(() {});
     if (_controller.state == GroupCallConnectionState.ended) {
-      Future.delayed(const Duration(milliseconds: 300), () {
+      // 別の通話へ切り替える時は待たない。遅れて閉じると、先に開いた新しい通話画面の方が
+      // 閉じてしまう（2026-12-07）。
+      final switching = ref
+          .read(activeCallSessionProvider.notifier)
+          .wasEndedForSwitch(_session);
+      Future.delayed(Duration(milliseconds: switching ? 0 : 300), () {
         if (mounted) _popIntentionally();
       });
     }
@@ -549,6 +554,8 @@ class _GroupCallScreenState extends ConsumerState<GroupCallScreen> {
       micUnavailable: _controller.micUnavailable,
       micBusyAtJoin: _controller.micBusyAtJoin,
       remoteBgm: _controller.remoteBgm,
+      listenerBgm: _controller.bgm,
+      onListenVolumeChangeEnd: _controller.sendBgmListenVolume,
       screenShare: groupScreenShare(_controller),
       soundboardBinding: groupSoundboardBinding(_controller, widget.groupId),
       bgmBinding: groupBgmBinding(

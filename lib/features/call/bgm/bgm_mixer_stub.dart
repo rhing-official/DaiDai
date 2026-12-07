@@ -17,7 +17,10 @@ class BgmMixer {
 
   final Set<Timer> _effectTimers = {};
 
-  MediaStreamTrack attach(MediaStreamTrack mic) => mic;
+  void attach(MediaStreamTrack mic) {}
+  MediaStreamTrack? outputFor(String peerId) => null;
+  void setSendVolume(String peerId, double value) {}
+  void removePeer(String peerId) {}
   Future<void> play(
     Uint8List bytes,
     String mimeType, {

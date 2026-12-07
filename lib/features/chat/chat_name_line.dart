@@ -33,8 +33,8 @@ class ChatNameLineData {
     this.pending = false,
   });
 
-  /// メンバーがまだ分からない間（寄合の読み込み中）は真。アイコンの並びは、直前の並びのまま
-  /// 保ち、分かった時に、差分だけを動かす。
+  /// メンバーがまだ分からない間（寄合の読み込み中）は真。人数・「+n」・一覧は出さない。
+  /// アイコンの並びは、直前の並びのまま保ち、分かった時に、差分だけを動かす。
   final bool pending;
 
   /// 広場の長（管理者）を、並びの先頭に置くか。一対の会話では偽にする。
@@ -148,9 +148,11 @@ class ChatNameLine extends ConsumerWidget {
                     '',
                 conversationId: data.conversationId,
               ));
+    // 分からない間に数えると、広場の全員の数が出て、アイコンと食い違う（2026-12-07）。
+    final showCount = data.showCount && !data.pending;
     final label = !showName
-        ? (data.showCount ? '(${members.length})' : '')
-        : (data.showCount ? '$title (${members.length})' : title);
+        ? (showCount ? '(${members.length})' : '')
+        : (showCount ? '$title (${members.length})' : title);
     // 幅を測る時も描く時も、画面のフォントを重ねた同じスタイルを使う。
     final style = DefaultTextStyle.of(context).style.merge(
       TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: color),
@@ -195,7 +197,9 @@ class ChatNameLine extends ConsumerWidget {
           alignment: Alignment.centerLeft,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: members.isEmpty ? null : () => _showAll(context, members),
+            onTap: members.isEmpty || data.pending
+                ? null
+                : () => _showAll(context, members),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -234,7 +238,8 @@ class ChatNameLine extends ConsumerWidget {
                     ),
                   ),
                 ],
-                if (extra > 0) Text('+$extra', maxLines: 1, style: plusStyle),
+                if (extra > 0 && !data.pending)
+                  Text('+$extra', maxLines: 1, style: plusStyle),
               ],
             ),
           ),

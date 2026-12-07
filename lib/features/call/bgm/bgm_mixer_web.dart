@@ -13,7 +13,15 @@ const kBgmFadeOut = Duration(milliseconds: 200);
 /// 曲を切り替える時の、前の曲の消え入り。
 const kBgmSwitchFadeOut = Duration(milliseconds: 120);
 
-/// マイク（元のトラック）と曲を`AudioContext`で混ぜ、出力を1本のトラックにする。
+/// 相手1人ぶんの送信先と、その相手へ送る曲のゲイン。
+class _PeerOutput {
+  _PeerOutput(this.destination, this.send);
+
+  final web.MediaStreamAudioDestinationNode destination;
+  final web.GainNode send;
+}
+
+/// マイク（元のトラック）と曲を`AudioContext`で混ぜ、相手ごとのトラックにする。
 /// マイクのミュートは元のトラックの`enabled`で行う（入力が無音になるだけでBGMは続く）。
 class BgmMixer {
   static bool get isSupported => true;
@@ -24,7 +32,8 @@ class BgmMixer {
   bool get replacesTrack => true;
 
   web.AudioContext? _context;
-  web.MediaStreamAudioDestinationNode? _destination;
+
+  /// 本人の耳に出す曲のゲイン。相手へ届く大きさとは別（2026-12-07）。
   web.GainNode? _bgmGain;
 
   /// サウンドボードの効果音用のゲイン（曲とは独立。2026-11-16）。
@@ -33,7 +42,11 @@ class BgmMixer {
   final Map<String, web.AudioBuffer> _effectBuffers = {};
   double _effectVolume = 0.5;
 
-  /// フェード専用のゲイン（音量用の[_bgmGain]と直列。音量の操作とぶつからない）。
+  /// 相手ごとの送信先。聞く人が選んだ音量で曲を混ぜ分ける（2026-12-07）。
+  final Map<String, _PeerOutput> _outputs = {};
+  final Map<String, double> _sendVolumes = {};
+
+  /// フェード専用のゲイン（音量用のゲインと直列。音量の操作とぶつからない）。
   web.GainNode? _fadeGain;
 
   /// 再生・停止・一時停止のたびに増やす世代。フェードを待っている間に別の操作が来たら、
@@ -44,30 +57,28 @@ class BgmMixer {
   double _volume = 0.5;
   JSFunction? _endedListener;
 
-  /// 元のマイクトラックを入力に、混合した出力トラックを返す。ユーザー操作の中で呼ぶ
+  /// 元のマイクトラックを入力にした混合の経路を用意する。送るトラックは[outputFor]で
+  /// 相手ごとに作る。ユーザー操作の中で呼ぶ
   /// （ブラウザの自動再生の制限で、`AudioContext`の開始に操作が要る為）。
-  MediaStreamTrack attach(MediaStreamTrack mic) {
+  void attach(MediaStreamTrack mic) {
     final context = _context ??= web.AudioContext();
     unawaited(context.resume().toDart);
-    final destination = _destination ??= context.createMediaStreamDestination();
     final micJs = (mic as MediaStreamTrackWeb).jsTrack;
     final micStream = web.MediaStream([micJs].toJS);
     // 作り直して繋ぎ直す時に、前のマイク入力が残って声が二重にならないよう外す。
     _micSource?.disconnect();
-    final micSource = context.createMediaStreamSource(micStream)
-      ..connect(destination);
+    final micSource = context.createMediaStreamSource(micStream);
     _micSource = micSource;
+    for (final output in _outputs.values) {
+      micSource.connect(output.destination);
+    }
+    // マイクの方は自分へ戻さない（自分の声が返ってくる為）。
     _effectGain ??= (context.createGain()
       ..gain.value = _effectVolume
-      ..connect(destination)
       ..connect(context.destination));
     if (_audio == null) {
-      // 送信用（相手へ）に加え、自分のスピーカー（`context.destination`）にも出す。以前は送信用に
-      // だけ繋いでいた為、相手には聞こえるが自分には全く聞こえなかった（2026-11-15）。
-      // マイクの方は自分へ戻さない（自分の声が返ってくる為）。
       final bgmGain = context.createGain()
         ..gain.value = _volume
-        ..connect(destination)
         ..connect(context.destination);
       final fadeGain = context.createGain()..connect(bgmGain);
       final audio = web.HTMLAudioElement();
@@ -76,8 +87,57 @@ class BgmMixer {
       _fadeGain = fadeGain;
       _audio = audio;
     }
-    final out = destination.stream.getAudioTracks().toDart.first;
-    return MediaStreamTrackWeb(out);
+  }
+
+  /// [peerId]へ送る、マイク・効果音・曲を混ぜたトラック。[attach]の前はnull。
+  MediaStreamTrack? outputFor(String peerId) {
+    final context = _context;
+    final micSource = _micSource;
+    final effectGain = _effectGain;
+    final fadeGain = _fadeGain;
+    if (context == null ||
+        micSource == null ||
+        effectGain == null ||
+        fadeGain == null) {
+      return null;
+    }
+    final output = _outputs[peerId] ??= () {
+      final destination = context.createMediaStreamDestination();
+      final send = context.createGain()
+        ..gain.value = _sendVolumes[peerId] ?? 0
+        ..connect(destination);
+      micSource.connect(destination);
+      effectGain.connect(destination);
+      fadeGain.connect(send);
+      return _PeerOutput(destination, send);
+    }();
+    return MediaStreamTrackWeb(
+      output.destination.stream.getAudioTracks().toDart.first,
+    );
+  }
+
+  /// [peerId]へ送る曲の大きさ（0〜1）。送信先を作る前に呼んでもよい。
+  void setSendVolume(String peerId, double value) {
+    final gain = value.clamp(0.0, 1.0);
+    _sendVolumes[peerId] = gain;
+    _outputs[peerId]?.send.gain.value = gain;
+  }
+
+  /// 抜けた相手の送信先を外す。
+  void removePeer(String peerId) {
+    final output = _outputs.remove(peerId);
+    if (output == null) return;
+    try {
+      _micSource?.disconnect(output.destination);
+      _effectGain?.disconnect(output.destination);
+      _fadeGain?.disconnect(output.send);
+      output.send.disconnect();
+      for (final track in output.destination.stream.getTracks().toDart) {
+        track.stop();
+      }
+    } catch (_) {
+      // 既に外れている。
+    }
   }
 
   /// フェード用のゲインを、今の値から[target]へ[duration]かけて直線で動かす。動きが終わる頃に
@@ -245,7 +305,8 @@ class BgmMixer {
     unawaited(stop(fade: false));
     unawaited(_context?.close().toDart);
     _context = null;
-    _destination = null;
+    _outputs.clear();
+    _sendVolumes.clear();
     _bgmGain = null;
     _fadeGain = null;
     _effectGain = null;

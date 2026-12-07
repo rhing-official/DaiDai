@@ -21,6 +21,7 @@ const kCallEndJumpIdleWindow = Duration(seconds: 3);
 ///
 /// 次の時は飛ばない。操作の途中で、画面が切り替わらないようにする為。
 /// - つながらなかった通話（出ていない）
+/// - 別の通話へ切り替える為に終えた
 /// - アプリが背景に有る、または端末がロックされている
 /// - 通話をミニ表示にして、他の画面を使っていた
 /// - 終わる直前の3秒以内に、画面を操作していた。自分の終話ボタンは、操作に数えない
@@ -88,6 +89,9 @@ class _CallEndJumpState extends ConsumerState<CallEndJump> {
   }
 
   bool _mayJump(ActiveCallSession ended) {
+    if (ref.read(activeCallSessionProvider.notifier).wasEndedForSwitch(ended)) {
+      return false;
+    }
     if (ended.minimized) return false;
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {

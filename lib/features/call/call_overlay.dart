@@ -841,6 +841,8 @@ class _EmbeddedControls extends ConsumerWidget {
           ),
           screenShare: oneToOneScreenShare(controller, currentUserId),
           remoteBgm: controller.remoteBgm,
+          listenerBgm: controller.bgm,
+          onListenVolumeChangeEnd: controller.sendBgmListenVolume,
           videoFailed: controller.videoFailed,
           micUnavailable: controller.micUnavailable,
           micBusyAtJoin: controller.micBusyAtJoin,
@@ -867,6 +869,8 @@ class _EmbeddedControls extends ConsumerWidget {
         micUnavailable: controller.micUnavailable,
         micBusyAtJoin: controller.micBusyAtJoin,
         remoteBgm: controller.remoteBgm,
+        listenerBgm: controller.bgm,
+        onListenVolumeChangeEnd: controller.sendBgmListenVolume,
         screenShare: groupScreenShare(controller),
         soundboardBinding: groupSoundboardBinding(controller, groupId),
         bgmBinding: groupBgmBinding(
