@@ -19,6 +19,7 @@ import '../../widgets/app_dialog.dart';
 import '../../widgets/honeycomb_color_picker.dart';
 import '../../widgets/copy_link_row.dart';
 import '../../widgets/clearable_text_field.dart';
+import '../../widgets/app_text_context_menu.dart';
 
 enum _DrawTool { pen, eraser, select, sticky, text }
 
@@ -979,6 +980,7 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView>
           return KeyEventResult.ignored;
         },
         child: TextField(
+          contextMenuBuilder: appTextContextMenu,
           controller: _editController,
           focusNode: _editFocus,
           style: style,

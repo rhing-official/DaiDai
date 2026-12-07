@@ -22,6 +22,7 @@ import 'calendar_chip.dart';
 import 'calendar_event_form_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
+import '../../widgets/app_text_context_menu.dart';
 
 /// 予定の詳細・出欠回答ダイアログ（2026-09-02追加）。予定タップ時の唯一の
 /// 導線（`calendar_pane_view.dart`の`_DayEventCard.onTap`）。予定の内容編集
@@ -542,6 +543,7 @@ class _CalendarEventDetailDialogState
                 ),
               const SizedBox(height: 8),
               TextField(
+                contextMenuBuilder: appTextContextMenu,
                 controller: _noteController,
                 enabled: !deadlinePassed,
                 minLines: 3,

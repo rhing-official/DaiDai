@@ -12,6 +12,7 @@ import '../../utils/fullwidth_digits_formatter.dart';
 import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
+import '../../widgets/app_text_context_menu.dart';
 
 /// アプリ起動時のパスコードロック画面（2026-09-11追加）。`PasscodeLockGate`
 /// からのみ表示される。`sign_in_screen.dart`と同じ、UIスタイル（フラット/
@@ -237,6 +238,7 @@ class _PasscodeLockScreenState extends ConsumerState<PasscodeLockScreen> {
                       const SizedBox(height: 16),
                     ],
                     TextField(
+                      contextMenuBuilder: appTextContextMenu,
                       controller: _codeController,
                       enabled: !lockedOut && !_isVerifying,
                       autofocus: !_isCheckingBiometrics && !_biometricAvailable,

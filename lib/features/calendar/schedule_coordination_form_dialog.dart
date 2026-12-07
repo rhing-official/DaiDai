@@ -17,6 +17,7 @@ import 'multi_date_picker_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/clearable_text_field.dart';
+import '../../widgets/app_text_context_menu.dart';
 
 /// 日程調整の作成ダイアログ（2026-09-05追加）。`calendar_event_form_dialog.dart`
 /// と同じ`showAppDialog`パターン。保存されたら`true`、キャンセルされたら
@@ -218,6 +219,7 @@ class _ScheduleCoordinationFormDialogState
             ),
             const SizedBox(height: 8),
             TextField(
+              contextMenuBuilder: appTextContextMenu,
               controller: _descriptionController,
               minLines: 3,
               maxLines: 3,

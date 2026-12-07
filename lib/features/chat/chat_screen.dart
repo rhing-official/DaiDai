@@ -164,6 +164,7 @@ import '../../widgets/chat_edge_fade.dart';
 import '../../widgets/keyboard_stable_body.dart';
 import '../../widgets/transitioned_overlay.dart';
 import '../../utils/system_overlay.dart';
+import '../../widgets/app_text_context_menu.dart';
 
 /// 劇画UIの吹き出し・入力欄の枠取りの太さ（[MonochromeBoxPainter]の
 /// thicknessBase）。以前は`size.shortestSide`（箱の短辺）に比例させて
@@ -191,6 +192,7 @@ class ChatScreen extends ConsumerStatefulWidget {
     required this.isDm,
     this.conversationId,
     required this.messagesStream,
+    this.initialMessages,
     this.onSend,
     this.onSendAttachment,
     this.onSendMultiAttachment,
@@ -263,6 +265,10 @@ class ChatScreen extends ConsumerStatefulWidget {
   final String? conversationId;
 
   final Stream<List<Message>> messagesStream;
+
+  /// [messagesStream]の最初の値が届くまで出すメッセージ。前に開いた時の分を渡し、
+  /// 読み込み表示を出さない。
+  final List<Message>? initialMessages;
 
   /// nullなら入力欄（コンポーザー）自体を表示しない（お知らせ等の
   /// 読み取り専用画面向け、2026-08-12追加）。
@@ -4222,6 +4228,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 key: _autoScrollAreaKey,
                 children: [
                   StreamBuilder<List<Message>>(
+                    initialData: widget.initialMessages,
                     stream: widget.messagesStream,
                     builder: (context, snapshot) {
                       // snapshot.hasDataも確認する（2026-08-20追加）。
@@ -4884,6 +4891,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                                                   Colors.black,
                                                             ),
                                                             child: TextField(
+                                                              contextMenuBuilder:
+                                                                  appTextContextMenu,
                                                               controller:
                                                                   _textController,
                                                               focusNode:
@@ -4971,6 +4980,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                                   child: Stack(
                                                     children: [
                                                       TextField(
+                                                        contextMenuBuilder:
+                                                            appTextContextMenu,
                                                         controller:
                                                             _textController,
                                                         focusNode:
@@ -7276,7 +7287,7 @@ class _MessageRow extends ConsumerWidget {
                                 ),
                                 contextMenuBuilder:
                                     (context, editableTextState) =>
-                                        AdaptiveTextSelectionToolbar.buttonItems(
+                                        AppTextSelectionToolbar(
                                           anchors: editableTextState
                                               .contextMenuAnchors,
                                           buttonItems: [

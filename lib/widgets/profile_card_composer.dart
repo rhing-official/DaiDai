@@ -5,6 +5,7 @@ import '../models/app_ui_style.dart';
 import '../providers/app_ui_style_provider.dart';
 import 'glass/glass_surface.dart';
 import 'media_preview_frame.dart';
+import 'app_text_context_menu.dart';
 
 /// [UserProfileCardDialog]（他人のプロフィールカードを見るダイアログ）専用の
 /// 軽量な入力欄（2026-09-24追加）。「友達申請に添えるメッセージ欄が、
@@ -62,6 +63,7 @@ class ProfileCardComposer extends ConsumerWidget {
 
     final colorScheme = Theme.of(context).colorScheme;
     final field = TextField(
+      contextMenuBuilder: appTextContextMenu,
       controller: controller,
       enabled: enabled,
       minLines: 3,
@@ -208,6 +210,7 @@ class _GekigaComposer extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           TextField(
+            contextMenuBuilder: appTextContextMenu,
             controller: controller,
             enabled: enabled,
             minLines: 3,

@@ -16,6 +16,7 @@ import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/clearable_text_field.dart';
+import '../../widgets/app_text_context_menu.dart';
 
 /// 受信Webhook（寄合へ外部から投稿出来る、bot・API段階1、2026-10-10追加）の
 /// 管理画面（広場の設定からのポップアップの中身）。`manageBots`権限を持つ
@@ -111,7 +112,11 @@ class WebhookManagementPopup extends ConsumerWidget {
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 12),
-            SelectableText(created.url, style: const TextStyle(fontSize: 12)),
+            SelectableText(
+              created.url,
+              style: const TextStyle(fontSize: 12),
+              contextMenuBuilder: appTextContextMenu,
+            ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
               icon: const Icon(Icons.copy, size: 18),
@@ -133,7 +138,11 @@ class WebhookManagementPopup extends ConsumerWidget {
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 4),
-            SelectableText(curl, style: const TextStyle(fontSize: 11)),
+            SelectableText(
+              curl,
+              style: const TextStyle(fontSize: 11),
+              contextMenuBuilder: appTextContextMenu,
+            ),
           ],
         ),
       ),

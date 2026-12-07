@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:flutter/scheduler.dart';
 import '../../providers/group_providers.dart';
+import '../../providers/repository_providers.dart';
 import '../../widgets/pane_visibility.dart';
 import '../../providers/user_providers.dart';
 import '../../utils/member_sort.dart';
@@ -19,6 +20,7 @@ import '../../widgets/glass/glass_surface.dart';
 import '../../widgets/kinari_surface.dart';
 import '../call/call_avatar.dart';
 import 'chat_screen.dart' show MemberAvatar;
+import 'user_profile_card_dialog.dart';
 
 /// 縦画面のメッセージ画面の上に出す、名前の行の中身（2026-12-07）。
 /// 名前（人数）と、メンバーのアイコン。メンバーは、呼び名の並び（[compareMemberName]）。
@@ -150,9 +152,10 @@ class ChatNameLine extends ConsumerWidget {
               ));
     // 分からない間に数えると、広場の全員の数が出て、アイコンと食い違う（2026-12-07）。
     final showCount = data.showCount && !data.pending;
-    final label = !showName
-        ? (showCount ? '(${members.length})' : '')
-        : (showCount ? '$title (${members.length})' : title);
+    final countPrefix = showName ? '$title (' : '(';
+    final label = showCount
+        ? '$countPrefix${members.length})'
+        : (showName ? title : '');
     // 幅を測る時も描く時も、画面のフォントを重ねた同じスタイルを使う。
     final style = DefaultTextStyle.of(context).style.merge(
       TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: color),
@@ -212,12 +215,21 @@ class ChatNameLine extends ConsumerWidget {
                       // 省略しない。収まらない時は、文字を縮める。
                       (textColor) => FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          softWrap: false,
-                          style: style.copyWith(color: textColor),
-                        ),
+                        child: showCount
+                            ? _RollingCount(
+                                carry: _countCarry,
+                                conversationId: data.conversationId,
+                                prefix: countPrefix,
+                                value: members.length,
+                                suffix: ')',
+                                style: style.copyWith(color: textColor),
+                              )
+                            : Text(
+                                label,
+                                maxLines: 1,
+                                softWrap: false,
+                                style: style.copyWith(color: textColor),
+                              ),
                       ),
                     ),
                   ),
@@ -229,7 +241,11 @@ class ChatNameLine extends ConsumerWidget {
                     child: _AvatarStrip(
                       items: [
                         for (var i = 0; i < shown; i++)
-                          (userId: members[i].userId, seed: members[i].seed),
+                          (
+                            userId: members[i].userId,
+                            seed: members[i].seed,
+                            conversationId: data.conversationId,
+                          ),
                       ],
                       conversationId: data.conversationId,
                       pending: data.pending,
@@ -239,7 +255,13 @@ class ChatNameLine extends ConsumerWidget {
                   ),
                 ],
                 if (extra > 0 && !data.pending)
-                  Text('+$extra', maxLines: 1, style: plusStyle),
+                  _RollingCount(
+                    carry: _extraCarry,
+                    conversationId: data.conversationId,
+                    prefix: '+',
+                    value: extra,
+                    style: plusStyle,
+                  ),
               ],
             ),
           ),
@@ -328,47 +350,290 @@ class ChatNameLine extends ConsumerWidget {
       builder: (context) => Dialog(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 360, maxHeight: 480),
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            children: [
-              for (final m in members)
-                ListTile(
-                  dense: true,
-                  leading: MemberAvatar(
-                    userId: m.userId,
-                    rhingSeed: m.seed,
-                    conversationId: data.conversationId,
-                    size: 28,
-                  ),
-                  title: Text(
-                    m.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-            ],
+          child: Consumer(
+            builder: (context, ref, _) {
+              // 押した時に自分のidが分かるよう、開いている間は購読する。
+              ref.watch(authStateProvider);
+              return ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                children: [
+                  for (final m in members)
+                    ListTile(
+                      minTileHeight: 60,
+                      leading: MemberAvatar(
+                        userId: m.userId,
+                        rhingSeed: m.seed,
+                        conversationId: data.conversationId,
+                        size: 44,
+                      ),
+                      title: Text(
+                        m.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 18),
+                      ),
+                      // 一覧は残し、上にプロフィールカードを重ねる。
+                      onTap: () => _openProfileCard(context, ref, m.userId),
+                    ),
+                ],
+              );
+            },
           ),
         ),
       ),
     );
   }
+
+  /// 送信者のアイコンを押した時と同じプロフィールカードを開く（2026-12-08）。
+  Future<void> _openProfileCard(
+    BuildContext context,
+    WidgetRef ref,
+    String userId,
+  ) async {
+    final myId = ref.read(authStateProvider).value?.uid;
+    if (myId == null) return;
+    final repository = ref.read(userRepositoryProvider);
+    final me = await repository.getUser(myId);
+    final user = await repository.getUser(userId);
+    if (me == null || user == null || !context.mounted) return;
+    await UserProfileCardDialog.show(
+      context,
+      currentUser: me,
+      user: user,
+      conversationId: data.conversationId,
+    );
+  }
 }
 
-typedef _AvItem = ({String userId, String seed});
+/// 直前に画面に見えていた値の引き継ぎ（2026-12-08）。寄合を切り替えるとメッセージ画面ごと
+/// 作り直され、広い画面の語らいの切り替えでは、残してある画面を見せ直す。どちらでも、直前に
+/// 見えていた値から動き始められるようにする。
+class _Carry<T> {
+  Object? _owner;
+  late String _ownerConversationId;
+  late T Function() _read;
+  ({String conversationId, T value})? _last;
+  DateTime? _at;
+
+  /// 今見えている値。無ければ、2秒以内に隠れた・閉じた値。
+  ({String conversationId, T value})? get previous {
+    if (_owner != null) {
+      return (conversationId: _ownerConversationId, value: _read());
+    }
+    if (_at != null &&
+        DateTime.now().difference(_at!) < const Duration(seconds: 2)) {
+      return _last;
+    }
+    return null;
+  }
+
+  void show(Object owner, String conversationId, T Function() read) {
+    _owner = owner;
+    _ownerConversationId = conversationId;
+    _read = read;
+  }
+
+  /// 隠れる処理と、次の画面が現れる処理の順は決まっていないので、先に隠れた時も値を覚える。
+  void hide(Object owner) {
+    if (_owner != owner) return;
+    _last = (conversationId: _ownerConversationId, value: _read());
+    _at = DateTime.now();
+    _owner = null;
+  }
+
+  void reset() {
+    _owner = null;
+    _last = null;
+    _at = null;
+  }
+}
+
+final _iconCarry = _Carry<List<_AvItem>>();
+final _countCarry = _Carry<int>();
+final _extraCarry = _Carry<int>();
+
+/// テストの間で、引き継ぎの値を持ち越さない。
+@visibleForTesting
+void resetNameLineCarry() {
+  _iconCarry.reset();
+  _countCarry.reset();
+  _extraCarry.reset();
+}
+
+const _moveDuration = Duration(milliseconds: 450);
+
+bool get _reduceMotion => SchedulerBinding
+    .instance
+    .platformDispatcher
+    .accessibilityFeatures
+    .disableAnimations;
+
+/// 縦画面で、別の語らいから来た時や、前の値が無い時は、前の値から変化させず、現れる動きにする
+/// （2026-12-08、ユーザー指示）。
+bool _appears(
+  BuildContext context,
+  String? previousId,
+  String conversationId,
+) =>
+    MediaQuery.orientationOf(context) == Orientation.portrait &&
+    previousId != conversationId;
+
+/// [prefix]と[suffix]に挟んだ数。値が変わると、途中の数を順に送りながら変わる。増える時は
+/// 下から上へ、減る時は逆（2026-12-08）。現れる時は、数字が下から入る。
+class _RollingCount extends StatefulWidget {
+  const _RollingCount({
+    required this.carry,
+    required this.conversationId,
+    required this.prefix,
+    required this.value,
+    required this.style,
+    this.suffix = '',
+  });
+
+  final _Carry<int> carry;
+  final String conversationId;
+  final String prefix;
+  final int value;
+  final String suffix;
+  final TextStyle style;
+
+  @override
+  State<_RollingCount> createState() => _RollingCountState();
+}
+
+class _RollingCountState extends State<_RollingCount>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: _moveDuration,
+  );
+  bool? _wasVisible;
+
+  /// 数え始めの値。nullは、現れる動き。
+  int? _from;
+  late int _to;
+
+  double get _t => Curves.easeInOutCubic.transform(_controller.value);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = PaneVisibility.of(context);
+    // 向きの変化でも呼ばれるので、動かすのは、作った時と、見えるようになった時だけ。
+    MediaQuery.orientationOf(context);
+    if (_wasVisible == null || (visible && !_wasVisible!)) _start();
+    _wasVisible = visible;
+    if (visible) {
+      widget.carry.show(this, widget.conversationId, () => _to);
+    } else {
+      widget.carry.hide(this);
+    }
+  }
+
+  void _start() {
+    final previous = widget.carry.previous;
+    _to = widget.value;
+    final appear = _appears(
+      context,
+      previous?.conversationId,
+      widget.conversationId,
+    );
+    _from = appear ? null : previous?.value ?? _to;
+    if (!_reduceMotion && _from != _to) {
+      _controller.forward(from: 0);
+    } else {
+      _from = _to;
+      _controller.value = 1;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _RollingCount old) {
+    super.didUpdateWidget(old);
+    if (widget.value == _to) return;
+    if (_reduceMotion) {
+      _from = _to = widget.value;
+      return;
+    }
+    // 現れる途中で数が分かり直した時は、現れる動きのまま、行き先だけを替える。
+    if (_from == null && _controller.isAnimating) {
+      _to = widget.value;
+      return;
+    }
+    final from = _from;
+    _from = from == null ? _to : (from + (_to - from) * _t).round();
+    _to = widget.value;
+    _controller.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    widget.carry.hide(this);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Widget _text(String text) =>
+      Text(text, maxLines: 1, softWrap: false, style: widget.style);
+
+  Widget _shifted(String text, double dy) =>
+      FractionalTranslation(translation: Offset(0, dy), child: _text(text));
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        // 動いていない間は、1つの文字にする。
+        if (!_controller.isAnimating && _controller.value == 1) {
+          return _text('${widget.prefix}$_to${widget.suffix}');
+        }
+        final from = _from;
+        final List<Widget> digits;
+        if (from == null) {
+          digits = [_shifted('$_to', 1 - _t)];
+        } else {
+          final v = from + (_to - from) * _t;
+          final low = v.floor();
+          final part = v - low;
+          digits = [
+            _shifted('$low', -part),
+            if (part > 0) _shifted('${low + 1}', 1 - part),
+          ];
+        }
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _text(widget.prefix),
+            ClipRect(child: Stack(children: digits)),
+            if (widget.suffix.isNotEmpty) _text(widget.suffix),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// [conversationId]は、そのアイコンを出していた語らい。消えていくアイコンは、前の語らいの
+/// カードで描く。
+typedef _AvItem = ({String userId, String seed, String conversationId});
 
 bool _sameIds(List<_AvItem> a, List<_AvItem> b) {
   if (a.length != b.length) return false;
   for (var i = 0; i < a.length; i++) {
-    if (a[i].userId != b[i].userId) return false;
+    if (a[i].userId != b[i].userId ||
+        a[i].conversationId != b[i].conversationId) {
+      return false;
+    }
   }
   return true;
 }
 
 /// メンバーのアイコンの列。並びが変わると、残る人は新しい位置へスライドし、新しく出る人は
 /// 左からスライドして現れ、消える人は右へ転がって消える（2026-12-07）。
-/// 寄合を切り替えるとメッセージ画面ごと作り直されるので、直前に見えていた列を静的に覚え、
-/// 新しい列は、そこから動き始める。
+/// 直前に見えていた列を[_Carry]で引き継ぎ、そこから動き始める。縦画面で別の語らいから来た時は、
+/// 全員が左から転がって現れる（2026-12-08）。
 class _AvatarStrip extends StatefulWidget {
   const _AvatarStrip({
     required this.items,
@@ -390,54 +655,50 @@ class _AvatarStrip extends StatefulWidget {
 
 class _AvatarStripState extends State<_AvatarStrip>
     with SingleTickerProviderStateMixin {
-  /// 今、見えている列。切り替えの直前の列を引き継ぐ為に覚える。
-  static _AvatarStripState? _visible;
-  static List<_AvItem>? _lastItems;
-  static DateTime? _lastAt;
-
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 450),
+    duration: _moveDuration,
   );
+  bool? _wasVisible;
   late List<_AvItem> _from;
   late List<_AvItem> _to;
 
-  bool get _reduceMotion => SchedulerBinding
-      .instance
-      .platformDispatcher
-      .accessibilityFeatures
-      .disableAnimations;
-
-  @override
-  void initState() {
-    super.initState();
-    List<_AvItem>? previous = _visible?._to;
-    if (previous == null &&
-        _lastAt != null &&
-        DateTime.now().difference(_lastAt!) < const Duration(seconds: 2)) {
-      previous = _lastItems;
-    }
-    _to = widget.pending && previous != null ? previous : widget.items;
-    _from = previous ?? _to;
-    if (!_sameIds(_from, _to) && !_reduceMotion) {
-      _controller.forward(from: 0);
-    } else {
-      _from = _to;
-    }
-  }
+  /// 左から転がって現れる動きか。
+  bool _rollIn = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (PaneVisibility.of(context)) {
-      _visible = this;
-    } else if (_visible == this) {
-      // 隠れた時も、直前の列として覚える。広い画面では、切り替えた時に、前の画面が隠れる処理と
-      // 新しい画面の作成の順が決まっておらず、先に隠れると、引き継ぐ列が無くなり、動きが
-      // 始まらない時があった。
-      _visible = null;
-      _lastItems = _to;
-      _lastAt = DateTime.now();
+    final visible = PaneVisibility.of(context);
+    MediaQuery.orientationOf(context);
+    if (_wasVisible == null || (visible && !_wasVisible!)) _start();
+    _wasVisible = visible;
+    if (visible) {
+      _iconCarry.show(this, widget.conversationId, () => _to);
+    } else {
+      _iconCarry.hide(this);
+    }
+  }
+
+  void _start() {
+    final previous = _iconCarry.previous;
+    _rollIn = _appears(
+      context,
+      previous?.conversationId,
+      widget.conversationId,
+    );
+    if (_rollIn) {
+      // メンバーの読み込み中は、何も出さずに待つ。
+      _from = const [];
+      _to = widget.pending ? const [] : widget.items;
+    } else {
+      _to = widget.pending && previous != null ? previous.value : widget.items;
+      _from = previous?.value ?? _to;
+    }
+    if (!_sameIds(_from, _to) && !_reduceMotion) {
+      _controller.forward(from: 0);
+    } else {
+      _from = _to;
     }
   }
 
@@ -449,18 +710,20 @@ class _AvatarStripState extends State<_AvatarStrip>
       _from = _to = widget.items;
       return;
     }
+    // 現れる途中で並びが分かり直した時は、現れる動きのまま、行き先だけを替える。
+    if (_rollIn && _from.isEmpty && _controller.isAnimating) {
+      _to = widget.items;
+      return;
+    }
     _from = _to;
     _to = widget.items;
+    if (_from.isNotEmpty) _rollIn = false;
     _controller.forward(from: 0);
   }
 
   @override
   void dispose() {
-    if (_visible == this) {
-      _visible = null;
-      _lastItems = _to;
-      _lastAt = DateTime.now();
-    }
+    _iconCarry.hide(this);
     _controller.dispose();
     super.dispose();
   }
@@ -482,7 +745,14 @@ class _AvatarStripState extends State<_AvatarStrip>
           final fromI = fromIndex[item.userId];
           final double x;
           final double opacity;
-          if (fromI != null) {
+          var angle = 0.0;
+          if (_rollIn && _from.isEmpty) {
+            // 左から転がって現れる。退場の動きを、左右反対にしたもの。
+            final distance = cell * 2.2 * (1 - t);
+            x = i * cell - distance;
+            opacity = t;
+            angle = -distance / (math.pi * widget.size) * 2 * math.pi;
+          } else if (fromI != null) {
             x = (fromI + (i - fromI) * t) * cell;
             opacity = 1;
           } else {
@@ -490,7 +760,7 @@ class _AvatarStripState extends State<_AvatarStrip>
             x = (i - 1 + t) * cell;
             opacity = t;
           }
-          children.add(_slot(item, x, opacity, 0));
+          children.add(_slot(item, x, opacity, angle));
         }
         for (var i = 0; i < _from.length; i++) {
           final item = _from[i];
@@ -502,7 +772,10 @@ class _AvatarStripState extends State<_AvatarStrip>
             _slot(item, i * cell + distance, 1 - t, turns * 2 * math.pi),
           );
         }
-        final count = _from.length + (_to.length - _from.length) * t;
+        // 現れる時は、最初から行き先の幅を取り、「+n」を動かさない。
+        final count = _rollIn && _from.isEmpty
+            ? _to.length.toDouble()
+            : _from.length + (_to.length - _from.length) * t;
         return SizedBox(
           width: count * cell,
           height: widget.size,
@@ -524,7 +797,7 @@ class _AvatarStripState extends State<_AvatarStrip>
           child: MemberAvatar(
             userId: item.userId,
             rhingSeed: item.seed,
-            conversationId: widget.conversationId,
+            conversationId: item.conversationId,
             size: widget.size,
           ),
         ),

@@ -13,6 +13,7 @@ import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/gekiga/gekiga_text_field.dart';
 import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/toggles/app_radio.dart';
+import '../../widgets/app_text_context_menu.dart';
 
 /// 通報の対象。ダイアログの見出しと、送信する先を決める。
 sealed class ReportTarget {
@@ -179,6 +180,7 @@ class _ReportDialogState extends ConsumerState<ReportDialog> {
               ],
             )
           : TextField(
+              contextMenuBuilder: appTextContextMenu,
               controller: _note,
               minLines: 3,
               maxLines: 3,

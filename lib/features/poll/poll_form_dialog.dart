@@ -21,6 +21,7 @@ import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/toggles/app_checkbox.dart';
 import '../../widgets/clearable_text_field.dart';
+import '../../widgets/app_text_context_menu.dart';
 
 /// 投票の作成モード（2026-09-06追加）。「選択肢」は自由記述の選択肢
 /// （画像添付・複数選択可・選択肢の追加を許可に対応）、「二択」は選択肢入力を
@@ -293,6 +294,7 @@ class _PollFormDialogState extends ConsumerState<_PollFormDialog> {
             ),
             const SizedBox(height: 12),
             TextField(
+              contextMenuBuilder: appTextContextMenu,
               controller: _questionController,
               autofocus: true,
               minLines: 2,

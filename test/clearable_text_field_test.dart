@@ -1,10 +1,17 @@
+import 'package:daidai/models/app_ui_style.dart';
+import 'package:daidai/providers/app_ui_style_provider.dart';
 import 'package:daidai/widgets/clearable_text_field.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Widget _wrap(Widget child) => MaterialApp(
-  home: Scaffold(
-    body: Center(child: SizedBox(width: 300, child: child)),
+// 切り取り・貼り付けのメニューは、UIスタイルを読むので、アプリと同じく`ProviderScope`で包む。
+Widget _wrap(Widget child) => ProviderScope(
+  overrides: [initialAppUiStyleProvider.overrideWithValue(AppUiStyle.flat)],
+  child: MaterialApp(
+    home: Scaffold(
+      body: Center(child: SizedBox(width: 300, child: child)),
+    ),
   ),
 );
 

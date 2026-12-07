@@ -10,6 +10,7 @@ import '../../providers/app_ui_style_provider.dart';
 import '../../providers/repository_providers.dart';
 import '../../utils/auto_dismiss_banner.dart';
 import '../board/boards_popup.dart';
+import '../../widgets/app_text_context_menu.dart';
 
 /// 広場の寄合を作るダイアログ（名前・内寄合にするか・見られる人）を出し、決まったら作る
 /// （2026-12-02）。内寄合なら、選んだ人（ロールを選べばそのロールの人）と作成者だけが見られる。
@@ -214,6 +215,7 @@ class _NewRoomFormState extends State<_NewRoomForm> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             TextField(
+              contextMenuBuilder: appTextContextMenu,
               controller: _name,
               autofocus: true,
               maxLength: 60,

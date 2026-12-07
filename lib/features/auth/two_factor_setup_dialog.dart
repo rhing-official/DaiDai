@@ -13,6 +13,7 @@ import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/clearable_text_field.dart';
+import '../../widgets/app_text_context_menu.dart';
 
 /// 2段階認証（TOTP）の登録ダイアログ。QRコード（`GroupInviteDialog`と同じ
 /// `qr_flutter`）＋手入力用シークレットキーを表示し、認証アプリに表示された
@@ -205,6 +206,7 @@ class _TwoFactorSetupDialogState extends ConsumerState<TwoFactorSetupDialog>
                 ),
               ),
               SelectableText(
+                contextMenuBuilder: appTextContextMenu,
                 secret.secretKey,
                 style: const TextStyle(fontFamily: 'monospace'),
               ),

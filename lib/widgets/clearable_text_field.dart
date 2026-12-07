@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderEditable;
 import 'package:flutter/services.dart';
+import 'app_text_context_menu.dart';
 
 /// 中身を一括で消す×ボタン付きのテキストボックス（2026-12-01）。[TextField]と同じ名前の引数を
 /// そのまま渡す。次の時だけ、右端に×を出す: 1行・編集できる・パスワードではない・フォーカスが有る・
@@ -45,7 +46,7 @@ class ClearableTextField extends StatefulWidget {
     this.scrollPadding = const EdgeInsets.all(20),
     this.autofillHints,
     this.buildCounter,
-    this.contextMenuBuilder,
+    this.contextMenuBuilder = appTextContextMenu,
     this.mouseCursor,
     this.selectionControls,
     this.scrollController,
@@ -87,6 +88,7 @@ class ClearableTextField extends StatefulWidget {
   final Iterable<String>? autofillHints;
   final InputCounterWidgetBuilder? buildCounter;
   final EditableTextContextMenuBuilder? contextMenuBuilder;
+
   final MouseCursor? mouseCursor;
   final TextSelectionControls? selectionControls;
   final ScrollController? scrollController;

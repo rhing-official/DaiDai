@@ -704,10 +704,16 @@ class _DmChatPaneState extends ConsumerState<DmChatPane> {
             ],
             selectedBoardId: activeBoardId,
             itemOrder: dm.itemOrder,
-            onSelectBoard: (b) => setState(() {
-              _noticeId = null;
-              _boardId = b.boardId;
-            }),
+            onSelectBoard: (b) {
+              if (b.boardId == _boardId) return;
+              leaveBoardWithCollapse(ref, _boardId, () {
+                if (!mounted) return;
+                setState(() {
+                  _noticeId = null;
+                  _boardId = b.boardId;
+                });
+              });
+            },
             notices: [
               for (final n in orderedByIds(
                 notices,
@@ -724,10 +730,15 @@ class _DmChatPaneState extends ConsumerState<DmChatPane> {
                 ),
             ],
             selectedNoticeId: activeNoticeId,
-            onSelectNotice: (n) => setState(() {
-              _boardId = null;
-              _noticeId = n.noticeId;
-            }),
+            onSelectNotice: (n) {
+              leaveBoardWithCollapse(ref, _boardId, () {
+                if (!mounted) return;
+                setState(() {
+                  _boardId = null;
+                  _noticeId = n.noticeId;
+                });
+              });
+            },
             rooms: [
               for (final r in rooms)
                 (
@@ -2901,10 +2912,16 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
             ],
             selectedBoardId: activeBoardId,
             itemOrder: group.itemOrder,
-            onSelectBoard: (b) => setState(() {
-              _noticeId = null;
-              _boardId = b.boardId;
-            }),
+            onSelectBoard: (b) {
+              if (b.boardId == _boardId) return;
+              leaveBoardWithCollapse(ref, _boardId, () {
+                if (!mounted) return;
+                setState(() {
+                  _noticeId = null;
+                  _boardId = b.boardId;
+                });
+              });
+            },
             notices: [
               for (final n in orderedByIds(
                 notices,
@@ -2921,10 +2938,15 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
                 ),
             ],
             selectedNoticeId: activeNoticeId,
-            onSelectNotice: (n) => setState(() {
-              _boardId = null;
-              _noticeId = n.noticeId;
-            }),
+            onSelectNotice: (n) {
+              leaveBoardWithCollapse(ref, _boardId, () {
+                if (!mounted) return;
+                setState(() {
+                  _boardId = null;
+                  _noticeId = n.noticeId;
+                });
+              });
+            },
             privateRoomIds: {
               for (final r in rooms)
                 if (r.isPrivate) r.roomId,

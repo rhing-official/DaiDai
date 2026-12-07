@@ -14,6 +14,7 @@ import '../../widgets/focal_circle_avatar.dart';
 import '../../widgets/glass/glass_dialog.dart';
 import '../report/report_dialog.dart';
 import 'join_group_screen.dart';
+import '../../widgets/app_text_context_menu.dart';
 
 /// 公開の広場の一覧・検索のポップアップを開く（2026-12-02）。語らいタブの広場の
 /// 一覧の見出しから開く。行をタップすると、既存の参加画面（`JoinGroupScreen`、
@@ -125,6 +126,7 @@ class _PublicPlazaBrowserState extends ConsumerState<PublicPlazaBrowser> {
               ),
               const SizedBox(height: 8),
               TextField(
+                contextMenuBuilder: appTextContextMenu,
                 controller: _searchController,
                 decoration: InputDecoration(
                   hintText: strings.searchHint,

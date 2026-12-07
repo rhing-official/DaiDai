@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'gekiga/gekiga_icon_badge.dart';
+import 'app_text_context_menu.dart';
 
 /// 招待リンクの1行（リンク＋コピーボタン、2026-10-31追加）。リンクの文字を
 /// クリックしても、コピーボタンを押しても、リンクをコピーし、コピーボタンが
@@ -97,6 +98,7 @@ class _CopyLinkRowState extends State<CopyLinkRow>
                   style: widget.textStyle,
                 )
               : SelectableText(
+                  contextMenuBuilder: appTextContextMenu,
                   widget.link,
                   maxLines: 1,
                   style: widget.textStyle,

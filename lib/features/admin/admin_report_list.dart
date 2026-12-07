@@ -11,6 +11,7 @@ import '../../widgets/app_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/style_choice_chip.dart';
+import '../../widgets/app_text_context_menu.dart';
 
 /// 管理画面の通報タブ（2026-11-22追加）。住人が出した通報（メッセージ・住人・広場）を
 /// 一覧し、証拠を見て、問題なし／対応済みにする。Appleのガイドライン1.2が求める
@@ -344,6 +345,7 @@ class _ReportDetailDialogState extends ConsumerState<_ReportDetailDialog> {
             ] else ...[
               const SizedBox(height: 12),
               TextField(
+                contextMenuBuilder: appTextContextMenu,
                 controller: _note,
                 minLines: 2,
                 maxLines: 2,
@@ -424,7 +426,11 @@ class _EvidenceTile extends StatelessWidget {
             '${_formatTime(message.sentAt)}',
             style: const TextStyle(fontSize: 12),
           ),
-          if (message.content.isNotEmpty) SelectableText(message.content),
+          if (message.content.isNotEmpty)
+            SelectableText(
+              message.content,
+              contextMenuBuilder: appTextContextMenu,
+            ),
           if (attachments.isNotEmpty)
             Text(
               '添付: ${attachments.join('、')}',

@@ -25,6 +25,7 @@ import '../../theme/popup_surface_colors.dart';
 import '../../widgets/gekiga/gekiga_rect_box.dart';
 import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/media_viewer_screen.dart';
+import '../../widgets/app_text_context_menu.dart';
 
 /// その寄合の、自分の送信予定（一覧・件数の表示に使う）。
 final scheduledMessagesProvider = StreamProvider.autoDispose
@@ -728,6 +729,7 @@ class _EditScheduledDialogState extends ConsumerState<_EditScheduledDialog> {
             ],
             if (!isSticker)
               TextField(
+                contextMenuBuilder: appTextContextMenu,
                 controller: _text,
                 enabled: !busy,
                 minLines: 5,

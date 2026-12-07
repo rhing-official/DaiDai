@@ -12,7 +12,8 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart'
     show kDebugMode, kIsWeb, LicenseRegistry, LicenseEntryWithLineBreaks;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show SystemUiOverlayStyle, rootBundle;
+import 'package:flutter/services.dart'
+    show BrowserContextMenu, SystemUiOverlayStyle, rootBundle;
 import 'widgets/back_debug_overlay.dart';
 import 'widgets/always_animated_image.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -157,6 +158,9 @@ Future<void> main() async {
   // タブ）へフォールバックしてしまっていた（招待リンクを踏んでも語らいが
   // 開くだけで何も起きない不具合の原因）。パスベースのURL戦略に切り替える。
   usePathUrlStrategy();
+  // Web版は、右クリックでブラウザのメニューを出さない（2026-12-08、ユーザー指示）。入力欄と
+  // 部分選択には、代わりにFlutterのメニューが出る。
+  if (kIsWeb) unawaited(BrowserContextMenu.disableContextMenu());
   // 本番ドメインのWebは、Googleログインを同じタブのリダイレクトで行う為、Firebaseの認証画面を
   // 自分のドメイン経由にする（[useWebRedirectSignIn]、中継は`cloudflare/worker.js`）。
   final firebaseOptions = useWebRedirectSignIn

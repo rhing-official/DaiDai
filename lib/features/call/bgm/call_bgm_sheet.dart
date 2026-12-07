@@ -24,6 +24,7 @@ import 'bgm_track.dart';
 import 'bgm_player_widgets.dart';
 import 'call_bgm.dart';
 import '../../../widgets/clearable_text_field.dart';
+import '../../../widgets/app_text_context_menu.dart';
 
 /// 通話のBGMの操作に必要なものをまとめた束（2026-11-03）。通話画面のボタン列
 /// （`CallControlBar`）へ、1対1・広場のコントローラーの違いを隠して渡す。
@@ -748,6 +749,7 @@ class _CallBgmSheetState extends ConsumerState<_CallBgmSheet> {
 
   /// 曲の検索ボックス（曲名・アーティスト・タグのアルバム名。入力がある間は検索結果を出す）。
   Widget _searchField(Strings strings) => TextField(
+    contextMenuBuilder: appTextContextMenu,
     controller: _searchController,
     decoration: InputDecoration(
       hintText: strings.callBgmSearchHint,

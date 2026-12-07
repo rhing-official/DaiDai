@@ -83,6 +83,7 @@ import '../../widgets/toggles/app_radio.dart';
 import '../../widgets/honeycomb_color_picker.dart';
 import '../../widgets/copy_link_row.dart';
 import '../../widgets/clearable_text_field.dart';
+import '../../widgets/app_text_context_menu.dart';
 
 enum _ProfileSection { kura, koubou, enmusubi }
 
@@ -2137,6 +2138,7 @@ class _AddConversationCardDialogState
         mainAxisSize: MainAxisSize.min,
         children: [
           TextField(
+            contextMenuBuilder: appTextContextMenu,
             controller: _searchController,
             decoration: InputDecoration(
               prefixIcon: const Icon(Icons.search),

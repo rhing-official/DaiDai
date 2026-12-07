@@ -2,6 +2,8 @@ import '../../utils/attachment_upload.dart';
 import '../../utils/auto_dismiss_banner.dart';
 import 'package:flutter/material.dart';
 import '../../providers/chat_name_line_enabled_provider.dart';
+import '../../providers/board_memory.dart';
+import '../../utils/system_overlay.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/board_strings.dart';
@@ -40,6 +42,7 @@ import '../../widgets/liquid_tile_group.dart';
 import '../../widgets/press_drag_menu.dart';
 import '../chat/chat_screen.dart';
 import '../chat/chat_name_line.dart';
+import '../../widgets/app_text_context_menu.dart';
 
 /// 談論（プロジェクトボード）の一覧と中身を、画面に重なるポップアップで出す（2026-12-02）。
 /// アルバム・ノートと同じ[showAlbumDetailPopup]で、広場・一対のどちらからも、単一モード・
@@ -199,6 +202,7 @@ Future<String?> promptBoardText(
     fillWidth: true,
     title: Text(title),
     content: TextField(
+      contextMenuBuilder: appTextContextMenu,
       controller: controller,
       autofocus: true,
       maxLength: 60,
@@ -450,6 +454,7 @@ class _NewBoardFormState extends ConsumerState<_NewBoardForm> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             TextField(
+              contextMenuBuilder: appTextContextMenu,
               controller: _name,
               autofocus: true,
               maxLength: 60,
@@ -658,17 +663,26 @@ class BoardPaneHost extends ConsumerStatefulWidget {
 }
 
 class _BoardPaneHostState extends ConsumerState<BoardPaneHost> {
+  late final String _memoryKey =
+      'boards/${widget.currentUser.userId}/${widget.parentId}';
+
   late final Stream<List<Board>> _boards = ref
-      .read(boardRepositoryProvider)
-      .watchBoards(
-        isDm: widget.isDm,
-        parentId: widget.parentId,
-        userId: widget.currentUser.userId,
+      .read(boardMemoryProvider)
+      .remember(
+        _memoryKey,
+        ref
+            .read(boardRepositoryProvider)
+            .watchBoards(
+              isDm: widget.isDm,
+              parentId: widget.parentId,
+              userId: widget.currentUser.userId,
+            ),
       );
 
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<List<Board>>(
+      initialData: ref.read(boardMemoryProvider).recall(_memoryKey),
       stream: _boards,
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
@@ -678,6 +692,10 @@ class _BoardPaneHostState extends ConsumerState<BoardPaneHost> {
             .where((b) => b.boardId == widget.boardId)
             .firstOrNull;
         if (board == null) {
+          // 覚えの値には、後から作った談論が無いので、届くまで待つ。
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const SizedBox.shrink();
+          }
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) widget.onGone();
           });
@@ -751,27 +769,42 @@ final boardPaneWideProvider =
       BoardPaneWideNotifier.new,
     );
 
-/// 開いているカードを持つ談論から、別の寄合・談論へ移る時に、左の状態のパネルを、先に、左へ収納
-/// してから、[leave]で切り替える（2026-12-02）。談論が看板のまま・カードを開いていない・
-/// パネルが出ていない（狭い画面・収納済み）時は、待たずに、すぐ[leave]。[leave]の後、パネルは
-/// 開いた状態へ戻す（談論へ戻ると、パネルは開いている）。
+/// 談論ごとの、別の項目へ移る為に、左の看板を収納している最中か。
+class BoardLeavingNotifier extends Notifier<bool> {
+  BoardLeavingNotifier(this.boardId);
+
+  final String boardId;
+
+  @override
+  bool build() => false;
+
+  void set(bool leaving) => state = leaving;
+}
+
+final boardLeavingProvider =
+    NotifierProvider.family<BoardLeavingNotifier, bool, String>(
+      BoardLeavingNotifier.new,
+    );
+
+/// 談論から別の寄合・談論・お触れへ移る時に、左の看板を、先に、左へ収納してから、[leave]で
+/// 切り替える（2026-12-02）。カードを開いていない時や、横画面で自動で選んだカードの時も収納する
+/// （2026-12-08）。看板が出ていない（狭い画面・収納済み）時は、待たずに、すぐ[leave]。
 Future<void> leaveBoardWithCollapse(
   WidgetRef ref,
   String? boardId,
   VoidCallback leave,
 ) async {
   if (boardId == null ||
-      ref.read(boardOpenCardIdProvider(boardId)) == null ||
       !ref.read(boardPanelOpenProvider(boardId)) ||
       !ref.read(boardPaneWideProvider(boardId))) {
     leave();
     return;
   }
-  final panel = ref.read(boardPanelOpenProvider(boardId).notifier);
-  panel.set(false);
+  final leaving = ref.read(boardLeavingProvider(boardId).notifier);
+  leaving.set(true);
   await Future<void>.delayed(slideDuration);
   leave();
-  panel.set(true);
+  leaving.set(false);
 }
 
 class BoardPane extends ConsumerStatefulWidget {
@@ -815,12 +848,20 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
   set _cardId(String? v) =>
       ref.read(boardOpenCardIdProvider(widget.board.boardId).notifier).set(v);
 
+  late final String _cardsKey =
+      'cards/${widget.currentUser.userId}/${widget.board.boardId}';
+
   late final Stream<List<BoardCard>> _cards = ref
-      .read(boardRepositoryProvider)
-      .watchCards(
-        isDm: widget.isDm,
-        parentId: widget.board.parentId,
-        boardId: widget.board.boardId,
+      .read(boardMemoryProvider)
+      .remember(
+        _cardsKey,
+        ref
+            .read(boardRepositoryProvider)
+            .watchCards(
+              isDm: widget.isDm,
+              parentId: widget.board.parentId,
+              boardId: widget.board.boardId,
+            ),
       );
 
   BoardRepositoryRef get _repo => (
@@ -1075,9 +1116,11 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
   Widget build(BuildContext context) {
     final s = ref.watch(boardStringsProvider);
     final board = widget.board;
-    // パネルの開閉は、外（別の寄合へ移る時の収納）からも変わる為、購読して、再構築する。
     ref.watch(boardPanelOpenProvider(board.boardId));
+    // 別の項目へ移る時の収納は、外から指示される為、購読して、再構築する。
+    final leaving = ref.watch(boardLeavingProvider(board.boardId));
     return StreamBuilder<List<BoardCard>>(
+      initialData: ref.read(boardMemoryProvider).recall(_cardsKey),
       stream: _cards,
       builder: (context, snapshot) {
         final cards = snapshot.data ?? const <BoardCard>[];
@@ -1126,6 +1169,7 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
                     currentUser: widget.currentUser,
                     canManage: widget.canManage,
                     panelOpen: wide ? _panelOpen : _narrowShowPanel,
+                    leaving: leaving,
                     onTogglePanel: () => setState(() {
                       if (wide) {
                         _panelOpen = !_panelOpen;
@@ -1173,7 +1217,7 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _SlidingPanel(
-                  open: opened == null || _panelOpen,
+                  open: !leaving && (opened == null || _panelOpen),
                   width: kBoardStatusPanelWidth + kPaneDividerWidth,
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1451,6 +1495,7 @@ class BoardCardView extends ConsumerWidget {
     required this.canManage,
     required this.panelOpen,
     required this.onTogglePanel,
+    this.leaving = false,
     super.key,
   });
 
@@ -1463,6 +1508,9 @@ class BoardCardView extends ConsumerWidget {
   /// 左の状態のパネルが開いているか。見出しの左端のボタンのアイコンに使う。
   final bool panelOpen;
   final VoidCallback onTogglePanel;
+
+  /// 別の項目へ移る為に、看板を収納している最中か。開閉ボタンも一緒に収納する。
+  final bool leaving;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1514,10 +1562,14 @@ class BoardCardView extends ConsumerWidget {
     ];
     // 戻る矢印は出さない（ユーザー指示、2026-12-02）。代わりに、左の状態のパネルの
     // 開閉ボタン（パネルの「看板へ戻る」から看板へ戻る）。
-    final toggle = BoardHeaderIconButton(
-      // 開いている間は塗りのアイコン、閉じている間は線のアイコン。
-      icon: panelOpen ? Icons.view_sidebar : Icons.view_sidebar_outlined,
-      onPressed: onTogglePanel,
+    final toggle = _SlidingPanel(
+      open: !leaving,
+      enter: false,
+      child: BoardHeaderIconButton(
+        // 開いている間は塗りのアイコン、閉じている間は線のアイコン。
+        icon: panelOpen ? Icons.view_sidebar : Icons.view_sidebar_outlined,
+        onPressed: onTogglePanel,
+      ),
     );
     // 談論の人数とメンバーのアイコン。名前は、狭い画面だけで、談論の名前ではなくカードの題名。
     // 広い画面は設定に関わらず出し、狭い画面は設定に従う（2026-12-07）。
@@ -1537,6 +1589,11 @@ class BoardCardView extends ConsumerWidget {
             showName: narrow,
           )
         : null;
+    final isGekiga = ref.watch(appUiStyleProvider) == AppUiStyle.gekiga;
+    final topPadding = MediaQuery.paddingOf(context).top;
+    // 人数とアイコンは、寄合・お触れ（`ChatScreen`）と同じ高さに出す（2026-12-08）。余白の
+    // 数値で寄せず、向こうと同じ部品と寸法を使う。広い画面は`AppBar`の見出し、狭い画面は
+    // 高さ36の行の中の上下4。
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1544,127 +1601,188 @@ class BoardCardView extends ConsumerWidget {
         // 選択と削除を置く。名前の行の左の余白は、通常のメッセージ画面と同じ16（2026-12-07）。
         if (narrow) ...[
           if (nameLine != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: nameLine,
+            SizedBox(
+              height: topPadding + 36,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(16, topPadding + 4, 16, 4),
+                child: nameLine,
+              ),
             ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 8, 4),
+            padding: EdgeInsets.fromLTRB(
+              4,
+              nameLine == null ? topPadding + 4 : 4,
+              8,
+              4,
+            ),
             child: Row(children: [toggle, const Spacer(), ...actions]),
           ),
         ] else
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 8, 8, 4),
-            child: Row(
-              children: [
-                toggle,
-                // カードの題名は、見出しに出さない（左の列に出ている、2026-12-02）。
-                if (nameLine != null)
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: nameLine,
-                    ),
-                  )
-                else
-                  const Spacer(),
-                ...actions,
-              ],
+          SizedBox(
+            height: topPadding + kToolbarHeight,
+            child: AppBar(
+              systemOverlayStyle: systemOverlayStyleOf(context),
+              foregroundColor: isGekiga ? Colors.white : null,
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              shadowColor: Colors.transparent,
+              surfaceTintColor: Colors.transparent,
+              shape: const Border(),
+              automaticallyImplyLeading: false,
+              centerTitle: false,
+              titleSpacing: 0,
+              title: Row(
+                children: [
+                  const SizedBox(width: 4),
+                  toggle,
+                  // カードの題名は、見出しに出さない（左の列に出ている、2026-12-02）。
+                  if (nameLine != null)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: nameLine,
+                      ),
+                    )
+                  else
+                    const Spacer(),
+                ],
+              ),
+              actions: [...actions, const SizedBox(width: 8)],
             ),
           ),
         Expanded(
-          child: ChatScreen(
-            key: ValueKey('board-card-${card.cardId}'),
-            hideToolbar: true,
-            title: card.title,
-            currentUserId: currentUser.userId,
-            isDm: isDm,
-            // 返信は、寄合の機能（アルバム・ノート・予定・送信予約・既読）に紐づけない。
-            forceShowSenderInfo: true,
-            readReceiptsEnabled: false,
-            messagesStream: repo.watchReplies(
-              isDm: isDm,
-              parentId: board.parentId,
-              boardId: board.boardId,
-              cardId: card.cardId,
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            child: _CardReplies(
+              key: ValueKey('board-card-${card.cardId}'),
+              memoryKey: 'replies/${currentUser.userId}/${card.cardId}',
+              watch: () => repo.watchReplies(
+                isDm: isDm,
+                parentId: board.parentId,
+                boardId: board.boardId,
+                cardId: card.cardId,
+              ),
+              builder: (replies, initialReplies) => ChatScreen(
+                hideToolbar: true,
+                title: card.title,
+                currentUserId: currentUser.userId,
+                isDm: isDm,
+                // 返信は、寄合の機能（アルバム・ノート・予定・送信予約・既読）に紐づけない。
+                forceShowSenderInfo: true,
+                readReceiptsEnabled: false,
+                messagesStream: replies,
+                initialMessages: initialReplies,
+                // 段階1は、最新の50件だけ（古い返信の読み込みは段階2）。
+                hasMoreHistory: false,
+                // 画像・動画・ファイル・ぺったんの返信（2026-12-07）。
+                onSendAttachment:
+                    (attachment, {onProgress, caption, replyTo, sendAt}) =>
+                        repo.sendAttachmentReply(
+                          isDm: isDm,
+                          parentId: board.parentId,
+                          boardId: board.boardId,
+                          cardId: card.cardId,
+                          senderId: currentUser.userId,
+                          senderRhingSeed: currentUser.rhingSeed,
+                          bytes: attachment.bytes,
+                          fileName: attachment.fileName,
+                          contentType: attachment.contentType,
+                          quality: attachment.quality,
+                          onProgress: onProgress,
+                          caption: caption,
+                          replyTo: replyTo,
+                        ),
+                onSendMultiAttachment:
+                    (attachments, {onProgress, caption, replyTo, sendAt}) =>
+                        repo.sendMultiAttachmentReply(
+                          isDm: isDm,
+                          parentId: board.parentId,
+                          boardId: board.boardId,
+                          cardId: card.cardId,
+                          senderId: currentUser.userId,
+                          senderRhingSeed: currentUser.rhingSeed,
+                          items: [
+                            for (final a in attachments)
+                              AttachmentUploadInput(
+                                bytes: a.bytes,
+                                fileName: a.fileName,
+                                contentType: a.contentType,
+                                quality: a.quality,
+                              ),
+                          ],
+                          onProgress: onProgress,
+                          caption: caption,
+                          replyTo: replyTo,
+                        ),
+                onSendSticker: (sticker, {sendAt, replyTo}) =>
+                    repo.sendStickerReply(
+                      isDm: isDm,
+                      parentId: board.parentId,
+                      boardId: board.boardId,
+                      cardId: card.cardId,
+                      senderId: currentUser.userId,
+                      senderRhingSeed: currentUser.rhingSeed,
+                      stickerId: sticker.stickerId,
+                      stickerName: sticker.name,
+                      stickerUrl: sticker.imageUrl,
+                      replyTo: replyTo,
+                    ),
+                onSend:
+                    (
+                      content, {
+                      silent = false,
+                      replyTo,
+                      mentions = MessageMentions.none,
+                      sendAt,
+                    }) => repo.sendReply(
+                      isDm: isDm,
+                      parentId: board.parentId,
+                      boardId: board.boardId,
+                      cardId: card.cardId,
+                      senderId: currentUser.userId,
+                      senderRhingSeed: currentUser.rhingSeed,
+                      content: content,
+                      replyTo: replyTo,
+                    ),
+              ),
             ),
-            // 段階1は、最新の50件だけ（古い返信の読み込みは段階2）。
-            hasMoreHistory: false,
-            // 画像・動画・ファイル・ぺったんの返信（2026-12-07）。
-            onSendAttachment:
-                (attachment, {onProgress, caption, replyTo, sendAt}) =>
-                    repo.sendAttachmentReply(
-                      isDm: isDm,
-                      parentId: board.parentId,
-                      boardId: board.boardId,
-                      cardId: card.cardId,
-                      senderId: currentUser.userId,
-                      senderRhingSeed: currentUser.rhingSeed,
-                      bytes: attachment.bytes,
-                      fileName: attachment.fileName,
-                      contentType: attachment.contentType,
-                      quality: attachment.quality,
-                      onProgress: onProgress,
-                      caption: caption,
-                      replyTo: replyTo,
-                    ),
-            onSendMultiAttachment:
-                (attachments, {onProgress, caption, replyTo, sendAt}) =>
-                    repo.sendMultiAttachmentReply(
-                      isDm: isDm,
-                      parentId: board.parentId,
-                      boardId: board.boardId,
-                      cardId: card.cardId,
-                      senderId: currentUser.userId,
-                      senderRhingSeed: currentUser.rhingSeed,
-                      items: [
-                        for (final a in attachments)
-                          AttachmentUploadInput(
-                            bytes: a.bytes,
-                            fileName: a.fileName,
-                            contentType: a.contentType,
-                            quality: a.quality,
-                          ),
-                      ],
-                      onProgress: onProgress,
-                      caption: caption,
-                      replyTo: replyTo,
-                    ),
-            onSendSticker: (sticker, {sendAt, replyTo}) =>
-                repo.sendStickerReply(
-                  isDm: isDm,
-                  parentId: board.parentId,
-                  boardId: board.boardId,
-                  cardId: card.cardId,
-                  senderId: currentUser.userId,
-                  senderRhingSeed: currentUser.rhingSeed,
-                  stickerId: sticker.stickerId,
-                  stickerName: sticker.name,
-                  stickerUrl: sticker.imageUrl,
-                  replyTo: replyTo,
-                ),
-            onSend:
-                (
-                  content, {
-                  silent = false,
-                  replyTo,
-                  mentions = MessageMentions.none,
-                  sendAt,
-                }) => repo.sendReply(
-                  isDm: isDm,
-                  parentId: board.parentId,
-                  boardId: board.boardId,
-                  cardId: card.cardId,
-                  senderId: currentUser.userId,
-                  senderRhingSeed: currentUser.rhingSeed,
-                  content: content,
-                  replyTo: replyTo,
-                ),
           ),
         ),
       ],
     );
   }
+}
+
+/// カードの返信の購読を持つ。描き直しのたびに購読し直さず、前に開いた時の返信を先に出す。
+class _CardReplies extends ConsumerStatefulWidget {
+  const _CardReplies({
+    required this.memoryKey,
+    required this.watch,
+    required this.builder,
+    super.key,
+  });
+
+  final String memoryKey;
+  final Stream<List<Message>> Function() watch;
+  final Widget Function(Stream<List<Message>> replies, List<Message>? initial)
+  builder;
+
+  @override
+  ConsumerState<_CardReplies> createState() => _CardRepliesState();
+}
+
+class _CardRepliesState extends ConsumerState<_CardReplies> {
+  late final Stream<List<Message>> _replies = ref
+      .read(boardMemoryProvider)
+      .remember(widget.memoryKey, widget.watch());
+
+  @override
+  Widget build(BuildContext context) => widget.builder(
+    _replies,
+    ref.read(boardMemoryProvider).recall(widget.memoryKey),
+  );
 }
 
 /// 談論・カード画面の見出しのアイコンボタン。UIスタイルごとのアイコンの箱（寄合のハンバーガーと
@@ -1703,32 +1821,38 @@ class BoardHeaderIconButton extends ConsumerWidget {
 /// 左の状態のパネルの幅。
 const double kBoardStatusPanelWidth = 300;
 
-/// [child]を、左へ滑らせて、収納・展開する（幅を0↔[width]で動かし、はみ出す分は切る）。最初に
-/// 現れる時も、左から滑って入る。動きは、寄合一覧の出入りと同じ（`_RoomPaneEntry`）。
+/// [child]を、左へ滑らせて、収納・展開する（幅を0↔元の幅で動かし、はみ出す分は切る）。[enter]が
+/// 真なら、最初に現れる時も、左から滑って入る。動きは、寄合一覧の出入りと同じ（`_RoomPaneEntry`）。
 class _SlidingPanel extends StatelessWidget {
   const _SlidingPanel({
     required this.open,
-    required this.width,
     required this.child,
+    this.width,
+    this.enter = true,
   });
 
   final bool open;
-  final double width;
+
+  /// [child]に与える幅。nullなら、[child]自身の幅。
+  final double? width;
+  final bool enter;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<double>(
-      // 最初の表示は、0から開く。以降は、今の値から、開閉の値へ動く。
-      tween: Tween<double>(begin: 0, end: open ? 1 : 0),
+      // [enter]なら0から開く。以降は、今の値から、開閉の値へ動く。
+      tween: Tween<double>(begin: enter || !open ? 0 : 1, end: open ? 1 : 0),
       duration: slideDuration,
       curve: Curves.easeOutCubic,
       builder: (context, t, child) => ClipRect(
+        // 開き切っている間は切らない。ボタンの影が欠けない為。
+        clipBehavior: t == 1 ? Clip.none : Clip.hardEdge,
         child: Align(
           alignment: Alignment.centerLeft,
           widthFactor: t,
-          child: Transform.translate(
-            offset: Offset(-(1 - t) * width, 0),
+          child: FractionalTranslation(
+            translation: Offset(t - 1, 0),
             child: SizedBox(width: width, child: child),
           ),
         ),

@@ -9,6 +9,7 @@ import '../../widgets/gekiga/gekiga_panel_box.dart';
 import '../../widgets/gekiga/gekiga_text_field.dart';
 import '../../widgets/glass/glass_surface.dart';
 import '../../widgets/kinari_surface.dart';
+import '../../widgets/app_text_context_menu.dart';
 
 /// 語らいの検索欄。語らい一覧と、アイコン＋寄合一覧の検索画面で、同じ作りを使う
 /// （2026-12-07）。見た目はUIスタイルごと。
@@ -71,6 +72,7 @@ class TalksSearchField extends ConsumerWidget {
           variant: GlassVariant.card,
           borderRadius: BorderRadius.circular(24),
           child: TextField(
+            contextMenuBuilder: appTextContextMenu,
             controller: controller,
             autofocus: autofocus,
             focusNode: focusNode,
@@ -98,6 +100,7 @@ class TalksSearchField extends ConsumerWidget {
                 ? Colors.white
                 : Theme.of(context).colorScheme.surface,
             child: TextField(
+              contextMenuBuilder: appTextContextMenu,
               controller: controller,
               autofocus: autofocus,
               focusNode: focusNode,
@@ -123,6 +126,7 @@ class TalksSearchField extends ConsumerWidget {
           color: Theme.of(context).colorScheme.surface,
           radius: 24,
           child: TextField(
+            contextMenuBuilder: appTextContextMenu,
             controller: controller,
             autofocus: autofocus,
             focusNode: focusNode,
@@ -151,6 +155,7 @@ class TalksSearchField extends ConsumerWidget {
             border: Border.all(color: Theme.of(context).colorScheme.primary),
           ),
           child: TextField(
+            contextMenuBuilder: appTextContextMenu,
             controller: controller,
             autofocus: autofocus,
             focusNode: focusNode,
