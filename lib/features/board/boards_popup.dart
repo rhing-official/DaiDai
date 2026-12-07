@@ -1,3 +1,4 @@
+import '../../utils/attachment_upload.dart';
 import '../../utils/auto_dismiss_banner.dart';
 import 'package:flutter/material.dart';
 import '../../providers/chat_name_line_enabled_provider.dart';
@@ -1589,6 +1590,59 @@ class BoardCardView extends ConsumerWidget {
             ),
             // 段階1は、最新の50件だけ（古い返信の読み込みは段階2）。
             hasMoreHistory: false,
+            // 画像・動画・ファイル・ぺったんの返信（2026-12-07）。
+            onSendAttachment:
+                (attachment, {onProgress, caption, replyTo, sendAt}) =>
+                    repo.sendAttachmentReply(
+                      isDm: isDm,
+                      parentId: board.parentId,
+                      boardId: board.boardId,
+                      cardId: card.cardId,
+                      senderId: currentUser.userId,
+                      senderRhingSeed: currentUser.rhingSeed,
+                      bytes: attachment.bytes,
+                      fileName: attachment.fileName,
+                      contentType: attachment.contentType,
+                      quality: attachment.quality,
+                      onProgress: onProgress,
+                      caption: caption,
+                      replyTo: replyTo,
+                    ),
+            onSendMultiAttachment:
+                (attachments, {onProgress, caption, replyTo, sendAt}) =>
+                    repo.sendMultiAttachmentReply(
+                      isDm: isDm,
+                      parentId: board.parentId,
+                      boardId: board.boardId,
+                      cardId: card.cardId,
+                      senderId: currentUser.userId,
+                      senderRhingSeed: currentUser.rhingSeed,
+                      items: [
+                        for (final a in attachments)
+                          AttachmentUploadInput(
+                            bytes: a.bytes,
+                            fileName: a.fileName,
+                            contentType: a.contentType,
+                            quality: a.quality,
+                          ),
+                      ],
+                      onProgress: onProgress,
+                      caption: caption,
+                      replyTo: replyTo,
+                    ),
+            onSendSticker: (sticker, {sendAt, replyTo}) =>
+                repo.sendStickerReply(
+                  isDm: isDm,
+                  parentId: board.parentId,
+                  boardId: board.boardId,
+                  cardId: card.cardId,
+                  senderId: currentUser.userId,
+                  senderRhingSeed: currentUser.rhingSeed,
+                  stickerId: sticker.stickerId,
+                  stickerName: sticker.name,
+                  stickerUrl: sticker.imageUrl,
+                  replyTo: replyTo,
+                ),
             onSend:
                 (
                   content, {

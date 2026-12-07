@@ -106,7 +106,6 @@ class _PracticeHomeState extends ConsumerState<PracticeHome> {
         groupCallRepositoryProvider.overrideWithValue(
           PracticeGroupCallRepository(),
         ),
-        spamKeywordsProvider.overrideWith((ref) => Stream.value(const [])),
         conversationPrefsRepositoryProvider.overrideWithValue(
           PracticeConversationPrefsRepository(),
         ),

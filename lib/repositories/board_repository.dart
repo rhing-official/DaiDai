@@ -1,3 +1,8 @@
+import 'dart:typed_data';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter/foundation.dart' show ValueChanged;
+import '../models/image_send_quality.dart';
+import '../utils/attachment_upload.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/board.dart';
@@ -125,11 +130,64 @@ abstract class BoardRepository {
     required String content,
     Message? replyTo,
   });
+
+  /// 画像・動画・ファイル1件の返信（2026-12-07）。保存先は、広場・一対の添付と同じで、返信の
+  /// idを名前にする。保存期間の自動削除の対象外。
+  Future<void> sendAttachmentReply({
+    required bool isDm,
+    required String parentId,
+    required String boardId,
+    required String cardId,
+    required String senderId,
+    required String senderRhingSeed,
+    required Uint8List bytes,
+    required String fileName,
+    required String contentType,
+    ValueChanged<double>? onProgress,
+    String? caption,
+    ImageSendQuality quality = ImageSendQuality.standard,
+    Message? replyTo,
+  });
+
+  /// 画像・動画・ファイルを、複数まとめて1件の返信にする。
+  Future<void> sendMultiAttachmentReply({
+    required bool isDm,
+    required String parentId,
+    required String boardId,
+    required String cardId,
+    required String senderId,
+    required String senderRhingSeed,
+    required List<AttachmentUploadInput> items,
+    ValueChanged<double>? onProgress,
+    String? caption,
+    Message? replyTo,
+  });
+
+  Future<void> sendStickerReply({
+    required bool isDm,
+    required String parentId,
+    required String boardId,
+    required String cardId,
+    required String senderId,
+    required String senderRhingSeed,
+    required String stickerId,
+    required String stickerName,
+    required String stickerUrl,
+    Message? replyTo,
+  });
 }
 
 class FirestoreBoardRepository implements BoardRepository {
-  FirestoreBoardRepository({FirebaseFirestore? firestore})
-    : _firestore = firestore ?? FirebaseFirestore.instance;
+  FirestoreBoardRepository({
+    FirebaseFirestore? firestore,
+    FirebaseStorage? storage,
+  }) : _firestore = firestore ?? FirebaseFirestore.instance,
+       _storageOverride = storage;
+
+  final FirebaseStorage? _storageOverride;
+
+  /// 添付を扱う時だけ使う（テストでFirebaseの初期化を要らなくする）。
+  FirebaseStorage get _storage => _storageOverride ?? FirebaseStorage.instance;
 
   final FirebaseFirestore _firestore;
 
@@ -238,7 +296,9 @@ class FirestoreBoardRepository implements BoardRepository {
     final replies = await cardRef.collection('replies').get();
     var batch = _firestore.batch();
     var count = 0;
+    final urls = <String>[];
     for (final reply in replies.docs) {
+      urls.addAll(attachmentUrlsOfMessageData(reply.data()));
       batch.delete(reply.reference);
       count += 1;
       if (count >= 400) {
@@ -249,6 +309,12 @@ class FirestoreBoardRepository implements BoardRepository {
     }
     batch.delete(cardRef);
     await batch.commit();
+    // 添付の実体を消す（2026-12-07）。失敗しても、カードの削除は成功とする。
+    for (final url in urls) {
+      try {
+        await _storage.refFromURL(url).delete();
+      } catch (_) {}
+    }
   }
 
   @override
@@ -386,23 +452,64 @@ class FirestoreBoardRepository implements BoardRepository {
     required String content,
     Message? replyTo,
   }) async {
-    final replies = _replies(isDm, parentId, boardId, cardId);
-    final messageRef = replies.doc();
-    final message = Message(
-      messageId: messageRef.id,
-      conversationId: cardId,
-      conversationType: 'board',
-      senderId: senderId,
-      senderRhingSeed: senderRhingSeed,
-      content: content,
-      contentType: 'text',
-      replyToMessageId: replyTo?.messageId,
-      replyToSenderId: replyTo?.senderId,
-      replyToSenderRhingSeed: replyTo?.senderRhingSeed,
-      replyToSnippet: replyTo == null
-          ? null
-          : messageSnippetOf(replyTo.content),
+    final messageRef = _replies(isDm, parentId, boardId, cardId).doc();
+    await _writeReply(
+      isDm: isDm,
+      parentId: parentId,
+      boardId: boardId,
+      cardId: cardId,
+      messageRef: messageRef,
+      message: _reply(
+        messageRef.id,
+        cardId: cardId,
+        senderId: senderId,
+        senderRhingSeed: senderRhingSeed,
+        content: content,
+        contentType: 'text',
+        replyTo: replyTo,
+      ),
     );
+  }
+
+  Message _reply(
+    String messageId, {
+    required String cardId,
+    required String senderId,
+    required String senderRhingSeed,
+    required String content,
+    required String contentType,
+    Message? replyTo,
+    MessageFileMetadata? fileMetadata,
+    List<MessageFileMetadata> attachments = const [],
+    String? caption,
+    MessageStickerData? stickerData,
+  }) => Message(
+    messageId: messageId,
+    conversationId: cardId,
+    conversationType: 'board',
+    senderId: senderId,
+    senderRhingSeed: senderRhingSeed,
+    content: content,
+    contentType: contentType,
+    fileMetadata: fileMetadata,
+    attachments: attachments,
+    caption: caption,
+    stickerData: stickerData,
+    replyToMessageId: replyTo?.messageId,
+    replyToSenderId: replyTo?.senderId,
+    replyToSenderRhingSeed: replyTo?.senderRhingSeed,
+    replyToSnippet: replyTo == null ? null : messageSnippetOf(replyTo.content),
+  );
+
+  /// 返信を書き、カードの返信数と最後の返信の時刻を進める。
+  Future<void> _writeReply({
+    required bool isDm,
+    required String parentId,
+    required String boardId,
+    required String cardId,
+    required DocumentReference<Map<String, dynamic>> messageRef,
+    required Message message,
+  }) async {
     final batch = _firestore.batch();
     batch.set(messageRef, message.toJson());
     batch.update(_cards(isDm, parentId, boardId).doc(cardId), {
@@ -410,5 +517,136 @@ class FirestoreBoardRepository implements BoardRepository {
       'lastReplyAt': FieldValue.serverTimestamp(),
     });
     await batch.commit();
+  }
+
+  String _filePrefix(bool isDm, String parentId) =>
+      '${isDm ? 'dmFiles' : 'groupFiles'}/$parentId';
+
+  @override
+  Future<void> sendAttachmentReply({
+    required bool isDm,
+    required String parentId,
+    required String boardId,
+    required String cardId,
+    required String senderId,
+    required String senderRhingSeed,
+    required Uint8List bytes,
+    required String fileName,
+    required String contentType,
+    ValueChanged<double>? onProgress,
+    String? caption,
+    ImageSendQuality quality = ImageSendQuality.standard,
+    Message? replyTo,
+  }) async {
+    final messageRef = _replies(isDm, parentId, boardId, cardId).doc();
+    final fileMetadata = await uploadMessageAttachment(
+      storage: _storage,
+      storagePathPrefix: _filePrefix(isDm, parentId),
+      attachmentId: messageRef.id,
+      bytes: bytes,
+      onProgress: onProgress,
+      fileName: fileName,
+      contentType: contentType,
+      quality: quality,
+    );
+    await _writeReply(
+      isDm: isDm,
+      parentId: parentId,
+      boardId: boardId,
+      cardId: cardId,
+      messageRef: messageRef,
+      message: _reply(
+        messageRef.id,
+        cardId: cardId,
+        senderId: senderId,
+        senderRhingSeed: senderRhingSeed,
+        content: fileName,
+        contentType: contentType,
+        fileMetadata: fileMetadata,
+        caption: caption,
+        replyTo: replyTo,
+      ),
+    );
+  }
+
+  @override
+  Future<void> sendMultiAttachmentReply({
+    required bool isDm,
+    required String parentId,
+    required String boardId,
+    required String cardId,
+    required String senderId,
+    required String senderRhingSeed,
+    required List<AttachmentUploadInput> items,
+    ValueChanged<double>? onProgress,
+    String? caption,
+    Message? replyTo,
+  }) async {
+    if (items.isEmpty || items.length > kMaxMultiAttachments) {
+      throw ArgumentError.value(items.length, 'items');
+    }
+    final messageRef = _replies(isDm, parentId, boardId, cardId).doc();
+    final attachments = await uploadMultiMessageAttachments(
+      storage: _storage,
+      storagePathPrefix: _filePrefix(isDm, parentId),
+      messageId: messageRef.id,
+      items: items,
+      onProgress: onProgress,
+    );
+    await _writeReply(
+      isDm: isDm,
+      parentId: parentId,
+      boardId: boardId,
+      cardId: cardId,
+      messageRef: messageRef,
+      message: _reply(
+        messageRef.id,
+        cardId: cardId,
+        senderId: senderId,
+        senderRhingSeed: senderRhingSeed,
+        content: multiAttachmentContent(attachments),
+        contentType: 'multi',
+        fileMetadata: attachments.first,
+        attachments: attachments,
+        caption: caption,
+        replyTo: replyTo,
+      ),
+    );
+  }
+
+  @override
+  Future<void> sendStickerReply({
+    required bool isDm,
+    required String parentId,
+    required String boardId,
+    required String cardId,
+    required String senderId,
+    required String senderRhingSeed,
+    required String stickerId,
+    required String stickerName,
+    required String stickerUrl,
+    Message? replyTo,
+  }) async {
+    final messageRef = _replies(isDm, parentId, boardId, cardId).doc();
+    await _writeReply(
+      isDm: isDm,
+      parentId: parentId,
+      boardId: boardId,
+      cardId: cardId,
+      messageRef: messageRef,
+      message: _reply(
+        messageRef.id,
+        cardId: cardId,
+        senderId: senderId,
+        senderRhingSeed: senderRhingSeed,
+        content: stickerName,
+        contentType: 'sticker',
+        stickerData: MessageStickerData(
+          stickerId: stickerId,
+          stickerUrl: stickerUrl,
+        ),
+        replyTo: replyTo,
+      ),
+    );
   }
 }

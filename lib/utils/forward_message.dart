@@ -10,19 +10,60 @@ import 'attachment_upload.dart';
 /// 転送先の種類。
 enum ForwardTargetKind { dm, group }
 
-/// 転送先（一対か広場の、一つの寄合、2026-11-05）。
+/// 転送先。一対か広場の、寄合・お触れ・談論のカードのどれか1つ（2026-11-05、お触れと
+/// カードは2026-12-07）。
 class ForwardTarget {
   const ForwardTarget({
     required this.kind,
     required this.conversationId,
-    required this.roomId,
+    this.roomId = '',
+    this.noticeId,
+    this.boardId,
+    this.cardId,
   });
 
   final ForwardTargetKind kind;
 
   /// 一対なら`dmId`、広場なら`groupId`。
   final String conversationId;
+
+  /// 寄合に送る時の寄合id。お触れ・カードの時は空。
   final String roomId;
+  final String? noticeId;
+  final String? boardId;
+  final String? cardId;
+
+  bool get isDm => kind == ForwardTargetKind.dm;
+
+  /// 同じ宛先かを比べる為の文字列。
+  String get key =>
+      '${kind.name}/$conversationId/$roomId/${noticeId ?? ''}/'
+      '${boardId ?? ''}/${cardId ?? ''}';
+
+  Map<String, String> toJson() => {
+    'kind': kind.name,
+    'conversationId': conversationId,
+    'roomId': roomId,
+    'noticeId': ?noticeId,
+    'boardId': ?boardId,
+    'cardId': ?cardId,
+  };
+
+  static ForwardTarget? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final conversationId = json['conversationId'];
+    if (conversationId is! String) return null;
+    return ForwardTarget(
+      kind: json['kind'] == 'dm'
+          ? ForwardTargetKind.dm
+          : ForwardTargetKind.group,
+      conversationId: conversationId,
+      roomId: json['roomId'] as String? ?? '',
+      noticeId: json['noticeId'] as String?,
+      boardId: json['boardId'] as String?,
+      cardId: json['cardId'] as String?,
+    );
+  }
 }
 
 /// 転送先ポップアップに出す、転送する内容のプレビュー（2026-11-06）。
@@ -135,6 +176,181 @@ String _contentTypeOfMime(String mimeType) {
   return 'file';
 }
 
+/// 宛先に本文を送る。
+Future<void> sendForwardText({
+  required ProviderContainer container,
+  required ForwardTarget target,
+  required String senderId,
+  required String senderRhingSeed,
+  required String content,
+}) {
+  if (target.cardId case final cardId?) {
+    return container
+        .read(boardRepositoryProvider)
+        .sendReply(
+          isDm: target.isDm,
+          parentId: target.conversationId,
+          boardId: target.boardId!,
+          cardId: cardId,
+          senderId: senderId,
+          senderRhingSeed: senderRhingSeed,
+          content: content,
+        );
+  }
+  if (target.noticeId case final noticeId?) {
+    return container
+        .read(noticeRepositoryProvider)
+        .sendPost(
+          groupId: target.conversationId,
+          noticeId: noticeId,
+          senderId: senderId,
+          senderRhingSeed: senderRhingSeed,
+          content: content,
+        );
+  }
+  if (target.isDm) {
+    return container
+        .read(directMessageRepositoryProvider)
+        .sendTextMessage(
+          dmId: target.conversationId,
+          roomId: target.roomId,
+          senderId: senderId,
+          senderRhingSeed: senderRhingSeed,
+          content: content,
+        );
+  }
+  return container
+      .read(groupRepositoryProvider)
+      .sendRoomMessage(
+        groupId: target.conversationId,
+        roomId: target.roomId,
+        senderId: senderId,
+        senderRhingSeed: senderRhingSeed,
+        content: content,
+      );
+}
+
+Future<void> _sendForwardSticker({
+  required ProviderContainer container,
+  required ForwardTarget target,
+  required String senderId,
+  required String senderRhingSeed,
+  required String stickerId,
+  required String stickerName,
+  required String stickerUrl,
+}) {
+  if (target.cardId case final cardId?) {
+    return container
+        .read(boardRepositoryProvider)
+        .sendStickerReply(
+          isDm: target.isDm,
+          parentId: target.conversationId,
+          boardId: target.boardId!,
+          cardId: cardId,
+          senderId: senderId,
+          senderRhingSeed: senderRhingSeed,
+          stickerId: stickerId,
+          stickerName: stickerName,
+          stickerUrl: stickerUrl,
+        );
+  }
+  if (target.noticeId case final noticeId?) {
+    return container
+        .read(noticeRepositoryProvider)
+        .sendStickerPost(
+          groupId: target.conversationId,
+          noticeId: noticeId,
+          senderId: senderId,
+          senderRhingSeed: senderRhingSeed,
+          stickerId: stickerId,
+          stickerName: stickerName,
+          stickerUrl: stickerUrl,
+        );
+  }
+  if (target.isDm) {
+    return container
+        .read(directMessageRepositoryProvider)
+        .sendStickerMessage(
+          dmId: target.conversationId,
+          roomId: target.roomId,
+          senderId: senderId,
+          senderRhingSeed: senderRhingSeed,
+          stickerId: stickerId,
+          stickerName: stickerName,
+          stickerUrl: stickerUrl,
+        );
+  }
+  return container
+      .read(groupRepositoryProvider)
+      .sendStickerMessage(
+        groupId: target.conversationId,
+        roomId: target.roomId,
+        senderId: senderId,
+        senderRhingSeed: senderRhingSeed,
+        stickerId: stickerId,
+        stickerName: stickerName,
+        stickerUrl: stickerUrl,
+      );
+}
+
+Future<void> _sendForwardMulti({
+  required ProviderContainer container,
+  required ForwardTarget target,
+  required String senderId,
+  required String senderRhingSeed,
+  required List<AttachmentUploadInput> items,
+  String? caption,
+}) {
+  if (target.cardId case final cardId?) {
+    return container
+        .read(boardRepositoryProvider)
+        .sendMultiAttachmentReply(
+          isDm: target.isDm,
+          parentId: target.conversationId,
+          boardId: target.boardId!,
+          cardId: cardId,
+          senderId: senderId,
+          senderRhingSeed: senderRhingSeed,
+          items: items,
+          caption: caption,
+        );
+  }
+  if (target.noticeId case final noticeId?) {
+    return container
+        .read(noticeRepositoryProvider)
+        .sendMultiAttachmentPost(
+          groupId: target.conversationId,
+          noticeId: noticeId,
+          senderId: senderId,
+          senderRhingSeed: senderRhingSeed,
+          items: items,
+          caption: caption,
+        );
+  }
+  if (target.isDm) {
+    return container
+        .read(directMessageRepositoryProvider)
+        .sendMultiAttachmentMessage(
+          dmId: target.conversationId,
+          roomId: target.roomId,
+          senderId: senderId,
+          senderRhingSeed: senderRhingSeed,
+          items: items,
+          caption: caption,
+        );
+  }
+  return container
+      .read(groupRepositoryProvider)
+      .sendMultiAttachmentMessage(
+        groupId: target.conversationId,
+        roomId: target.roomId,
+        senderId: senderId,
+        senderRhingSeed: senderRhingSeed,
+        items: items,
+        caption: caption,
+      );
+}
+
 /// [message]を、[target]へ新しいメッセージとして送る（送信者は[senderId]、返信・メンション・
 /// リアクションは引き継が無い。「転送」の表示も付けない、2026-11-05）。添付は元のURLから
 /// 取得して保存し直す。失敗したら例外を投げる。
@@ -145,52 +361,27 @@ Future<void> forwardMessage({
   required String senderId,
   required String senderRhingSeed,
 }) async {
-  final isDm = target.kind == ForwardTargetKind.dm;
-  final dmRepo = ref.read(directMessageRepositoryProvider);
-  final groupRepo = ref.read(groupRepositoryProvider);
-
+  final container = ProviderScope.containerOf(ref.context);
   switch (message.contentType) {
     case 'text':
-      if (isDm) {
-        await dmRepo.sendTextMessage(
-          dmId: target.conversationId,
-          roomId: target.roomId,
-          senderId: senderId,
-          senderRhingSeed: senderRhingSeed,
-          content: message.content,
-        );
-      } else {
-        await groupRepo.sendRoomMessage(
-          groupId: target.conversationId,
-          roomId: target.roomId,
-          senderId: senderId,
-          senderRhingSeed: senderRhingSeed,
-          content: message.content,
-        );
-      }
+      await sendForwardText(
+        container: container,
+        target: target,
+        senderId: senderId,
+        senderRhingSeed: senderRhingSeed,
+        content: message.content,
+      );
     case 'sticker':
       final sticker = message.stickerData!;
-      if (isDm) {
-        await dmRepo.sendStickerMessage(
-          dmId: target.conversationId,
-          roomId: target.roomId,
-          senderId: senderId,
-          senderRhingSeed: senderRhingSeed,
-          stickerId: sticker.stickerId,
-          stickerName: message.content,
-          stickerUrl: sticker.stickerUrl,
-        );
-      } else {
-        await groupRepo.sendStickerMessage(
-          groupId: target.conversationId,
-          roomId: target.roomId,
-          senderId: senderId,
-          senderRhingSeed: senderRhingSeed,
-          stickerId: sticker.stickerId,
-          stickerName: message.content,
-          stickerUrl: sticker.stickerUrl,
-        );
-      }
+      await _sendForwardSticker(
+        container: container,
+        target: target,
+        senderId: senderId,
+        senderRhingSeed: senderRhingSeed,
+        stickerId: sticker.stickerId,
+        stickerName: message.content,
+        stickerUrl: sticker.stickerUrl,
+      );
     case 'multi':
       final items = <AttachmentUploadInput>[];
       for (final a in message.attachments) {
@@ -202,25 +393,14 @@ Future<void> forwardMessage({
           ),
         );
       }
-      if (isDm) {
-        await dmRepo.sendMultiAttachmentMessage(
-          dmId: target.conversationId,
-          roomId: target.roomId,
-          senderId: senderId,
-          senderRhingSeed: senderRhingSeed,
-          items: items,
-          caption: message.caption,
-        );
-      } else {
-        await groupRepo.sendMultiAttachmentMessage(
-          groupId: target.conversationId,
-          roomId: target.roomId,
-          senderId: senderId,
-          senderRhingSeed: senderRhingSeed,
-          items: items,
-          caption: message.caption,
-        );
-      }
+      await _sendForwardMulti(
+        container: container,
+        target: target,
+        senderId: senderId,
+        senderRhingSeed: senderRhingSeed,
+        items: items,
+        caption: message.caption,
+      );
     default:
       final meta = message.fileMetadata!;
       await forwardFile(
@@ -268,9 +448,39 @@ Future<void> forwardBytesVia({
   required String senderId,
   required String senderRhingSeed,
   String? caption,
-}) async {
-  if (target.kind == ForwardTargetKind.dm) {
-    await container
+}) {
+  if (target.cardId case final cardId?) {
+    return container
+        .read(boardRepositoryProvider)
+        .sendAttachmentReply(
+          isDm: target.isDm,
+          parentId: target.conversationId,
+          boardId: target.boardId!,
+          cardId: cardId,
+          senderId: senderId,
+          senderRhingSeed: senderRhingSeed,
+          bytes: bytes,
+          fileName: fileName,
+          contentType: contentType,
+          caption: caption,
+        );
+  }
+  if (target.noticeId case final noticeId?) {
+    return container
+        .read(noticeRepositoryProvider)
+        .sendAttachmentPost(
+          groupId: target.conversationId,
+          noticeId: noticeId,
+          senderId: senderId,
+          senderRhingSeed: senderRhingSeed,
+          bytes: bytes,
+          fileName: fileName,
+          contentType: contentType,
+          caption: caption,
+        );
+  }
+  if (target.isDm) {
+    return container
         .read(directMessageRepositoryProvider)
         .sendAttachmentMessage(
           dmId: target.conversationId,
@@ -282,20 +492,19 @@ Future<void> forwardBytesVia({
           contentType: contentType,
           caption: caption,
         );
-  } else {
-    await container
-        .read(groupRepositoryProvider)
-        .sendAttachmentMessage(
-          groupId: target.conversationId,
-          roomId: target.roomId,
-          senderId: senderId,
-          senderRhingSeed: senderRhingSeed,
-          bytes: bytes,
-          fileName: fileName,
-          contentType: contentType,
-          caption: caption,
-        );
   }
+  return container
+      .read(groupRepositoryProvider)
+      .sendAttachmentMessage(
+        groupId: target.conversationId,
+        roomId: target.roomId,
+        senderId: senderId,
+        senderRhingSeed: senderRhingSeed,
+        bytes: bytes,
+        fileName: fileName,
+        contentType: contentType,
+        caption: caption,
+      );
 }
 
 /// 添付1件（URL）を[target]へ転送する。拡大表示の転送アイコンからも使う。
@@ -309,32 +518,15 @@ Future<void> forwardFile({
   required String senderRhingSeed,
   String? caption,
 }) async {
-  final bytes = await _fetchBytes(url);
-  if (target.kind == ForwardTargetKind.dm) {
-    await ref
-        .read(directMessageRepositoryProvider)
-        .sendAttachmentMessage(
-          dmId: target.conversationId,
-          roomId: target.roomId,
-          senderId: senderId,
-          senderRhingSeed: senderRhingSeed,
-          bytes: bytes,
-          fileName: fileName,
-          contentType: contentType,
-          caption: caption,
-        );
-  } else {
-    await ref
-        .read(groupRepositoryProvider)
-        .sendAttachmentMessage(
-          groupId: target.conversationId,
-          roomId: target.roomId,
-          senderId: senderId,
-          senderRhingSeed: senderRhingSeed,
-          bytes: bytes,
-          fileName: fileName,
-          contentType: contentType,
-          caption: caption,
-        );
-  }
+  final container = ProviderScope.containerOf(ref.context);
+  await forwardBytesVia(
+    container: container,
+    bytes: await _fetchBytes(url),
+    fileName: fileName,
+    contentType: contentType,
+    target: target,
+    senderId: senderId,
+    senderRhingSeed: senderRhingSeed,
+    caption: caption,
+  );
 }

@@ -400,10 +400,6 @@ class Strings {
     required this.friendRequestRespondFailed,
     required this.friendRequestMessageLabel,
     required this.friendRequestRateLimited,
-    required this.chatSpamWarningTitle,
-    required this.chatSpamWarningMessage,
-    required this.chatSpamWarningSendAnyway,
-    required this.chatSpamWarningCancel,
     required this.accountSuspendedAutoUntilTemplate,
     required this.conversationPin,
     required this.conversationUnpin,
@@ -582,6 +578,7 @@ class Strings {
     required this.forwardChooseHint,
     required this.forwardConfirm,
     required this.forwardNoResults,
+    required this.forwardRecent,
     required this.forwardBack,
     required this.forwardSending,
     required this.forwardDone,
@@ -1880,10 +1877,6 @@ class Strings {
 
   /// クライアント側スパムチェック（技術仕様書8.3レイヤー3）で送信本文が
   /// キーワードに一致した際の警告ダイアログ一式。
-  final String chatSpamWarningTitle;
-  final String chatSpamWarningMessage;
-  final String chatSpamWarningSendAnyway;
-  final String chatSpamWarningCancel;
 
   /// 技術仕様書8.4の期限付き自動停止（[[AppUser]]の`autoSuspendedUntil]）
   /// 中に表示する、解除までの目安時間を差し込む文言。運営の手動停止
@@ -2111,6 +2104,7 @@ class Strings {
   final String forwardChooseHint;
   final String forwardConfirm;
   final String forwardNoResults;
+  final String forwardRecent;
   final String forwardBack;
   final String forwardSending;
   final String forwardDone;
@@ -3651,10 +3645,6 @@ class Strings {
     friendRequestRespondFailed: '処理できませんでした。もう一度お試しください',
     friendRequestMessageLabel: 'メッセージ（任意、100文字まで）',
     friendRequestRateLimited: '短時間に多くの友達申請を送っている為、しばらく時間をおいてから再度お試しください',
-    chatSpamWarningTitle: 'スパムの可能性があります',
-    chatSpamWarningMessage: '入力した内容がスパムと疑われる特徴を含んでいます。このまま送信しますか？',
-    chatSpamWarningSendAnyway: '送信する',
-    chatSpamWarningCancel: 'やめる',
     accountSuspendedAutoUntilTemplate: (remaining) => '$remainingで自動的に解除されます',
     conversationPin: 'ピン留め',
     conversationUnpin: 'ピン留めを外す',
@@ -3843,6 +3833,7 @@ class Strings {
     forwardChooseHint: '左から転送先を選んでください',
     forwardConfirm: '転送',
     forwardNoResults: '該当する転送先が有りません',
+    forwardRecent: '最近',
     forwardBack: '戻る',
     forwardSending: '転送しています…',
     forwardDone: '転送しました',
@@ -5233,11 +5224,6 @@ class Strings {
     friendRequestMessageLabel: 'Message (optional, up to 100 characters)',
     friendRequestRateLimited:
         "You've sent a lot of friend requests recently. Please try again later.",
-    chatSpamWarningTitle: 'This may be spam',
-    chatSpamWarningMessage:
-        'Your message contains characteristics associated with spam. Send it anyway?',
-    chatSpamWarningSendAnyway: 'Send anyway',
-    chatSpamWarningCancel: 'Cancel',
     accountSuspendedAutoUntilTemplate: (remaining) =>
         'This will be automatically lifted in $remaining.',
     conversationPin: 'Pin',
@@ -5448,6 +5434,7 @@ class Strings {
     forwardChooseHint: 'Choose a destination on the left',
     forwardConfirm: 'Forward',
     forwardNoResults: 'No matching destinations',
+    forwardRecent: 'Recent',
     forwardBack: 'Back',
     forwardSending: 'Forwarding…',
     forwardDone: 'Forwarded',

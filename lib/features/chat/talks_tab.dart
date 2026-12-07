@@ -2972,9 +2972,10 @@ class _TalksTabState extends ConsumerState<TalksTab>
       onTap: () => _setCategory(_TalksCategory.group),
     );
 
-    // 縦に並ぶ2つのトグルは、同じ横幅に揃える（2026-11-27、ユーザー指示。長いほうに合わせる）。
-    // 劇画は箱の寸法を別に計算するため、文字の幅を測って揃える（太字の幅で測る）。
-    double gekigaTabWidth() {
+    // 縦に並ぶ2つのトグルは、バッジを除いた文字の長いほうの幅を標準にして揃える（2026-11-27）。
+    // 未読バッジの有る箱だけ、その分を広げる。通知の無い方は広げない（2026-12-07、ユーザー指示）。
+    // 劇画は箱の寸法を別に計算するため、文字の幅を測る（太字の幅で測る）。
+    double gekigaTabWidth(int ownUnread) {
       double textWidth(String text) {
         final painter = TextPainter(
           text: TextSpan(
@@ -2997,13 +2998,41 @@ class _TalksTabState extends ConsumerState<TalksTab>
       }
 
       return math.max(
-            textWidth('${vocab.dm} ${directMessages.length}') +
-                badgeWidth(_dmUnreadTotal(directMessages, prefsById)),
-            textWidth('${vocab.plaza} ${groups.length}') +
-                badgeWidth(_groupUnreadTotal(groups, prefsById)),
+            textWidth('${vocab.dm} ${directMessages.length}'),
+            textWidth('${vocab.plaza} ${groups.length}'),
           ) +
+          badgeWidth(ownUnread) +
           28;
     }
+
+    // 劇画以外の箱。もう片方のバッジ無しの文字を、高さ0の見えない行として重ね、
+    // 幅の下限にする。測らないので、フォントや文字の大きさの設定に追従する。
+    Widget sized(CategoryTab tab, String otherText) => IntrinsicWidth(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 0,
+            child: Visibility(
+              visible: false,
+              maintainSize: true,
+              maintainAnimation: true,
+              maintainState: true,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Text(
+                  otherText,
+                  softWrap: false,
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ),
+            ),
+          ),
+          tab,
+        ],
+      ),
+    );
 
     final tabs = ref.watch(gekigaBoxedListProvider)
         ? LiquidTileGroup(
@@ -3013,9 +3042,9 @@ class _TalksTabState extends ConsumerState<TalksTab>
             child: LayoutBuilder(
               builder: (context, constraints) {
                 // 列の幅より文字が広い時は、箱の幅を列に収め、文字を縮める。
-                final width = constraints.hasBoundedWidth
-                    ? math.min(gekigaTabWidth(), constraints.maxWidth)
-                    : gekigaTabWidth();
+                double widthFor(int unread) => constraints.hasBoundedWidth
+                    ? math.min(gekigaTabWidth(unread), constraints.maxWidth)
+                    : gekigaTabWidth(unread);
                 return Center(
                   heightFactor: 1,
                   child: GekigaJointedTileList(
@@ -3026,8 +3055,11 @@ class _TalksTabState extends ConsumerState<TalksTab>
                       _category == _TalksCategory.group,
                     ],
                     children: [
-                      SizedBox(width: width, child: dmTab),
-                      SizedBox(width: width, child: groupTab),
+                      SizedBox(width: widthFor(dmTab.unread), child: dmTab),
+                      SizedBox(
+                        width: widthFor(groupTab.unread),
+                        child: groupTab,
+                      ),
                     ],
                   ),
                 );
@@ -3038,18 +3070,18 @@ class _TalksTabState extends ConsumerState<TalksTab>
             itemCount: 2,
             slidePosition: _categorySlidePos,
             selectedIndex: _category == _TalksCategory.dm ? 0 : 1,
-            // 縦に並べても、左端を揃える（2026-12-06、ユーザー指示）。幅は、それぞれの文字
-            // （と未読バッジ）の長さに合わせ、変わる時は滑らせる。
-            // 2つの箱は同じ幅（長いほうに合わせる）にして、箱ごと中央に置く。文字は、箱の中で
-            // 左に寄せ、左端を揃える（2026-12-07、ユーザー指示）。
+            // 2つの箱は左端を揃え、広いほうに合わせて全体を中央に置く。文字は箱の中で左に寄せる
+            // （2026-12-07、ユーザー指示）。
             child: Center(
               heightFactor: 1,
-              child: IntrinsicWidth(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [dmTab, const SizedBox(height: 4), groupTab],
-                ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  sized(dmTab, '${vocab.plaza} ${groups.length}'),
+                  const SizedBox(height: 4),
+                  sized(groupTab, '${vocab.dm} ${directMessages.length}'),
+                ],
               ),
             ),
           );
@@ -4767,7 +4799,8 @@ String dmSearchLabel(
 /// スタンプはロケール依存のためUI側でラベルを組み立てる（2026-09-02追加）。
 /// メッセージが1件も無い会話は`contentType`がnullで、プレビュー自体を
 /// 出さない。
-String? _conversationPreviewLabel(
+/// 語らい一覧の、添付・ぺったんなどの表記。新着の帯でも使う。
+String? conversationPreviewLabel(
   Strings strings,
   Vocabulary vocabulary,
   String? contentType,
@@ -4874,7 +4907,7 @@ class DirectMessageTile extends ConsumerWidget {
         ? (request.toUserId == currentUser.userId
               ? ref.watch(appStringsProvider).friendRequestIncomingSubtitle
               : ref.watch(appStringsProvider).friendRequestOutgoingSubtitle)
-        : _conversationPreviewLabel(
+        : conversationPreviewLabel(
             ref.watch(appStringsProvider),
             ref.watch(vocabularyProvider),
             dm.lastMessageContentType,
@@ -5093,7 +5126,7 @@ class GroupTile extends ConsumerWidget {
     final gekigaAwareIconColor = isGekiga
         ? (selected ? GekigaColors.panel : GekigaColors.onPanel)
         : colorScheme.onSurfaceVariant;
-    final previewLabel = _conversationPreviewLabel(
+    final previewLabel = conversationPreviewLabel(
       ref.watch(appStringsProvider),
       ref.watch(vocabularyProvider),
       group.lastMessageContentType,

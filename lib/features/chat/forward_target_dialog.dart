@@ -1,8 +1,21 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../l10n/board_strings.dart';
+import '../../models/board.dart';
+import '../../models/conversation_sort_order.dart';
+import '../../models/notice.dart';
+import '../../providers/conversation_prefs_providers.dart';
+import '../../providers/conversation_sort_order_provider.dart';
+import '../../utils/board_order.dart';
+import '../../utils/group_permissions.dart';
+import '../../utils/kana_sort.dart';
+import 'room_list_pane.dart' show orderedByIds;
 import '../../utils/media_cache.dart';
 import '../../utils/dialog_size.dart';
 import '../../widgets/kinari_surface.dart';
 import '../../providers/contact_alias_providers.dart';
-import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -25,7 +38,6 @@ import '../../widgets/focal_circle_avatar.dart';
 import '../../widgets/gekiga/gekiga_panel_box.dart';
 import '../../widgets/gekiga/gekiga_text_field.dart';
 import '../../widgets/glass/glass_avatar.dart';
-import '../../widgets/style_choice_chip.dart';
 import '../../widgets/sticker_image.dart';
 import '../../widgets/delayed_spinner.dart';
 import 'talks_tab.dart' show BlockTalkTileWrap, dmSearchLabel;
@@ -34,14 +46,14 @@ import '../../widgets/clearable_text_field.dart';
 /// この幅以上の画面では、右に転送内容のプレビューを置く2ペインにする。
 const double _kForwardWideBreakpoint = 760;
 
-/// 転送先（自分が参加している一対か、広場の寄合）を選ぶポップアップ（2026-11-05）。
+/// 転送先（一対・広場の寄合、お触れ、談論のカード）を選ぶポップアップ（2026-11-05）。
 /// 国の選択ダイアログと同じ、検索欄付きの作り。
 ///
-/// 2026-11-06: 寄合を2段目の画面に分けず、広場の行の下に寄合を並べて直接選べる
-/// （寄合が1つの広場は行を押すだけ）。検索は寄合の名前にも一致する。[preview]を渡し、
-/// 画面が広い時は、右に転送内容のプレビューを出し、転送先を選んでから「転送」で確定する
-/// （狭い時は従来どおり、選んだ瞬間に確定）。一対は寄合が複数でも最も古い寄合に送る
-/// （通話履歴の送信と同じ扱い）。キャンセルはnull。
+/// 2026-12-07: 区切り無しで大量の語らいが縦に並び、見づらかった為、階層に分けた。最初の画面は
+/// 「最近」「一対」「広場」の見出しで並べる。中身の有る語らいは次の画面で寄合・お触れ・談論に
+/// 分け、談論はカードを状態ごとに並べる。検索は全体の名前に当たる。[preview]を渡し、画面が
+/// 広い時は、右に転送内容のプレビューを出し、選んでから「転送」で確定する（狭い時は、選んだ
+/// 瞬間に確定）。キャンセルはnull。
 Future<ForwardTarget?> showForwardTargetDialog(
   BuildContext context, {
   required String currentUserId,
@@ -76,34 +88,63 @@ class _ForwardTargetDialog extends ConsumerStatefulWidget {
       _ForwardTargetDialogState();
 }
 
+/// 一覧の中の今の場所。最初の画面はnull。
+typedef _Page = ({String conversationId, String? boardId});
+
+/// 1つの語らいの中の、選べるもの。
+class _Children {
+  const _Children({
+    this.rooms = const [],
+    this.notices = const [],
+    this.boards = const [],
+    this.cards = const {},
+  });
+
+  /// 寄合（id・名前）。寄合の機能がオフの語らいは、送り先の1つだけで、名前は空。
+  final List<({String id, String name})> rooms;
+  final List<Notice> notices;
+
+  /// カードが有る談論だけ。
+  final List<Board> boards;
+  final Map<String, List<BoardCard>> cards;
+
+  /// 次の画面へ進むか。選べるものが寄合1つだけなら、押した時に確定する。
+  bool get nested =>
+      rooms.length > 1 || notices.isNotEmpty || boards.isNotEmpty;
+}
+
+/// 一覧に出す語らい1件。
+typedef _Conversation = ({
+  ForwardTargetKind kind,
+  String id,
+  String name,
+  Widget Function() avatar,
+  List<String> itemOrder,
+});
+
+const _kRecentLimit = 5;
+
 class _ForwardTargetDialogState extends ConsumerState<_ForwardTargetDialog> {
   late final Future<List<DirectMessage>> _dms;
   late final Future<List<Group>> _groups;
   String _query = '';
   final _searchController = TextEditingController();
 
-  /// 絞り込みチップの選択（語らいの検索と同じ、2026-11-06）。初期はどれも選ばれておらず
-  /// （=全て表示）、1つでも選ぶとその種類だけに絞る。複数選択可、全て外すと元に戻る。
-  bool _pickDms = false;
-  bool _pickGroups = false;
+  /// 開いている画面。空なら最初の画面。
+  final List<_Page> _pages = [];
 
-  /// 寄合のチップ。選ぶと、広場の下に入れずに、寄合を1行ずつ（副題に広場名）並べる。
-  bool _pickRooms = false;
+  /// 語らいごとの中身（読み込み済みのもの）と、読み込み中の処理。
+  final Map<String, _Children> _children = {};
+  final Map<String, Future<void>> _loading = {};
 
-  bool get _anyPick => _pickDms || _pickGroups || _pickRooms;
-  bool get _showDms => !_anyPick || _pickDms;
-  bool get _showGroups => !_anyPick || _pickGroups;
-
-  /// 広場ごとの寄合（先に読み込んでおき、行の下に並べる・検索に使う）。
-  final Map<String, List<Room>> _roomsByGroup = {};
-
-  /// 一対ごとの寄合（広場と同じく、行の下に並べて選べる）。
-  final Map<String, List<DmRoom>> _roomsByDm = {};
-  final Set<String> _expanded = {};
+  /// 直近の転送先（新しい順）。
+  List<ForwardTarget> _recent = const [];
 
   /// 2ペインの時に選んだ転送先と、その表示名。
   ForwardTarget? _selected;
   String _selectedLabel = '';
+
+  String get _recentKey => 'forwardRecent_${widget.currentUserId}';
 
   @override
   void dispose() {
@@ -122,37 +163,171 @@ class _ForwardTargetDialogState extends ConsumerState<_ForwardTargetDialog> {
         .read(groupRepositoryProvider)
         .watchGroups(widget.currentUserId)
         .first;
-    _loadRooms();
-    _loadDmRooms();
+    _loadRecent();
+    _dms.then((dms) {
+      if (!mounted) return;
+      for (final dm in dms) {
+        _loading[dm.dmId] = _loadDm(dm);
+      }
+    });
+    _groups.then((groups) {
+      if (!mounted) return;
+      for (final group in groups) {
+        _loading[group.groupId] = _loadGroup(group);
+      }
+    });
   }
 
-  Future<void> _loadRooms() async {
-    final groups = await _groups;
-    final repo = ref.read(groupRepositoryProvider);
-    await Future.wait([
-      for (final g in groups)
-        repo
-            .watchRooms(groupId: g.groupId, userId: widget.currentUserId)
-            .first
-            .then((rooms) => _roomsByGroup[g.groupId] = rooms)
-            .catchError((Object _) => _roomsByGroup[g.groupId] = <Room>[]),
-    ]);
-    if (mounted) setState(() {});
+  Future<void> _loadRecent() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(_recentKey);
+      if (saved == null) return;
+      final list = [
+        for (final e in jsonDecode(saved) as List) ?ForwardTarget.fromJson(e),
+      ];
+      if (mounted) setState(() => _recent = list);
+    } catch (_) {}
   }
 
-  Future<void> _loadDmRooms() async {
-    final dms = await _dms;
-    final repo = ref.read(directMessageRepositoryProvider);
+  Future<void> _remember(ForwardTarget target) async {
+    final list = [
+      target,
+      ..._recent.where((t) => t.key != target.key),
+    ].take(_kRecentLimit).toList();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _recentKey,
+        jsonEncode([for (final t in list) t.toJson()]),
+      );
+    } catch (_) {}
+  }
+
+  Future<T> _orElse<T>(Future<T> future, T fallback) =>
+      future.catchError((Object _) => fallback);
+
+  /// 談論と、そのカード。カードの無い談論は除く。
+  Future<(List<Board>, Map<String, List<BoardCard>>)> _loadBoards({
+    required bool isDm,
+    required String parentId,
+  }) async {
+    final repo = ref.read(boardRepositoryProvider);
+    final boards = await _orElse(
+      repo
+          .watchBoards(
+            isDm: isDm,
+            parentId: parentId,
+            userId: widget.currentUserId,
+          )
+          .first,
+      const <Board>[],
+    );
+    final cards = <String, List<BoardCard>>{};
     await Future.wait([
-      for (final dm in dms)
-        if (dm.roomsEnabled)
+      for (final b in boards)
+        _orElse(
           repo
-              .watchRooms(dmId: dm.dmId, userId: widget.currentUserId)
-              .first
-              .then((rooms) => _roomsByDm[dm.dmId] = rooms)
-              .catchError((Object _) => _roomsByDm[dm.dmId] = <DmRoom>[]),
+              .watchCards(isDm: isDm, parentId: parentId, boardId: b.boardId)
+              .first,
+          const <BoardCard>[],
+        ).then((list) => cards[b.boardId] = list),
     ]);
-    if (mounted) setState(() {});
+    return (
+      [
+        for (final b in boards)
+          if (cards[b.boardId]?.isNotEmpty ?? false) b,
+      ],
+      cards,
+    );
+  }
+
+  Future<void> _loadDm(DirectMessage dm) async {
+    final repo = ref.read(directMessageRepositoryProvider);
+    final boardsFuture = _loadBoards(isDm: true, parentId: dm.dmId);
+    var rooms = await _orElse(
+      repo.watchRooms(dmId: dm.dmId, userId: widget.currentUserId).first,
+      const <DmRoom>[],
+    );
+    final (boards, cards) = await boardsFuture;
+    // 寄合の機能がオフの一対は、最も古い寄合に送る（通話履歴の送信と同じ扱い）。
+    if (!dm.roomsEnabled && rooms.isNotEmpty) {
+      rooms = [
+        rooms.reduce(
+          (a, b) =>
+              (a.createdAt?.millisecondsSinceEpoch ?? 0) <=
+                  (b.createdAt?.millisecondsSinceEpoch ?? 0)
+              ? a
+              : b,
+        ),
+      ];
+    }
+    if (!mounted) return;
+    setState(() {
+      _children[dm.dmId] = _Children(
+        rooms: orderedByIds(
+          [
+            for (final r in rooms)
+              (id: r.roomId, name: dm.roomsEnabled ? r.name : ''),
+          ],
+          dm.itemOrder.isNotEmpty ? dm.itemOrder : dm.roomOrder,
+          (r) => r.id,
+        ),
+        boards: orderedByIds(boards, dm.itemOrder, (b) => 'board:${b.boardId}'),
+        cards: cards,
+      );
+    });
+  }
+
+  Future<void> _loadGroup(Group group) async {
+    final boardsFuture = _loadBoards(isDm: false, parentId: group.groupId);
+    final noticesFuture =
+        canPostNotice(group: group, userId: widget.currentUserId)
+        ? _orElse(
+            ref
+                .read(noticeRepositoryProvider)
+                .watchNotices(
+                  groupId: group.groupId,
+                  userId: widget.currentUserId,
+                )
+                .first,
+            const <Notice>[],
+          )
+        : Future.value(const <Notice>[]);
+    var rooms = await _orElse(
+      ref
+          .read(groupRepositoryProvider)
+          .watchRooms(groupId: group.groupId, userId: widget.currentUserId)
+          .first,
+      const <Room>[],
+    );
+    final notices = await noticesFuture;
+    final (boards, cards) = await boardsFuture;
+    if (!group.roomsEnabled && rooms.isNotEmpty) rooms = [rooms.first];
+    if (!mounted) return;
+    setState(() {
+      _children[group.groupId] = _Children(
+        rooms: orderedByIds(
+          [
+            for (final r in rooms)
+              (id: r.roomId, name: group.roomsEnabled ? r.name : ''),
+          ],
+          group.itemOrder.isNotEmpty ? group.itemOrder : group.roomOrder,
+          (r) => r.id,
+        ),
+        notices: orderedByIds(
+          notices,
+          group.itemOrder,
+          (n) => 'notice:${n.noticeId}',
+        ),
+        boards: orderedByIds(
+          boards,
+          group.itemOrder,
+          (b) => 'board:${b.boardId}',
+        ),
+        cards: cards,
+      );
+    });
   }
 
   bool _isWide(BuildContext context) =>
@@ -161,102 +336,111 @@ class _ForwardTargetDialogState extends ConsumerState<_ForwardTargetDialog> {
 
   /// 転送先を決める。2ペインなら選択だけ（「転送」で確定）、そうでなければ閉じて返す。
   void _commit(ForwardTarget target, String label) {
-    debugPrint(
-      '[forwardDialog] commit ${target.kind} ${target.conversationId} '
-      '${target.roomId} wide=${_isWide(context)}',
-    );
+    debugPrint('[forwardDialog] commit ${target.key} wide=${_isWide(context)}');
     if (_isWide(context)) {
       setState(() {
         _selected = target;
         _selectedLabel = label;
       });
     } else {
-      widget.onPicked?.call(target);
-      Navigator.of(context).pop(target);
+      _confirm(target);
     }
   }
 
-  Future<void> _pickDm(DirectMessage dm, String label) async {
-    debugPrint('[forwardDialog] tap dm ${dm.dmId}');
-    final rooms =
-        _roomsByDm[dm.dmId] ??
-        await ref
-            .read(directMessageRepositoryProvider)
-            .watchRooms(dmId: dm.dmId, userId: widget.currentUserId)
-            .first;
-    if (!mounted || rooms.isEmpty) return;
-    // 寄合機能がオンで寄合が複数なら、広場と同じく行を展開して寄合を選ばせる。
-    if (dm.roomsEnabled && rooms.length > 1) {
-      setState(() {
-        if (!_expanded.remove(dm.dmId)) _expanded.add(dm.dmId);
-      });
-      return;
+  void _confirm(ForwardTarget target) {
+    _remember(target);
+    widget.onPicked?.call(target);
+    Navigator.of(context).pop(target);
+  }
+
+  void _openPage(_Page page) => setState(() {
+    _pages.add(page);
+    _query = '';
+    _searchController.clear();
+  });
+
+  /// 語らいの行を押した時。中身が有れば次の画面へ、寄合1つだけなら確定する。
+  Future<void> _tapConversation(_Conversation c) async {
+    await _loading[c.id];
+    if (!mounted) return;
+    final children = _children[c.id];
+    if (children == null) return;
+    if (children.nested) {
+      _openPage((conversationId: c.id, boardId: null));
+    } else if (children.rooms.length == 1) {
+      _commitRoom(c, children.rooms.first);
     }
-    // それ以外（寄合が1つ・機能オフ）は最も古い寄合に送る（通話履歴の送信と同じ扱い）。
-    final oldest = [...rooms]
-      ..sort(
-        (a, b) => (a.createdAt?.millisecondsSinceEpoch ?? 0).compareTo(
-          b.createdAt?.millisecondsSinceEpoch ?? 0,
-        ),
-      );
-    _commit(
+  }
+
+  void _commitRoom(_Conversation c, ({String id, String name}) room) => _commit(
+    ForwardTarget(kind: c.kind, conversationId: c.id, roomId: room.id),
+    room.name.isEmpty ? c.name : '${c.name} / ${room.name}',
+  );
+
+  void _commitNotice(_Conversation c, Notice notice) => _commit(
+    ForwardTarget(
+      kind: c.kind,
+      conversationId: c.id,
+      noticeId: notice.noticeId,
+    ),
+    '${c.name} / ${notice.name}',
+  );
+
+  ForwardTarget _cardTarget(_Conversation c, Board board, BoardCard card) =>
       ForwardTarget(
-        kind: ForwardTargetKind.dm,
-        conversationId: dm.dmId,
-        roomId: oldest.first.roomId,
-      ),
-      label,
-    );
-  }
-
-  void _pickDmRoom(DirectMessage dm, String label, DmRoom room) => _commit(
-    ForwardTarget(
-      kind: ForwardTargetKind.dm,
-      conversationId: dm.dmId,
-      roomId: room.roomId,
-    ),
-    '$label / ${room.name}',
-  );
-
-  void _pickGroup(Group group) {
-    debugPrint('[forwardDialog] tap group ${group.groupId}');
-    final rooms = _roomsByGroup[group.groupId] ?? const <Room>[];
-    if (rooms.isEmpty) return;
-    if (rooms.length == 1) {
-      _commit(
-        ForwardTarget(
-          kind: ForwardTargetKind.group,
-          conversationId: group.groupId,
-          roomId: rooms.first.roomId,
-        ),
-        group.name,
+        kind: c.kind,
+        conversationId: c.id,
+        boardId: board.boardId,
+        cardId: card.cardId,
       );
-      return;
+
+  /// 直近の転送先の表示名。今は選べない宛先はnull。
+  String? _labelOf(ForwardTarget t, Map<String, _Conversation> conversations) {
+    final c = conversations[t.conversationId];
+    final children = _children[t.conversationId];
+    if (c == null || children == null) return null;
+    if (t.cardId != null) {
+      final board = children.boards
+          .where((b) => b.boardId == t.boardId)
+          .firstOrNull;
+      final card = children.cards[t.boardId]
+          ?.where((e) => e.cardId == t.cardId)
+          .firstOrNull;
+      if (board == null || card == null) return null;
+      return '${c.name} / ${board.name} / ${card.title}';
     }
-    setState(() {
-      if (!_expanded.remove(group.groupId)) _expanded.add(group.groupId);
-    });
+    if (t.noticeId != null) {
+      final notice = children.notices
+          .where((n) => n.noticeId == t.noticeId)
+          .firstOrNull;
+      return notice == null ? null : '${c.name} / ${notice.name}';
+    }
+    final room = children.rooms.where((r) => r.id == t.roomId).firstOrNull;
+    if (room == null) return null;
+    return room.name.isEmpty ? c.name : '${c.name} / ${room.name}';
   }
 
-  void _pickRoom(Group group, Room room) => _commit(
-    ForwardTarget(
-      kind: ForwardTargetKind.group,
-      conversationId: group.groupId,
-      roomId: room.roomId,
-    ),
-    '${group.name} / ${room.name}',
-  );
-
-  bool _isSelected(String conversationId, [String? roomId]) {
-    final s = _selected;
-    if (s == null || s.conversationId != conversationId) return false;
-    return roomId == null || s.roomId == roomId;
+  /// 語らい一覧と同じ並び（ピン留めが先。並べ替えの設定が五十音順なら名前順）。
+  List<_Conversation> _sorted(List<_Conversation> list) {
+    final order = ref.watch(conversationSortOrderProvider);
+    final prefs =
+        ref.watch(conversationPrefsProvider(widget.currentUserId)).value ??
+        const {};
+    final base = [...list];
+    if (order == ConversationSortOrder.kana) {
+      base.sort((a, b) => compareKana(a.name, b.name));
+    }
+    return [
+      ...base.where((c) => prefs[c.id]?.pinned ?? false),
+      ...base.where((c) => !(prefs[c.id]?.pinned ?? false)),
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
     final strings = ref.watch(appStringsProvider);
     final vocab = ref.watch(vocabularyProvider);
+    final noticeName = ref.watch(boardStringsProvider).noticeName;
     final blocked =
         ref.watch(blockedUserIdsProvider(widget.currentUserId)).value ??
         const <String>{};
@@ -275,16 +459,11 @@ class _ForwardTargetDialogState extends ConsumerState<_ForwardTargetDialog> {
       String? subtitle,
       Widget? trailing,
       bool selected = false,
-      bool indent = false,
       required VoidCallback onTap,
     }) {
       if (isGekiga) {
-        // 1行ずつ独立した箱にして、寄合は箱ごと左へ余白を空ける（階層を見せる）。
         return Padding(
-          padding: EdgeInsets.only(
-            left: indent ? 28 : 0,
-            bottom: GekigaJointedTileList.gap,
-          ),
+          padding: const EdgeInsets.only(bottom: GekigaJointedTileList.gap),
           child: GekigaJointedTileList(
             seeds: [title.hashCode],
             selectedFlags: [selected],
@@ -309,7 +488,9 @@ class _ForwardTargetDialogState extends ConsumerState<_ForwardTargetDialog> {
       final listTile = ListTile(
         leading: leading,
         title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: subtitle == null ? null : Text(subtitle),
+        subtitle: subtitle == null
+            ? null
+            : Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
         trailing: trailing,
         selected: selected && !isBlock,
         selectedTileColor: isGlass
@@ -322,98 +503,128 @@ class _ForwardTargetDialogState extends ConsumerState<_ForwardTargetDialog> {
         onTap: onTap,
       );
       // 版画は、語らい一覧の行と同じ太枠と硬い影の箱で囲む（他のスタイルはそのまま）。
-      final box = isBlock
+      return isBlock
           ? BlockTalkTileWrap(selected: selected, child: listTile)
           : listTile;
-      return indent
-          ? Padding(padding: const EdgeInsets.only(left: 28), child: box)
-          : box;
     }
 
+    /// 区切りの見出し。上に線を引いて、まとまりを分ける。
+    Widget header(String label, {required bool first}) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!first) const Divider(height: 17),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: isGekiga ? GekigaColors.onPanel : colorScheme.onSurface,
+            ),
+          ),
+        ),
+      ],
+    );
+
+    final tiles = <Widget>[];
+    void section(String label, List<Widget> items) {
+      if (items.isEmpty) return;
+      tiles
+        ..add(header(label, first: tiles.isEmpty))
+        ..addAll(items);
+    }
+
+    bool isSelected(ForwardTarget t) => _selected?.key == t.key;
+
+    Widget roomTile(
+      _Conversation c,
+      ({String id, String name}) room, {
+      String? subtitle,
+    }) => tile(
+      leading: const Icon(Icons.chat_bubble_outline),
+      title: room.name.isEmpty ? c.name : room.name,
+      subtitle: subtitle,
+      selected: isSelected(
+        ForwardTarget(kind: c.kind, conversationId: c.id, roomId: room.id),
+      ),
+      onTap: () => _commitRoom(c, room),
+    );
+
+    Widget noticeTile(_Conversation c, Notice notice, {String? subtitle}) =>
+        tile(
+          leading: const Icon(Icons.campaign_outlined),
+          title: notice.name,
+          subtitle: subtitle,
+          selected: isSelected(
+            ForwardTarget(
+              kind: c.kind,
+              conversationId: c.id,
+              noticeId: notice.noticeId,
+            ),
+          ),
+          onTap: () => _commitNotice(c, notice),
+        );
+
+    Widget boardTile(_Conversation c, Board board, {String? subtitle}) => tile(
+      leading: const Icon(Icons.view_kanban_outlined),
+      title: board.name,
+      subtitle: subtitle,
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => _openPage((conversationId: c.id, boardId: board.boardId)),
+    );
+
+    Widget conversationTile(_Conversation c) => tile(
+      leading: c.avatar(),
+      title: c.name,
+      trailing: (_children[c.id]?.nested ?? false)
+          ? const Icon(Icons.chevron_right)
+          : null,
+      selected:
+          _selected != null &&
+          _selected!.conversationId == c.id &&
+          !(_children[c.id]?.nested ?? true),
+      onTap: () => _tapConversation(c),
+    );
+
+    var pageTitle = strings.forwardDialogTitle;
     final list = FutureBuilder<List<Object>>(
       future: Future.wait<Object>([_dms, _groups]),
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
           return const DelayedSpinner();
         }
-        final dms = snapshot.data![0] as List<DirectMessage>;
-        final groups = snapshot.data![1] as List<Group>;
-        final tiles = <Widget>[];
-        for (final dm in _showDms ? dms : const <DirectMessage>[]) {
+        final dmList = <_Conversation>[];
+        for (final dm in snapshot.data![0] as List<DirectMessage>) {
           final otherId = dm.otherUserId(widget.currentUserId);
           if (blocked.contains(otherId)) continue;
           final other = ref.watch(watchedUserProvider(otherId)).value;
-          final label = dmSearchLabel(
-            other,
-            dm,
-            widget.currentUserId,
-            aliases: ref.watch(myContactAliasesProvider).value,
-          );
-          final dmRooms = _roomsByDm[dm.dmId] ?? const <DmRoom>[];
-          final dmRoomMatches = [
-            for (final r in dm.roomsEnabled ? dmRooms : const <DmRoom>[])
-              if (query.isNotEmpty && r.name.toLowerCase().contains(query)) r,
-          ];
-          if (query.isNotEmpty &&
-              !label.toLowerCase().contains(query) &&
-              dmRoomMatches.isEmpty) {
-            continue;
-          }
-          final dmMulti = dm.roomsEnabled && dmRooms.length > 1;
-          final dmSearchingRooms = query.isNotEmpty && dmRoomMatches.isNotEmpty;
-          final dmOpen =
-              dmMulti && (_expanded.contains(dm.dmId) || dmSearchingRooms);
-          tiles.add(
-            tile(
-              leading: _avatar(
-                isGlass,
-                colorScheme,
-                other?.effectiveIconFor(dm.dmId)?.url,
-                other?.effectiveIconFocalFor(dm.dmId),
-                Icons.person,
-                isGekiga: isGekiga,
-              ),
-              title: label,
-              subtitle: vocab.dm,
-              trailing: dmMulti
-                  ? Icon(dmOpen ? Icons.expand_less : Icons.expand_more)
-                  : null,
-              selected: !dmMulti && _isSelected(dm.dmId),
-              onTap: () => _pickDm(dm, label),
+          dmList.add((
+            kind: ForwardTargetKind.dm,
+            id: dm.dmId,
+            name: dmSearchLabel(
+              other,
+              dm,
+              widget.currentUserId,
+              aliases: ref.watch(myContactAliasesProvider).value,
             ),
-          );
-          if (dmOpen) {
-            for (final r in dmSearchingRooms ? dmRoomMatches : dmRooms) {
-              tiles.add(
-                tile(
-                  title: r.name,
-                  indent: true,
-                  selected: _isSelected(dm.dmId, r.roomId),
-                  onTap: () => _pickDmRoom(dm, label, r),
-                ),
-              );
-            }
-          }
+            avatar: () => _avatar(
+              isGlass,
+              colorScheme,
+              other?.effectiveIconFor(dm.dmId)?.url,
+              other?.effectiveIconFocalFor(dm.dmId),
+              Icons.person,
+              isGekiga: isGekiga,
+            ),
+            itemOrder: dm.itemOrder,
+          ));
         }
-        for (final g in _showGroups ? groups : const <Group>[]) {
-          final rooms = _roomsByGroup[g.groupId] ?? const <Room>[];
-          final groupMatches = g.name.toLowerCase().contains(query);
-          // 寄合機能をオフにした広場（単一モード）の寄合は利用者に見えない内部の1つなので、
-          // 寄合名の検索には使わない。
-          final roomMatches = [
-            for (final r in g.roomsEnabled ? rooms : const <Room>[])
-              if (query.isNotEmpty && r.name.toLowerCase().contains(query)) r,
-          ];
-          if (query.isNotEmpty && !groupMatches && roomMatches.isEmpty) {
-            continue;
-          }
-          final multi = rooms.length > 1;
-          final searchingRooms = query.isNotEmpty && roomMatches.isNotEmpty;
-          final open =
-              multi && (_expanded.contains(g.groupId) || searchingRooms);
-          tiles.add(
-            tile(
-              leading: _avatar(
+        final groupList = <_Conversation>[
+          for (final g in snapshot.data![1] as List<Group>)
+            (
+              kind: ForwardTargetKind.group,
+              id: g.groupId,
+              name: g.name,
+              avatar: () => _avatar(
                 isGlass,
                 colorScheme,
                 g.profileCard?.iconUrl,
@@ -421,85 +632,108 @@ class _ForwardTargetDialogState extends ConsumerState<_ForwardTargetDialog> {
                 Icons.groups,
                 isGekiga: isGekiga,
               ),
-              title: g.name,
-              subtitle: vocab.plaza,
-              trailing: multi
-                  ? Icon(open ? Icons.expand_less : Icons.expand_more)
-                  : null,
-              selected: !multi && _isSelected(g.groupId),
-              onTap: () => _pickGroup(g),
+              itemOrder: g.itemOrder,
             ),
-          );
-          if (open) {
-            for (final r in searchingRooms ? roomMatches : rooms) {
-              tiles.add(
+        ];
+        final dms = _sorted(dmList);
+        final groups = _sorted(groupList);
+        final byId = {
+          for (final c in [...dms, ...groups]) c.id: c,
+        };
+        _names.addAll({for (final c in byId.values) c.id: c.name});
+
+        final page = _pages.lastOrNull;
+        tiles.clear();
+        if (query.isNotEmpty) {
+          // 検索は、どの画面からでも全体を探す。語らい名・寄合名・お触れ名・談論名に当たる。
+          bool match(String s) => s.toLowerCase().contains(query);
+          section(vocab.dm, [
+            for (final c in dms)
+              if (match(c.name)) conversationTile(c),
+          ]);
+          section(vocab.plaza, [
+            for (final c in groups)
+              if (match(c.name)) conversationTile(c),
+          ]);
+          final all = [...dms, ...groups];
+          section(vocab.textChannel, [
+            for (final c in all)
+              for (final r in _children[c.id]?.rooms ?? const [])
+                if (r.name.isNotEmpty && match(r.name))
+                  roomTile(c, r, subtitle: c.name),
+          ]);
+          section(noticeName, [
+            for (final c in all)
+              for (final n in _children[c.id]?.notices ?? const <Notice>[])
+                if (match(n.name)) noticeTile(c, n, subtitle: c.name),
+          ]);
+          section(vocab.projectBoard, [
+            for (final c in all)
+              for (final b in _children[c.id]?.boards ?? const <Board>[])
+                if (match(b.name)) boardTile(c, b, subtitle: c.name),
+          ]);
+        } else if (page == null) {
+          section(strings.forwardRecent, [
+            for (final t in _recent)
+              if (_labelOf(t, byId) case final label?)
                 tile(
-                  title: r.name,
-                  indent: true,
-                  selected: _isSelected(g.groupId, r.roomId),
-                  onTap: () => _pickRoom(g, r),
+                  leading: byId[t.conversationId]!.avatar(),
+                  title: label,
+                  selected: isSelected(t),
+                  onTap: () => _commit(t, label),
                 ),
+          ]);
+          section(vocab.dm, [for (final c in dms) conversationTile(c)]);
+          section(vocab.plaza, [for (final c in groups) conversationTile(c)]);
+        } else {
+          final c = byId[page.conversationId];
+          final children = _children[page.conversationId];
+          if (c != null && children != null) {
+            final board = children.boards
+                .where((b) => b.boardId == page.boardId)
+                .firstOrNull;
+            if (board == null) {
+              section(vocab.textChannel, [
+                for (final r in children.rooms) roomTile(c, r),
+              ]);
+              section(noticeName, [
+                for (final n in children.notices) noticeTile(c, n),
+              ]);
+              section(vocab.projectBoard, [
+                for (final b in children.boards) boardTile(c, b),
+              ]);
+            } else {
+              final grouped = groupCardsByColumn(
+                board.columns,
+                children.cards[board.boardId] ?? const <BoardCard>[],
               );
+              for (final column in board.columns) {
+                section(column.name, [
+                  for (final card in grouped[column.id] ?? const <BoardCard>[])
+                    tile(
+                      title: card.title,
+                      selected: isSelected(_cardTarget(c, board, card)),
+                      onTap: () => _commit(
+                        _cardTarget(c, board, card),
+                        '${c.name} / ${board.name} / ${card.title}',
+                      ),
+                    ),
+                ]);
+              }
             }
           }
         }
-        if (_pickRooms) {
-          for (final dm in dms) {
-            if (!dm.roomsEnabled) continue;
-            final otherId = dm.otherUserId(widget.currentUserId);
-            if (blocked.contains(otherId)) continue;
-            final other = ref.watch(watchedUserProvider(otherId)).value;
-            final label = dmSearchLabel(
-              other,
-              dm,
-              widget.currentUserId,
-              aliases: ref.watch(myContactAliasesProvider).value,
-            );
-            final dmMatches = label.toLowerCase().contains(query);
-            for (final r in _roomsByDm[dm.dmId] ?? const <DmRoom>[]) {
-              if (query.isNotEmpty &&
-                  !dmMatches &&
-                  !r.name.toLowerCase().contains(query)) {
-                continue;
-              }
-              tiles.add(
-                tile(
-                  title: r.name,
-                  subtitle: label,
-                  selected: _isSelected(dm.dmId, r.roomId),
-                  onTap: () => _pickDmRoom(dm, label, r),
-                ),
-              );
-            }
-          }
-          for (final g in groups) {
-            // 寄合機能をオフにした広場は、寄合として並べない（広場の行から選ぶ）。
-            if (!g.roomsEnabled) continue;
-            final groupMatches = g.name.toLowerCase().contains(query);
-            for (final r in _roomsByGroup[g.groupId] ?? const <Room>[]) {
-              if (query.isNotEmpty &&
-                  !groupMatches &&
-                  !r.name.toLowerCase().contains(query)) {
-                continue;
-              }
-              tiles.add(
-                tile(
-                  title: r.name,
-                  subtitle: g.name,
-                  selected: _isSelected(g.groupId, r.roomId),
-                  onTap: () => _pickRoom(g, r),
-                ),
-              );
-            }
-          }
-        }
-        return _list(tiles, strings.forwardNoResults);
+        return _list(List.of(tiles), strings.forwardNoResults);
       },
     );
 
+    // 今の画面の見出し。語らい名か、談論名。
+    final page = _pages.lastOrNull;
+    final pageName = page == null ? null : _pageName(page);
+    if (pageName != null) pageTitle = pageName;
+
     final left = Column(
-      // チップも一覧も左端に揃える（既定の中央寄せだとチップが中央に寄る）。
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (isGekiga)
           GekigaTextField(
@@ -519,50 +753,6 @@ class _ForwardTargetDialogState extends ConsumerState<_ForwardTargetDialog> {
             onChanged: (value) => setState(() => _query = value),
           ),
         const SizedBox(height: 8),
-        if (isGekiga)
-          GekigaChoiceChipRow(
-            labels: [vocab.dm, vocab.plaza, vocab.textChannel],
-            selected: [_pickDms, _pickGroups, _pickRooms],
-            onTap: (i) => setState(() {
-              switch (i) {
-                case 0:
-                  _pickDms = !_pickDms;
-                case 1:
-                  _pickGroups = !_pickGroups;
-                default:
-                  _pickRooms = !_pickRooms;
-              }
-            }),
-          )
-        else
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              StyleChoiceChip(
-                uiStyle: uiStyle,
-                selected: _pickDms,
-                onTap: () => setState(() => _pickDms = !_pickDms),
-                labelBuilder: (fg) =>
-                    Text(vocab.dm, style: TextStyle(color: fg)),
-              ),
-              StyleChoiceChip(
-                uiStyle: uiStyle,
-                selected: _pickGroups,
-                onTap: () => setState(() => _pickGroups = !_pickGroups),
-                labelBuilder: (fg) =>
-                    Text(vocab.plaza, style: TextStyle(color: fg)),
-              ),
-              StyleChoiceChip(
-                uiStyle: uiStyle,
-                selected: _pickRooms,
-                onTap: () => setState(() => _pickRooms = !_pickRooms),
-                labelBuilder: (fg) =>
-                    Text(vocab.textChannel, style: TextStyle(color: fg)),
-              ),
-            ],
-          ),
-        const SizedBox(height: 8),
         Expanded(child: list),
       ],
     );
@@ -572,7 +762,26 @@ class _ForwardTargetDialogState extends ConsumerState<_ForwardTargetDialog> {
       constraints: wide
           ? const BoxConstraints(minWidth: 280, maxWidth: 1100)
           : null,
-      title: Text(strings.forwardDialogTitle),
+      title: Row(
+        children: [
+          if (_pages.isNotEmpty)
+            IconButton(
+              icon: const Icon(Icons.arrow_back),
+              onPressed: () => setState(() {
+                _pages.removeLast();
+                _query = '';
+                _searchController.clear();
+              }),
+            ),
+          Expanded(
+            child: Text(
+              pageTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
       content: SizedBox(
         // 狭い画面では、ポップアップの左右の余白（AlertDialogの外側40×2＋内側24×2＝128px）と
         // 余裕16pxを除いた幅に収める（以前は112pxで、16pxはみ出していた）。
@@ -597,10 +806,7 @@ class _ForwardTargetDialogState extends ConsumerState<_ForwardTargetDialog> {
                       selectedLabel: _selected == null ? null : _selectedLabel,
                       onConfirm: _selected == null
                           ? null
-                          : () {
-                              widget.onPicked?.call(_selected!);
-                              Navigator.of(context).pop(_selected);
-                            },
+                          : () => _confirm(_selected!),
                     ),
                   ),
                 ],
@@ -609,6 +815,20 @@ class _ForwardTargetDialogState extends ConsumerState<_ForwardTargetDialog> {
       ),
     );
   }
+
+  /// 開いている画面の名前（語らい名、又は談論名）。
+  String? _pageName(_Page page) {
+    if (page.boardId case final boardId?) {
+      return _children[page.conversationId]?.boards
+          .where((b) => b.boardId == boardId)
+          .firstOrNull
+          ?.name;
+    }
+    return _names[page.conversationId];
+  }
+
+  /// 語らいの名前（見出し用）。一覧を組み立てる時に覚える。
+  final Map<String, String> _names = {};
 
   Widget _avatar(
     bool isGlass,

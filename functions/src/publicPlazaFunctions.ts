@@ -3,6 +3,10 @@ import { onDocumentWritten } from "firebase-functions/v2/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 
 import {
+  MEMBER_SCOPED_COLLECTIONS,
+  groupDetachUpdate,
+} from "./groupMembership";
+import {
   buildPublicPlazaSummary,
   decideRemoveMember,
   decideSetPublic,
@@ -135,21 +139,22 @@ function pickSummary(data: PublicPlazaSummary): PublicPlazaSummary {
 /** メンバー1人を広場から外す（`leaveGroup`と同じ後始末）。 */
 async function removeMemberFromGroup(groupId: string, userId: string) {
   const groupRef = db().doc(`groups/${groupId}`);
-  const [rooms, boards, notices, requestDoc] = await Promise.all([
-    groupRef.collection("rooms").where("memberIds", "array-contains", userId).get(),
-    groupRef.collection("boards").where("memberIds", "array-contains", userId).get(),
-    groupRef.collection("notices").where("memberIds", "array-contains", userId).get(),
+  const [requestDoc, ...scoped] = await Promise.all([
     groupRef.collection("joinRequests").doc(userId).get(),
+    ...MEMBER_SCOPED_COLLECTIONS.map((name) =>
+      groupRef.collection(name).where("memberIds", "array-contains", userId).get(),
+    ),
   ]);
   const batch = db().batch();
-  batch.update(groupRef, {
-    memberIds: FieldValue.arrayRemove(userId),
-    [`memberRoles.${userId}`]: FieldValue.delete(),
-    [`roleAssignments.${userId}`]: FieldValue.delete(),
-    [`memberPermissions.${userId}`]: FieldValue.delete(),
-    [`memberJoinedAt.${userId}`]: FieldValue.delete(),
-  });
-  for (const snapshot of [...rooms.docs, ...boards.docs, ...notices.docs]) {
+  batch.update(
+    groupRef,
+    groupDetachUpdate(
+      userId,
+      (id) => FieldValue.arrayRemove(id),
+      () => FieldValue.delete(),
+    ),
+  );
+  for (const snapshot of scoped.flatMap((s) => s.docs)) {
     batch.update(snapshot.ref, { memberIds: FieldValue.arrayRemove(userId) });
   }
   if (requestDoc.exists) batch.delete(requestDoc.ref);

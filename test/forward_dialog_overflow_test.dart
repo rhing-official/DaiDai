@@ -45,6 +45,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'forward_dialog_fakes.dart';
+
 class _FakeDm implements DirectMessageRepository {
   @override
   Stream<List<DirectMessage>> watchDirectMessages(String userId) =>
@@ -169,6 +171,7 @@ void main() {
               initialNotificationSoundProvider.overrideWithValue(null),
               initialNotificationCustomSoundProvider.overrideWithValue(null),
 
+              ...forwardOverrides(),
               directMessageRepositoryProvider.overrideWithValue(_FakeDm()),
               groupRepositoryProvider.overrideWithValue(_FakeGroup()),
               blockedUserIdsProvider.overrideWith(

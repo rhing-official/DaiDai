@@ -43,6 +43,10 @@ import { path as ffmpegPath } from "@ffmpeg-installer/ffmpeg";
 import Stripe from "stripe";
 import { androidpublisher, auth as googleAuth } from "@googleapis/androidpublisher";
 import {
+  MEMBER_SCOPED_COLLECTIONS,
+  groupDetachUpdate,
+} from "./groupMembership";
+import {
   decidePlaySubscription,
   PLAY_KIWAMI_PRODUCT_ID,
   PLAY_PACKAGE_NAME,
@@ -732,34 +736,25 @@ async function notifyAndLeaveGroups(
     });
 
     if (groupData.ownerId !== userId) {
-      const memberRoles = { ...(groupData.memberRoles ?? {}) };
-      delete memberRoles[userId];
-      await writer.update(group.ref, {
-        memberIds: FieldValue.arrayRemove(userId),
-        memberRoles,
-      });
-      await writer.update(roomRef, {
-        memberIds: FieldValue.arrayRemove(userId),
-      });
-      // 談論・内談論からも外す（2026-12-02）。
-      const boards = await group.ref
-        .collection("boards")
-        .where("memberIds", "array-contains", userId)
-        .get();
-      for (const board of boards.docs) {
-        await writer.update(board.ref, {
-          memberIds: FieldValue.arrayRemove(userId),
-        });
-      }
-      // お触れ・内お触れからも外す（2026-12-02）。
-      const notices = await group.ref
-        .collection("notices")
-        .where("memberIds", "array-contains", userId)
-        .get();
-      for (const notice of notices.docs) {
-        await writer.update(notice.ref, {
-          memberIds: FieldValue.arrayRemove(userId),
-        });
+      // 広場の文書と、全ての寄合・談論・お触れから外す（2026-12-07）。
+      await writer.update(
+        group.ref,
+        groupDetachUpdate(
+          userId,
+          (id) => FieldValue.arrayRemove(id),
+          () => FieldValue.delete(),
+        ),
+      );
+      for (const name of MEMBER_SCOPED_COLLECTIONS) {
+        const snapshot = await group.ref
+          .collection(name)
+          .where("memberIds", "array-contains", userId)
+          .get();
+        for (const doc of snapshot.docs) {
+          await writer.update(doc.ref, {
+            memberIds: FieldValue.arrayRemove(userId),
+          });
+        }
       }
     }
   }
@@ -8549,6 +8544,9 @@ const DUPLICATE_BROADCAST_WINDOW_MINUTES = 10;
 const DUPLICATE_BROADCAST_MIN_RECIPIENTS = 5;
 
 /**
+ * 上限を超えた申請は拒否するだけで、アカウントは停止しない（2026-12-07、停止は通報を見た
+ * 運営だけが行う）。
+ *
  * 友達申請の送信（技術仕様書8.3レイヤー1「友達リクエスト段階」・
  * レイヤー2「未承認者へのメッセージ」）。クライアントの直接Firestore
  * 書き込みでは時間窓ごとのレート制限を安全に強制できないため、
@@ -8662,11 +8660,6 @@ export const sendFriendRequest = onCall(
       : baseLimit.perHour;
 
     if (hourSnapshot.size >= hourLimit || daySnapshot.size >= baseLimit.perDay) {
-      await db.collection("spamViolations").add({
-        userId: fromUserId,
-        kind: "rateLimitExceeded",
-        createdAt: FieldValue.serverTimestamp(),
-      });
       throw new HttpsError(
         "resource-exhausted",
         "友達申請の送信回数が上限に達しました。しばらく時間をおいてから再度お試しください。",
@@ -8691,11 +8684,6 @@ export const sendFriendRequest = onCall(
       );
       distinctRecipients.add(toUserId);
       if (distinctRecipients.size >= DUPLICATE_BROADCAST_MIN_RECIPIENTS) {
-        await db.collection("spamViolations").add({
-          userId: fromUserId,
-          kind: "duplicateBroadcast",
-          createdAt: FieldValue.serverTimestamp(),
-        });
         throw new HttpsError(
           "resource-exhausted",
           "同一内容のメッセージを短時間に複数人へ送ろうとしたため、送信を拒否しました。",
@@ -8782,76 +8770,9 @@ export const sendFriendRequest = onCall(
   },
 );
 
-const SUSPENSION_LOOKBACK_DAYS = 30;
-// 技術仕様書8.4「違反種別×回数」の具体的な回数配分までは明記が無いため、
-// 直近30日の累計違反件数を根拠にした簡易な段階分けとする
-// （1件目は記録のみ、2件目=12時間、3件目=7日間、4件目以降=永久停止）。
-const SUSPENSION_TIER_HOURS: (number | null)[] = [12, 24 * 7, null];
-
 /**
- * `spamViolations`（レイヤー1・2はサーバー側、レイヤー3はクライアントの
- * 「送信を取りやめた」報告）が作成されるたびに、直近30日の累計件数を集計し
- * 段階的にアカウントを自動停止する（技術仕様書8.4）。運営による手動停止
- * （`suspendUserAccount`、`autoSuspendedUntil`を持たない）とは独立させ、
- * 手動停止中のアカウントは上書きしない（CLAUDE.md記載の既存方針）。
- * CAPTCHA（bot的挙動時の要求）は新規の外部サービス契約が必要なため未実装。
- */
-export const onSpamViolationCreated = onDocumentCreated(
-  { document: "spamViolations/{violationId}", region: "asia-northeast1" },
-  async (event) => {
-    const violation = event.data?.data();
-    const userId = violation?.userId as string | undefined;
-    if (!userId) return;
-
-    const lookback = Timestamp.fromMillis(
-      Date.now() - SUSPENSION_LOOKBACK_DAYS * 24 * 60 * 60 * 1000,
-    );
-    const recentSnapshot = await db
-      .collection("spamViolations")
-      .where("userId", "==", userId)
-      .where("createdAt", ">=", lookback)
-      .get();
-    const count = recentSnapshot.size;
-
-    const tierIndex = count - 2;
-    if (tierIndex < 0) return; // 1件目は様子見（記録のみ）
-
-    const userRef = db.collection("users").doc(userId);
-    const userDoc = await userRef.get();
-    if (
-      userDoc.data()?.accountStatus === "suspended" &&
-      userDoc.data()?.autoSuspendedUntil == null
-    ) {
-      // 運営による手動停止中は自動停止で上書きしない。
-      return;
-    }
-
-    const hours =
-      SUSPENSION_TIER_HOURS[Math.min(tierIndex, SUSPENSION_TIER_HOURS.length - 1)];
-    const autoSuspendedUntil =
-      hours === null ? null : Timestamp.fromMillis(Date.now() + hours * 60 * 60 * 1000);
-
-    await userRef.update({
-      accountStatus: "suspended",
-      autoSuspendedUntil,
-    });
-    await setAuthDisabled(userId, true);
-    await getAuth()
-      .revokeRefreshTokens(userId)
-      .catch((error) => {
-        logger.warn(`revokeRefreshTokensに失敗: ${userId}`, error);
-      });
-    logger.info(
-      `スパム違反によりアカウントを自動停止: ${userId} ` +
-        `(直近${SUSPENSION_LOOKBACK_DAYS}日で${count}件, ` +
-        `${hours === null ? "永久" : `${hours}時間`})`,
-    );
-  },
-);
-
-/**
- * 技術仕様書8.4の期限付き自動停止（[onSpamViolationCreated]が設定する
- * `autoSuspendedUntil`）が経過したアカウントを1時間ごとに検出し、
+ * 以前のスパム自動停止（2026-12-07に廃止）が設定した`autoSuspendedUntil`が経過した
+ * アカウントを1時間ごとに検出し、
  * 自動的に解除する。`autoSuspendedUntil`を持たない運営の手動停止は
  * 対象外（Firestoreのクエリ仕様上、フィールドがnullのドキュメントは
  * 不等号比較にマッチしないため自然に除外される）。

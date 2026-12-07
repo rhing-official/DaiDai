@@ -123,12 +123,8 @@ class AppUser {
   /// 極みかどうかの判定は[isKiwami]（`lib/utils/kiwami.dart`）を使う。
   final SubscriptionPlan subscriptionPlan;
 
-  /// 技術仕様書8.4の期限付き自動停止（スパム違反の累計に応じた段階的停止、
-  /// `functions/src/index.ts`の`onSpamViolationCreated`が設定）が解除される
-  /// 日時。永久停止の場合はnullのまま[accountStatus]が[AccountStatus.suspended]
-  /// になる。運営の手動停止（`suspendUserAccount`）はこのフィールドを
-  /// 持たない為、値の有無でどちらの停止経路かを判別出来る
-  /// （2026-09-07追加、CLAUDE.mdの「2つの停止経路は独立させる」方針参照）。
+  /// 以前のスパム自動停止（2026-12-07に廃止）が設定した、期限付き停止が解除される日時。
+  /// 停止中の残りを扱う為に残す。運営の手動停止（`suspendUserAccount`）は、この値を持たない。
   final Timestamp? autoSuspendedUntil;
 
   /// アカウント削除を申請した日時。[accountStatus]が

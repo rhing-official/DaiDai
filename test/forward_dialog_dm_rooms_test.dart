@@ -1,5 +1,6 @@
 import 'package:daidai/features/chat/forward_target_dialog.dart';
 import 'package:daidai/utils/forward_message.dart';
+import 'package:daidai/models/board.dart';
 import 'package:daidai/models/direct_message.dart';
 import 'package:daidai/models/dm_room.dart';
 import 'package:daidai/models/group.dart';
@@ -43,6 +44,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'forward_dialog_fakes.dart';
 
 class _FakeDm2 implements DirectMessageRepository {
   @override
@@ -152,6 +155,7 @@ void main() {
           initialNotificationSoundProvider.overrideWithValue(null),
           initialNotificationCustomSoundProvider.overrideWithValue(null),
 
+          ...forwardOverrides(),
           directMessageRepositoryProvider.overrideWithValue(_FakeDm2()),
           groupRepositoryProvider.overrideWithValue(_FakeGroup2()),
           blockedUserIdsProvider.overrideWith(
@@ -245,6 +249,7 @@ void main() {
           initialNotificationSoundProvider.overrideWithValue(null),
           initialNotificationCustomSoundProvider.overrideWithValue(null),
 
+          ...forwardOverrides(),
           directMessageRepositoryProvider.overrideWithValue(_FakeDm3()),
           groupRepositoryProvider.overrideWithValue(_FakeGroup2()),
           blockedUserIdsProvider.overrideWith(
@@ -273,5 +278,122 @@ void main() {
     await tester.pumpAndSettle();
     expect(picked?.conversationId, 'd1');
     expect(picked?.roomId, 'a');
+  });
+
+  testWidgets('談論を持つ一対は、談論からカードを選べる', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    ForwardTarget? picked;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          initialAppLocaleProvider.overrideWithValue(AppLocale.japanese),
+          initialAccentColorProvider.overrideWithValue(const Color(0xFFF08300)),
+          initialCustomAccentColorsProvider.overrideWithValue(const []),
+          initialRemovedDefaultColorPresetsProvider.overrideWithValue(const {}),
+          initialGekigaBackgroundColorProvider.overrideWithValue(
+            const Color(0xFFC1272D),
+          ),
+          initialSendKeyModeProvider.overrideWithValue(SendKeyMode.enterToSend),
+          initialStickerSendModeProvider.overrideWithValue(
+            StickerSendMode.line,
+          ),
+          initialDraftSyncEnabledProvider.overrideWithValue(true),
+          initialMessageTimeFormatProvider.overrideWithValue(
+            MessageTimeFormat.h24,
+          ),
+          initialSlideTransitionStyleProvider.overrideWithValue(
+            SlideTransitionStyle.slideBlur,
+          ),
+          initialChatLayoutStyleProvider.overrideWithValue(
+            ChatLayoutStyle.sideBySide,
+          ),
+          initialTalksListLayoutStyleProvider.overrideWithValue(
+            TalksListLayoutStyle.standard,
+          ),
+          initialTalksListLayoutStyleWideProvider.overrideWithValue(
+            TalksListLayoutStyle.standard,
+          ),
+          initialAppThemeModeProvider.overrideWithValue(ThemeMode.system),
+          initialCalendarWeekStartProvider.overrideWithValue(
+            CalendarWeekStart.sunday,
+          ),
+          initialCalendarSystemProvider.overrideWithValue(
+            CalendarSystem.gregorian,
+          ),
+          initialHolidaySettingsProvider.overrideWithValue(
+            const HolidaySettings(),
+          ),
+          initialAppUiStyleProvider.overrideWithValue(AppUiStyle.flat),
+          initialFontDesignProvider.overrideWithValue(FontDesign.hannariMincho),
+          initialRingtoneSoundProvider.overrideWithValue(null),
+          initialCallingSoundProvider.overrideWithValue(null),
+          // 通知ページ（音設定）が参照する、端末に保存されたカスタム音源・通知音。
+          initialRingtoneCustomSoundProvider.overrideWithValue(null),
+          initialCallingCustomSoundProvider.overrideWithValue(null),
+          initialNotificationSoundProvider.overrideWithValue(null),
+          initialNotificationCustomSoundProvider.overrideWithValue(null),
+
+          ...forwardOverrides(
+            boards: FakeBoards(
+              boards: const [
+                Board(
+                  boardId: 'bd',
+                  parentId: 'd1',
+                  name: '旅行の談論',
+                  isPrivate: false,
+                  memberIds: ['u1', 'u2'],
+                  columns: [BoardColumn(id: 'c1', name: '未着手')],
+                  createdBy: 'u1',
+                ),
+              ],
+              cards: const [
+                BoardCard(
+                  cardId: 'k1',
+                  boardId: 'bd',
+                  title: '宿を決める',
+                  columnId: 'c1',
+                  order: 1,
+                  createdBy: 'u1',
+                ),
+              ],
+            ),
+          ),
+          directMessageRepositoryProvider.overrideWithValue(_FakeDm3()),
+          groupRepositoryProvider.overrideWithValue(_FakeGroup2()),
+          blockedUserIdsProvider.overrideWith(
+            (ref, id) => Stream.value(<String>{}),
+          ),
+        ],
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async => picked = await showForwardTargetDialog(
+                  context,
+                  currentUserId: 'u1',
+                  preview: const ForwardPreview(text: 'こんにちは'),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('friend'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('旅行の談論'));
+    await tester.pumpAndSettle();
+    expect(find.text('未着手'), findsOneWidget);
+    await tester.tap(find.text('宿を決める'));
+    await tester.pumpAndSettle();
+    expect(picked?.boardId, 'bd');
+    expect(picked?.cardId, 'k1');
   });
 }

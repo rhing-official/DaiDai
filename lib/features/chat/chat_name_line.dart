@@ -54,6 +54,26 @@ class ChatNameLineData {
   final bool showCount;
 }
 
+/// 名前の札の右に残った幅[room]に出す、アイコンの数と「+n」のn（2026-12-07、ユーザー指示）。
+/// 名前と人数が最優先で、アイコンは余った幅にだけ出す。全員が入れば全員。入らなければ、
+/// アイコン1つ以上と「+n」が入る時だけ出し、それも無理ならどちらも出さない。
+/// [cell]はアイコン1つ分の幅、[plusWidth]は「+n」の文字の幅。
+({int shown, int extra}) nameLineAvatarFit({
+  required double room,
+  required int members,
+  required double cell,
+  required double Function(int extra) plusWidth,
+}) {
+  if (members * cell <= room) return (shown: members, extra: 0);
+  for (var shown = math.min(members - 1, room ~/ cell); shown > 0; shown--) {
+    final extra = members - shown;
+    if (shown * cell + plusWidth(extra) <= room) {
+      return (shown: shown, extra: extra);
+    }
+  }
+  return (shown: 0, extra: 0);
+}
+
 class ChatNameLine extends ConsumerWidget {
   const ChatNameLine({
     required this.data,
@@ -73,12 +93,18 @@ class ChatNameLine extends ConsumerWidget {
   static const _gap = 4.0;
 
   List<({String userId, String name, String seed})> _sorted(WidgetRef ref) {
+    // 広場の寄合・お触れ・談論は、今も広場に居る住人だけを数える（2026-12-07）。抜けた住人の
+    // idが寄合に残っていても、人数とアイコンに出さない。
+    final group = data.ownerFirst
+        ? ref.watch(watchedGroupProvider(data.conversationId)).value
+        : null;
     final entries = [
       for (final id in data.memberIds.toSet())
-        (
-          userId: id,
-          seed: ref.watch(watchedUserProvider(id)).value?.rhingSeed ?? '',
-        ),
+        if (group == null || group.memberIds.contains(id))
+          (
+            userId: id,
+            seed: ref.watch(watchedUserProvider(id)).value?.rhingSeed ?? '',
+          ),
     ];
     final named = [
       for (final e in entries)
@@ -93,9 +119,7 @@ class ChatNameLine extends ConsumerWidget {
           ),
         ),
     ];
-    final ownerId = data.ownerFirst
-        ? ref.watch(watchedGroupProvider(data.conversationId)).value?.ownerId
-        : null;
+    final ownerId = group?.ownerId;
     named.sort((a, b) {
       if (ownerId != null) {
         if (a.userId == ownerId) return b.userId == ownerId ? 0 : -1;
@@ -127,39 +151,45 @@ class ChatNameLine extends ConsumerWidget {
     final label = !showName
         ? (data.showCount ? '(${members.length})' : '')
         : (data.showCount ? '$title (${members.length})' : title);
-    final style = TextStyle(
-      fontSize: 14,
-      fontWeight: FontWeight.bold,
-      color: color,
+    // 幅を測る時も描く時も、画面のフォントを重ねた同じスタイルを使う。
+    final style = DefaultTextStyle.of(context).style.merge(
+      TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: color),
     );
+    final plusStyle = DefaultTextStyle.of(
+      context,
+    ).style.merge(TextStyle(color: color, fontSize: 12));
+    final scaler = MediaQuery.textScalerOf(context);
+    double textWidth(String text, TextStyle textStyle) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: textStyle),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final width = painter.width;
+      painter.dispose();
+      return width;
+    }
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        // 名前は、幅の6割まで。残りにアイコンを並べる。
-        // 名前の札の実際の幅（文字＋左右の余白）。長い名前は、幅の6割で止める。残りの全てに、
-        // アイコンを並べる（2026-12-07）。
+        // 名前の札は、文字と左右の余白の分を全部取る。行より長い時だけ、中で縮める。
         final padX = _padX(ref.read(appUiStyleProvider));
-        double nameMax = 0;
-        if (label.isNotEmpty) {
-          final painter = TextPainter(
-            text: TextSpan(text: label, style: style),
-            textDirection: TextDirection.ltr,
-            textScaler: MediaQuery.textScalerOf(context),
-            maxLines: 1,
-          )..layout();
-          nameMax = math.min(painter.width + padX * 2 + 4, width * 0.6);
-        }
-        final room = width - nameMax - (label.isEmpty ? 0 : 8);
+        final nameWidth = label.isEmpty
+            ? 0.0
+            : math.min(
+                textWidth(label, style).ceilToDouble() + padX * 2 + 4,
+                width,
+              );
+        final room = width - nameWidth - (label.isEmpty ? 0 : 8);
         const cell = _radius * 2 + _gap;
-        var fit = ((room + _gap) / cell).floor();
-        var shown = members.length;
-        var extra = 0;
-        if (members.length > fit) {
-          // 「+N」の分（約32px）を空けて、収まる数だけ出す。
-          fit = ((room - 32 + _gap) / cell).floor();
-          shown = fit < 0 ? 0 : fit;
-          extra = members.length - shown;
-        }
+        final (:shown, :extra) = nameLineAvatarFit(
+          room: room,
+          members: members.length,
+          cell: cell,
+          plusWidth: (n) => textWidth('+$n', plusStyle).ceilToDouble(),
+        );
         // 名前・人数・アイコンのどこを押しても、メンバーの一覧を出す（2026-12-07）。
         return Align(
           alignment: Alignment.centerLeft,
@@ -169,34 +199,42 @@ class ChatNameLine extends ConsumerWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (label.isNotEmpty) ...[
+                if (label.isNotEmpty)
                   ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: nameMax),
+                    constraints: BoxConstraints(maxWidth: nameWidth),
                     child: _plate(
                       context,
                       ref.watch(appUiStyleProvider),
-                      (textColor) => Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: style.copyWith(color: textColor),
+                      // 省略しない。収まらない時は、文字を縮める。
+                      (textColor) => FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          softWrap: false,
+                          style: style.copyWith(color: textColor),
+                        ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                // 読み込み中は、直前の並びを保つ為に残す。
+                if (shown > 0 || data.pending) ...[
+                  if (label.isNotEmpty && shown > 0) const SizedBox(width: 8),
+                  // 切り替えの動きの途中は、前の寄合の列の幅が残るので、行の残りで止める。
+                  Flexible(
+                    child: _AvatarStrip(
+                      items: [
+                        for (var i = 0; i < shown; i++)
+                          (userId: members[i].userId, seed: members[i].seed),
+                      ],
+                      conversationId: data.conversationId,
+                      pending: data.pending,
+                      cell: cell,
+                      size: _radius * 2,
+                    ),
+                  ),
                 ],
-                _AvatarStrip(
-                  items: [
-                    for (var i = 0; i < shown; i++)
-                      (userId: members[i].userId, seed: members[i].seed),
-                  ],
-                  conversationId: data.conversationId,
-                  pending: data.pending,
-                  cell: cell,
-                  size: _radius * 2,
-                ),
-                if (extra > 0)
-                  Text('+$extra', style: TextStyle(color: color, fontSize: 12)),
+                if (extra > 0) Text('+$extra', maxLines: 1, style: plusStyle),
               ],
             ),
           ),

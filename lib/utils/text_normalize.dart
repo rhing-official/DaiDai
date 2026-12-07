@@ -1,8 +1,6 @@
 /// カタカナ→ひらがな変換＋大文字小文字統一。「ありがとう」と「アリガトウ」、
 /// "OK"と"ok"のような表記ゆれを部分一致の対象として吸収する為の簡易正規化
-/// （元は`sticker_suggestion.dart`の私有関数だったものを、`spam_check.dart`
-/// （技術仕様書8.3レイヤー3）でも同じロジックが必要になったため共通化した、
-/// 2026-09-07）。
+/// （元は`sticker_suggestion.dart`の私有関数を共通化したもの）。
 String normalizeForMatch(String input) {
   final buffer = StringBuffer();
   for (final rune in input.toLowerCase().runes) {

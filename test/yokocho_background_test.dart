@@ -19,21 +19,13 @@ void main() {
     expect(yokochoBackgroundColor(theme), const Color(0xFF223322));
   });
 
-  // Androidは、透明なページ越しに、アプリの背景の粒子を見せる（2026-12-07）。ページ内の別の粒子は、
+  // 透明なページ越しに、アプリの背景の粒子を見せる（2026-12-07）。ページ内に別の粒子を描くと、
   // チップの帯の裏の粒子と動きが揃わない。
-  test('Androidはページを透明にし、iOSだけがページの中に粒子を描く', () {
-    expect(yokochoPageIsTransparent(TargetPlatform.android), isTrue);
-    expect(yokochoDrawsParticlesInPage(TargetPlatform.android), isFalse);
-    expect(yokochoPageIsTransparent(TargetPlatform.iOS), isFalse);
-    expect(yokochoDrawsParticlesInPage(TargetPlatform.iOS), isTrue);
-  });
-
-  test('粒子のJSは、bodyが無い読み込みの始めは、DOMContentLoadedまで待って始める', () {
-    final js = yokochoParticlesJsForTest();
-    expect(js, contains('DOMContentLoaded'));
-    expect(js, contains('if(document.body)start();'));
-    // 何度差し込んでも、動かすのは1組だけ。
-    expect(js, contains('window.__daidaiPRun'));
+  test('差し込むCSSは、ページの背景を透明にする', () {
+    expect(
+      yokochoInjectedCssForTest(),
+      contains('html,body{background:transparent!important}'),
+    );
   });
 
   test('アクセントカラーは、透明度を捨てたRRGGBBで、横丁へ渡す', () {

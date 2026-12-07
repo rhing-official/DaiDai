@@ -1,3 +1,4 @@
+import '../../utils/snap_into_range_scroll_physics.dart';
 import '../../utils/attachment_kind.dart';
 import '../../widgets/style_choice_chip.dart';
 import '../../utils/forward_icon.dart';
@@ -117,7 +118,6 @@ import '../../widgets/share_progress.dart';
 import 'forward_target_dialog.dart';
 import '../../utils/sound_upload.dart' show kPlayableAudioExtensions;
 import '../../widgets/swipe_gestures.dart' show WheelScrollAbsorber;
-import '../../utils/spam_check.dart';
 import '../../utils/sticker_suggestion.dart';
 import 'sticker_picker_popup.dart';
 import '../../utils/reaction_emoji.dart';
@@ -126,7 +126,9 @@ import '../../widgets/pdf_viewer_screen.dart';
 import 'message_entrance.dart';
 import 'sticker_picker_dock.dart';
 import 'sticker_suggestion_strip.dart';
-import 'talks_tab.dart' show kTalksSplitBreakpoint;
+import 'talks_tab.dart' show conversationPreviewLabel, kTalksSplitBreakpoint;
+import 'new_message_peek.dart';
+import '../call/call_avatar.dart';
 import '../../utils/message_time.dart';
 import '../../widgets/gekiga/gekiga_icon_badge.dart';
 import '../../widgets/gekiga/gekiga_photo_frame.dart';
@@ -636,11 +638,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   StreamSubscription<List<StickerPack>>? _ownedStickerPacksSub;
   Timer? _suggestionDebounceTimer;
 
-  /// クライアント側スパムチェック（技術仕様書8.3レイヤー3、2026-09-07追加）
-  /// の同一内容連続送信検知に使う、この画面インスタンスの間だけ保持する
-  /// 直近送信履歴。`spam_check.dart`参照。
-  final _recentSendHistory = RecentSendHistory();
-
   // widget.roomIdがnullな呼び出し元（お知らせ画面等、既存テストの多くも
   // 含む）でdraftSyncEnabledProviderの評価自体をスキップする為、
   // 軽量なnullチェックを先に置く（先にref.read(draftSyncEnabledProvider)を
@@ -756,6 +753,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     );
     final show = !latestVisible;
     if (_showJumpToLatest.value != show) _showJumpToLatest.value = show;
+    if (!show && _peekMessage.value != null) _peekMessage.value = null;
   }
 
   /// 現在の表示位置（`reverse:true`のため画面下端＝最新側に最も近い
@@ -1693,6 +1691,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   /// 「最新へジャンプ」ボタンの表示可否（[_cacheLatestItemPosition]が更新）。
   final _showJumpToLatest = ValueNotifier<bool>(false);
 
+  /// 過去を読んでいる間に届いた、他の人の一番新しい投稿。入力欄の上の帯で知らせる
+  /// （2026-12-07）。最新が見えたら消す。
+  final _peekMessage = ValueNotifier<Message?>(null);
+
   /// 新着の行の動き（[MessageEntrance]、2026-12-01）。画面を開いた後に現れたメッセージの検出
   /// （最初の表示は、全て既知にして動かさない）と、これから動かす行のid。
   Set<String>? _knownMessageIds;
@@ -1806,6 +1808,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     return true;
   }
 
+  /// 直近の構築での、上部バーの下端の高さ。名前の行を含む。
+  double _topBarHeight = 0;
+
   /// 上部バーを出していないか（[ChatScreen.hideToolbar]、選択中を除く）。
   bool get _toolbarHidden =>
       widget.hideToolbar && !_selecting && !_screenshotSelecting;
@@ -1818,7 +1823,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     for (final position in _itemPositionsListener.itemPositions.value) {
       if (position.index != index) continue;
       final topInset = widget.banner == null && !_toolbarHidden
-          ? kToolbarHeight + MediaQuery.paddingOf(context).top
+          ? _topBarHeight
           : 0.0;
       return isItemFullyVisible(
         leadingEdge: position.itemLeadingEdge,
@@ -2750,6 +2755,50 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   /// ようにする（投げっぱなしで失敗を握りつぶすと、二度と既読が付かなくなる）。
   /// 自分の投稿か。自分のAIエージェント連携の投稿（`assistantOwnerId`が自分、
   /// 2026-11-09）も、自分が送ったものとして扱う（右側の自分の吹き出し・取り消し）。
+  /// 新着の帯。送信者はアイコンと呼び名、本文は語らい一覧と同じ表記。
+  Widget _newMessagePeek(Message message) => Consumer(
+    builder: (context, ref, _) {
+      final isBot =
+          message.botName != null || message.senderId.startsWith('webhook:');
+      final name =
+          message.botName ??
+          callParticipantDisplayName(
+            ref,
+            userId: message.senderId,
+            rhingSeed: message.senderRhingSeed ?? '',
+            conversationId: widget.conversationId,
+          );
+      final caption = message.caption;
+      final body = caption != null && caption.isNotEmpty
+          ? caption
+          : conversationPreviewLabel(
+                  ref.watch(appStringsProvider),
+                  ref.watch(vocabularyProvider),
+                  message.contentType,
+                  message.content,
+                ) ??
+                message.content;
+      return NewMessagePeek(
+        messageId: message.messageId,
+        avatar: isBot
+            ? const Icon(Icons.smart_toy_outlined, size: 24)
+            : MemberAvatar(
+                userId: message.senderId,
+                rhingSeed: message.senderRhingSeed ?? '',
+                conversationId: widget.conversationId ?? '',
+              ),
+        name: name,
+        body: body,
+        surface: (child) => _FloatingPopupSurface(child: child),
+        onTap: () {
+          _peekMessage.value = null;
+          _scrollToLatestMessage();
+        },
+        onDismiss: () => _peekMessage.value = null,
+      );
+    },
+  );
+
   bool _isMine(Message m) =>
       m.senderId == widget.currentUserId ||
       m.assistantOwnerId == widget.currentUserId;
@@ -2807,60 +2856,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
-  /// クライアント側スパムチェック（技術仕様書8.3レイヤー3）。該当する場合は
-  /// 警告ダイアログを出し、「送信する」ならtrueを返す。「やめる」を選んだ
-  /// 場合は、送信を取りやめたことのメタデータのみ（本文は含めない）を
-  /// サーバーへ報告した上でfalseを返す（呼び出し元は送信処理を続けない）。
-  /// メッセージ内容自体はこの端末の中で判定が完結し、サーバーには送らない。
-  Future<bool> _checkSpamBeforeSend(
-    String conversationId,
-    String content,
-  ) async {
-    final keywords = ref.read(spamKeywordsProvider).value ?? const [];
-    final reason = clientSideSpamCheck(
-      messageText: content,
-      keywords: keywords,
-      conversationId: conversationId,
-      history: _recentSendHistory,
-    );
-    if (reason == null) {
-      _recentSendHistory.record(conversationId, content);
-      return true;
-    }
-
-    final strings = ref.read(appStringsProvider);
-    final sendAnyway = await showAppDialog<bool>(
-      context: context,
-      builder: (dialogContext) => KeyboardAlertDialog(
-        title: Text(strings.chatSpamWarningTitle),
-        content: Text(strings.chatSpamWarningMessage),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(strings.chatSpamWarningCancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(strings.chatSpamWarningSendAnyway),
-          ),
-        ],
-      ),
-    );
-    if (sendAnyway == true) {
-      _recentSendHistory.record(conversationId, content);
-      return true;
-    }
-    if (mounted) {
-      await ref
-          .read(spamConfigRepositoryProvider)
-          .reportSpamWarningDeclined(
-            userId: widget.currentUserId,
-            conversationId: conversationId,
-          );
-    }
-    return false;
-  }
-
   /// 本文に残っている挿入済みメンションから、送信用の宛先を組み立てる。
   MessageMentions _buildMentions(String content) {
     final alive = mentionsStillInText(content, _selectedMentions);
@@ -2888,11 +2883,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         _editingMessage == null && _pendingAttachments.isNotEmpty;
     if (content.isEmpty && !sendingTray) return;
 
-    final conversationId = widget.conversationId;
-    if (conversationId != null && content.isNotEmpty) {
-      final proceed = await _checkSpamBeforeSend(conversationId, content);
-      if (!proceed) return;
-    }
     // 送信予定の日時が設定されていれば、この1回の送信を予定にする（編集中は対象外）。
     final sendAt = _editingMessage == null ? _takeScheduledAt() : null;
 
@@ -3767,6 +3757,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       _cacheLatestItemPosition,
     );
     _showJumpToLatest.dispose();
+    _peekMessage.dispose();
     _bannerTimer?.cancel();
     // カレンダー・ノート・アルバム・通話UI等への切り替えで、呼び出し元
     // （`DmChatPane`/`GroupChatPane`）がこの`ChatScreen`を作り直す直前に
@@ -4106,6 +4097,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       toolbarHidden ? null : wrapToolbar(buildToolbar()),
     );
 
+    // 上部バーの下端の高さ。`Scaffold`の外の`context`で1回だけ計算する（2026-12-07）。
+    // `extendBodyBehindAppBar`の本体の中の`MediaQuery`は、上の余白が既に上部バー全体の
+    // 高さになるので、そこへバーの高さを足すと二重になる。
+    final topBarHeight =
+        appBar.preferredSize.height + MediaQuery.paddingOf(context).top;
+    _topBarHeight = topBarHeight;
+
     final scaffold = Scaffold(
       // フラット・劇画UIも含め全スタイルでAppBarの裏までメッセージ一覧を
       // 伸ばす（2026-08-30変更、以前はガラスUIのみ。上部バーの背景透過と
@@ -4143,9 +4141,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             children: [
               KeyboardStableBody(
                 // キーボードが出ている間、上部バーの裏にずらしたメッセージが透けないようにする。
-                topClip:
-                    appBar.preferredSize.height +
-                    MediaQuery.paddingOf(context).top,
+                topClip: topBarHeight,
                 extraShift: math.max(dockHeight - safeBottom, 0),
                 child: bodyChild!,
               ),
@@ -4191,11 +4187,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             // AppBarの裏を通り抜けるのはメッセージ一覧だけにする。
             if (widget.banner != null)
               Padding(
-                padding: EdgeInsets.only(
-                  top:
-                      appBar.preferredSize.height +
-                      MediaQuery.paddingOf(context).top,
-                ),
+                padding: EdgeInsets.only(top: topBarHeight),
                 child: widget.banner!,
               ),
             Expanded(
@@ -4295,6 +4287,38 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             _entranceIds.add(id);
                           }
                         }
+                        // 過去を見ている間の、他の人の新着は、帯で知らせる。
+                        if (!latestVisible) {
+                          final incoming = [
+                            for (final id in scan.fresh)
+                              if (byId[id] case final m? when !_isMine(m)) m,
+                          ];
+                          if (incoming.isNotEmpty) {
+                            final newest = incoming.reduce(
+                              (a, b) =>
+                                  (a.sentAt?.millisecondsSinceEpoch ?? 0) >=
+                                      (b.sentAt?.millisecondsSinceEpoch ?? 0)
+                                  ? a
+                                  : b,
+                            );
+                            // 組み立ての途中なので、描画の後に反映する。
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              if (mounted && _showJumpToLatest.value) {
+                                _peekMessage.value = newest;
+                              }
+                            });
+                          }
+                        }
+                      }
+                      // 帯の投稿が取り消されたら、帯も消す。
+                      final peeked = _peekMessage.value;
+                      if (peeked != null &&
+                          !combined.any(
+                            (m) => m.messageId == peeked.messageId,
+                          )) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted) _peekMessage.value = null;
+                        });
                       }
 
                       // 返信元メッセージの引用プレビュー・返信先ジャンプに使う。
@@ -4570,8 +4594,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       final listTopInset =
                           widget.banner != null || toolbarHidden
                           ? 0.0
-                          : appBar.preferredSize.height +
-                                MediaQuery.paddingOf(context).top;
+                          : topBarHeight;
 
                       return TweenAnimationBuilder<double>(
                         tween: Tween<double>(
@@ -4626,8 +4649,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                               reverse: true,
                               // 上限・下限を超えたラバーバンド（iOSの
                               // バウンス）を無効化する（2026-11-23、他の一覧
-                              // 系ウィジェットと同じ統一方針）。
-                              physics: const ClampingScrollPhysics(),
+                              // 系ウィジェットと同じ統一方針）。端に近い行へ飛んだ時は、
+                              // 跳ねずに端へ合わせる（2026-12-07）。
+                              physics: const SnapIntoRangeScrollPhysics(),
                               itemCount: reversedEntries.length,
                               itemBuilder: (context, index) =>
                                   buildEntry(reversedEntries[index]),
@@ -5249,11 +5273,36 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       child: ValueListenableBuilder<bool>(
                         valueListenable: _showJumpToLatest,
                         builder: (context, show, _) => show
-                            ? _JumpToLatestButton(
-                                uiStyle: uiStyle,
-                                onPressed: _scrollToLatestMessage,
+                            // 新着の帯が出ている間は、その分だけ上へずらす。
+                            ? ValueListenableBuilder<Message?>(
+                                valueListenable: _peekMessage,
+                                builder: (context, peek, child) => Padding(
+                                  padding: EdgeInsets.only(
+                                    bottom: peek == null
+                                        ? 0
+                                        : kNewMessagePeekHeight,
+                                  ),
+                                  child: child,
+                                ),
+                                child: _JumpToLatestButton(
+                                  uiStyle: uiStyle,
+                                  onPressed: _scrollToLatestMessage,
+                                ),
                               )
                             : const SizedBox.shrink(),
+                      ),
+                    ),
+                  if (!_selecting && !_screenshotSelecting)
+                    Positioned(
+                      left: 8,
+                      right: 8,
+                      bottom:
+                          (widget.onSend != null ? _composerAreaHeight : 0) + 4,
+                      child: ValueListenableBuilder<Message?>(
+                        valueListenable: _peekMessage,
+                        builder: (context, message, _) => message == null
+                            ? const SizedBox.shrink()
+                            : _newMessagePeek(message),
                       ),
                     ),
                 ],

@@ -146,7 +146,7 @@ class BlackScreenGuard(private val activity: Activity) {
         private const val WINDOW_MS = 120_000L
         private const val MAX_ATTEMPTS = 2
         private const val CAPTURE_MS = 5000L
-        private const val STALE_MS = 30 * 60 * 1000L
+        private const val STALE_MS = Long.MAX_VALUE / 4  // 再現試験の間は、予防再起動を止める（2026-12-07）
         private var lastStopAt = 0L
         private const val MAX_LOG_BYTES = 64 * 1024
     }

@@ -484,11 +484,6 @@ final Strings _stringsFr = Strings._(
   friendRequestMessageLabel: 'Message (facultatif, 100 caractères maximum)',
   friendRequestRateLimited:
       'Vous avez envoyé beaucoup de demandes d’ami récemment. Veuillez réessayer plus tard.',
-  chatSpamWarningTitle: 'Ceci ressemble peut-être à du spam',
-  chatSpamWarningMessage:
-      'Votre message présente des caractéristiques associées au spam. L’envoyer quand même ?',
-  chatSpamWarningSendAnyway: 'Envoyer quand même',
-  chatSpamWarningCancel: 'Annuler',
   accountSuspendedAutoUntilTemplate: (remaining) =>
       'Elle sera levée automatiquement dans $remaining.',
   conversationPin: 'Épingler',
@@ -697,6 +692,7 @@ final Strings _stringsFr = Strings._(
   forwardChooseHint: 'Choisissez une destination à gauche',
   forwardConfirm: 'Transférer',
   forwardNoResults: 'Aucune destination correspondante',
+  forwardRecent: 'Récents',
   forwardBack: 'Retour',
   forwardSending: 'Transfert en cours…',
   forwardDone: 'Transféré',

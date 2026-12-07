@@ -131,32 +131,17 @@ class _IncomingShareBootstrapState
         .read(userRepositoryProvider)
         .getUser(widget.currentUserId);
     final seed = me?.rhingSeed ?? '';
-    final isDm = target.kind == ForwardTargetKind.dm;
     final text = share.text?.trim() ?? '';
     // 添付が1件だけなら、文字はその添付の本文として一緒に送る。
     final captionOnSingle = share.files.length == 1 && text.isNotEmpty;
     if (text.isNotEmpty && !captionOnSingle) {
-      if (isDm) {
-        await container
-            .read(directMessageRepositoryProvider)
-            .sendTextMessage(
-              dmId: target.conversationId,
-              roomId: target.roomId,
-              senderId: widget.currentUserId,
-              senderRhingSeed: seed,
-              content: text,
-            );
-      } else {
-        await container
-            .read(groupRepositoryProvider)
-            .sendRoomMessage(
-              groupId: target.conversationId,
-              roomId: target.roomId,
-              senderId: widget.currentUserId,
-              senderRhingSeed: seed,
-              content: text,
-            );
-      }
+      await sendForwardText(
+        container: container,
+        target: target,
+        senderId: widget.currentUserId,
+        senderRhingSeed: seed,
+        content: text,
+      );
     }
     for (final file in share.files) {
       final bytes = await File(file.path).readAsBytes();
