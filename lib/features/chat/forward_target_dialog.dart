@@ -245,11 +245,30 @@ class _ForwardTargetDialogState extends ConsumerState<_ForwardTargetDialog> {
   Future<void> _loadDm(DirectMessage dm) async {
     final repo = ref.read(directMessageRepositoryProvider);
     final boardsFuture = _loadBoards(isDm: true, parentId: dm.dmId);
+    // お触れは、自分が作ったものだけに投稿できる。寄合の機能がオフの一対は、お触れが
+    // 見えないので出さない。
+    final noticesFuture = dm.roomsEnabled
+        ? _orElse(
+            ref
+                .read(noticeRepositoryProvider)
+                .watchNotices(
+                  isDm: true,
+                  parentId: dm.dmId,
+                  userId: widget.currentUserId,
+                )
+                .first,
+            const <Notice>[],
+          )
+        : Future.value(const <Notice>[]);
     var rooms = await _orElse(
       repo.watchRooms(dmId: dm.dmId, userId: widget.currentUserId).first,
       const <DmRoom>[],
     );
     final (boards, cards) = await boardsFuture;
+    final notices = [
+      for (final n in await noticesFuture)
+        if (n.createdBy == widget.currentUserId) n,
+    ];
     // 寄合の機能がオフの一対は、最も古い寄合に送る（通話履歴の送信と同じ扱い）。
     if (!dm.roomsEnabled && rooms.isNotEmpty) {
       rooms = [
@@ -273,6 +292,11 @@ class _ForwardTargetDialogState extends ConsumerState<_ForwardTargetDialog> {
           dm.itemOrder.isNotEmpty ? dm.itemOrder : dm.roomOrder,
           (r) => r.id,
         ),
+        notices: orderedByIds(
+          notices,
+          dm.itemOrder,
+          (n) => 'notice:${n.noticeId}',
+        ),
         boards: orderedByIds(boards, dm.itemOrder, (b) => 'board:${b.boardId}'),
         cards: cards,
       );
@@ -287,7 +311,8 @@ class _ForwardTargetDialogState extends ConsumerState<_ForwardTargetDialog> {
             ref
                 .read(noticeRepositoryProvider)
                 .watchNotices(
-                  groupId: group.groupId,
+                  isDm: false,
+                  parentId: group.groupId,
                   userId: widget.currentUserId,
                 )
                 .first,

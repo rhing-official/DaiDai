@@ -200,11 +200,11 @@ class FirestoreNoteRepository implements NoteRepository {
     required String roomId,
   }) {
     // お触れのノート（2026-12-02）。`roomId`が[kNoticeNoteRoomPrefix]で始まる時は、寄合ではなく
-    // お触れ（`groups/{id}/notices/{noticeId}/notes`）に置く。寄合のidはFirestoreの自動idで
+    // お触れ（`groups/{id}/notices/{noticeId}/notes`、一対は`directMessages/{id}/...`）に置く。寄合のidはFirestoreの自動idで
     // コロンを含まないので、混ざらない。
-    if (!isDm && isNoticeNoteRoomId(roomId)) {
+    if (isNoticeNoteRoomId(roomId)) {
       return _firestore
-          .collection('groups')
+          .collection(isDm ? 'directMessages' : 'groups')
           .doc(conversationId)
           .collection('notices')
           .doc(roomId.substring(kNoticeNoteRoomPrefix.length))

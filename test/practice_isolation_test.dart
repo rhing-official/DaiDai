@@ -28,6 +28,8 @@ import 'package:daidai/providers/send_key_mode_provider.dart';
 import 'package:daidai/providers/talks_list_layout_style_provider.dart';
 import 'package:daidai/repositories/album_repository.dart';
 import 'package:daidai/repositories/block_repository.dart';
+import 'package:daidai/repositories/board_repository.dart';
+import 'package:daidai/repositories/notice_repository.dart';
 import 'package:daidai/repositories/calendar_category_repository.dart';
 import 'package:daidai/repositories/calendar_event_repository.dart';
 import 'package:daidai/repositories/call_repository.dart';
@@ -140,6 +142,16 @@ class _GroupCall with _Recording implements GroupCallRepository {
   String get label => 'groupCall';
 }
 
+class _Board with _Recording implements BoardRepository {
+  @override
+  String get label => 'board';
+}
+
+class _Notice with _Recording implements NoticeRepository {
+  @override
+  String get label => 'notice';
+}
+
 /// 練習用の画面を、アプリ全体のリポジトリが「呼ばれたら記録する偽」の状態で開き、
 /// [script]を始める。
 Future<void> _pumpPractice(
@@ -194,6 +206,8 @@ Future<void> _pumpPractice(
         noteRepositoryProvider.overrideWithValue(_Note()),
         callRepositoryProvider.overrideWithValue(_Call()),
         groupCallRepositoryProvider.overrideWithValue(_GroupCall()),
+        boardRepositoryProvider.overrideWithValue(_Board()),
+        noticeRepositoryProvider.overrideWithValue(_Notice()),
       ],
       child: MaterialApp(
         home: TutorialStageScreen(

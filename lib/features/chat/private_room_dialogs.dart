@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/board_strings.dart';
 import '../../l10n/vocabulary.dart';
 import '../../models/app_ui_style.dart';
+import '../../models/direct_message.dart';
 import '../../models/group.dart';
 import '../../providers/app_ui_style_provider.dart';
 import '../../providers/repository_providers.dart';
@@ -48,14 +49,17 @@ Future<String?> promptAndCreateGroupRoom(
   return room.roomId;
 }
 
-/// 広場のお触れを作るダイアログ（名前・内お触れにするか・見られる人）を出し、決まったら作る
+/// お触れを作るダイアログ（名前・内お触れにするか・見られる人）を出し、決まったら作る
 /// （2026-12-02）。内お触れなら、選んだ人と作成者だけが見られる。作ったお触れのidを返す。
+/// 広場は[group]、一対は[dm]を渡す。一対は名前だけで、内お触れは無い（2026-12-07）。
 Future<String?> promptAndCreateNotice(
   BuildContext context,
   WidgetRef ref, {
-  required Group group,
+  Group? group,
+  DirectMessage? dm,
   required String creatorId,
 }) async {
+  assert((group == null) != (dm == null));
   final s = ref.read(boardStringsProvider);
   final vocab = ref.read(vocabularyProvider);
   final isGlass = ref.read(appUiStyleProvider) == AppUiStyle.glass;
@@ -77,12 +81,13 @@ Future<String?> promptAndCreateNotice(
     return await ref
         .read(noticeRepositoryProvider)
         .createNotice(
-          groupId: group.groupId,
+          isDm: dm != null,
+          parentId: dm?.dmId ?? group!.groupId,
           name: result.name,
           isPrivate: result.isPrivate,
           memberIds: result.isPrivate
               ? {...result.memberIds, creatorId}.toList()
-              : group.memberIds,
+              : dm?.participants ?? group!.memberIds,
           createdBy: creatorId,
         );
   } catch (_) {
@@ -157,7 +162,7 @@ class _NewRoomForm extends StatefulWidget {
   const _NewRoomForm({
     required this.s,
     required this.vocab,
-    required this.group,
+    this.group,
     required this.creatorId,
     this.forNotice = false,
   });
@@ -166,7 +171,9 @@ class _NewRoomForm extends StatefulWidget {
   final bool forNotice;
   final BoardStrings s;
   final Vocabulary vocab;
-  final Group group;
+
+  /// nullなら一対で、非公開の切り替えを出さない。
+  final Group? group;
   final String creatorId;
 
   @override
@@ -221,20 +228,23 @@ class _NewRoomFormState extends State<_NewRoomForm> {
               },
               onSubmitted: (_) => _submit(),
             ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              secondary: const Icon(Icons.lock_outline),
-              title: Text(
-                widget.forNotice ? s.privateNoticeSwitch : s.privateRoomSwitch,
+            if (widget.group != null)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                secondary: const Icon(Icons.lock_outline),
+                title: Text(
+                  widget.forNotice
+                      ? s.privateNoticeSwitch
+                      : s.privateRoomSwitch,
+                ),
+                subtitle: Text(s.privateHint),
+                value: _private,
+                onChanged: (v) => setState(() => _private = v),
               ),
-              subtitle: Text(s.privateHint),
-              value: _private,
-              onChanged: (v) => setState(() => _private = v),
-            ),
             if (_private)
               ViewerPicker(
-                groupId: widget.group.groupId,
-                memberIds: widget.group.memberIds,
+                groupId: widget.group!.groupId,
+                memberIds: widget.group!.memberIds,
                 selected: _selected,
                 lockedId: widget.creatorId,
                 onChanged: () => setState(() {}),

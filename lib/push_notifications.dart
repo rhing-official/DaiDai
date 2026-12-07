@@ -641,17 +641,21 @@ Future<void> _showConversationNotification({
           groupConversation: !isDm,
           messages: messages,
         ),
-        actions: const [
-          AndroidNotificationAction(
-            _replyActionId,
-            '返信',
-            inputs: [AndroidNotificationActionInput(label: '返信')],
-            // 返信したあと、通知を閉じずに自分の発言を足して残す。
-            cancelNotification: false,
-            showsUserInterface: false,
-            semanticAction: SemanticAction.reply,
-          ),
-        ],
+        // 一対のお触れは寄合ではなく、通知から返信すると存在しない寄合へ書こうとするので、
+        // 「返信」を出さない（2026-12-07）。
+        actions: isDm && payload.contains('"roomId":"notice:')
+            ? null
+            : const [
+                AndroidNotificationAction(
+                  _replyActionId,
+                  '返信',
+                  inputs: [AndroidNotificationActionInput(label: '返信')],
+                  // 返信したあと、通知を閉じずに自分の発言を足して残す。
+                  cancelNotification: false,
+                  showsUserInterface: false,
+                  semanticAction: SemanticAction.reply,
+                ),
+              ],
       ),
     ),
     // タップ時に該当の語らいまで開くためのディープリンク情報

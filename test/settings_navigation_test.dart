@@ -342,7 +342,8 @@ void main() {
 
     // サイドバーからクリックしなくても、既定でアカウントが選ばれている。
     expect(find.text('Rhing Seed'), findsOneWidget);
-    expect(find.text('@taro'), findsOneWidget);
+    // アカウントの切り替えの欄にも同じ値が出る。
+    expect(find.text('@taro'), findsWidgets);
   });
 
   testWidgets('アカウントページには各セクションがドリルダウンなしで一度に表示される', (tester) async {
@@ -360,6 +361,14 @@ void main() {
     expect(find.text('2段階認証'), findsOneWidget);
     expect(find.text('パスキー'), findsOneWidget);
     expect(find.text('QRコードでログイン'), findsOneWidget);
+    // 下の方の行は、スクロールするまで作られない。
+    await tester.scrollUntilVisible(
+      find.text('アカウントを削除'),
+      200,
+      scrollable: find
+          .ancestor(of: find.text('2段階認証'), matching: find.byType(Scrollable))
+          .first,
+    );
     expect(find.text('ログアウト', skipOffstage: false), findsOneWidget);
     // 行を足してページが長くなり、下の方は表示領域の外になりうるため
     // 画面外の要素も探す。
@@ -432,7 +441,7 @@ void main() {
     await tester.pumpAndSettle();
     // 画面遷移をUIの直下へ移した（2026-11-06）為、狭い画面の最初の表示に
     // アクセントカラーは入らない。アプリケーションページの目印には「UI」を使う。
-    expect(find.text('UI'), findsOneWidget);
+    expect(find.text('デザイン'), findsOneWidget);
 
     // 左スワイプで次のカテゴリ（語らい）へ。
     await tester.fling(

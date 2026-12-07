@@ -358,6 +358,17 @@ class _DmChatPaneState extends ConsumerState<DmChatPane> {
   /// 代わりに談論を出す（タブバーは出したまま）。寄合のタブを選ぶと外す。
   String? _boardId;
 
+  /// 寄合タブバーに並べたお触れのうち、開いているもの（広場側の`_noticeId`と同じ）。
+  String? _noticeId;
+
+  late final Stream<List<Notice>> _noticesStream = ref
+      .read(noticeRepositoryProvider)
+      .watchNotices(
+        isDm: true,
+        parentId: widget.dm.dmId,
+        userId: widget.currentUser.userId,
+      );
+
   late final Stream<List<Board>> _boardsStream = ref
       .read(boardRepositoryProvider)
       .watchBoards(
@@ -673,10 +684,15 @@ class _DmChatPaneState extends ConsumerState<DmChatPane> {
       roomId,
       (unreadByRoom[roomId] ?? 0) + (otherRoomsUnread == 0 ? totalUnread : 0),
     );
-    final RoomTabBar Function(List<Board> boards, String? activeBoardId)?
+    final RoomTabBar Function(
+      List<Board> boards,
+      String? activeBoardId,
+      List<Notice> notices,
+      String? activeNoticeId,
+    )?
     roomTabBarBuilder = (!showRoomTabBar || rooms == null)
         ? null
-        : (boards, activeBoardId) => RoomTabBar(
+        : (boards, activeBoardId, notices, activeNoticeId) => RoomTabBar(
             boards: [
               for (final b in orderedByIds(
                 boards,
@@ -687,7 +703,30 @@ class _DmChatPaneState extends ConsumerState<DmChatPane> {
             ],
             selectedBoardId: activeBoardId,
             itemOrder: dm.itemOrder,
-            onSelectBoard: (b) => setState(() => _boardId = b.boardId),
+            onSelectBoard: (b) => setState(() {
+              _noticeId = null;
+              _boardId = b.boardId;
+            }),
+            notices: [
+              for (final n in orderedByIds(
+                notices,
+                dm.noticeOrder,
+                (n) => n.noticeId,
+              ))
+                (
+                  noticeId: n.noticeId,
+                  name: n.name,
+                  isPrivate: n.isPrivate,
+                  unreadCount: n.noticeId == activeNoticeId
+                      ? 0
+                      : (unreadByRoom['notice:${n.noticeId}'] ?? 0),
+                ),
+            ],
+            selectedNoticeId: activeNoticeId,
+            onSelectNotice: (n) => setState(() {
+              _boardId = null;
+              _noticeId = n.noticeId;
+            }),
             rooms: [
               for (final r in rooms)
                 (
@@ -707,13 +746,31 @@ class _DmChatPaneState extends ConsumerState<DmChatPane> {
             onSelectRoom: (room) {
               leaveBoardWithCollapse(ref, _boardId, () {
                 if (!mounted) return;
-                if (_boardId != null) setState(() => _boardId = null);
+                if (_boardId != null || _noticeId != null) {
+                  setState(() {
+                    _boardId = null;
+                    _noticeId = null;
+                  });
+                }
                 _switchRoom(room.roomId, room.name);
               });
             },
             conversationId: dm.dmId,
             onCreateRoom: (name) =>
                 dmRepository.createRoom(dmId: dm.dmId, name: name),
+            onPromptCreateNotice: () async {
+              final id = await promptAndCreateNotice(
+                context,
+                ref,
+                dm: dm,
+                creatorId: currentUser.userId,
+              );
+              if (id == null || !mounted) return;
+              setState(() {
+                _boardId = null;
+                _noticeId = id;
+              });
+            },
             onCreateBoard: () => createBoardAndOpen(
               context,
               ref,
@@ -722,7 +779,10 @@ class _DmChatPaneState extends ConsumerState<DmChatPane> {
               currentUser: currentUser,
               canManage: true,
               allMemberIds: dm.participants,
-              onCreated: (id) => setState(() => _boardId = id),
+              onCreated: (id) => setState(() {
+                _noticeId = null;
+                _boardId = id;
+              }),
             ),
           );
     final chatScreenCore = ChatScreen(
@@ -1088,42 +1148,78 @@ class _DmChatPaneState extends ConsumerState<DmChatPane> {
       child: chatScreenCore,
     );
     if (roomTabBarBuilder == null) return chatScreen;
-    // 談論（寄合タブバーに並べたもの）を開いている間は、メッセージ画面の代わりに談論を出す
-    // （2026-12-02）。タブバーは出したまま。
-    return StreamBuilder<List<Board>>(
-      stream: _boardsStream,
-      builder: (context, boardSnapshot) {
-        final boards = boardSnapshot.data ?? const <Board>[];
-        final activeBoardId =
-            (_boardId != null && boards.any((b) => b.boardId == _boardId))
-            ? _boardId
+    // 談論・お触れ（寄合タブバーに並べたもの）を開いている間は、メッセージ画面の代わりに
+    // それを出す（2026-12-02、お触れは2026-12-07）。タブバーは出したまま。
+    return StreamBuilder<List<Notice>>(
+      stream: _noticesStream,
+      builder: (context, noticeSnapshot) {
+        final notices = noticeSnapshot.data ?? const <Notice>[];
+        // 通知のタップで開くお触れ。見つけたら選んで、印を消す。
+        final pendingNoticeId = ref.watch(pendingNoticeIdProvider);
+        if (pendingNoticeId != null &&
+            notices.any((n) => n.noticeId == pendingNoticeId)) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            ref.read(pendingNoticeIdProvider.notifier).set(null);
+            setState(() {
+              _boardId = null;
+              _noticeId = pendingNoticeId;
+            });
+          });
+        }
+        final activeNoticeId =
+            (_noticeId != null && notices.any((n) => n.noticeId == _noticeId))
+            ? _noticeId
             : null;
-        return Column(
-          children: [
-            roomTabBarBuilder(boards, activeBoardId),
-            CallPresenceBar(
-              conversationId: dm.dmId,
-              roomIds: {for (final r in rooms ?? const []) r.roomId},
-            ),
-            Expanded(
-              child: activeBoardId != null
-                  ? BoardPaneHost(
-                      key: ValueKey('tabbar-board-$activeBoardId'),
-                      boardId: activeBoardId,
-                      isDm: true,
-                      parentId: dm.dmId,
-                      currentUser: currentUser,
-                      canManage: true,
-                      allMemberIds: dm.participants,
-                      onGone: () => setState(() => _boardId = null),
-                    )
-                  : MediaQuery.removePadding(
-                      context: context,
-                      removeTop: true,
-                      child: chatScreen,
-                    ),
-            ),
-          ],
+        return StreamBuilder<List<Board>>(
+          stream: _boardsStream,
+          builder: (context, boardSnapshot) {
+            final boards = boardSnapshot.data ?? const <Board>[];
+            final activeBoardId =
+                (_boardId != null && boards.any((b) => b.boardId == _boardId))
+                ? _boardId
+                : null;
+            return Column(
+              children: [
+                roomTabBarBuilder(
+                  boards,
+                  activeBoardId,
+                  notices,
+                  activeNoticeId,
+                ),
+                CallPresenceBar(
+                  conversationId: dm.dmId,
+                  roomIds: {for (final r in rooms ?? const []) r.roomId},
+                ),
+                Expanded(
+                  child: activeNoticeId != null
+                      ? NoticePaneHost(
+                          key: ValueKey('tabbar-notice-$activeNoticeId'),
+                          noticeId: activeNoticeId,
+                          dmId: dm.dmId,
+                          currentUser: currentUser,
+                          onGone: () => setState(() => _noticeId = null),
+                        )
+                      : activeBoardId != null
+                      ? BoardPaneHost(
+                          key: ValueKey('tabbar-board-$activeBoardId'),
+                          boardId: activeBoardId,
+                          isDm: true,
+                          parentId: dm.dmId,
+                          currentUser: currentUser,
+                          canManage: true,
+                          allMemberIds: dm.participants,
+                          onGone: () => setState(() => _boardId = null),
+                        )
+                      : MediaQuery.removePadding(
+                          context: context,
+                          removeTop: true,
+                          child: chatScreen,
+                        ),
+                ),
+              ],
+            );
+          },
         );
       },
     );
@@ -1757,8 +1853,11 @@ class NoteButton extends ConsumerStatefulWidget {
     required this.currentUser,
     required this.onNoteSelected,
     this.menuAnchorKey,
+    this.canEdit = true,
   });
 
+  /// falseなら、一覧を見るだけで、ノートを作れない。
+  final bool canEdit;
   final bool isDm;
   final String conversationId;
   final String roomId;
@@ -1808,6 +1907,7 @@ class _NoteButtonState extends ConsumerState<NoteButton> {
       context,
       position: position,
       anchorKey: _buttonKey,
+      canCreate: widget.canEdit,
       isDm: widget.isDm,
       conversationId: widget.conversationId,
       roomId: widget.roomId,
@@ -2260,7 +2360,8 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
   late final Stream<List<Notice>> _noticesStream = ref
       .read(noticeRepositoryProvider)
       .watchNotices(
-        groupId: widget.group.groupId,
+        isDm: false,
+        parentId: widget.group.groupId,
         userId: widget.currentUser.userId,
       );
 

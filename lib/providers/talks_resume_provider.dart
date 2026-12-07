@@ -46,7 +46,8 @@ class OpenChatNotifier extends Notifier<OpenChat?> {
 
   /// 今の記録を書いたのが[owner]の時だけ消す（別のStateが新しく記録していたら残す）。
   void close(Object owner) {
-    if (!identical(_owner, owner)) return;
+    // 画面の破棄の後に呼ばれるため、プロバイダーごと破棄済みのことがある。
+    if (!ref.mounted || !identical(_owner, owner)) return;
     _owner = null;
     state = null;
   }

@@ -996,6 +996,13 @@ String? _tutorialIdOf(_ProfileCategory category) => switch (category.section) {
   _ProfileSection.enmusubi => TutorialTargetIds.profileEnmusubi,
 };
 
+/// ガイドの目印を項目の外側に付ける。内側に付けると、選択の動きで重ねる2枚の
+/// 描き分けにより、目印が二重になるか、選択中の項目から消える。
+Widget _tutorialTargeted(_ProfileCategory category, Widget tile) {
+  final id = _tutorialIdOf(category);
+  return id == null ? tile : TutorialTarget(id: id, child: tile);
+}
+
 class _ProfileCategoryList extends ConsumerWidget {
   const _ProfileCategoryList({
     required this.categories,
@@ -1067,18 +1074,18 @@ class _ProfileCategoryList extends ConsumerWidget {
                     for (var i = 0; i < categories.length; i++)
                       KeyedSubtree(
                         key: keyFor(i),
-                        child: LiquidTile(
-                          index: i,
-                          builder: (context, sel) => _ProfileCategoryTile(
-                            icon: categories[i].icon,
-                            title: categories[i].title,
-                            selected: sel,
-                            large: large,
-                            horizontal: tileHorizontal,
-                            tutorialTargetId: sel
-                                ? null
-                                : _tutorialIdOf(categories[i]),
-                            onTap: () => onSelect(categories[i]),
+                        child: _tutorialTargeted(
+                          categories[i],
+                          LiquidTile(
+                            index: i,
+                            builder: (context, sel) => _ProfileCategoryTile(
+                              icon: categories[i].icon,
+                              title: categories[i].title,
+                              selected: sel,
+                              large: large,
+                              horizontal: tileHorizontal,
+                              onTap: () => onSelect(categories[i]),
+                            ),
                           ),
                         ),
                       ),
@@ -1115,18 +1122,17 @@ class _ProfileCategoryList extends ConsumerWidget {
                 for (var i = 0; i < categories.length; i++)
                   KeyedSubtree(
                     key: keyFor(i),
-                    child: LiquidTile(
-                      index: i,
-                      builder: (context, sel) => _ProfileCategoryTile(
-                        icon: categories[i].icon,
-                        title: categories[i].title,
-                        selected: sel,
-                        horizontal: tileHorizontal,
-                        // 目印の鍵は、重ねた2枚のうち選ばれていない方だけに付ける（二重にしない）。
-                        tutorialTargetId: sel
-                            ? null
-                            : _tutorialIdOf(categories[i]),
-                        onTap: () => onSelect(categories[i]),
+                    child: _tutorialTargeted(
+                      categories[i],
+                      LiquidTile(
+                        index: i,
+                        builder: (context, sel) => _ProfileCategoryTile(
+                          icon: categories[i].icon,
+                          title: categories[i].title,
+                          selected: sel,
+                          horizontal: tileHorizontal,
+                          onTap: () => onSelect(categories[i]),
+                        ),
                       ),
                     ),
                   ),
@@ -1147,16 +1153,12 @@ class _ProfileCategoryTile extends ConsumerWidget {
     this.selected = false,
     this.large = false,
     this.horizontal = NavChipAlignment.start,
-    this.tutorialTargetId,
   });
 
   final IconData icon;
   final String title;
   final bool selected;
   final VoidCallback onTap;
-
-  /// ガイドの目印のid（2026-10-17追加）。指定があれば行全体を目印として登録する。
-  final String? tutorialTargetId;
 
   /// 狭い画面でこの一覧が画面全体を占める時に行を大きくするか
   /// （2026-08-27追加、劇画UIのみ対象。[_ProfileCategoryList.large]参照）。
@@ -1168,12 +1170,6 @@ class _ProfileCategoryTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tile = _buildTile(context, ref);
-    final id = tutorialTargetId;
-    return id == null ? tile : TutorialTarget(id: id, child: tile);
-  }
-
-  Widget _buildTile(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
     final uiStyle = ref.watch(appUiStyleProvider);
     final isGekiga = uiStyle == AppUiStyle.gekiga;

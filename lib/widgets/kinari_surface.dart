@@ -113,27 +113,20 @@ Color? kinariTileForeground(BuildContext context, bool selected) =>
     ? Theme.of(context).colorScheme.onPrimary
     : null;
 
-/// 紙肌のバナーの外枠。へこんだ面で、左右に余白を取る。
+/// 紙肌のバナーの外枠。へこみの中にアクセントカラーの面を嵌める（選択中のタブと同じ作り、
+/// 2026-12-07）。左右に余白を取る。中身の文字は`onPrimary`にする。
 class KinariBannerFrame extends StatelessWidget {
-  const KinariBannerFrame({
-    required this.child,
-    this.accent = false,
-    super.key,
-  });
+  const KinariBannerFrame({required this.child, super.key});
 
   final Widget child;
-
-  /// 真なら、へこみの中にアクセントカラーの面を嵌める（選択中のタブと同じ作り、2026-12-07）。
-  /// 中身の文字が`onPrimary`の時に指定する。
-  final bool accent;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
     child: KinariInset(
       color: Theme.of(context).colorScheme.surface,
-      well: accent ? Theme.of(context).colorScheme.primary : null,
-      depth: accent ? 2.2 : 1,
+      well: Theme.of(context).colorScheme.primary,
+      depth: 2.2,
       radius: 12,
       child: Material(type: MaterialType.transparency, child: child),
     ),

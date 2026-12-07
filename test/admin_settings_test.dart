@@ -102,7 +102,7 @@ void main() {
     expect(find.text(strings.settingsAppearance), findsOneWidget);
 
     // 末尾まで読み込ませた上で、時刻の表示方法は有り、パスコードロックは無いこと。
-    await tester.drag(find.byType(ListView).first, const Offset(0, -5000));
+    await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -5000));
     await tester.pumpAndSettle();
     expect(find.text(strings.settingsTimeFormat), findsOneWidget);
     expect(find.text(strings.settingsPasscodeLockToggleLabel), findsNothing);

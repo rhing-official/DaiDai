@@ -18,16 +18,19 @@ class HomeSkeleton extends StatefulWidget {
 
 class _HomeSkeletonState extends State<HomeSkeleton>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1100),
-  )..repeat(reverse: true);
+  // 待ち時間の内に閉じる時も有るので、`initState`で作る。使う時に初めて作ると、
+  // `dispose`の中で作ることになり、例外が出る。
+  late final AnimationController _controller;
   Timer? _timer;
   late bool _visible = widget.delay == Duration.zero;
 
   @override
   void initState() {
     super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    )..repeat(reverse: true);
     if (!_visible) {
       _timer = Timer(widget.delay, () {
         if (mounted) setState(() => _visible = true);

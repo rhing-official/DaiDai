@@ -37,6 +37,14 @@ const _allowlist = <String, List<String>>{
     'AppLocale.japanese =>',
     '月\${birthday.day}日',
   ],
+  // 横丁のサイトへ差し込むJavaScript。サイト側の日本語の見出し・属性と突き合わせる。
+  'lib/features/yokocho/yokocho_webview_tab.dart': [
+    'h.textContent.trim()==="daidai横丁"',
+    'a.textContent="daidai横丁"',
+    'input[aria-label="検索"]',
+  ],
+  // 保存された状態の名前と突き合わせる、各言語の既定名の一覧。
+  'lib/utils/board_order.dart': ['kBoardInProgressNames'],
 };
 
 bool _isAllowed(String path, String line) {

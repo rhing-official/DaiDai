@@ -5,6 +5,21 @@ import '../app_theme.dart';
 import '../app_theme_extras.dart';
 import 'gekiga_colors.dart';
 
+/// 劇画スタイルのテーマである目印。`BuildContext`だけで見分ける部品が使う。
+class GekigaThemeMarker extends ThemeExtension<GekigaThemeMarker> {
+  const GekigaThemeMarker();
+
+  @override
+  GekigaThemeMarker copyWith() => this;
+
+  @override
+  GekigaThemeMarker lerp(ThemeExtension<GekigaThemeMarker>? other, double t) =>
+      this;
+}
+
+bool isGekigaTheme(BuildContext context) =>
+    Theme.of(context).extension<GekigaThemeMarker>() != null;
+
 /// 劇画UIスタイル用のThemeData。flatスタイル（[AppTheme]）のように
 /// アクセントカラーをColorScheme全体の種にはせず、背景色だけを
 /// 呼び出し元から受け取る（それ以外＝黒・白のモノクロ部分は完全固定、
@@ -200,6 +215,7 @@ class GekigaTheme {
       // 共有する為に必須だが、劇画の呼び出し元は自前のisGekiga分岐で
       // GekigaColors.onPanelを直接使うためこの値は実質参照されない。
       extensions: const [
+        GekigaThemeMarker(),
         AppThemeExtras(
           floatingShadow: AppThemeExtras.none,
           textTertiary: GekigaColors.onPanel,

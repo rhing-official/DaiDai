@@ -201,7 +201,8 @@ Future<void> sendForwardText({
     return container
         .read(noticeRepositoryProvider)
         .sendPost(
-          groupId: target.conversationId,
+          isDm: target.isDm,
+          parentId: target.conversationId,
           noticeId: noticeId,
           senderId: senderId,
           senderRhingSeed: senderRhingSeed,
@@ -258,7 +259,8 @@ Future<void> _sendForwardSticker({
     return container
         .read(noticeRepositoryProvider)
         .sendStickerPost(
-          groupId: target.conversationId,
+          isDm: target.isDm,
+          parentId: target.conversationId,
           noticeId: noticeId,
           senderId: senderId,
           senderRhingSeed: senderRhingSeed,
@@ -319,7 +321,8 @@ Future<void> _sendForwardMulti({
     return container
         .read(noticeRepositoryProvider)
         .sendMultiAttachmentPost(
-          groupId: target.conversationId,
+          isDm: target.isDm,
+          parentId: target.conversationId,
           noticeId: noticeId,
           senderId: senderId,
           senderRhingSeed: senderRhingSeed,
@@ -469,7 +472,8 @@ Future<void> forwardBytesVia({
     return container
         .read(noticeRepositoryProvider)
         .sendAttachmentPost(
-          groupId: target.conversationId,
+          isDm: target.isDm,
+          parentId: target.conversationId,
           noticeId: noticeId,
           senderId: senderId,
           senderRhingSeed: senderRhingSeed,

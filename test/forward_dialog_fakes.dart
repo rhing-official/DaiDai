@@ -41,9 +41,13 @@ class FakeNotices implements NoticeRepository {
 
   @override
   Stream<List<Notice>> watchNotices({
-    required String groupId,
+    required bool isDm,
+    required String parentId,
     required String userId,
-  }) => Stream.value(notices);
+  }) => Stream.value([
+    for (final n in notices)
+      if (n.parentId == parentId) n,
+  ]);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();

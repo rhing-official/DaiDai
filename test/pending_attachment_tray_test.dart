@@ -39,6 +39,7 @@ void main() {
           attachments: list,
           strings: Strings.ja,
           onRemove: onRemove ?? (_) {},
+          onRemoveMany: (_) {},
           enabled: enabled,
         ),
       ),

@@ -33,17 +33,11 @@ void main() {
     }
   });
 
-  test('漆黒だけカードに枠線が付く', () {
-    final black = AppTheme.dark(accent, variant: DarkVariant.black);
-    final std = AppTheme.dark(accent);
-    expect(
-      (black.cardTheme.shape as RoundedRectangleBorder).side.color,
-      DarkVariant.black.outline,
-    );
-    expect(
-      (std.cardTheme.shape as RoundedRectangleBorder).side,
-      BorderSide.none,
-    );
+  test('カードは、外観に依らずアクセントカラーの線で囲む', () {
+    for (final v in DarkVariant.values) {
+      final shape = AppTheme.dark(accent, variant: v).cardTheme.shape;
+      expect((shape as RoundedRectangleBorder).side.color, accent);
+    }
   });
 
   test('不明な名前は標準', () {

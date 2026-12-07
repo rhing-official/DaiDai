@@ -133,11 +133,15 @@ class BoardArgs {
 class NoticeArgs {
   const NoticeArgs({
     required this.currentUser,
-    required this.group,
+    this.group,
+    this.dmId,
     required this.noticeId,
   });
   final AppUser currentUser;
-  final Group group;
+
+  /// 広場は[group]、一対は[dmId]。
+  final Group? group;
+  final String? dmId;
   final String noticeId;
 }
 
@@ -512,6 +516,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             NoticeScreen(
               noticeId: args.noticeId,
               group: args.group,
+              dmId: args.dmId,
               currentUser: args.currentUser,
             ),
             consumeBack: backStack.closeTopLayer,

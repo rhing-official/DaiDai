@@ -100,6 +100,13 @@ class _NotificationChatOpenerState
         return;
       }
       ref.read(backStackControllerProvider).bypassGuardsBriefly();
+      // 一対のお触れの通知も、一対を開いた後、そのお触れを選ぶ（2026-12-07）。
+      final dmNoticeRoomId = widget.roomId;
+      if (dmNoticeRoomId != null && dmNoticeRoomId.startsWith('notice:')) {
+        ref
+            .read(pendingNoticeIdProvider.notifier)
+            .set(dmNoticeRoomId.substring('notice:'.length));
+      }
       await openDmInTalks(
         ref,
         resolved.dm,

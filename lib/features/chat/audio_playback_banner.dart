@@ -125,7 +125,7 @@ class AudioPlaybackBanner extends ConsumerWidget {
 
     if (isChalk) return ChalkBannerFrame(child: content);
     if (uiStyle == AppUiStyle.kinari) {
-      return KinariBannerFrame(accent: true, child: content);
+      return KinariBannerFrame(child: content);
     }
 
     if (isGlass) {

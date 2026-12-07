@@ -19,6 +19,23 @@ import '../utils/attachment_upload.dart';
 import '../utils/scheduled_send.dart';
 import '../utils/last_message_update.dart';
 
+/// 一対の一覧の並び（寄合・談論・お触れ）を、保存するフィールドへ分ける。
+Map<String, List<String>> dmItemOrderFields(List<String> itemIds) => {
+  'itemOrder': itemIds,
+  'roomOrder': [
+    for (final id in itemIds)
+      if (!id.startsWith('board:') && !id.startsWith('notice:')) id,
+  ],
+  'boardOrder': [
+    for (final id in itemIds)
+      if (id.startsWith('board:')) id.substring('board:'.length),
+  ],
+  'noticeOrder': [
+    for (final id in itemIds)
+      if (id.startsWith('notice:')) id.substring('notice:'.length),
+  ],
+};
+
 abstract class DirectMessageRepository {
   /// 2人のuserから一対を取得する。無ければ作成する
   /// （既定の寄合「メイン」も同時に1件作る）。
@@ -84,7 +101,8 @@ abstract class DirectMessageRepository {
   });
 
   /// 寄合と談論を、種別をまたいで1本に並べた順を保存する（項目idの並び、2026-12-02追加）。
-  /// 項目idは、寄合はそのid、談論は`board:`＋id。`roomOrder`・`boardOrder`も一緒に書く。
+  /// 項目idは、寄合はそのid、談論は`board:`＋id、お触れは`notice:`＋id。`roomOrder`・
+  /// `boardOrder`・`noticeOrder`も一緒に書く。
   Future<void> setItemOrder({
     required String dmId,
     required List<String> itemIds,
@@ -646,17 +664,7 @@ class FirestoreDirectMessageRepository implements DirectMessageRepository {
     required String dmId,
     required List<String> itemIds,
   }) async {
-    await _directMessages.doc(dmId).update({
-      'itemOrder': itemIds,
-      'roomOrder': [
-        for (final id in itemIds)
-          if (!id.startsWith('board:')) id,
-      ],
-      'boardOrder': [
-        for (final id in itemIds)
-          if (id.startsWith('board:')) id.substring('board:'.length),
-      ],
-    });
+    await _directMessages.doc(dmId).update(dmItemOrderFields(itemIds));
   }
 
   @override
@@ -1530,6 +1538,7 @@ class FirestoreDirectMessageRepository implements DirectMessageRepository {
     }
 
     await _deleteAllBoards(dmRef, userId: currentUserId);
+    await _deleteAllNotices(dmRef, userId: currentUserId);
 
     // 一対自体は、上記全ての削除を許可する根拠（severanceRequestedBy）を
     // 持っている為、最後に削除する。
@@ -1564,6 +1573,52 @@ class FirestoreDirectMessageRepository implements DirectMessageRepository {
         await card.reference.delete();
       }
       await board.reference.delete();
+    }
+  }
+
+  /// 一対のお触れ（投稿・添付の実体・ノートごと）を全て消す（2026-12-07）。[_deleteAllBoards]と
+  /// 同じ理由。相手が作ったお触れも消せるのは、絶縁の同意側と、相手のアカウント削除後だけ
+  /// （firestore.rules）。
+  Future<void> _deleteAllNotices(
+    DocumentReference<Map<String, dynamic>> dmRef, {
+    required String userId,
+  }) async {
+    final notices = await dmRef
+        .collection('notices')
+        .where('memberIds', arrayContains: userId)
+        .get();
+    for (final notice in notices.docs) {
+      while (true) {
+        final posts = await notice.reference
+            .collection('posts')
+            .limit(400)
+            .get();
+        if (posts.docs.isEmpty) break;
+        // 添付の実体。投稿の削除を受けて消すサーバーの処理は無いので、ここで消す。
+        for (final post in posts.docs) {
+          for (final url in attachmentUrlsOfMessageData(post.data())) {
+            try {
+              await _storage.refFromURL(url).delete();
+            } catch (_) {}
+          }
+        }
+        final batch = _firestore.batch();
+        for (final doc in posts.docs) {
+          batch.delete(doc.reference);
+        }
+        await batch.commit();
+      }
+      final notes = await notice.reference.collection('notes').get();
+      for (final note in notes.docs) {
+        for (final sub in const ['ops', 'strokes', 'objects']) {
+          final docs = await note.reference.collection(sub).get();
+          for (final doc in docs.docs) {
+            await doc.reference.delete();
+          }
+        }
+        await note.reference.delete();
+      }
+      await notice.reference.delete();
     }
   }
 
@@ -1649,6 +1704,7 @@ class FirestoreDirectMessageRepository implements DirectMessageRepository {
     }
 
     await _deleteAllBoards(dmRef, userId: userId);
+    await _deleteAllNotices(dmRef, userId: userId);
     await dmRef.delete();
   }
 

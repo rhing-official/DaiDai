@@ -48,23 +48,20 @@ class CallBannerCard extends ConsumerWidget {
     final uiStyle = ref.watch(appUiStyleProvider);
     final isGekiga = uiStyle == AppUiStyle.gekiga;
     final isGlass = uiStyle == AppUiStyle.glass;
-    // 版画・チョーク・紙肌・フラットは、アクセントカラーで塗らず、面の色に文字色で描き、
-    // 各スタイルの線・箱で囲む（2026-11-27）。ガラスは従来どおりアクセントカラーの塗り。
+    // 全てのスタイルでアクセントカラーを付ける（2026-12-07）。チョークは塗らず線だけ、
+    // 劇画はアクセントカラーを持たないのでパネルの色。
     final chalk = isChalkTheme(context);
     final kinari = isKinariTheme(context);
     final block = isBlockTheme(context) && !chalk;
     final flat = uiStyle == AppUiStyle.flat && !chalk && !kinari && !block;
-    final plain = chalk || kinari || block || flat;
     final background = isGekiga
         ? GekigaColors.panel
-        : plain
-        ? (block && Theme.of(context).brightness == Brightness.light
-              ? Colors.white
-              : colorScheme.surface)
+        : chalk
+        ? colorScheme.surface
         : colorScheme.primary;
     final foreground = isGekiga
         ? GekigaColors.onPanel
-        : plain
+        : chalk
         ? colorScheme.onSurface
         : colorScheme.onPrimary;
     final radius = isGekiga ? BorderRadius.zero : BorderRadius.circular(12);

@@ -17,7 +17,7 @@ class _Chalk extends AppUiStyleNotifier {
 void main() {
   final theme = ChalkTheme.build(const Color(0xFFF08300), null);
 
-  testWidgets('ChalkBannerFrame: 塗らず、チョークの線（onSurface）で囲む', (tester) async {
+  testWidgets('ChalkBannerFrame: 塗らず、アクセントカラーのチョークの線で囲む', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: theme,
@@ -32,7 +32,7 @@ void main() {
     );
     final d = box.decoration as ChalkBoxDecoration;
     expect(d.color, isNull);
-    expect(d.lineColor, theme.colorScheme.onSurface);
+    expect(d.lineColor, theme.colorScheme.primary);
   });
 
   testWidgets('提案バナー: チョークは、版画の太い黒枠でなく、チョークの枠', (tester) async {

@@ -667,6 +667,111 @@ service cloud.firestore {
         }
       }
 
+      // notices/{noticeId}: 一対のお触れ（2026-12-07追加）。`memberIds`は参加者2人。投稿・
+      // 名前の変更・ピン留め・削除・ノートの編集は、作った本人だけ。相手は読む・既読・
+      // リアクションだけ。絶縁の同意側と、相手のアカウント削除後の残った人は、履歴を消す
+      // ために削除できる（`canPurgeDm`）。
+      match /notices/{noticeId} {
+        function isDmNoticeMember() {
+          return request.auth != null
+            && request.auth.uid in get(/databases/$(database)/documents/directMessages/$(dmId)/notices/$(noticeId)).data.memberIds;
+        }
+        function isDmNoticeOwner() {
+          return isDmNoticeMember()
+            && get(/databases/$(database)/documents/directMessages/$(dmId)/notices/$(noticeId)).data.createdBy == request.auth.uid;
+        }
+        function canPurgeDm() {
+          let dm = get(/databases/$(database)/documents/directMessages/$(dmId)).data;
+          return request.auth != null
+            && request.auth.uid in dm.participants
+            && (
+              (dm.get('severanceRequestedBy', null) != null
+                && dm.get('severanceRequestedBy', null) != request.auth.uid)
+              || (dm.get('accountDeletedUserId', null) != null
+                && dm.get('accountDeletedUserId', null) != request.auth.uid)
+            );
+        }
+
+        allow read: if request.auth != null
+          && request.auth.uid in resource.data.memberIds;
+        allow create: if request.auth != null
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.parentId == dmId
+          && request.resource.data.isPrivate == false
+          && request.auth.uid in get(/databases/$(database)/documents/directMessages/$(dmId)).data.participants
+          && request.resource.data.memberIds.size() == 2
+          && request.resource.data.memberIds.toSet()
+              == get(/databases/$(database)/documents/directMessages/$(dmId)).data.participants.toSet();
+        allow update: if request.auth != null
+          && resource.data.createdBy == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['name', 'pinnedMessageIds']);
+        allow delete: if request.auth != null
+          && (resource.data.createdBy == request.auth.uid || canPurgeDm());
+
+        match /posts/{postId} {
+          allow read: if isDmNoticeMember();
+          allow create: if isDmNoticeOwner()
+            && request.resource.data.senderId == request.auth.uid;
+          allow update: if isDmNoticeMember()
+            && (
+              (resource.data.senderId == request.auth.uid
+                && request.resource.data.senderId == resource.data.senderId)
+              || request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly(['readBy', 'reactions', 'customReactions'])
+            );
+          allow delete: if isDmNoticeOwner() || canPurgeDm();
+        }
+
+        match /notes/{noteId} {
+          allow read: if isDmNoticeMember();
+          allow create: if isDmNoticeOwner()
+            && request.resource.data.createdBy == request.auth.uid;
+          allow update: if isDmNoticeOwner()
+            && request.resource.data.lastEditedBy == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['title', 'content', 'lastEditedBy', 'updatedAt']);
+          allow delete: if isDmNoticeOwner() || canPurgeDm();
+
+          match /ops/{opId} {
+            allow read: if isDmNoticeMember();
+            allow create: if isDmNoticeOwner()
+              && request.resource.data.authorId == request.auth.uid
+              && request.resource.data.createdAt == request.time
+              && request.resource.data.keys().hasOnly(['transactions', 'sessionId', 'authorId', 'createdAt']);
+            allow update: if false;
+            allow delete: if isDmNoticeOwner() || canPurgeDm();
+          }
+
+          match /strokes/{strokeId} {
+            allow read: if isDmNoticeMember();
+            allow create: if isDmNoticeOwner()
+              && request.resource.data.authorId == request.auth.uid
+              && request.resource.data.keys().hasOnly(['points', 'color', 'width', 'authorId', 'createdAt']);
+            allow update: if false;
+            allow delete: if isDmNoticeOwner() || canPurgeDm();
+          }
+
+          match /objects/{objectId} {
+            allow read: if isDmNoticeMember();
+            allow create: if isDmNoticeOwner()
+              && request.resource.data.authorId == request.auth.uid
+              && request.resource.data.kind in ['sticky', 'text']
+              && request.resource.data.text is string
+              && request.resource.data.text.size() <= 2000
+              && request.resource.data.keys().hasOnly(['kind', 'x', 'y', 'w', 'h', 'text', 'color', 'fontSize', 'authorId', 'createdAt', 'updatedAt']);
+            allow update: if isDmNoticeOwner()
+              && request.resource.data.authorId == resource.data.authorId
+              && request.resource.data.createdAt == resource.data.createdAt
+              && request.resource.data.kind == resource.data.kind
+              && request.resource.data.text is string
+              && request.resource.data.text.size() <= 2000
+              && request.resource.data.keys().hasOnly(['kind', 'x', 'y', 'w', 'h', 'text', 'color', 'fontSize', 'authorId', 'createdAt', 'updatedAt']);
+            allow delete: if isDmNoticeOwner() || canPurgeDm();
+          }
+        }
+      }
+
       match /rooms/{roomId} {
         allow read: if request.auth != null
           && request.auth.uid in resource.data.participants;

@@ -35,6 +35,7 @@ Future<Note?> showNotePopup(
   required String conversationId,
   required String roomId,
   required AppUser currentUser,
+  bool canCreate = true,
 }) {
   return showAnchoredMenu<Note>(
     context: context,
@@ -56,6 +57,7 @@ Future<Note?> showNotePopup(
             conversationId: conversationId,
             roomId: roomId,
             currentUser: currentUser,
+            canCreate: canCreate,
           ),
         ),
       ),
@@ -69,8 +71,10 @@ class _NotePopupContent extends ConsumerStatefulWidget {
     required this.conversationId,
     required this.roomId,
     required this.currentUser,
+    required this.canCreate,
   });
 
+  final bool canCreate;
   final bool isDm;
   final String conversationId;
   final String roomId;
@@ -108,7 +112,8 @@ class _NotePopupContentState extends ConsumerState<_NotePopupContent> {
           await ref
               .read(noticeRepositoryProvider)
               .sendNoteCreatedPost(
-                groupId: widget.conversationId,
+                isDm: widget.isDm,
+                parentId: widget.conversationId,
                 noticeId: widget.roomId.substring(kNoticeNoteRoomPrefix.length),
                 senderId: widget.currentUser.userId,
                 senderRhingSeed: widget.currentUser.rhingSeed,
@@ -231,7 +236,7 @@ class _NotePopupContentState extends ConsumerState<_NotePopupContent> {
                 style: TextStyle(color: onInverse, fontWeight: FontWeight.bold),
               ),
             ),
-            _creating
+            _creating || !widget.canCreate
                 ? const SizedBox(width: 20, height: 20)
                 // 作成時にマークダウンかドローかを選び、以後その種別で固定
                 // （2026-10-04変更、以前は選択なしでマークダウンを即作成）。

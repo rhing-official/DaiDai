@@ -17,6 +17,8 @@ import '../../../models/note.dart';
 import '../../../models/report.dart';
 import '../../../repositories/album_repository.dart';
 import '../../../repositories/block_repository.dart';
+import '../../../repositories/board_repository.dart';
+import '../../../repositories/notice_repository.dart';
 import '../../../repositories/report_repository.dart';
 import '../../../repositories/contact_alias_repository.dart';
 import '../../../repositories/calendar_category_repository.dart';
@@ -445,6 +447,13 @@ class PracticeScheduleCoordinationRepository
     implements ScheduleCoordinationRepository {}
 
 class PracticePollRepository with EmptyRepository implements PollRepository {}
+
+/// 語らい一覧の隣の寄合一覧が読む、談論とお触れ。練習では空。
+class PracticeBoardRepository with EmptyRepository implements BoardRepository {}
+
+class PracticeNoticeRepository
+    with EmptyRepository
+    implements NoticeRepository {}
 
 /// 練習用のノート。一覧にも本体にもこの1件だけが入る。中身は空で、ガイドの中で
 /// 実際に書いて覚える。保存・同期は何もしない。

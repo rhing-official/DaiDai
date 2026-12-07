@@ -184,9 +184,13 @@ class NotePaneView extends ConsumerStatefulWidget {
     required this.currentUser,
     required this.onClose,
     this.popupWidth,
+    this.canEdit = true,
     super.key,
   });
 
+  /// falseなら読むだけ（一対のお触れのノートを、作っていない側が開く時、2026-12-07）。
+  /// 閲覧モードに固定し、保存もしない。
+  final bool canEdit;
   final bool isDm;
   final String conversationId;
   final String roomId;
@@ -257,6 +261,7 @@ class _NotePaneViewState extends ConsumerState<NotePaneView>
   static const _readOnlyPrefsKey = 'noteReadOnly';
 
   Future<void> _restoreReadOnly() async {
+    if (!widget.canEdit) return;
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getBool(_readOnlyPrefsKey) ?? false;
     if (!mounted || saved == _readOnly) return;
@@ -321,6 +326,7 @@ class _NotePaneViewState extends ConsumerState<NotePaneView>
     super.initState();
     _noteRepository;
     WidgetsBinding.instance.addObserver(this);
+    if (!widget.canEdit) _readOnly = true;
     // 重ねて開いた直後に、ページがEscを受け取れるようフォーカスを取る
     // （`autofocus`は他にフォーカスがあると効かない）。
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -491,7 +497,7 @@ class _NotePaneViewState extends ConsumerState<NotePaneView>
 
   void _handleLocalTransaction(EditorTransactionValue event) {
     final (time, transaction, _) = event;
-    if (time != TransactionTime.after) return;
+    if (time != TransactionTime.after || !widget.canEdit) return;
     _notifyTutorialOfDocument();
     _pendingOutgoingTransactions.add(encodeTransaction(transaction));
     _sendDebounce?.cancel();
@@ -592,6 +598,7 @@ class _NotePaneViewState extends ConsumerState<NotePaneView>
   /// マージ済み内容を書き込む）。
   Future<void> _checkpointAndPrune({bool closing = false}) async {
     _checkpointDebounce?.cancel();
+    if (!widget.canEdit) return;
     final editorState = _editorState;
     final title = _titleFor(closing: closing);
     if (_isDraw) {
@@ -1913,7 +1920,7 @@ class _NotePaneViewState extends ConsumerState<NotePaneView>
       child: LayoutBuilder(
         builder: (context, constraints) {
           final actions = <Widget>[
-            if (!_isDraw) modeAction,
+            if (!_isDraw && widget.canEdit) modeAction,
             forwardAction,
             shareAction,
             downloadAction,
@@ -1946,7 +1953,7 @@ class _NotePaneViewState extends ConsumerState<NotePaneView>
                       }
                     },
                     items: [
-                      if (!_isDraw)
+                      if (!_isDraw && widget.canEdit)
                         PressDragMenuItem(
                           value: 'mode',
                           icon: _readOnly
@@ -2006,14 +2013,18 @@ class _NotePaneViewState extends ConsumerState<NotePaneView>
               // ペンで下へなぞって誤って閉じるのを防ぐ）。
               enabled: !_isDraw,
               child: _isDraw
-                  ? JamCanvasView(
-                      isDm: widget.isDm,
-                      conversationId: widget.conversationId,
-                      roomId: widget.roomId,
-                      noteId: widget.noteId,
-                      currentUser: widget.currentUser,
-                      foreground: noteColors.text,
-                      background: noteColors.background,
+                  ? IgnorePointer(
+                      // 読むだけの時は、操作を受けない。
+                      ignoring: !widget.canEdit,
+                      child: JamCanvasView(
+                        isDm: widget.isDm,
+                        conversationId: widget.conversationId,
+                        roomId: widget.roomId,
+                        noteId: widget.noteId,
+                        currentUser: widget.currentUser,
+                        foreground: noteColors.text,
+                        background: noteColors.background,
+                      ),
                     )
                   : TutorialTarget(
                       id: TutorialTargetIds.noteEditor,

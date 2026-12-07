@@ -86,6 +86,8 @@ Future<ProviderContainer> _pumpSetup(
       initialNotificationSoundProvider.overrideWithValue(null),
       initialNotificationCustomSoundProvider.overrideWithValue(null),
       residenceRepositoryProvider.overrideWithValue(_FakeResidenceRepository()),
+      // 背景色の判定がログイン状態を読むので、Firebaseに触れない偽物にする。
+      authStateProvider.overrideWithValue(const AsyncData(null)),
     ],
   );
   addTearDown(container.dispose);

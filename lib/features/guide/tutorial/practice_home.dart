@@ -101,6 +101,8 @@ class _PracticeHomeState extends ConsumerState<PracticeHome> {
           PracticeScheduleCoordinationRepository(),
         ),
         pollRepositoryProvider.overrideWithValue(PracticePollRepository()),
+        boardRepositoryProvider.overrideWithValue(PracticeBoardRepository()),
+        noticeRepositoryProvider.overrideWithValue(PracticeNoticeRepository()),
         noteRepositoryProvider.overrideWithValue(_noteRepository),
         callRepositoryProvider.overrideWithValue(PracticeCallRepository()),
         groupCallRepositoryProvider.overrideWithValue(

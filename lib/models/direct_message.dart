@@ -20,6 +20,7 @@ class DirectMessage {
     this.roomsEnabled = false,
     this.roomOrder = const [],
     this.boardOrder = const [],
+    this.noticeOrder = const [],
     this.itemOrder = const [],
   });
 
@@ -114,6 +115,9 @@ class DirectMessage {
   /// 談論・内談論の並び順（談論idの並び、2026-12-02追加）。含まれない談論は、作成順で末尾に並ぶ。
   final List<String> boardOrder;
 
+  /// お触れの並び順（2026-12-07）。
+  final List<String> noticeOrder;
+
   /// 寄合と談論を、種別をまたいで1本に並べた並び順（項目id、2026-12-02）。寄合はそのid、
   /// 談論は`board:`＋id。空なら、寄合・談論の順。
   final List<String> itemOrder;
@@ -148,6 +152,7 @@ class DirectMessage {
       roomsEnabled: json['roomsEnabled'] as bool? ?? false,
       roomOrder: List<String>.from(json['roomOrder'] as List? ?? const []),
       boardOrder: List<String>.from(json['boardOrder'] as List? ?? const []),
+      noticeOrder: List<String>.from(json['noticeOrder'] as List? ?? const []),
       itemOrder: List<String>.from(json['itemOrder'] as List? ?? const []),
     );
   }
@@ -169,6 +174,7 @@ class DirectMessage {
       'roomOrder': roomOrder,
 
       'boardOrder': boardOrder,
+      'noticeOrder': noticeOrder,
       'itemOrder': itemOrder,
     };
   }

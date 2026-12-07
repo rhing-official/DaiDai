@@ -6839,6 +6839,40 @@ export const onNoticePostCreated = onDocumentCreated(
   },
 );
 
+/**
+ * 一対のお触れに投稿された時の、通知と未読の加算（2026-12-07）。[onNoticePostCreated]と同じ。
+ * ブロックした相手への通知は、`sendMessageNotification`が除く。
+ */
+export const onDmNoticePostCreated = onDocumentCreated(
+  {
+    document: "directMessages/{dmId}/notices/{noticeId}/posts/{postId}",
+    region: "asia-northeast1",
+  },
+  async (event) => {
+    const message = event.data?.data();
+    if (!message) return;
+    const { dmId, noticeId, postId } = event.params;
+    const noticeDoc = await db.doc(`directMessages/${dmId}/notices/${noticeId}`).get();
+    const noticeName = (noticeDoc.data()?.name as string | undefined) ?? "";
+    const roomId = `${NOTICE_ROOM_PREFIX}${noticeId}`;
+    await Promise.all([
+      sendMessageNotification({
+        isDm: true,
+        conversationId: dmId,
+        roomId,
+        messageId: postId,
+        message,
+        noticeName,
+      }),
+      incrementUnreadCounts({
+        isDm: true,
+        conversationId: dmId,
+        roomId,
+        message,
+      }),
+    ]);
+  },
+);
 
 /**
  * 談論のカードへの返信の通知（2026-12-04）。談論は寄合の一種ではないが、お触れと同じく、

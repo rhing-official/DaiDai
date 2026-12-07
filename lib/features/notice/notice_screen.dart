@@ -11,13 +11,17 @@ import 'notice_pane.dart';
 class NoticeScreen extends StatelessWidget {
   const NoticeScreen({
     required this.noticeId,
-    required this.group,
+    this.group,
+    this.dmId,
     required this.currentUser,
     super.key,
   });
 
   final String noticeId;
-  final Group group;
+
+  /// 広場は[group]、一対は[dmId]（2026-12-07）。
+  final Group? group;
+  final String? dmId;
   final AppUser currentUser;
 
   @override
@@ -31,6 +35,7 @@ class NoticeScreen extends StatelessWidget {
         child: NoticePaneHost(
           noticeId: noticeId,
           group: group,
+          dmId: dmId,
           currentUser: currentUser,
           onGone: leave,
         ),

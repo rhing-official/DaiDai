@@ -16,6 +16,7 @@ class BoardStrings {
     required this.nameRequired,
     required this.privateRoomSwitch,
     required this.noticeReadOnly,
+    required this.noticeReadOnlyDm,
     required this.noticeFailed,
     required this.deleteNoticeConfirm,
     required this.noticeName,
@@ -59,6 +60,9 @@ class BoardStrings {
 
   /// お触れ（2026-12-02）。
   final String noticeReadOnly;
+
+  /// 一対のお触れで、作っていない側に出す案内。
+  final String noticeReadOnlyDm;
 
   /// お触れの作成・変更・削除に失敗した時のバナー。
   final String noticeFailed;
@@ -104,6 +108,7 @@ class BoardStrings {
     nameRequired: '名前を入力してください',
     privateRoomSwitch: '内寄合にする',
     noticeReadOnly: 'このお触れは、投稿できる人が限られています',
+    noticeReadOnlyDm: 'お触れを作った人だけが投稿できます',
     noticeFailed: '操作に失敗しました。権限や通信を確かめて、もう一度お試しください',
     deleteNoticeConfirm: _jaDeleteNotice,
     noticeName: 'お触れ',
@@ -142,6 +147,8 @@ class BoardStrings {
     nameRequired: 'Please enter a name',
     privateRoomSwitch: 'Make it a Private Room',
     noticeReadOnly: 'Only people with permission can post in this Notice Room',
+    noticeReadOnlyDm:
+        'Only the person who created this Notice Room can post in it',
     noticeFailed:
         'That did not work. Check your permissions and connection, then try again',
     deleteNoticeConfirm: _enDeleteNotice,
@@ -182,6 +189,8 @@ class BoardStrings {
     privateRoomSwitch: 'En faire un salon privé',
     noticeReadOnly:
         'Seules les personnes autorisées peuvent publier dans ce salon d’avis',
+    noticeReadOnlyDm:
+        'Seule la personne qui a créé ce salon d’avis peut y publier',
     deleteNoticeConfirm: _frDeleteNotice,
     noticeFailed:
         'Échec de l’opération. Vérifiez vos droits et votre connexion, puis réessayez',

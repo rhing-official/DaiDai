@@ -1,12 +1,16 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-/// お触れ（2026-12-02追加）。広場の中の、投稿できる人が限られた、読む専用のメッセージの場。
-/// 寄合の一種ではなく、談論と並ぶ独立した機能。内お触れは、見られる人を個別に指定する。
-/// 保存先は`groups/{groupId}/notices/{noticeId}`、投稿は`posts/{postId}`。
+/// お触れ（2026-12-02追加）。投稿できる人が限られた、読む専用のメッセージの場。寄合の一種
+/// ではなく、談論と並ぶ独立した機能。
+///
+/// 広場は`groups/{groupId}/notices/{noticeId}`で、内お触れは見られる人を個別に指定する。
+/// 一対（2026-12-07）は`directMessages/{dmId}/notices/{noticeId}`で、見られるのは参加者2人、
+/// 投稿できるのは作った本人だけ。内お触れは無い。投稿はどちらも`posts/{postId}`。
 class Notice {
   const Notice({
     required this.noticeId,
-    required this.groupId,
+    required this.parentId,
+    this.isDm = false,
     required this.name,
     required this.isPrivate,
     required this.memberIds,
@@ -16,7 +20,12 @@ class Notice {
   });
 
   final String noticeId;
-  final String groupId;
+
+  /// 広場のid、または一対のid。
+  final String parentId;
+
+  /// 一対のお触れか。
+  final bool isDm;
   final String name;
 
   /// 内お触れか。
@@ -34,7 +43,9 @@ class Notice {
   factory Notice.fromJson(String noticeId, Map<String, dynamic> json) {
     return Notice(
       noticeId: noticeId,
-      groupId: json['groupId'] as String? ?? '',
+      // 広場の文書は、以前からの`groupId`。一対の文書は`parentId`。
+      parentId: (json['parentId'] ?? json['groupId']) as String? ?? '',
+      isDm: json.containsKey('parentId'),
       name: json['name'] as String? ?? '',
       isPrivate: json['isPrivate'] as bool? ?? false,
       memberIds: List<String>.from(json['memberIds'] as List? ?? const []),
@@ -47,7 +58,7 @@ class Notice {
   }
 
   Map<String, dynamic> toJson() => {
-    'groupId': groupId,
+    isDm ? 'parentId' : 'groupId': parentId,
     'name': name,
     'isPrivate': isPrivate,
     'memberIds': memberIds,

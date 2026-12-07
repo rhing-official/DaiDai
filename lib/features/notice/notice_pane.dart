@@ -10,7 +10,9 @@ import '../../models/group.dart';
 import '../../models/message.dart';
 import '../../models/message_cursor.dart';
 import '../../models/notice.dart';
+import '../../models/standard_emoji.dart';
 import '../../providers/app_ui_style_provider.dart';
+import '../../providers/block_providers.dart';
 import '../../providers/group_emoji_providers.dart';
 import '../../utils/attachment_upload.dart';
 import '../../providers/repository_providers.dart';
@@ -18,6 +20,7 @@ import '../../repositories/notice_repository.dart';
 import '../../theme/popup_surface_colors.dart';
 import '../../utils/auto_dismiss_banner.dart';
 import '../../utils/group_permissions.dart';
+import '../../widgets/pane_visibility.dart';
 import '../../widgets/header_menu_parts.dart';
 import '../board/boards_popup.dart';
 import '../chat/button_anchored_menu.dart';
@@ -32,18 +35,21 @@ import '../chat/chat_name_line.dart';
 import '../note/note_pane_view.dart';
 
 /// 寄合一覧・タブに並べたお触れを、ペインの中に出す（2026-12-02）。お触れの購読を持ち、
-/// お触れが消えた（削除された・見られなくなった）ら[onGone]を呼ぶ。
+/// お触れが消えた（削除された・見られなくなった）ら[onGone]を呼ぶ。広場は[group]、一対は
+/// [dmId]を渡す（2026-12-07）。
 class NoticePaneHost extends ConsumerStatefulWidget {
   const NoticePaneHost({
     required this.noticeId,
-    required this.group,
+    this.group,
+    this.dmId,
     required this.currentUser,
     required this.onGone,
     super.key,
-  });
+  }) : assert((group == null) != (dmId == null));
 
   final String noticeId;
-  final Group group;
+  final Group? group;
+  final String? dmId;
   final AppUser currentUser;
   final VoidCallback onGone;
 
@@ -55,7 +61,8 @@ class _NoticePaneHostState extends ConsumerState<NoticePaneHost> {
   late final Stream<List<Notice>> _notices = ref
       .read(noticeRepositoryProvider)
       .watchNotices(
-        groupId: widget.group.groupId,
+        isDm: widget.group == null,
+        parentId: widget.group?.groupId ?? widget.dmId!,
         userId: widget.currentUser.userId,
       );
 
@@ -89,17 +96,18 @@ class _NoticePaneHostState extends ConsumerState<NoticePaneHost> {
 
 /// 1つのお触れの中身。投稿できる人（長・`manageNotices`・`postNotices`）だけが書ける。
 /// 他のメンバーは読むだけ。管理できる人（長・`manageNotices`）は、見出しのメニューから
-/// 名前・見られる人（内お触れ）・削除を操作できる。
+/// 名前・見られる人（内お触れ）・削除を操作できる。一対（[group]がnull）は、投稿も管理も、
+/// 作った本人だけ（2026-12-07）。
 class NoticePane extends ConsumerStatefulWidget {
   const NoticePane({
     required this.notice,
-    required this.group,
+    this.group,
     required this.currentUser,
     super.key,
   });
 
   final Notice notice;
-  final Group group;
+  final Group? group;
   final AppUser currentUser;
 
   @override
@@ -108,6 +116,22 @@ class NoticePane extends ConsumerStatefulWidget {
 
 class _NoticePaneState extends ConsumerState<NoticePane> {
   final _menuKey = GlobalKey();
+
+  bool get _isDm => widget.notice.isDm;
+  String get _parentId => widget.notice.parentId;
+  bool get _isMine => widget.notice.createdBy == widget.currentUser.userId;
+
+  bool get _canManage {
+    final group = widget.group;
+    if (group == null) return _isMine;
+    return canManageNotices(group: group, userId: widget.currentUser.userId);
+  }
+
+  bool get _canPost {
+    final group = widget.group;
+    if (group == null) return _isMine;
+    return canPostNotice(group: group, userId: widget.currentUser.userId);
+  }
 
   // 投稿の購読。古い投稿を読む時は、件数を増やして購読し直す。ChatScreenへ渡す流れ
   // （[_posts]）は固定し、購読し直しても、一覧のスクロール位置をリセットしない。
@@ -121,7 +145,7 @@ class _NoticePaneState extends ConsumerState<NoticePane> {
   late final Stream<List<Message>> _posts = Stream.multi((c) {
     _postListeners.add(c);
     final last = _lastPosts;
-    if (last != null) c.add(last);
+    if (last != null) c.add(_visiblePosts(last));
     c.onCancel = () => _postListeners.remove(c);
   }, isBroadcast: true);
 
@@ -130,7 +154,8 @@ class _NoticePaneState extends ConsumerState<NoticePane> {
     _postsSub = ref
         .read(noticeRepositoryProvider)
         .watchPosts(
-          groupId: widget.group.groupId,
+          isDm: _isDm,
+          parentId: _parentId,
           noticeId: widget.notice.noticeId,
           limit: _limit,
         )
@@ -147,9 +172,7 @@ class _NoticePaneState extends ConsumerState<NoticePane> {
                 });
               }
             }
-            for (final c in List.of(_postListeners)) {
-              c.add(posts);
-            }
+            _emitPosts();
           },
           onError: (Object e, StackTrace st) {
             for (final c in List.of(_postListeners)) {
@@ -157,6 +180,27 @@ class _NoticePaneState extends ConsumerState<NoticePane> {
             }
           },
         );
+  }
+
+  /// 一対は、ブロック中の相手の投稿を出さない（寄合の`DmChatPane`と同じ）。
+  List<Message> _visiblePosts(List<Message> posts) {
+    if (!_isDm) return posts;
+    final userId = widget.currentUser.userId;
+    final blocked =
+        ref.read(blockedUserIdsProvider(userId)).value ?? const <String>{};
+    return [
+      for (final p in posts)
+        if (!blocked.contains(p.senderId)) p,
+    ];
+  }
+
+  void _emitPosts() {
+    final posts = _lastPosts;
+    if (posts == null) return;
+    final visible = _visiblePosts(posts);
+    for (final c in List.of(_postListeners)) {
+      c.add(visible);
+    }
   }
 
   Future<void> _loadOlder() async {
@@ -191,7 +235,10 @@ class _NoticePaneState extends ConsumerState<NoticePane> {
   /// このお触れを開いている間は、届いた分をすぐ既読にする（寄合の`_resetUnreadWhileViewing`と
   /// 同じ）。
   void _resetUnreadWhileViewing(int count) {
-    if (count <= 0 || _unreadResetPending) return;
+    // 裏に隠れているだけの画面は、既読にしない（寄合と同じ、2026-12-07）。
+    if (count <= 0 || _unreadResetPending || !PaneVisibility.of(context)) {
+      return;
+    }
     _unreadResetPending = true;
     Future.microtask(() async {
       try {
@@ -199,7 +246,7 @@ class _NoticePaneState extends ConsumerState<NoticePane> {
             .read(conversationPrefsRepositoryProvider)
             .setLastRead(
               userId: widget.currentUser.userId,
-              conversationId: widget.group.groupId,
+              conversationId: _parentId,
               roomId: _prefsRoomId,
             );
       } catch (_) {
@@ -218,8 +265,10 @@ class _NoticePaneState extends ConsumerState<NoticePane> {
       wide: true,
       widthOverride: popupWidth,
       builder: (dialogContext) => NotePaneView(
-        isDm: false,
-        conversationId: widget.group.groupId,
+        isDm: _isDm,
+        // 一対のノートは、お触れを作った本人だけが書ける。
+        canEdit: !_isDm || _isMine,
+        conversationId: _parentId,
         roomId: noticeNoteRoomId(widget.notice.noticeId),
         noteId: noteId,
         currentUser: widget.currentUser,
@@ -242,10 +291,8 @@ class _NoticePaneState extends ConsumerState<NoticePane> {
       ref.read(appUiStyleProvider),
     );
     final userId = widget.currentUser.userId;
-    final canManage = canManageNotices(group: widget.group, userId: userId);
-    final prefs = ref
-        .read(conversationPrefsProvider(userId))
-        .value?[widget.group.groupId];
+    final canManage = _canManage;
+    final prefs = ref.read(conversationPrefsProvider(userId)).value?[_parentId];
     var muted =
         prefs?.roomNotificationOverrides[_prefsRoomId] ??
         prefs?.notificationsMuted ??
@@ -276,7 +323,7 @@ class _NoticePaneState extends ConsumerState<NoticePane> {
                         .read(conversationPrefsRepositoryProvider)
                         .setRoomNotificationsMuted(
                           userId: userId,
-                          conversationId: widget.group.groupId,
+                          conversationId: _parentId,
                           roomId: _prefsRoomId,
                           muted: muted,
                         );
@@ -322,7 +369,8 @@ class _NoticePaneState extends ConsumerState<NoticePane> {
     final s = ref.read(boardStringsProvider);
     final repo = ref.read(noticeRepositoryProvider);
     final notice = widget.notice;
-    final groupId = widget.group.groupId;
+    final isDm = _isDm;
+    final parentId = _parentId;
     switch (action) {
       case 'rename':
         final name = await promptBoardText(
@@ -335,11 +383,15 @@ class _NoticePaneState extends ConsumerState<NoticePane> {
         );
         if (name == null || name.isEmpty) return;
         await repo.renameNotice(
-          groupId: groupId,
+          isDm: isDm,
+          parentId: parentId,
           noticeId: notice.noticeId,
           name: name,
         );
       case 'members':
+        // 内お触れは広場だけ。
+        final group = widget.group;
+        if (group == null) return;
         final selected = Set<String>.of(notice.memberIds);
         final ok = await showBoardDialog<bool>(
           context,
@@ -349,8 +401,8 @@ class _NoticePaneState extends ConsumerState<NoticePane> {
             builder: (context, setLocal) => SizedBox(
               width: 360,
               child: ViewerPicker(
-                groupId: groupId,
-                memberIds: widget.group.memberIds,
+                groupId: group.groupId,
+                memberIds: group.memberIds,
                 selected: selected,
                 lockedId: notice.createdBy,
                 onChanged: () => setLocal(() {}),
@@ -374,7 +426,8 @@ class _NoticePaneState extends ConsumerState<NoticePane> {
         );
         if (ok != true) return;
         await repo.setNoticeMembers(
-          groupId: groupId,
+          isDm: isDm,
+          parentId: parentId,
           noticeId: notice.noticeId,
           memberIds: {...selected, notice.createdBy}.toList(),
         );
@@ -386,7 +439,11 @@ class _NoticePaneState extends ConsumerState<NoticePane> {
           message: s.deleteNoticeConfirm(notice.name),
         );
         if (!ok) return;
-        await repo.deleteNotice(groupId: groupId, noticeId: notice.noticeId);
+        await repo.deleteNotice(
+          isDm: isDm,
+          parentId: parentId,
+          noticeId: notice.noticeId,
+        );
     }
   }
 
@@ -395,54 +452,53 @@ class _NoticePaneState extends ConsumerState<NoticePane> {
     final s = ref.watch(boardStringsProvider);
     final repo = ref.read(noticeRepositoryProvider);
     final userId = widget.currentUser.userId;
-    final canManage = canManageNotices(group: widget.group, userId: userId);
-    final canPost = canPostNotice(group: widget.group, userId: userId);
-    final groupId = widget.group.groupId;
-    final noticeId = widget.notice.noticeId;
+    if (_isDm) {
+      ref.listen(blockedUserIdsProvider(userId), (_, _) => _emitPosts());
+    }
     final unread =
         ref
             .watch(conversationPrefsProvider(userId))
-            .value?[groupId]
+            .value?[_parentId]
             ?.unreadByRoom[_prefsRoomId] ??
         0;
     _resetUnreadWhileViewing(unread);
     return RoomViewingPresence(
       userId: userId,
-      conversationId: groupId,
+      conversationId: _parentId,
       roomId: _prefsRoomId,
-      child: _buildChat(canManage, canPost, groupId, noticeId, s, repo, userId),
+      child: _buildChat(s, repo, userId),
     );
   }
 
-  Widget _buildChat(
-    bool canManage,
-    bool canPost,
-    String groupId,
-    String noticeId,
-    BoardStrings s,
-    NoticeRepository repo,
-    String userId,
-  ) {
+  Widget _buildChat(BoardStrings s, NoticeRepository repo, String userId) {
+    final canPost = _canPost;
+    final isDm = _isDm;
+    final parentId = _parentId;
+    final noticeId = widget.notice.noticeId;
     return ChatScreen(
       key: ValueKey('notice-$noticeId'),
       title: widget.notice.name,
       nameLine: ChatNameLineData(
         name: widget.notice.name,
-        memberIds: widget.notice.memberIds,
-        conversationId: widget.group.groupId,
+        // 一対は、寄合と同じく人数・アイコンを出さない。
+        memberIds: isDm ? const [] : widget.notice.memberIds,
+        conversationId: parentId,
+        showCount: !isDm,
       ),
       currentUserId: userId,
-      isDm: false,
+      isDm: isDm,
       // お触れは、寄合の機能（アルバム・ノート・予定・送信予約・既読）に紐づけない。
       forceShowSenderInfo: true,
       readReceiptsEnabled: false,
       messagesStream: _posts,
       menuAnchorKey: _menuKey,
       extraActions: [
-        // ノート。お触れのメンバーなら誰でも作って書ける（2026-12-02）。
+        // ノート。広場はお触れのメンバーなら誰でも作って書ける（2026-12-02）。一対は、作った
+        // 本人だけ。
         NoteButton(
-          isDm: false,
-          conversationId: groupId,
+          isDm: isDm,
+          canEdit: !isDm || _isMine,
+          conversationId: parentId,
           roomId: noticeNoteRoomId(noticeId),
           currentUser: widget.currentUser,
           onNoteSelected: _showNoteDialog,
@@ -460,7 +516,7 @@ class _NoticePaneState extends ConsumerState<NoticePane> {
           : Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               child: Text(
-                s.noticeReadOnly,
+                isDm ? s.noticeReadOnlyDm : s.noticeReadOnly,
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
@@ -469,7 +525,8 @@ class _NoticePaneState extends ConsumerState<NoticePane> {
           ? null
           : (attachment, {onProgress, caption, replyTo, sendAt}) =>
                 repo.sendAttachmentPost(
-                  groupId: groupId,
+                  isDm: isDm,
+                  parentId: parentId,
                   noticeId: noticeId,
                   senderId: userId,
                   senderRhingSeed: widget.currentUser.rhingSeed,
@@ -484,7 +541,8 @@ class _NoticePaneState extends ConsumerState<NoticePane> {
           ? null
           : (attachments, {onProgress, caption, replyTo, sendAt}) =>
                 repo.sendMultiAttachmentPost(
-                  groupId: groupId,
+                  isDm: isDm,
+                  parentId: parentId,
                   noticeId: noticeId,
                   senderId: userId,
                   senderRhingSeed: widget.currentUser.rhingSeed,
@@ -504,7 +562,8 @@ class _NoticePaneState extends ConsumerState<NoticePane> {
       onEditMessage: !canPost
           ? null
           : (postId, newContent) => repo.editPost(
-              groupId: groupId,
+              isDm: isDm,
+              parentId: parentId,
               noticeId: noticeId,
               postId: postId,
               newContent: newContent,
@@ -512,16 +571,20 @@ class _NoticePaneState extends ConsumerState<NoticePane> {
       onUnsendMessage: !canPost
           ? null
           : (postId) => repo.unsendPost(
-              groupId: groupId,
+              isDm: isDm,
+              parentId: parentId,
               noticeId: noticeId,
               postId: postId,
             ),
       // 絵文字（広場のカスタム絵文字と、標準の絵文字）とぺったんを送れる（2026-12-02）。
-      customEmojis: ref.watch(groupEmojiPathsProvider(groupId)),
+      customEmojis: isDm
+          ? kStandardEmojiPaths
+          : ref.watch(groupEmojiPathsProvider(parentId)),
       onSendSticker: !canPost
           ? null
           : (sticker, {sendAt, replyTo}) => repo.sendStickerPost(
-              groupId: groupId,
+              isDm: isDm,
+              parentId: parentId,
               noticeId: noticeId,
               senderId: userId,
               senderRhingSeed: widget.currentUser.rhingSeed,
@@ -535,7 +598,8 @@ class _NoticePaneState extends ConsumerState<NoticePane> {
       hasMoreHistory: _hasMore,
       // リアクション。読む側も、返せる（2026-12-02）。
       onSetReaction: (postId, emojis) => repo.setPostReaction(
-        groupId: groupId,
+        isDm: isDm,
+        parentId: parentId,
         noticeId: noticeId,
         postId: postId,
         userId: userId,
@@ -543,16 +607,25 @@ class _NoticePaneState extends ConsumerState<NoticePane> {
       ),
       // ピン留め（2026-12-02）。見るのは全員、ピンの付け外しは投稿できる人だけ。
       pinnedMessageIds: widget.notice.pinnedMessageIds,
-      onFetchMessage: (id) =>
-          repo.getPost(groupId: groupId, noticeId: noticeId, postId: id),
+      onFetchMessage: (id) => repo.getPost(
+        isDm: isDm,
+        parentId: parentId,
+        noticeId: noticeId,
+        postId: id,
+      ),
       onPinMessage: !canPost
           ? null
-          : (id) =>
-                repo.pinPost(groupId: groupId, noticeId: noticeId, postId: id),
+          : (id) => repo.pinPost(
+              isDm: isDm,
+              parentId: parentId,
+              noticeId: noticeId,
+              postId: id,
+            ),
       onUnpinMessage: !canPost
           ? null
           : (id) => repo.unpinPost(
-              groupId: groupId,
+              isDm: isDm,
+              parentId: parentId,
               noticeId: noticeId,
               postId: id,
             ),
@@ -565,7 +638,8 @@ class _NoticePaneState extends ConsumerState<NoticePane> {
               mentions = MessageMentions.none,
               sendAt,
             }) => repo.sendPost(
-              groupId: groupId,
+              isDm: isDm,
+              parentId: parentId,
               noticeId: noticeId,
               senderId: userId,
               senderRhingSeed: widget.currentUser.rhingSeed,

@@ -6,6 +6,8 @@ import '../widgets/kinari_surface.dart';
 import '../theme/kinari/kinari_theme.dart';
 import '../theme/chalk/chalk_theme.dart';
 import '../widgets/chalk_banner.dart';
+import '../theme/gekiga/gekiga_theme.dart';
+import '../widgets/accent_banner.dart';
 
 /// 現在画面に浮いている通知バナー（あれば1件のみ）。新しいバナーを表示する
 /// 際・[dismissAutoDismissBanner]呼び出し時に即座に取り除く。
@@ -145,6 +147,9 @@ class _FloatingBannerState extends State<_FloatingBanner> {
     final message = widget.message;
     final actions = widget.actions;
     final colorScheme = Theme.of(context).colorScheme;
+    // 劇画はアクセントカラーを持たず、チョークは線だけに付ける（2026-12-07）。
+    final accent = !isGekigaTheme(context) && !isChalkTheme(context);
+    final foreground = accent ? colorScheme.onPrimary : colorScheme.onSurface;
     final body = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
@@ -154,7 +159,7 @@ class _FloatingBannerState extends State<_FloatingBanner> {
             child: Text(
               stripBannerTrailingPeriod(message),
               textAlign: TextAlign.center,
-              style: TextStyle(color: colorScheme.onSurface),
+              style: TextStyle(color: foreground),
             ),
           ),
           ...actions,
@@ -170,14 +175,18 @@ class _FloatingBannerState extends State<_FloatingBanner> {
             child: body,
           )
         : Material(
-            color: colorScheme.surfaceContainerHigh,
+            color: accent
+                ? colorScheme.primary
+                : colorScheme.surfaceContainerHigh,
             elevation: isKinariTheme(context) ? 0 : 6,
             shape: isKinariTheme(context)
                 ? KinariInsetBorder(borderRadius: BorderRadius.circular(12))
                 : RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
-            child: body,
+            child: accent
+                ? Builder(builder: (inner) => accentBannerContent(inner, body))
+                : body,
           );
     return Positioned(
       top: 0,
