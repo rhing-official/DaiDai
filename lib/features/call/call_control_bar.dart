@@ -114,7 +114,10 @@ class CallControlBar extends ConsumerWidget {
     // スロットごと詰める（BGM・サウンドボードの非表示は、従来どおり空きスロットを残す）。
     // 画面共有のボタン（ボタン＋「^」）が付く分、幅を足す（2026-11-15）。
     final maxWidth =
-        (CallBgm.isSupported ? 480.0 : 360.0) + (screenShare != null ? 100 : 0);
+        360.0 +
+        (CallBgm.isSupported ? 60 : 0) +
+        (CallBgm.isSoundboardSupported ? 60 : 0) +
+        (screenShare != null ? 100 : 0);
     final bar = Center(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
@@ -186,7 +189,7 @@ class CallControlBar extends ConsumerWidget {
                             : null,
                       ),
                     ),
-                  if (CallBgm.isSupported)
+                  if (CallBgm.isSoundboardSupported)
                     _maybeHidden(
                       visible: soundboardBinding != null,
                       child: Builder(

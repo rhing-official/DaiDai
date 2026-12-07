@@ -24,6 +24,8 @@ import 'screen_share.dart';
 import '../../providers/bgm_preferences_provider.dart';
 import 'bgm/bgm_queue.dart';
 import 'bgm/call_bgm.dart';
+import 'bgm/sound_effect_channel.dart';
+import 'mic_mute.dart';
 import '../../utils/user_activity.dart';
 import 'webrtc_media_constraints.dart';
 
@@ -313,6 +315,7 @@ class WebrtcCallController extends ChangeNotifier {
     storage: createBgmStorage(),
     micTrack: () => _localStream?.getAudioTracks().firstOrNull,
     replaceOutgoingAudio: _replaceOutgoingAudio,
+    onEffectsChanged: (playing) => _micMute.setEffectsPlaying(playing),
     onPlayingChanged: _sendBgmState,
     initialVolume: bgmPreferences.volume,
     initialOrder: bgmPreferences.order,
@@ -1416,16 +1419,20 @@ class WebrtcCallController extends ChangeNotifier {
 
   /// マイクのミュートを送信へ反映する。Androidで端末の再生音を送っている間は、トラックは有効のまま
   /// ネイティブ側で声だけを無音にする（トラックごと無音にすると再生音まで止まる、2026-11-17）。
-  void _applyMicMute() {
-    final soft = ScreenShareCapture.nativeAudioOn;
-    for (final track
-        in _localStream?.getAudioTracks() ?? <MediaStreamTrack>[]) {
-      track.enabled = soft ? true : !_muted;
-    }
-    if (ScreenShareCapture.isNativeAndroid) {
-      unawaited(ScreenShareCapture.setNativeMicMuted(soft && _muted));
-    }
-  }
+  void _applyMicMute() => unawaited(_micMute.apply());
+
+  late final MicMuteApplier _micMute = MicMuteApplier(
+    muted: () => _muted,
+    screenAudioOn: () => ScreenShareCapture.nativeAudioOn,
+    setTrackEnabled: (enabled) {
+      for (final track
+          in _localStream?.getAudioTracks() ?? <MediaStreamTrack>[]) {
+        track.enabled = enabled;
+      }
+    },
+    setScreenMicMuted: ScreenShareCapture.setNativeMicMuted,
+    setEffectMicMuted: SoundEffectChannel.setMicMuted,
+  );
 
   void toggleMute() {
     _muted = !_muted;

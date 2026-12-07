@@ -23,3 +23,9 @@ String? customReactionName(String key) =>
     key.length > 2 && key.startsWith(':') && key.endsWith(':')
     ? key.substring(1, key.length - 1)
     : null;
+
+/// [emoji]のリアクションを付けた住人のid。[reactions]は住人id→付けた絵文字の一覧。
+List<String> reactorsOf(Map<String, List<String>> reactions, String emoji) => [
+  for (final entry in reactions.entries)
+    if (entry.value.contains(emoji)) entry.key,
+];

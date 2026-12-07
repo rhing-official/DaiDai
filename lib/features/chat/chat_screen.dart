@@ -6368,7 +6368,8 @@ class _MessageRow extends ConsumerWidget {
     );
   }
 
-  /// リアクション一覧ポップアップ（誰がどの絵文字を付けたか）。
+  /// リアクション一覧ポップアップ。[emoji]を付けた人だけを並べる（2026-12-07変更、
+  /// 以前は全ての絵文字をまとめて出していた）。チップの長押し・右クリックで開く。
   /// [_showReadReceiptPopup]と同じ位置決め・見た目のパターンを踏襲する
   /// （2026-08-05追加）。自分の行（`entry.key == currentUserId`）にのみ
   /// ゴミ箱ボタンを出し、押すと自分のリアクションを取り消してポップアップ
@@ -6378,17 +6379,13 @@ class _MessageRow extends ConsumerWidget {
     BuildContext context,
     BuildContext chipContext,
     Strings strings,
+    String emoji,
   ) {
     final chipBox = chipContext.findRenderObject()! as RenderBox;
     final chipRect = chipBox.localToGlobal(Offset.zero) & chipBox.size;
     const width = 240.0;
     const minPopupSpace = 160.0;
-    // 1ユーザーが複数の異なる絵文字を持てる為、(userId, 絵文字)の
-    // ペア単位にフラット化して1行ずつ表示する（2026-08-05変更）。
-    final entries = <MapEntry<String, String>>[
-      for (final e in message.reactions.entries)
-        for (final emoji in e.value) MapEntry(e.key, emoji),
-    ];
+    final reactors = reactorsOf(message.reactions, emoji);
 
     showGeneralDialog<void>(
       context: context,
@@ -6442,10 +6439,10 @@ class _MessageRow extends ConsumerWidget {
                         child: ListView.builder(
                           shrinkWrap: true,
                           padding: const EdgeInsets.only(bottom: 8),
-                          itemCount: entries.length,
+                          itemCount: reactors.length,
                           itemBuilder: (context, index) {
-                            final entry = entries[index];
-                            final isMine = entry.key == currentUserId;
+                            final userId = reactors[index];
+                            final isMine = userId == currentUserId;
                             return Padding(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 16,
@@ -6454,21 +6451,21 @@ class _MessageRow extends ConsumerWidget {
                               child: Row(
                                 children: [
                                   _SenderAvatar(
-                                    userId: entry.key,
+                                    userId: userId,
                                     rhingSeed: null,
                                     conversationId: conversationId,
                                   ),
                                   const SizedBox(width: 12),
                                   Expanded(
                                     child: _SenderName(
-                                      userId: entry.key,
+                                      userId: userId,
                                       rhingSeed: null,
                                       conversationId: conversationId,
                                     ),
                                   ),
                                   const SizedBox(width: 8),
                                   _ReactionGlyph(
-                                    emoji: entry.value,
+                                    emoji: emoji,
                                     customEmojis: customEmojis,
                                     size: 16,
                                   ),
@@ -6482,7 +6479,7 @@ class _MessageRow extends ConsumerWidget {
                                         onSetReaction?.call(
                                           message.messageId,
                                           mine
-                                              .where((e) => e != entry.value)
+                                              .where((e) => e != emoji)
                                               .toList(),
                                         );
                                         Navigator.of(context).pop();
@@ -9284,18 +9281,15 @@ class _MessageRow extends ConsumerWidget {
   /// 時）は`Directionality`で列全体を反転し、＋ボタンが左端に来るように
   /// する（絵文字チップ自体の中身はミラーされない）。
   ///
-  /// チップをタップしても即座に自分のリアクションを取り消さない
-  /// （2026-08-05変更）。代わりに[_showReactionListPopup]でリアクション
-  /// 一覧（誰がどの絵文字を付けたか）を表示し、そこで自分の行にのみ
-  /// 出るゴミ箱ボタンから取り消す。人数は表示しない（絵文字のみ）。
+  /// チップのクリック・タップは、その絵文字の自分のリアクションを付け外しする。
+  /// 長押し・右クリックは、[_showReactionListPopup]で付けた人の一覧を開く
+  /// （2026-12-07変更、以前はタップで一覧を開いていた）。人数は2人以上の時だけ出す。
   Widget _reactionBar(BuildContext context, Strings strings, bool alignRight) {
     final emojis = message.reactions.values.expand((e) => e).toSet();
     final myReactions = message.reactions[currentUserId] ?? [];
     // 劇画スタイルでは、ジグザグ枠にはせず色だけモノクロにする
-    // （2026-08-04追加）。以前は選択中（自分のリアクション）だけ白地黒
-    // 文字に反転していたが、タップ操作が即トグルではなくリアクション
-    // 一覧ポップアップを開く形に変わった為、選択強調の必要性が薄れた。
-    // ユーザー指示により常に黒地白文字に統一する（2026-08-05変更）。
+    // （2026-08-04追加）。自分が付けた分は、付け外しの結果が分かるよう
+    // 白地黒文字に反転する（2026-12-07）。
     final isGekiga = uiStyle == AppUiStyle.gekiga;
 
     return Directionality(
@@ -9305,40 +9299,74 @@ class _MessageRow extends ConsumerWidget {
         children: [
           for (final emoji in emojis)
             Builder(
-              builder: (chipContext) => GestureDetector(
-                onTap: () =>
-                    _showReactionListPopup(context, chipContext, strings),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
+              builder: (chipContext) {
+                final isMine = myReactions.contains(emoji);
+                final count = reactorsOf(message.reactions, emoji).length;
+                final gekigaForeground = isMine
+                    ? GekigaColors.panel
+                    : GekigaColors.onPanel;
+                void showList() => _showReactionListPopup(
+                  context,
+                  chipContext,
+                  strings,
+                  emoji,
+                );
+                return GestureDetector(
+                  onTap: onSetReaction == null
+                      ? showList
+                      : () => _toggleMyReaction(emoji),
+                  onLongPress: showList,
+                  onSecondaryTapDown: (_) => showList(),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    // 紙肌は、へこませる。
+                    foregroundDecoration: isKinariTheme(context)
+                        ? KinariInsetBoxDecoration(
+                            borderRadius: BorderRadius.circular(999),
+                          )
+                        : null,
+                    decoration: BoxDecoration(
+                      color: isGekiga
+                          ? (isMine ? GekigaColors.onPanel : GekigaColors.panel)
+                          : (isMine
+                                ? colorScheme.primaryContainer
+                                : colorScheme.surfaceContainerHighest),
+                      borderRadius: BorderRadius.circular(999),
+                      border: !isGekiga && isMine
+                          ? Border.all(color: colorScheme.primary)
+                          : null,
+                    ),
+                    // 右寄せの行は列全体が右から左になる為、チップの中身は
+                    // 左から右に固定し、人数が絵文字の左へ回らないようにする。
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      textDirection: TextDirection.ltr,
+                      children: [
+                        _ReactionGlyph(
+                          emoji: emoji,
+                          customEmojis: customEmojis,
+                          color: isGekiga ? gekigaForeground : null,
+                        ),
+                        if (count >= 2) ...[
+                          const SizedBox(width: 4),
+                          Text(
+                            '$count',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: isGekiga
+                                  ? gekigaForeground
+                                  : colorScheme.onSurface,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
-                  // 紙肌は、へこませる。
-                  foregroundDecoration: isKinariTheme(context)
-                      ? KinariInsetBoxDecoration(
-                          borderRadius: BorderRadius.circular(999),
-                        )
-                      : null,
-                  decoration: BoxDecoration(
-                    color: isGekiga
-                        ? GekigaColors.panel
-                        : (myReactions.contains(emoji)
-                              ? colorScheme.primaryContainer
-                              : colorScheme.surfaceContainerHighest),
-                    borderRadius: BorderRadius.circular(999),
-                    border: isGekiga
-                        ? null
-                        : (myReactions.contains(emoji)
-                              ? Border.all(color: colorScheme.primary)
-                              : null),
-                  ),
-                  child: _ReactionGlyph(
-                    emoji: emoji,
-                    customEmojis: customEmojis,
-                    color: isGekiga ? GekigaColors.onPanel : null,
-                  ),
-                ),
-              ),
+                );
+              },
             ),
           if (emojis.isNotEmpty)
             Builder(

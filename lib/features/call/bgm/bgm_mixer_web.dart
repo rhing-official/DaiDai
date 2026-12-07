@@ -18,6 +18,11 @@ const kBgmSwitchFadeOut = Duration(milliseconds: 120);
 class BgmMixer {
   static bool get isSupported => true;
 
+  static bool get isEffectSupported => true;
+
+  /// 送る音声を、混ぜた別のトラックへ差し替える方式。
+  bool get replacesTrack => true;
+
   web.AudioContext? _context;
   web.MediaStreamAudioDestinationNode? _destination;
   web.GainNode? _bgmGain;

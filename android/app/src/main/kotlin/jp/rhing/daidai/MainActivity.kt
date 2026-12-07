@@ -281,6 +281,41 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
+        // 通話のサウンドボード（flutter_webrtcのパッチ版のネイティブ、2026-12-07）。
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "jp.rhing.daidai/soundboard")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "play" -> {
+                        val key = call.argument<String>("key")
+                        val bytes = call.argument<ByteArray>("bytes")
+                        val gain = (call.argument<Double>("gain") ?: 1.0).toFloat()
+                        if (key == null || bytes == null) {
+                            result.success(-1)
+                            return@setMethodCallHandler
+                        }
+                        // 読み込みはメインスレッドの外で行う。
+                        val dir = cacheDir
+                        Thread {
+                            val ms = com.cloudwebrtc.webrtc.SoundEffectMixer.play(key, bytes, gain, dir)
+                            runOnUiThread { result.success(ms) }
+                        }.start()
+                    }
+                    "setVolume" -> {
+                        val value = (call.argument<Double>("value") ?: 0.5).toFloat()
+                        com.cloudwebrtc.webrtc.SoundEffectMixer.setVolume(value)
+                        result.success(null)
+                    }
+                    "setMicMuted" -> {
+                        val muted = call.argument<Boolean>("muted") ?: false
+                        result.success(com.cloudwebrtc.webrtc.SoundEffectMixer.setMicMuted(muted))
+                    }
+                    "stopAll" -> {
+                        com.cloudwebrtc.webrtc.SoundEffectMixer.stopAll()
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         val imeSpanChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "jp.rhing.daidai/ime_spans")
         val imeSpanBridge = ImeSpanBridge(this, imeSpanChannel)
         imeSpanChannel.setMethodCallHandler { call, result ->

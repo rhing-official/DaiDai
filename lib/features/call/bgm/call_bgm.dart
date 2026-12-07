@@ -29,6 +29,7 @@ class CallBgm extends ChangeNotifier {
     BgmPlayOrder initialOrder = BgmPlayOrder.inOrder,
     this.onPreferencesChanged,
     this.onLastPlayedChanged,
+    this.onEffectsChanged,
   }) : _mixer = mixer ?? BgmMixer(),
        _volume = initialVolume.clamp(0.0, 1.0),
        _order = initialOrder {
@@ -61,6 +62,12 @@ class CallBgm extends ChangeNotifier {
 
   /// 最後に再生していた曲と位置が変わった時（端末にだけ保存する。曲名は渡さない）。
   final void Function(BgmLastPlayed last)? onLastPlayedChanged;
+
+  /// 効果音が鳴り始めた／全て鳴り終わった（マイクの音声へ直接足す方式の時だけ）。
+  /// ミュート中でも効果音を送れるようにする為に使う。
+  final Future<void> Function(bool playing)? onEffectsChanged;
+
+  Future<void>? _effectsPrepared;
 
   /// 今の曲と位置を、最後に再生していた曲として通知する（流していなければ何もしない）。
   void _reportLastPlayed() {
@@ -100,6 +107,9 @@ class CallBgm extends ChangeNotifier {
   }
 
   static bool get isSupported => BgmMixer.isSupported;
+
+  /// サウンドボードを使えるか。BGMが無いAndroidのアプリでも使える（2026-12-07）。
+  static bool get isSoundboardSupported => BgmMixer.isEffectSupported;
 
   List<BgmTrack> _tracks = const [];
   List<BgmTrack> get tracks => _tracks;
@@ -796,13 +806,16 @@ class CallBgm extends ChangeNotifier {
   }) async {
     final mic = micTrack();
     if (mic == null || _disposed) return;
-    if (_mixed == null) {
+    if (_mixer.replacesTrack && _mixed == null) {
       final mixed = _mixer.attach(mic);
       _mixed = mixed;
       await replaceOutgoingAudio(mixed);
     }
     _activeEffects++;
     try {
+      if (!_mixer.replacesTrack) {
+        await (_effectsPrepared ??= onEffectsChanged?.call(true));
+      }
       await _mixer.playEffect(key, bytes, gain: gain, onEnded: _onEffectEnded);
     } catch (_) {
       _onEffectEnded();
@@ -811,6 +824,10 @@ class CallBgm extends ChangeNotifier {
 
   void _onEffectEnded() {
     if (_activeEffects > 0) _activeEffects--;
+    if (_activeEffects == 0 && !_mixer.replacesTrack && !_disposed) {
+      _effectsPrepared = null;
+      unawaited(onEffectsChanged?.call(false));
+    }
     if (_activeEffects == 0 && _current == null && _mixed != null) {
       _mixed = null;
       final mic = micTrack();

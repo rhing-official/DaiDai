@@ -27,12 +27,12 @@ CallBgmBinding? groupBgmBinding(
   );
 }
 
-/// 1対1の通話のサウンドボード（Web以外はnull）。
+/// 1対1の通話のサウンドボード（WebとAndroid以外はnull）。
 CallSoundboardBinding? oneToOneSoundboardBinding(
   WebrtcCallController controller,
   String currentUserId,
 ) {
-  if (!CallBgm.isSupported) return null;
+  if (!CallBgm.isSoundboardSupported) return null;
   return CallSoundboardBinding(
     bgm: controller.bgm,
     isDm: true,
@@ -41,12 +41,12 @@ CallSoundboardBinding? oneToOneSoundboardBinding(
   );
 }
 
-/// 広場の通話のサウンドボード（Web以外はnull。権限は不要で、メンバーなら誰でも使える）。
+/// 広場の通話のサウンドボード（WebとAndroid以外はnull。権限は不要で、メンバーなら誰でも使える）。
 CallSoundboardBinding? groupSoundboardBinding(
   WebrtcGroupCallController controller,
   String groupId,
 ) {
-  if (!CallBgm.isSupported) return null;
+  if (!CallBgm.isSoundboardSupported) return null;
   return CallSoundboardBinding(
     bgm: controller.bgm,
     isDm: false,
