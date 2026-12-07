@@ -81,7 +81,7 @@ Future<DownloadResult> downloadUrlToDevice(
       );
       return DownloadResult.handled;
     }
-    return _saveToPhotos(source, name, media);
+    return await _saveToPhotos(source, name, media);
   } on GalException catch (e, st) {
     debugPrint('写真への保存に失敗: $e\n$st');
     return e.type == GalExceptionType.accessDenied

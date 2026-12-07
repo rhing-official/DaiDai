@@ -531,7 +531,7 @@ class FirestoreUserRepository implements UserRepository {
       if (data == null) return null;
       final expiresAt = (data['expiresAt'] as Timestamp?)?.toDate();
       if (expiresAt == null || !expiresAt.isAfter(DateTime.now())) return null;
-      return getUser(data['uid'] as String);
+      return await getUser(data['uid'] as String);
     } on FirebaseException {
       return null;
     }
