@@ -1605,7 +1605,8 @@ class _WorkshopCardLayoutState extends State<_WorkshopCardLayout> {
 
   // カルーセルは循環する（2026-11-15）。大きな基準のページから始め、実際の項目は
   // 基準からの差を枚数で割った余りで決める（最後の次は最初、最初の前は最後）。
-  static const _carouselBase = 100000;
+  // 大きすぎると、全体の長さの小数の誤差を、Flutterのデバッグの検査が例外にする。
+  static const _carouselBase = 500;
   final _page = PageController(
     viewportFraction: 0.82,
     initialPage: _carouselBase,
