@@ -21,6 +21,7 @@ import '../../models/album.dart';
 import '../../models/app_ui_style.dart';
 import '../../widgets/pane_modal_popup.dart';
 import '../../widgets/pane_visibility.dart';
+import 'chat_name_line.dart';
 import '../../models/app_user.dart';
 import '../../models/conversation_prefs.dart';
 import '../../models/direct_message.dart';
@@ -727,6 +728,15 @@ class _DmChatPaneState extends ConsumerState<DmChatPane> {
     final chatScreenCore = ChatScreen(
       key: ValueKey('dm-${dm.dmId}-$roomId'),
       title: roomName,
+      // 一対は、寄合がオンの時だけ、寄合の名前を出す。人数・アイコンは出さない（2026-12-07）。
+      nameLine: dm.roomsEnabled
+          ? ChatNameLineData(
+              name: roomName,
+              memberIds: const [],
+              conversationId: dm.dmId,
+              showCount: false,
+            )
+          : null,
       currentUserId: currentUser.userId,
       isDm: true,
       conversationId: dm.dmId,
@@ -2894,6 +2904,13 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
     final chatScreenCore = ChatScreen(
       key: ValueKey('group-${group.groupId}-$roomId'),
       title: roomName,
+      nameLine: ChatNameLineData(
+        name: group.roomsEnabled ? roomName : group.name,
+        memberIds: group.roomsEnabled
+            ? (currentRoom?.memberIds ?? group.memberIds)
+            : group.memberIds,
+        conversationId: group.groupId,
+      ),
       currentUserId: currentUser.userId,
       isDm: false,
       conversationId: group.groupId,

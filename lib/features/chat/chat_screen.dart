@@ -14,6 +14,8 @@ import '../../utils/bubble_colors.dart';
 import '../../utils/avatar_backdrop.dart';
 import '../../utils/visible_readers.dart';
 import '../../utils/contact_alias.dart';
+import 'chat_name_line.dart';
+import '../../providers/chat_name_line_enabled_provider.dart';
 import '../../providers/contact_alias_providers.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -223,6 +225,7 @@ class ChatScreen extends ConsumerStatefulWidget {
     this.hasMoreHistory = true,
     this.disabled = false,
     this.hideToolbar = false,
+    this.nameLine,
     this.roomId,
     this.forceShowSenderInfo = false,
     this.onOpenNote,
@@ -232,6 +235,11 @@ class ChatScreen extends ConsumerStatefulWidget {
   });
 
   final String title;
+
+  /// 狭い画面（幅600未満）で、上部の機能ボタンの上に出す名前の行（2026-12-07、ユーザー指示）。
+  /// 寄合は寄合の名前だけ、単一モードの広場は広場の名前、お触れはお触れの名前。nullなら出さない。
+  /// 広い画面は、寄合一覧のタブが名前を示すので出さない。
+  final ChatNameLineData? nameLine;
   final String currentUserId;
 
   /// 一対（1対1）か広場（グループ）か。[ChatLayoutStyle.sideBySide]で、
@@ -3369,8 +3377,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     // 設定など別のタブから語らいタブへ戻った時に、入力欄へカーソルを戻す（2026-11-01）。
     final visible = PaneVisibility.of(context) && TickerMode.of(context);
     if (visible && !_wasPaneVisible) {
+      // 見えるようになった時は、語らい・寄合を開いた時と同じ扱い（force）にする。裏に残っていた
+      // 前の会話の入力欄が、フォーカスを持ったままだと、別の入力欄の扱いで弾かれ、カーソルが
+      // 合う時と合わない時が出た（2026-12-07、ユーザー報告）。
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        _restoreComposerFocus();
+        _restoreComposerFocus(force: true);
       });
     }
     _wasPaneVisible = visible;
@@ -3781,6 +3792,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     // （_measureComposerAreaのコメント参照）。
     WidgetsBinding.instance.addPostFrameCallback((_) => _measureComposerArea());
 
+    // 広い画面で、機能ボタンと同じ行に出す人数・アイコン。出さない時はnull。
+    final wideNameLineData =
+        (MediaQuery.sizeOf(context).width >= 600 &&
+            !_selecting &&
+            !_screenshotSelecting &&
+            widget.nameLine != null &&
+            widget.nameLine!.memberIds.isNotEmpty)
+        ? widget.nameLine
+        : null;
+
     AppBar buildToolbar() {
       return AppBar(
         systemOverlayStyle: systemOverlayStyleOf(context),
@@ -3821,7 +3842,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   _screenshotEffectiveIds(_cachedMessages).length,
                 ),
               )
+            : wideNameLineData != null
+            ? Align(
+                alignment: Alignment.centerLeft,
+                child: ChatNameLine(
+                  data: wideNameLineData,
+                  color: isGekiga
+                      ? Colors.white
+                      : Theme.of(context).colorScheme.onSurface,
+                  showName: false,
+                ),
+              )
             : null,
+        centerTitle: false,
+        titleSpacing: 16,
         actions: _selecting
             ? [
                 IconButton(
@@ -3995,14 +4029,66 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       );
     }
 
+    // 狭い画面の、機能ボタンの上の名前の行。バーの上に積み、全体の高さに含める為、一覧の上端の
+    // 余白（`appBar.preferredSize`から計算）は、そのまま追従する。
+    PreferredSizeWidget withNameLine(PreferredSizeWidget? bar) {
+      final data = widget.nameLine;
+      final barHeight = bar?.preferredSize.height ?? 0;
+      // 人数・アイコンの無い行（一対）は、名前を出さない広い画面では、行ごと出さない。
+      final narrow = MediaQuery.sizeOf(context).width < 600;
+      // 広い画面（コンピューターの横画面）は、設定に関わらず、人数とアイコンを常に出す。
+      // 機能ボタンのあるバーでは、同じ行（バーの左）に置く。バーが無い時だけ、上に積む。
+      final wide = !narrow;
+      if (wide && bar != null) return bar;
+      if (data == null ||
+          (narrow && !ref.watch(chatNameLineEnabledProvider)) ||
+          _selecting ||
+          _screenshotSelecting ||
+          (data.memberIds.isEmpty && !narrow)) {
+        return bar ??
+            const PreferredSize(
+              preferredSize: Size.zero,
+              child: SizedBox.shrink(),
+            );
+      }
+      // 名前の行の高さ。札・アイコンの28に、上下に4ずつの同じ余白を付ける。
+      const nameHeight = 36.0;
+      final topPadding = MediaQuery.paddingOf(context).top;
+      final color = isGekiga
+          ? Colors.white
+          : Theme.of(context).colorScheme.onSurface;
+      return PreferredSize(
+        preferredSize: Size.fromHeight(barHeight + nameHeight),
+        child: Column(
+          children: [
+            SizedBox(
+              height: topPadding + nameHeight,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(16, topPadding + 4, 16, 4),
+                child: ChatNameLine(
+                  data: data,
+                  color: color,
+                  // 広い画面は、寄合一覧のタブが名前を示すので、人数とアイコンだけを出す。
+                  showName: MediaQuery.sizeOf(context).width < 600,
+                ),
+              ),
+            ),
+            if (bar != null)
+              MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                child: SizedBox(height: barHeight, child: bar),
+              ),
+          ],
+        ),
+      );
+    }
+
     // 上部バーを出さない埋め込みは、高さ0にして、一覧を見出しの直下から始める（選択中を除く）。
     final toolbarHidden = _toolbarHidden;
-    final PreferredSizeWidget appBar = toolbarHidden
-        ? const PreferredSize(
-            preferredSize: Size.zero,
-            child: SizedBox.shrink(),
-          )
-        : wrapToolbar(buildToolbar());
+    final PreferredSizeWidget appBar = withNameLine(
+      toolbarHidden ? null : wrapToolbar(buildToolbar()),
+    );
 
     final scaffold = Scaffold(
       // フラット・劇画UIも含め全スタイルでAppBarの裏までメッセージ一覧を
@@ -6955,6 +7041,9 @@ class _MessageRow extends ConsumerWidget {
                   linkColor: isGekiga
                       ? (isMe ? Colors.black : Colors.white)
                       : onBubbleColor,
+                  // 添付に添えた文字の絵文字も、本文と同じく絵文字で出す。
+                  customEmojis: message.customEmojis,
+                  onTapCustomEmoji: onTapCustomEmoji,
                 );
                 final mediaOnly =
                     message.contentType == 'image' ||
@@ -11831,4 +11920,32 @@ class _EmojiSuggestionStrip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// メンバーのアイコン（メッセージ画面の送信者アイコンと同じ、各デザインの作り）。上部の名前の行
+/// （[ChatNameLine]）が使う（2026-12-07）。
+class MemberAvatar extends ConsumerWidget {
+  const MemberAvatar({
+    required this.userId,
+    required this.rhingSeed,
+    required this.conversationId,
+    this.size = 24,
+    super.key,
+  });
+
+  final String userId;
+  final String rhingSeed;
+  final String conversationId;
+  final double size;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => _SenderAvatar(
+    userId: userId,
+    rhingSeed: rhingSeed,
+    conversationId: conversationId,
+    uiStyle: ref.watch(appUiStyleProvider),
+    size: size,
+    // 劇画は、語らい一覧と同じ、角が尖った四角の枠で囲む。
+    listFrame: true,
+  );
 }

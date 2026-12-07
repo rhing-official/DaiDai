@@ -107,8 +107,8 @@ class BlackScreenGuard(private val activity: Activity) {
 
     /**
      * 背景に[STALE_MS]以上いたプロセスを前面に戻す時は、背景のエンジンが壊れている恐れがあるため、
-     * プロセスごと作り直す（予防）。通話中・着信・ロック画面の上・小窓は、対象外（[skip]）。
-     * 起動の時のIntent（通知のタップ先など）は、そのまま引き継ぐ。作り直した場合はtrue。
+     * プロセスを終了して作り直す（予防）。通話中・着信・ロック画面の上・小窓は、対象外（[skip]）。
+     * 作り直す場合はtrue。
      */
     fun restartIfStale(skip: Boolean): Boolean {
         val stoppedAt = lastStopAt
@@ -117,7 +117,10 @@ class BlackScreenGuard(private val activity: Activity) {
         if (away < STALE_MS) return false
         note("背景に${away / 1000}秒いたので、プロセスごと作り直す")
         lastStopAt = 0L
-        restartProcess(Intent(activity.intent))
+        // 新しい画面を起動せず、描画の前に直ちに終了する。システムが、最上位の画面を新しいプロセスで
+        // 作り直し、起動のIntent（通知のタップ先など）も引き継ぐ。長く背景にいたプロセスは、
+        // メインスレッドが詰まっていて、起動してから終了すると、古い黒い窓が数秒見えるため。
+        Process.killProcess(Process.myPid())
         return true
     }
 

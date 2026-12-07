@@ -96,6 +96,7 @@ import '../../providers/slide_pick_enabled_provider.dart';
 import '../../providers/slide_transition_style_provider.dart';
 import '../../providers/talks_list_layout_style_provider.dart';
 import '../../providers/draft_sync_enabled_provider.dart';
+import '../../providers/chat_name_line_enabled_provider.dart';
 import '../../models/nav_chip_layout.dart';
 import '../../models/room_list_swipe_action.dart';
 import '../../providers/category_list_alignment_provider.dart';
@@ -5873,6 +5874,7 @@ class _TalkPage extends StatelessWidget {
         (weight: 260, child: ChatLayoutFolder(strings: strings)),
         (weight: 300, child: TalksListLayoutFolder(strings: strings)),
         (weight: 90, child: const _PublicPlazaBrowseSwitch()),
+        (weight: 90, child: const _ChatNameLineSwitch()),
         (weight: 520, child: _CalendarSettingsFolder(strings: strings)),
         (
           weight: 120,
@@ -5919,6 +5921,24 @@ class _PublicPlazaBrowseSwitch extends ConsumerWidget {
       value: ref.watch(publicPlazaBrowseEnabledProvider),
       onChanged: (value) =>
           ref.read(publicPlazaBrowseEnabledProvider.notifier).setEnabled(value),
+    );
+  }
+}
+
+/// 設定>語らい: メッセージ画面の上の、名前・人数・メンバーのアイコンの行を出すか（2026-12-07）。
+class _ChatNameLineSwitch extends ConsumerWidget {
+  const _ChatNameLineSwitch();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final strings = ref.watch(appStringsProvider);
+    return AppSwitchListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+      title: Text(strings.settingsChatNameLineTitle),
+      subtitle: Text(strings.settingsChatNameLineSubtitle),
+      value: ref.watch(chatNameLineEnabledProvider),
+      onChanged: (value) =>
+          ref.read(chatNameLineEnabledProvider.notifier).setEnabled(value),
     );
   }
 }

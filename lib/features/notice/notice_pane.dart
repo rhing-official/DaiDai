@@ -28,6 +28,7 @@ import '../../providers/conversation_prefs_providers.dart';
 import '../chat/chat_panes.dart' show MenuSwitchTile, NoteButton;
 import '../chat/room_viewing_presence.dart';
 import '../chat/chat_screen.dart';
+import '../chat/chat_name_line.dart';
 import '../note/note_pane_view.dart';
 
 /// 寄合一覧・タブに並べたお触れを、ペインの中に出す（2026-12-02）。お触れの購読を持ち、
@@ -425,6 +426,11 @@ class _NoticePaneState extends ConsumerState<NoticePane> {
     return ChatScreen(
       key: ValueKey('notice-$noticeId'),
       title: widget.notice.name,
+      nameLine: ChatNameLineData(
+        name: widget.notice.name,
+        memberIds: widget.notice.memberIds,
+        conversationId: widget.group.groupId,
+      ),
       currentUserId: userId,
       isDm: false,
       // お触れは、寄合の機能（アルバム・ノート・予定・送信予約・既読）に紐づけない。

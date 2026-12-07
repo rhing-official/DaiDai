@@ -443,6 +443,10 @@ final Strings _stringsFr = Strings._(
   settingsDraftSyncTitle: 'Synchroniser les brouillons entre appareils',
   settingsDraftSyncSubtitle:
       'Restaure le texte en cours de saisie lorsque vous ouvrez la même conversation sur un autre appareil',
+  settingsChatNameLineTitle:
+      'Afficher le nom et les membres au-dessus des messages',
+  settingsChatNameLineSubtitle:
+      'Affiche le nom du salon, du salon d’avis ou du tableau de projet, avec le nombre de membres et leurs icônes, au-dessus des messages. Ce réglage ne concerne que cet appareil',
   back: 'Retour',
   friendSearchTitle: 'Ajouter des amis',
   friendSearchHint:

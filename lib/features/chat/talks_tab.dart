@@ -3642,9 +3642,10 @@ class _TalksTabState extends ConsumerState<TalksTab>
           );
   }
 
-  /// 一覧の上下端を、背景の層が見える面だけ、透明へ滲ませる（2026-12-06、`VerticalEdgeFade`）。
+  /// 一覧の下端を、背景の層が見える面だけ、透明へ滲ませる（2026-12-06、`VerticalEdgeFade`）。
+  /// 上限には付けない（2026-12-07、ユーザー指示）。
   Widget _edgeFade(Widget child) =>
-      VerticalEdgeFade(enabled: backdropLayered(context), child: child);
+      VerticalEdgeFade(top: 0, enabled: backdropLayered(context), child: child);
 
   /// 一対/広場切り替えタブの真下に置く検索欄（2026-08-30追加）。
   /// 語らい一覧の並べ替え順を選ぶボタン（検索欄の右隣、2026-09-02追加）。

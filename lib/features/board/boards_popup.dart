@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../providers/chat_name_line_enabled_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/board_strings.dart';
@@ -36,6 +37,7 @@ import '../../widgets/vertical_edge_fade.dart';
 import '../../widgets/liquid_tile_group.dart';
 import '../../widgets/press_drag_menu.dart';
 import '../chat/chat_screen.dart';
+import '../chat/chat_name_line.dart';
 
 /// 談論（プロジェクトボード）の一覧と中身を、画面に重なるポップアップで出す（2026-12-02）。
 /// アルバム・ノートと同じ[showAlbumDetailPopup]で、広場・一対のどちらからも、単一モード・
@@ -1488,7 +1490,34 @@ class BoardCardView extends ConsumerWidget {
                 onPressed: onTogglePanel,
               ),
               // カードの題名は、見出しに出さない（左の列に出ている、2026-12-02）。
-              const Spacer(),
+              // 開閉ボタンの右隣に、談論の人数とメンバーのアイコンを出す。名前は、狭い画面だけ。
+              // 広い画面は設定に関わらず出し、狭い画面は設定に従う（2026-12-07）。
+              if (board.memberIds.isNotEmpty &&
+                  (MediaQuery.sizeOf(context).width >= 600 ||
+                      ref.watch(chatNameLineEnabledProvider)))
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 8, right: 8),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: ChatNameLine(
+                        data: ChatNameLineData(
+                          name: board.name,
+                          memberIds: board.memberIds,
+                          conversationId: board.parentId,
+                          ownerFirst: !isDm,
+                        ),
+                        color:
+                            ref.watch(appUiStyleProvider) == AppUiStyle.gekiga
+                            ? Colors.white
+                            : Theme.of(context).colorScheme.onSurface,
+                        showName: MediaQuery.sizeOf(context).width < 600,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                const Spacer(),
               // 状態（列）の選択は、押したまま項目へなぞって選べるプルダウン（寄合の「＋」と同じ
               // 部品）。今の状態を、右端の矢印付きの箱に出し、開いた一覧では、今の状態に
               // チェックを付ける（2026-12-02）。

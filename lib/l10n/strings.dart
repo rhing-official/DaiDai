@@ -367,6 +367,8 @@ class Strings {
     required this.settingsStickerSendModeDiscordSubtitle,
     required this.settingsDraftSyncTitle,
     required this.settingsDraftSyncSubtitle,
+    required this.settingsChatNameLineTitle,
+    required this.settingsChatNameLineSubtitle,
     required this.back,
     required this.friendSearchTitle,
     required this.friendSearchHint,
@@ -1815,6 +1817,8 @@ class Strings {
   final String settingsStickerSendModeDiscordSubtitle;
   final String settingsDraftSyncTitle;
   final String settingsDraftSyncSubtitle;
+  final String settingsChatNameLineTitle;
+  final String settingsChatNameLineSubtitle;
 
   final String back;
 
@@ -3602,6 +3606,9 @@ class Strings {
     settingsStickerSendModeDiscordSubtitle: 'タップすると即座に送信します',
     settingsDraftSyncTitle: '入力中のメッセージを他の端末と同期',
     settingsDraftSyncSubtitle: '入力欄に途中まで書いた内容を、別の端末で同じ語らいを開いた時に復元します',
+    settingsChatNameLineTitle: 'メッセージ画面の上に名前とメンバーを表示',
+    settingsChatNameLineSubtitle:
+        '寄合・お触れ・談論の名前と、人数・メンバーのアイコンを、メッセージ画面の上に出します。この端末だけの設定です',
     back: '戻る',
     friendSearchTitle: '友達を追加',
     friendSearchHint: '相手のRhing Seedを入力して友達申請を送ります。承認されると会話出来るようになります。',
@@ -5170,6 +5177,9 @@ class Strings {
     settingsDraftSyncTitle: 'Sync drafts across devices',
     settingsDraftSyncSubtitle:
         'Restores in-progress message text when you open the same conversation on another device',
+    settingsChatNameLineTitle: 'Show name and members above messages',
+    settingsChatNameLineSubtitle:
+        'Shows the name of the room, notice room or project board, with the number of members and their icons, above the messages. This applies to this device only',
     back: 'Back',
     friendSearchTitle: 'Add friends',
     friendSearchHint:

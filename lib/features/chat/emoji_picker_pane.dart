@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:collection/collection.dart';
 
 import '../../l10n/strings.dart';
 import '../../models/emoji_catalog.dart';
@@ -102,7 +103,22 @@ class _EmojiPickerPaneState extends State<EmojiPickerPane> {
   void initState() {
     super.initState();
     widget.controller._jump = _jump;
+    widget.controller.addListener(_onController);
+    _lastActive = widget.controller.active;
     _scroll.addListener(_onScroll);
+  }
+
+  String _lastActive = '';
+
+  /// 種別を切り替えたら、先頭へ戻して、その種別だけを出す（2026-12-07、ユーザー指示。
+  /// スクロールで種別を跨げないようにした）。
+  void _onController() {
+    if (!mounted) return;
+    final active = widget.controller.active;
+    if (active == _lastActive) return;
+    _lastActive = active;
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    setState(() {});
   }
 
   @override
@@ -110,22 +126,27 @@ class _EmojiPickerPaneState extends State<EmojiPickerPane> {
     super.didUpdateWidget(old);
     if (old.controller != widget.controller) {
       old.controller._jump = null;
+      old.controller.removeListener(_onController);
       widget.controller._jump = _jump;
+      widget.controller.addListener(_onController);
     }
   }
 
   @override
   void dispose() {
     if (widget.controller._jump == _jump) widget.controller._jump = null;
+    widget.controller.removeListener(_onController);
     _scroll.dispose();
     super.dispose();
   }
 
+  /// レールで種別が選ばれた時。種別の切り替えは[_onController]が、表示の差し替えと先頭への
+  /// 移動を行うので、ここでは何もしない（検索中だけ、結果の並びの中の位置へ動かす）。
   void _jump(String id) {
     final i = _sections.indexWhere((s) => s.id == id);
     if (i < 0 || i >= _offsets.length || !_scroll.hasClients) return;
+    if (_sections.length < 2) return;
     final target = math.min(_offsets[i], _scroll.position.maxScrollExtent);
-    // 動いている間は、通過するセクションを選択に反映しない（一瞬、元の区分へ戻って見える）。
     final token = ++_jumpToken;
     _jumping = true;
     _scroll
@@ -137,7 +158,6 @@ class _EmojiPickerPaneState extends State<EmojiPickerPane> {
         .whenComplete(() {
           if (token != _jumpToken) return;
           _jumping = false;
-          // 手前で止まった時（最下部など）は、実際の位置に合わせる。
           if (mounted) _onScroll();
         });
   }
@@ -198,7 +218,24 @@ class _EmojiPickerPaneState extends State<EmojiPickerPane> {
 
   @override
   Widget build(BuildContext context) {
-    final sections = _buildSections().where((s) => s.items.isNotEmpty).toList();
+    final allSections = _buildSections()
+        .where((s) => s.items.isNotEmpty)
+        .toList();
+    // 検索中でなければ、選んでいる種別の1つだけを出す。スクロールで他の種別へは移れない。
+    var sections = allSections;
+    if (widget.query.trim().isEmpty && allSections.isNotEmpty) {
+      final chosen =
+          allSections.firstWhereOrNull(
+            (s) => s.id == widget.controller.active,
+          ) ??
+          allSections.first;
+      sections = [chosen];
+      if (chosen.id != widget.controller.active) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.controller._setActive(chosen.id);
+        });
+      }
+    }
     _sections = sections;
     if (sections.isEmpty) {
       return widget.wrap(

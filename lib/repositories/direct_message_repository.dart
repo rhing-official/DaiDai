@@ -910,6 +910,9 @@ class FirestoreDirectMessageRepository implements DirectMessageRepository {
           : messageSnippetOf(secondReplyOf(replyTo)!.content),
       fileMetadata: fileMetadata,
       caption: caption,
+      customEmojis: caption != null && kEmojiTokenPattern.hasMatch(caption)
+          ? collectCustomEmojis(caption, kStandardEmojiPaths)
+          : const {},
     );
 
     await commitOrScheduleMessage(
@@ -979,6 +982,9 @@ class FirestoreDirectMessageRepository implements DirectMessageRepository {
       fileMetadata: attachments.first,
       attachments: attachments,
       caption: caption,
+      customEmojis: caption != null && kEmojiTokenPattern.hasMatch(caption)
+          ? collectCustomEmojis(caption, kStandardEmojiPaths)
+          : const {},
     );
 
     await commitOrScheduleMessage(

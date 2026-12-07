@@ -1176,6 +1176,27 @@ class FirestoreGroupRepository implements GroupRepository {
     );
   }
 
+  /// 文字（本文・添付に添えた文字）の`:名前:`が、この広場のカスタム絵文字か標準の絵文字なら、
+  /// 写し（名前→パス）を返す。後で絵文字を変えても消しても、そのメッセージは表示できる。
+  Future<Map<String, String>> _customEmojisFor(
+    String groupId,
+    String? text,
+  ) async {
+    if (text == null || !kEmojiTokenPattern.hasMatch(text)) return const {};
+    try {
+      final snapshot = await _groups.doc(groupId).collection('emojis').get();
+      return collectCustomEmojis(text, {
+        ...kStandardEmojiPaths,
+        for (final doc in snapshot.docs)
+          if (doc.data()['name'] is String &&
+              doc.data()['storagePath'] is String)
+            doc.data()['name'] as String: doc.data()['storagePath'] as String,
+      });
+    } catch (_) {
+      return collectCustomEmojis(text, kStandardEmojiPaths);
+    }
+  }
+
   @override
   Future<void> sendAttachmentMessage({
     required String groupId,
@@ -1229,6 +1250,7 @@ class FirestoreGroupRepository implements GroupRepository {
           : messageSnippetOf(secondReplyOf(replyTo)!.content),
       fileMetadata: fileMetadata,
       caption: caption,
+      customEmojis: await _customEmojisFor(groupId, caption),
     );
 
     await commitOrScheduleMessage(
@@ -1298,6 +1320,7 @@ class FirestoreGroupRepository implements GroupRepository {
       fileMetadata: attachments.first,
       attachments: attachments,
       caption: caption,
+      customEmojis: await _customEmojisFor(groupId, caption),
     );
 
     await commitOrScheduleMessage(

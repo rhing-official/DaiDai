@@ -1776,6 +1776,11 @@ service cloud.firestore {
               && hasGroupPermission(groupId, 'manageReadReceipts')
             )
             || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinnedMessageIds'])
+            // メッセージ送信時のlastMessageAt更新（`commitOrScheduleMessage`等のbatchが、
+            // メッセージの作成と一緒に書く）。権限チェック無しで寄合のメンバー全員に許可する。
+            // 無いと、manageRoomsを持たない住人は、batch全体が拒否され、送信できない
+            // （2026-12-07、Rhingコミュニティで管理者以外が送れなかった不具合）。
+            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMessageAt'])
           );
         allow delete: if request.auth != null
           && hasGroupPermission(groupId, 'manageRooms');
