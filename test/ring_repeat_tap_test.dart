@@ -6,7 +6,6 @@ import 'package:daidai/providers/app_ui_style_provider.dart';
 import 'package:daidai/providers/selection_motion_provider.dart';
 import 'package:daidai/theme/block/block_theme.dart';
 import 'package:daidai/widgets/liquid_tile_group.dart';
-import 'package:daidai/widgets/slide_select_list.dart';
 
 void main() {
   testWidgets('囲み: 何回押しても、文字の外（横いっぱい）で押せる', (tester) async {

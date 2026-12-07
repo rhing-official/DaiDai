@@ -41,13 +41,46 @@ final _lockedAtRingProvider = FutureProvider.autoDispose.family<bool, String>((
   }
 });
 
+/// 一対の着信に応答し、通話画面を開く。
+void acceptOneToOneCall(WidgetRef ref, OneToOneCallSession session) {
+  session.controller.accept();
+  if (isMobileCallPlatform) {
+    HapticFeedback.vibrate();
+    ref
+        .read(goRouterProvider)
+        .push(
+          '/call',
+          extra: CallArgs(
+            call: session.call,
+            isCaller: false,
+            currentUserId: session.currentUserId,
+          ),
+        );
+  } else {
+    ref.read(callOverlayOpenProvider.notifier).open();
+  }
+}
+
+/// 着信通知やOSの着信画面の「応答」で開かれた時は、その通話に自動で応答する（2026-11-12）。
+/// 画面の描画の中で行うと、端末のロック中は描画されず応答できない。その為、状態の変化を
+/// 受け取る側（`IncomingCallListener`）から呼ぶ（2026-12-07、広場の通話と同じ作り）。
+void answerPendingOneToOneCall(WidgetRef ref) {
+  final pending = ref.read(pendingCallAnswerProvider);
+  final session = ref.read(activeCallSessionProvider);
+  if (pending == null || pending.isGroup) return;
+  if (session is! OneToOneCallSession) return;
+  if (session.call.callId != pending.callId) return;
+  if (session.isCaller || session.controller.accepting) return;
+  ref.read(pendingCallAnswerProvider.notifier).clear();
+  acceptOneToOneCall(ref, session);
+}
+
 class IncomingCallBannerOverlay extends ConsumerWidget {
   const IncomingCallBannerOverlay({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(activeCallSessionProvider);
-    final pending = ref.watch(pendingCallAnswerProvider);
     if (session is! OneToOneCallSession) {
       return const SizedBox.shrink();
     }
@@ -76,39 +109,7 @@ class IncomingCallBannerOverlay extends ConsumerWidget {
           return const SizedBox.shrink();
         }
 
-        void accept() {
-          controller.accept();
-          if (isMobileCallPlatform) {
-            HapticFeedback.vibrate();
-            ref
-                .read(goRouterProvider)
-                .push(
-                  '/call',
-                  extra: CallArgs(
-                    call: session.call,
-                    isCaller: false,
-                    currentUserId: session.currentUserId,
-                  ),
-                );
-          } else {
-            ref.read(callOverlayOpenProvider.notifier).open();
-          }
-        }
-
-        // 着信通知の「応答」で開かれた時は、この通話に自動で応答する（2026-11-12）。
-        if (pending != null &&
-            !pending.isGroup &&
-            pending.callId == session.call.callId &&
-            !controller.accepting) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (ref.read(pendingCallAnswerProvider)?.callId !=
-                session.call.callId) {
-              return;
-            }
-            ref.read(pendingCallAnswerProvider.notifier).clear();
-            accept();
-          });
-        }
+        void accept() => acceptOneToOneCall(ref, session);
 
         // ロック中の着信、および着信の全画面インテントで開かれた着信は、バナーではなく全画面で
         // 出す（2026-11-15、ringで開かれた場合は2026-11-18）。

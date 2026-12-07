@@ -1,12 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../providers/block_providers.dart';
+import '../../providers/call_answer_providers.dart';
 import '../../providers/repository_providers.dart';
 import '../../models/call.dart';
 import 'active_call_session.dart';
 import 'call_log.dart';
 import 'call_ring_timeout.dart';
+import 'incoming_call_banner.dart';
 
 /// アプリ全体で、自分宛の着信（呼び出し中の通話）を監視する。
 /// モバイル実機では検知したら自動でCallScreenを開く。PC/Webでは
@@ -39,6 +43,14 @@ class _IncomingCallListenerState extends ConsumerState<IncomingCallListener> {
 
   @override
   Widget build(BuildContext context) {
+    // 応答の指示と通話のセッションは、どちらが先に揃うか決まっていないので、両方を見る。
+    // 画面の描画を待たない為、マイクロタスクで呼ぶ。
+    void answerPending() => scheduleMicrotask(() {
+      if (mounted) answerPendingOneToOneCall(ref);
+    });
+    ref.listen(pendingCallAnswerProvider, (_, _) => answerPending());
+    ref.listen(activeCallSessionProvider, (_, _) => answerPending());
+
     ref.listen(_incomingCallProvider(widget.currentUserId), (previous, next) {
       if (next.hasError) {
         callLog('incoming: watch error ${next.error}');

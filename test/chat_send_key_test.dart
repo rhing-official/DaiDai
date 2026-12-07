@@ -290,4 +290,40 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     }
   });
+
+  testWidgets('変換中のEnterは送らず、確定後のEnterで1回だけ送る（回帰テスト）', (tester) async {
+    await _withDesktopKeyboard(() async {
+      final sent = <_Sent>[];
+      await _pumpChatScreen(
+        tester,
+        mode: SendKeyMode.enterToSend,
+        sentMessages: sent,
+      );
+
+      await tester.showKeyboard(find.byType(TextField));
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'こんにちは',
+          selection: TextSelection.collapsed(offset: 5),
+          composing: TextRange(start: 0, end: 5),
+        ),
+      );
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(sent, isEmpty);
+
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'こんにちは',
+          selection: TextSelection.collapsed(offset: 5),
+        ),
+      );
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(sent, hasLength(1));
+      expect(sent.single.content, 'こんにちは');
+    });
+  });
 }

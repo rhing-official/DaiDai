@@ -307,30 +307,6 @@ class HolidayCheckboxes extends StatelessWidget {
     );
   }
 
-  Widget _plainRow(String label, bool value, ValueChanged<bool> onChanged) {
-    return InkWell(
-      onTap: () => onChanged(!value),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 32,
-            height: 32,
-            child: AppCheckbox(
-              value: value,
-              onChanged: (v) => onChanged(v ?? false),
-              foreground: foreground,
-              background: background,
-            ),
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: Text(label, style: TextStyle(color: foreground)),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final regions = settings.effectiveRegions(residenceCountry);

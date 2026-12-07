@@ -170,6 +170,12 @@ class FlutterCallkitIncoming {
     await _channel.invokeMethod("endCall", {'id': id});
   }
 
+  /// DaiDaiの追加（2026-12-07、iOSのみ）。応答・拒否・終了のイベントを出さずに、
+  /// 通話の表示だけを閉じる。
+  static Future<void> endCallRemotely(String id) async {
+    await _channel.invokeMethod("endCallRemotely", {'id': id});
+  }
+
   /// Set call has been connected successfully.
   /// On iOS, using Callkit(update a history into the Phone app).
   /// On Android, Nothing(only callback event listener).

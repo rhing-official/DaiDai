@@ -53,7 +53,6 @@ import '../../l10n/vocabulary.dart';
 import '../../theme/block/block_theme.dart';
 import '../../l10n/background_schedule_strings.dart';
 import '../../models/app_ui_style.dart';
-import '../../models/dark_variant.dart';
 import '../../models/font_design.dart';
 import '../../models/app_user.dart';
 import '../../models/chat_layout_style.dart';
@@ -101,7 +100,6 @@ import '../../providers/chat_name_line_enabled_provider.dart';
 import '../../models/nav_chip_layout.dart';
 import '../../models/room_list_swipe_action.dart';
 import '../../providers/category_list_alignment_provider.dart';
-import '../../providers/settings_expansion_provider.dart';
 import '../../widgets/liquid_tile_group.dart';
 import '../../widgets/nav_chip.dart';
 import '../../widgets/home_tab_swipe.dart';
@@ -3111,20 +3109,6 @@ class AppearanceFolder extends ConsumerWidget {
       ],
     );
   }
-}
-
-/// カラーコード欄の塗り色。今の背景（カスタムの背景色やチョークの黒板を含む）に沿わせる。
-/// ダークは、テーマの面の色（どのスタイルも、アクセントの色味が付かない固定色）。ライトは、
-/// カスタムの背景色があればその面の色、なければガラスの固定色。
-Color _colorFieldFill(BuildContext context, WidgetRef ref) {
-  final theme = Theme.of(context);
-  if (theme.brightness == Brightness.dark) {
-    return theme.colorScheme.surfaceContainerHighest;
-  }
-  final custom = ref.watch(customAppearanceProvider);
-  return custom.enabled
-      ? AppearancePalette.fromBackground(custom.color).surface
-      : GlassColors.lightSurfaceBase;
 }
 
 /// 極みでない間、入力欄を操作させず、タップすると案内を出す（2026-12-05）。極みなら、そのまま。
@@ -6710,8 +6694,9 @@ class _NotificationsPage extends ConsumerWidget {
       // 全ての行を最初に組み立てる。通知のページは、高さの大きく違う行（音の選択の長い一覧など）が
       // 並ぶ。必要な分だけ組み立てる既定の方式では、下から上へスクロールする時、まだ組み立てて
       // いない行の高さを見積もって、位置が最下部へ戻され続けることが有る（2026-11-27、
-      // ユーザー報告。原因は実機で未確認）。
-      cacheExtent: double.infinity,
+      // ユーザー報告。原因は実機で未確認）。無限大にすると、支援技術向けの矩形が有限で
+      // なくなり例外が出るので、行の合計より十分に大きい有限の値にする。
+      cacheExtent: 100000,
       children: [
         if (isGekiga)
           GekigaJointedTileList(

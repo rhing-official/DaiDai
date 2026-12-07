@@ -142,6 +142,12 @@ public class SwiftFlutterCallkitIncomingPlugin: NSObject, FlutterPlugin, CXProvi
             }
             result(true)
             break
+        case "endCallRemotely":
+            if let args = call.arguments as? [String: Any], let callId = args["id"] as? String {
+                self.endCallRemotely(callId, onlyIfUnanswered: false)
+            }
+            result(true)
+            break
         case "muteCall":
             guard let args = call.arguments as? [String: Any] ,
                   let callId = args["id"] as? String,
@@ -416,6 +422,25 @@ public class SwiftFlutterCallkitIncomingPlugin: NSObject, FlutterPlugin, CXProvi
 
 
         self.callManager.endCall(call: call)
+    }
+    
+    /// DaiDaiの追加（2026-12-07）。アプリ側の事情で通話の表示だけを閉じる。`endCall`と違い、
+    /// 応答・拒否・終了のイベントを出さないので、Dart側が通話の状態を書き換えない。
+    /// [onlyIfUnanswered]がtrueなら、応答済みの通話は閉じない。
+    @objc public func endCallRemotely(_ uuid: String, onlyIfUnanswered: Bool) {
+        guard let callUuid = UUID(uuidString: uuid) else {
+            NSLog("[CallkitIncoming] endCallRemotely: invalid UUID '\(uuid)' — ignored")
+            return
+        }
+        let call = self.callManager.callWithUUID(uuid: callUuid)
+        if onlyIfUnanswered && call?.data.isAccepted == true { return }
+        self.sharedProvider?.reportCall(with: callUuid, endedAt: Date(), reason: .remoteEnded)
+        if let call = call {
+            // 一覧から外さないと、応答の期限切れの処理が不在着信の通知を出す。
+            call.endCall()
+            self.callManager.removeCall(call)
+        }
+        self.clearCallStateSlots(for: callUuid)
     }
     
     @objc public func connectedCall(_ data: Data) {

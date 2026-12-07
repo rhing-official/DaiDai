@@ -61,13 +61,6 @@ Future<_FakeResidenceRepository> _pump(
   return repo;
 }
 
-Future<void> _selectCountry(WidgetTester tester, String name) async {
-  await tester.tap(find.text('国を選ぶ'));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(name));
-  await tester.pumpAndSettle();
-}
-
 void main() {
   group('国・都道府県データ', () {
     test('国コードに重複が無く、時差が複数ある国の候補に既定が含まれる', () {

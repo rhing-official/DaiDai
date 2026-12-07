@@ -64,6 +64,7 @@ import '../../models/sticker.dart';
 import '../../models/sticker_role.dart';
 import '../../models/sticker_send_mode.dart';
 import '../../utils/item_visibility.dart';
+import '../../utils/ime_composing.dart';
 import '../../utils/trim_message.dart';
 import '../../providers/sticker_send_mode_provider.dart';
 import '../../providers/app_locale_provider.dart';
@@ -102,7 +103,6 @@ import 'attachment_popup_button.dart';
 import 'pending_attachment_tray.dart';
 import 'button_anchored_menu.dart';
 import '../../utils/attachment_upload.dart';
-import '../../utils/audio_only_mp4.dart';
 import '../../utils/paste_event/paste_event.dart';
 import '../../utils/yokocho.dart';
 import '../../utils/multi_attachment_layout.dart';
@@ -150,6 +150,7 @@ import '../../utils/download_url.dart';
 import '../../widgets/confirm_download_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../theme/glass/glass_theme_extras.dart';
+import '../../utils/copied_mentions.dart';
 import '../../utils/mention_suggestion.dart';
 import 'mention_suggestion_list.dart';
 import '../../l10n/tutorial_content.dart';
@@ -652,6 +653,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    ensureImeTracking();
     _textController.customEmojis = widget.customEmojis;
     // 別のアプリ・ウィンドウから戻った時に、入力欄へカーソルを戻す（2026-11-01、
     // Discordと同じ。コンピューターのみ、[_restoreComposerFocus]参照）。
@@ -923,8 +925,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     // 背景色の範囲だけが変わった通知では、何もしない。
     final current = _textController.value;
     if (current == _lastComposerValue) return;
-    final textChanged = current.text != (_lastComposerValue?.text ?? '');
+    final previousText = _lastComposerValue?.text ?? '';
+    final textChanged = current.text != previousText;
     _lastComposerValue = current;
+    // アプリ内でコピーしたメッセージを貼り付けた時は、宛先も引き継ぐ。
+    if (textChanged && _editingMessage == null) {
+      _selectedMentions.addAll(
+        CopiedMentions.pastedInto(
+          previousText,
+          current.text,
+          widget.mentionCandidates,
+        ),
+      );
+    }
     ComposerDraftTracker.set(this, current.text.trim().isNotEmpty);
     _updateMentionSuggestions();
     _updateEmojiSuggestions();
@@ -2044,6 +2057,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         selection.end,
       );
       if (text.isNotEmpty) {
+        CopiedMentions.remember(
+          text,
+          _cachedMessages
+              .where((m) => m.messageId == _textCopyMessageId)
+              .firstOrNull,
+        );
         Clipboard.setData(ClipboardData(text: text));
       }
     }
@@ -2055,6 +2074,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   /// 即時実行アクション）。完了通知は表示しない（2026-08-12、成功通知の
   /// 全面廃止方針）。
   Future<void> _copyMessageText(Message message) async {
+    CopiedMentions.remember(message.content, message);
     await Clipboard.setData(ClipboardData(text: message.content));
   }
 
@@ -3285,6 +3305,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   /// - Ctrl+Enterで送信モード: Enter=改行 / Ctrl+Enter=送信 / Ctrl+Shift+Enter=通知せず送信
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final isMobile =
+        defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS;
+    // 変換中のキー（確定のEnterなど）は、IMEに任せる。送信もメンションの選択もしない
+    // （2026-12-07）。モバイルは、常に変換中を示すキーボードが有るので、判定を掛けない。
+    if (!isMobile && isImeComposing(_textController.value)) {
+      return KeyEventResult.skipRemainingHandlers;
+    }
     if (_mentionQuery != null && _mentionMatches.isNotEmpty) {
       final result = _handleMentionKey(event);
       if (result == KeyEventResult.handled) return result;
@@ -3294,8 +3322,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       return KeyEventResult.ignored;
     }
 
-    if (defaultTargetPlatform == TargetPlatform.android ||
-        defaultTargetPlatform == TargetPlatform.iOS) {
+    if (isMobile) {
       _insertNewline();
       return KeyEventResult.handled;
     }

@@ -29,7 +29,6 @@ import 'camera_availability.dart';
 import 'webrtc_call_controller.dart';
 import 'webrtc_group_call_controller.dart';
 import '../../router/back_stack.dart';
-import '../../l10n/strings.dart';
 
 /// PC・Web: 通話画面を、今見ている画面の**上に重ねて**表示する層（2026-10-23、
 /// 以前は通話中の語らいを開いてメッセージ表示を通話UIに差し替える
@@ -468,7 +467,6 @@ class _OneToOneStageState extends ConsumerState<_OneToOneStage> {
   Widget _screenTile({required bool remote}) {
     final session = widget.session;
     final controller = session.controller;
-    final strings = ref.watch(appStringsProvider);
     final call = session.call;
     final me = session.currentUserId;
     final renderer = remote
@@ -578,7 +576,6 @@ class _GroupStageState extends ConsumerState<_GroupStage> {
     final controller = session.controller;
     final selfId = controller.currentUser.userId;
     final remotes = controller.remoteParticipants;
-    final strings = ref.watch(appStringsProvider);
 
     CallTileSpec screenSpec({
       required String userId,

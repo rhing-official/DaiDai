@@ -76,8 +76,12 @@ extension AppDelegate: PKPushRegistryDelegate {
     let uuid = daidaiCallKitUUID(for: callId)
 
     if (json["type"] as? String) == "call_cancel" {
-      let data = flutter_callkit_incoming.Data(id: uuid.uuidString, nameCaller: "", handle: "", type: 0)
-      SwiftFlutterCallkitIncomingPlugin.sharedInstance?.endCall(data)
+      // 応答すると通話の状態が変わり、取り消しは応答した端末自身にも届く。応答済みの通話は
+      // 閉じない。閉じる時も、拒否・終了のイベントを出さない。出すと、別の端末が応答した
+      // 通話まで拒否扱いになる（2026-12-07）。
+      SwiftFlutterCallkitIncomingPlugin.sharedInstance?.endCallRemotely(
+        uuid.uuidString, onlyIfUnanswered: true
+      )
       completion()
       return
     }

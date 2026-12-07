@@ -293,7 +293,6 @@ class _GroupCallScreenState extends ConsumerState<GroupCallScreen> {
 
     // 2人以上は、一対と同じ並べ方（`CallTileStage`、画面共有も1枚と数えて最上行、
     // ピン留め可、2026-11-16）。タップは映像の拡大ビューア。
-    final strings = ref.watch(appStringsProvider);
     CallTileSpec screenSpec({
       required String userId,
       required String rhingSeed,

@@ -1,0 +1,49 @@
+# 解析とテスト。`main`へのpush、PR、他のワークフローからの呼び出しで動く。
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  flutter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          # `deploy-web.yml`と同じ版に固定する。
+          flutter-version: 3.47.9
+          cache: true
+
+      - run: flutter pub get
+      # 情報の指摘は残っているので、エラーと警告だけで失敗にする。
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+
+  functions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: functions
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # `firebase.json`の実行環境と同じ版にする。
+          node-version: 24
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+
+      - run: npm ci
+      - run: npm test

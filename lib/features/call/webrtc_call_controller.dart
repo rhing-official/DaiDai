@@ -670,6 +670,9 @@ class WebrtcCallController extends ChangeNotifier {
     _finish();
   }
 
+  /// [initialize]が終わった（失敗も含む）。応答は、接続の準備を待ってから進める。
+  final Completer<void> _initialized = Completer<void>();
+
   Future<void> initialize() async {
     _startRingTimeout();
     try {
@@ -844,6 +847,8 @@ class WebrtcCallController extends ChangeNotifier {
       _error = '通話を開始出来ませんでした（マイクの利用を許可して下さい）: $e';
       _state = CallConnectionState.ended;
       notifyListeners();
+    } finally {
+      if (!_initialized.isCompleted) _initialized.complete();
     }
   }
 
@@ -1190,6 +1195,9 @@ class WebrtcCallController extends ChangeNotifier {
     // 応答した瞬間に着信音を止める（接続が済むのを待たない）。
     soundPlayer.stopRingtone();
     notifyListeners();
+    // 着信を検知した直後の自動応答は、接続の準備より先に来る（2026-12-07）。
+    await _initialized.future;
+    if (_state == CallConnectionState.ended) return;
     await _callSub?.cancel();
     // 同じアカウントの別端末と同時に応答した時は、先に記録した1台だけが通話を始める。
     final claimed = await _callRepository

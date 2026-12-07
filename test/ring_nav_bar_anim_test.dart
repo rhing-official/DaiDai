@@ -5,7 +5,6 @@ import 'package:daidai/models/app_ui_style.dart';
 import 'package:daidai/providers/app_ui_style_provider.dart';
 import 'package:daidai/providers/selection_motion_provider.dart';
 import 'package:daidai/widgets/chalk_nav_bar.dart';
-import 'package:daidai/widgets/liquid_chip_highlight.dart';
 
 void main() {
   for (final style in AppUiStyle.values.where((s) => s != AppUiStyle.glass)) {

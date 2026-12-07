@@ -11,6 +11,7 @@ import 'package:daidai/providers/app_ui_style_provider.dart';
 import 'package:daidai/providers/chat_layout_style_provider.dart';
 import 'package:daidai/providers/message_time_format_provider.dart';
 import 'package:daidai/providers/send_key_mode_provider.dart';
+import 'package:daidai/utils/copied_mentions.dart';
 import 'package:daidai/utils/mention_suggestion.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -86,7 +87,57 @@ Future<void> _desktop(Future<void> Function() body) async {
   }
 }
 
+Message _copied(String content) => Message(
+  messageId: 'm1',
+  conversationId: 'c1',
+  conversationType: 'room',
+  contentType: 'text',
+  senderId: 'u2',
+  content: content,
+  mentionedUserIds: const ['u3', 'gone'],
+  mentionLabels: const ['@社長', '@退会者'],
+);
+
+Future<void> _enterAndSend(WidgetTester tester, String text) async {
+  await tester.enterText(find.byType(TextField), text);
+  await tester.pump();
+  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  tearDown(() => CopiedMentions.remember('', null));
+
+  testWidgets('コピーしたメッセージを貼り付けると宛先を引き継ぎ、候補に居ない相手は付かない', (tester) async {
+    await _desktop(() async {
+      final sent = <_Sent>[];
+      await _pump(tester, sent);
+      const body = '@社長 @退会者 お願いします';
+
+      CopiedMentions.remember(body, _copied(body));
+      await _enterAndSend(tester, '転記: $body');
+      expect(sent.single.mentions.userIds, ['u3']);
+      expect(sent.single.mentions.labels, ['@社長']);
+    });
+  });
+
+  testWidgets('コピーしていない手打ちの@名前や、貼り付け後に消した@名前には宛先が付かない', (tester) async {
+    await _desktop(() async {
+      final sent = <_Sent>[];
+      await _pump(tester, sent);
+
+      await _enterAndSend(tester, 'a @社長 b');
+      expect(sent.last.mentions.userIds, isEmpty);
+
+      const body = '@社長 お願いします';
+      CopiedMentions.remember(body, _copied(body));
+      await tester.enterText(find.byType(TextField), body);
+      await tester.pump();
+      await _enterAndSend(tester, 'お願いします');
+      expect(sent.last.mentions.userIds, isEmpty);
+    });
+  });
+
   testWidgets('@を打つと「メンバー」区分に@everyoneも含めて候補が出て、全角＠では出ない', (tester) async {
     final sent = <_Sent>[];
     await _pump(tester, sent);

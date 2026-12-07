@@ -368,7 +368,6 @@ class _CallScreenState extends ConsumerState<CallScreen> {
 
   /// 画面共有のウィンドウ（共有の画面。ライブ・画質つき）。
   Widget _screenTile({required bool remote}) {
-    final strings = ref.watch(appStringsProvider);
     final me = widget.currentUserId;
     final renderer = remote
         ? _controller.remoteScreenRenderer

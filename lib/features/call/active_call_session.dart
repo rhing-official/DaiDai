@@ -235,7 +235,9 @@ class ActiveCallSessionNotifier extends Notifier<ActiveCallSession?> {
       // おやすみモード中の通常の発信は鳴らさない（2026-11-25）。
       callLog('1:1 incoming urgent=${call.urgent}');
       unawaited(() async {
-        if (await shouldRingInApp(urgent: call.urgent)) {
+        final ring = await shouldRingInApp(urgent: call.urgent);
+        // 判定を待つ間に自動応答していたら鳴らさない。
+        if (ring && !controller.accepting && !session.hasEnded) {
           await controller.soundPlayer.startRingtoneLoop(ringtoneSource);
         }
       }());

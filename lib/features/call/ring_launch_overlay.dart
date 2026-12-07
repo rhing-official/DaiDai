@@ -61,6 +61,10 @@ class _RingLaunchOverlayState extends ConsumerState<RingLaunchOverlay> {
   String? _timeoutFor;
   bool _answered = false;
 
+  /// OSの着信画面（CallKit）で応答した通話。DaiDaiの通話idからCallKitのidを引く。
+  final Map<String, String> _callKitIds = {};
+  final Map<String, StreamSubscription<Object?>> _callKitWatches = {};
+
   /// 全画面を出している着信の通話の状態の購読（キャンセル・終了で全画面を閉じる、2026-11-18）。
   StreamSubscription<Object?>? _watch;
   String? _watchFor;
@@ -101,11 +105,19 @@ class _RingLaunchOverlayState extends ConsumerState<RingLaunchOverlay> {
   Future<void> _listenCallKitEvents() async {
     if (kIsWeb || !Platform.isIOS) return;
     _registerVoipTokenIfNeeded();
+    // DaiDaiの通話が終わる・抜ける時に、システムの通話も閉じる（2026-12-07）。ロック中は
+    // 画面が描画されないので、`build`ではなくここで購読する。
+    ref.listenManual(activeCallSessionProvider, (previous, next) {
+      final before = _sessionCallId(previous);
+      if (before != null && before != _sessionCallId(next)) {
+        _closeCallKitCall(before);
+      }
+    });
     FlutterCallkitIncoming.onEvent.listen((event) {
       if (!mounted || event == null) return;
       switch (event) {
         case CallEventActionCallAccept(:final callKitParams):
-          _acceptFromCallKit(callKitParams.extra);
+          _acceptFromCallKit(callKitParams);
         case CallEventActionCallDecline(:final callKitParams):
           _updateCallKitCallStatus(callKitParams.extra, CallStatus.declined);
         case CallEventActionCallEnded(:final callKitParams):
@@ -127,7 +139,7 @@ class _RingLaunchOverlayState extends ConsumerState<RingLaunchOverlay> {
     try {
       final calls = await FlutterCallkitIncoming.activeCalls();
       for (final call in calls) {
-        if (call.isAccepted) _acceptFromCallKit(call.extra);
+        if (call.isAccepted) _acceptFromCallKit(call);
       }
     } catch (_) {
       // 次のイベント・起動時に改めて拾われる。
@@ -137,13 +149,15 @@ class _RingLaunchOverlayState extends ConsumerState<RingLaunchOverlay> {
   /// VoIPプッシュのペイロード（`functions/src/index.ts`の`sendVoipPush`呼び出し箇所参照）の
   /// `extra`から、[pendingCallAnswerProvider]へ渡す。使っていないアカウント宛ての着信は、
   /// [_accept]と同じく宛先へ切り替えてから応答する（2026-11-24の仕組みを踏襲）。
-  void _acceptFromCallKit(Map<String, dynamic>? extra) {
+  void _acceptFromCallKit(CallKitParams params) {
     if (!mounted) return;
+    final extra = params.extra;
     final callId = extra?['callId'] as String?;
     if (callId == null || callId.isEmpty) return;
     final kind = extra?['type'] == 'incoming_group_call' ? 'group' : 'dm';
     final groupId = extra?['groupId'] as String?;
     final recipientId = extra?['recipientId'] as String?;
+    _callKitIds[callId] = params.id;
     if (needsAccountSwitch(recipientId, signedInAccountId)) {
       pendingNotificationTarget.value = NotificationTarget(
         kind: NotificationTargetKind.callAnswer,
@@ -153,9 +167,47 @@ class _RingLaunchOverlayState extends ConsumerState<RingLaunchOverlay> {
       );
       return;
     }
+    _watchCallKitCall(callId, isGroup: kind == 'group');
     ref
         .read(pendingCallAnswerProvider.notifier)
         .set(PendingCallAnswer(kind: kind, callId: callId, groupId: groupId));
+  }
+
+  /// 通話のセッションが始まる前に通話が終わった場合（応答と同時に相手が切った等）にも、
+  /// システムの通話を残さない。
+  void _watchCallKitCall(String callId, {required bool isGroup}) {
+    if (_callKitWatches.containsKey(callId)) return;
+    _callKitWatches[callId] = isGroup
+        ? ref.read(groupCallRepositoryProvider).watchGroupCall(callId).listen((
+            call,
+          ) {
+            if (call == null) _closeCallKitCall(callId);
+          }, onError: (_) {})
+        : ref.read(callRepositoryProvider).watchCall(callId).listen((call) {
+            if (call == null) return;
+            if (call.status == CallStatus.ended ||
+                call.status == CallStatus.declined ||
+                call.status == CallStatus.missed) {
+              _closeCallKitCall(callId);
+            }
+          }, onError: (_) {});
+  }
+
+  String? _sessionCallId(ActiveCallSession? session) => switch (session) {
+    OneToOneCallSession(:final call) => call.callId,
+    GroupCallSession(:final groupCallId) => groupCallId,
+    null => null,
+  };
+
+  void _closeCallKitCall(String callId) {
+    unawaited(_callKitWatches.remove(callId)?.cancel());
+    final callKitId = _callKitIds.remove(callId);
+    if (callKitId == null) return;
+    unawaited(
+      FlutterCallkitIncoming.endCallRemotely(callKitId).catchError((Object e) {
+        callLog('callkit: close failed $e');
+      }),
+    );
   }
 
   /// 一対の通話をCallKitの画面から拒否・終了した時、Firestoreへ反映する
@@ -195,6 +247,9 @@ class _RingLaunchOverlayState extends ConsumerState<RingLaunchOverlay> {
   void dispose() {
     _watch?.cancel();
     _timeout?.cancel();
+    for (final sub in _callKitWatches.values) {
+      unawaited(sub.cancel());
+    }
     super.dispose();
   }
 

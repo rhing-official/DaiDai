@@ -1,3 +1,4 @@
+import 'package:daidai/features/guide/tutorial/practice_repositories.dart';
 import 'package:daidai/models/calendar_system.dart';
 import 'package:daidai/models/calendar_week_start.dart';
 import 'package:daidai/providers/calendar_system_provider.dart';
@@ -126,6 +127,8 @@ Future<void> _pumpSettingsTab(
         residenceRepositoryProvider.overrideWithValue(
           _FakeResidenceRepository(),
         ),
+        // 語らいのページのブロック一覧が読む。
+        blockRepositoryProvider.overrideWithValue(PracticeBlockRepository()),
         ...extraOverrides,
       ],
       child: const MaterialApp(
@@ -199,6 +202,8 @@ Future<void> _pumpSettingsTabNarrow(WidgetTester tester) async {
         residenceRepositoryProvider.overrideWithValue(
           _FakeResidenceRepository(),
         ),
+        // 語らいのページのブロック一覧が読む。
+        blockRepositoryProvider.overrideWithValue(PracticeBlockRepository()),
       ],
       child: const MaterialApp(
         home: Scaffold(
