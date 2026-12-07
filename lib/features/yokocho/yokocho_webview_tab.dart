@@ -19,8 +19,8 @@ import '../../providers/slide_transition_style_provider.dart';
 import '../../router/back_stack.dart';
 import '../../services/app_functions.dart';
 import '../../utils/yokocho.dart';
-import '../../widgets/background_particles.dart';
 import '../../widgets/nav_chip.dart';
+import '../../widgets/vertical_edge_fade.dart';
 import 'yokocho_iframe.dart';
 import 'yokocho_skeleton.dart';
 
@@ -56,10 +56,16 @@ String yokochoAccentHex(Color c) {
 @visibleForTesting
 String yokochoParticlesJsForTest() => _YokochoWebViewTabState._particlesJs;
 
-/// 粒子を、ページの中に描く端末か（2026-12-06）。iOS・Android。
+/// 粒子を、ページの中に描く端末か。iOSだけ。Androidは、WebViewとページを透明にして、アプリの
+/// 背景（粒子を含む）をそのまま透かす（2026-12-07、実機で透明が効くことを確認した）。
 @visibleForTesting
 bool yokochoDrawsParticlesInPage(TargetPlatform platform) =>
-    platform == TargetPlatform.iOS || platform == TargetPlatform.android;
+    platform == TargetPlatform.iOS;
+
+/// WebViewとページの背景を透明にする端末か。Androidだけ。
+@visibleForTesting
+bool yokochoPageIsTransparent(TargetPlatform platform) =>
+    platform == TargetPlatform.android;
 
 /// 差し込みJSが、横丁のトップと認めるクエリのキー（JSの配列、2026-12-06）。Dartの
 /// `isYokochoTopUri`と同じ集合（[kYokochoAppQueryKeys]）から作り、食い違わないようにする。
@@ -154,7 +160,6 @@ class _YokochoIframeTabState extends ConsumerState<_YokochoIframeTab> {
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
-    final particles = ref.watch(backgroundParticlesEnabledProvider);
     final bg = yokochoBackgroundHex(Theme.of(context));
     final accent = yokochoAccentHex(ref.watch(accentColorProvider));
     final selected =
@@ -181,15 +186,13 @@ class _YokochoIframeTabState extends ConsumerState<_YokochoIframeTab> {
       bottom: false,
       child: Padding(
         padding: EdgeInsets.only(bottom: bottomInset),
+        // 背景の層が有る間は塗らず、アプリの背景（粒子を含む）をそのまま見せる（2026-12-07）。
         child: ColoredBox(
-          color: yokochoBackgroundColor(Theme.of(context)),
+          color: backdropLayered(context)
+              ? Colors.transparent
+              : yokochoBackgroundColor(Theme.of(context)),
           child: Stack(
             children: [
-              // 背景の粒子は、横丁の部品の背面を通る（2026-12-06、ユーザー指示。以前は
-              // 前面に重ねていたが、部品が粒子の点・線で隠れて見づらくなっていた）。
-              // チップの帯の裏の粒子と、1つの群れで続く。
-              if (particles)
-                const Positioned.fill(child: BackgroundParticlesOverlay()),
               if (uri != null)
                 Positioned.fill(
                   child: yokochoIframe(
@@ -229,9 +232,7 @@ class _YokochoWebViewTab extends ConsumerStatefulWidget {
 class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
   static const _hosts = {'rhing.jp', 'www.rhing.jp'};
 
-  /// 粒子は、iOS・Androidとも、ページの中に描く（[_particlesJs]、2026-12-06）。iOSの`WKWebView`の
-  /// 上は重ね描きが見えず、Androidは、WebViewの背面に描く作りで、実機で透明が効かなかった。
-  /// ページの中に描けば、WebViewの背景が不透明でも、ページの部品の背面に出る。
+  /// iOSは、粒子をページの中に描く（[_particlesJs]）。
   bool get _drawsParticlesInPage =>
       yokochoDrawsParticlesInPage(defaultTargetPlatform);
 
@@ -443,7 +444,7 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
 ''';
 
   /// ページの中に描く粒子（2026-12-05）。iOSの`WKWebView`の上には、Flutterの重ね描きが見えない為、
-  /// iOS・Androidで、ページへ`<canvas>`を差し込んで描く。見た目は`background_particles.dart`と同じ
+  /// iOSで、ページへ`<canvas>`を差し込んで描く。見た目は`background_particles.dart`と同じ
   /// （900×900に60個、点はロゴ4色、線は淡い緑灰、30fps）。触れる操作は通す。
   /// 粒子はページの部品の背面を通り、部品に隠れて見えなくなる（2026-12-06、ユーザー指示。
   /// 以前はz-indexを極端に大きくして全部品の前面に出していた）。
@@ -554,6 +555,9 @@ nav:has(>#account-chips-slot) a,nav:has(>#account-chips-slot) button{border-radi
     final accentHex = yokochoAccentHex(ref.read(accentColorProvider));
     final dark = Theme.of(context).brightness == Brightness.dark;
     final transition = ref.read(slideTransitionStyleProvider);
+    final css = yokochoPageIsTransparent(defaultTargetPlatform)
+        ? '${_injectedCss}html,body{background:transparent!important}'
+        : _injectedCss;
     final pageParticles =
         _drawsParticlesInPage && ref.read(backgroundParticlesEnabledProvider);
     return '''
@@ -569,7 +573,7 @@ nav:has(>#account-chips-slot) a,nav:has(>#account-chips-slot) button{border-radi
   var id="daidai-app-style";
   var st=document.getElementById(id);
   if(!st){st=document.createElement("style");st.id=id;(document.head||e).appendChild(st);}
-  st.textContent=${jsonEncode(_injectedCss)};
+  st.textContent=${jsonEncode(css)};
   if(!window.__daidaiTitleObserver){
     var hideTitle=function(){
       var hs=document.querySelectorAll("h1");
@@ -684,9 +688,11 @@ $_particlesJs
         _loaded = false;
       });
     }
-    // 粒子はページの中に描く（[_particlesJs]）ので、WebViewの背景は、アプリの背景色の不透明にする。
+    // Androidは透明にして、背面の層を透かす。iOSは、アプリの背景色の不透明にする。
     await _controller.setBackgroundColor(
-      yokochoBackgroundColor(Theme.of(context)),
+      yokochoPageIsTransparent(defaultTargetPlatform)
+          ? Colors.transparent
+          : yokochoBackgroundColor(Theme.of(context)),
     );
     String? token;
     try {
@@ -773,15 +779,14 @@ $_particlesJs
               right: 0,
               top: 0,
               bottom: bottomInset,
+              // 背景の層が有る間は塗らない。アプリの背景（粒子を含む）が、下のチップの帯の裏と
+              // 同じ層のまま、透明なページ越しに見える（2026-12-07）。
               child: ColoredBox(
-                color: yokochoBackgroundColor(Theme.of(context)),
+                color: backdropLayered(context)
+                    ? Colors.transparent
+                    : yokochoBackgroundColor(Theme.of(context)),
                 child: Stack(
                   children: [
-                    // 開く前（WebViewを作る前）は、Flutterの粒子が見える。
-                    if (particles && !_activated)
-                      const Positioned.fill(
-                        child: BackgroundParticlesOverlay(),
-                      ),
                     if (_activated) WebViewWidget(controller: _controller),
                     // 読み込みが終わるまで骨組みを出し、終わると薄れて消える。
                     Positioned.fill(

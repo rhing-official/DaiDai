@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../theme/kinari/kinari_theme.dart';
 import '../../l10n/strings.dart';
 import '../../models/app_ui_style.dart';
 import '../../models/app_user.dart';
@@ -121,6 +122,7 @@ class WebhookManagementPopup extends ConsumerWidget {
                   showAutoDismissBanner(
                     context,
                     message: strings.webhookCopied,
+                    kind: BannerKind.success,
                   );
                 }
               },
@@ -330,6 +332,7 @@ class _CreateWebhookDialogState extends State<_CreateWebhookDialog> {
         ),
         const SizedBox(height: 8),
         DropdownButtonFormField<String>(
+          elevation: isKinariTheme(context) ? 0 : 8,
           initialValue: _roomId,
           decoration: InputDecoration(labelText: strings.webhookRoomLabel),
           items: [

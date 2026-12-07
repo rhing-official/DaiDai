@@ -176,11 +176,12 @@ class _AdminUserListSectionState extends ConsumerState<AdminUserListSection> {
     super.dispose();
   }
 
-  void _showBanner(String message) {
+  void _showBanner(String message, {BannerKind kind = BannerKind.failure}) {
     if (!mounted) return;
     _bannerTimer = showAutoDismissBanner(
       context,
       message: message,
+      kind: kind,
       previousTimer: _bannerTimer,
     );
   }
@@ -231,6 +232,7 @@ class _AdminUserListSectionState extends ConsumerState<AdminUserListSection> {
           : '（${result.skipped.length}件は対象外）';
       _showBanner(
         '${result.changed.length}件を${suspend ? '停止' : '解除'}しました$skippedNote',
+        kind: BannerKind.success,
       );
     } catch (e) {
       _showBanner('一括${suspend ? '停止' : '解除'}に失敗しました: $e');
@@ -283,6 +285,7 @@ class _AdminUserListSectionState extends ConsumerState<AdminUserListSection> {
           : '（${result.skipped.length}件は対象外）';
       _showBanner(
         '${result.changed.length}件の極みを${grant ? '付与' : '剥奪'}しました$skippedNote',
+        kind: BannerKind.success,
       );
     } catch (e) {
       _showBanner('極みの一括${grant ? '付与' : '剥奪'}に失敗しました: $e');
@@ -776,7 +779,11 @@ class _UserDetailDialogState extends ConsumerState<_UserDetailDialog> {
         if (result.immediate) {
           Navigator.of(context).pop();
         } else {
-          showAutoDismissBanner(context, message: '削除を申請しました（30日後に完全削除）');
+          showAutoDismissBanner(
+            context,
+            message: '削除を申請しました（30日後に完全削除）',
+            kind: BannerKind.success,
+          );
         }
       }
     } catch (e) {

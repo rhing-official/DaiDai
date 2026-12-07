@@ -385,7 +385,8 @@ extension on _LiquidTileGroupState {
         body,
         _ringRectLayer(
           widget.selectedIndex,
-          () => RingOutline(style: style, radius: widget.ringRadius),
+          () =>
+              RingOutline(style: style, radius: widget.ringRadius, inset: true),
         ),
       ],
     );

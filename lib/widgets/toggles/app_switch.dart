@@ -10,6 +10,7 @@ import '../../providers/app_ui_style_provider.dart';
 import '../../providers/selection_motion_provider.dart';
 import '../scribble_paint.dart';
 import '../gekiga/settings_tile.dart';
+import '../kinari_surface.dart';
 import 'toggle_style.dart';
 
 /// 弾むスイッチ（2026-11-05、Material標準の`Switch`の置き換え）。押すとつまみが横に
@@ -173,6 +174,17 @@ class _AppSwitchState extends ConsumerState<AppSwitch>
                   child: _fillLayers(motion, colors, t, travel, thumbWidth),
                 ),
               ),
+              // 紙肌: 塗りの上から、溝の内側の影を重ねる。
+              if (colors.recessed)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: KinariInsetBoxDecoration(
+                        borderRadius: BorderRadius.circular(_trackHeight / 2),
+                      ),
+                    ),
+                  ),
+                ),
               if (motion == SelectionMotion.ring)
                 Positioned(
                   left: _inset - colors.borderWidth + travel * v - 3,
@@ -199,19 +211,15 @@ class _AppSwitchState extends ConsumerState<AppSwitch>
                 width: thumbWidth,
                 height: 22,
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Color.lerp(colors.offThumb, colors.onThumb, t),
-                    borderRadius: BorderRadius.circular(11),
-                    boxShadow: colors.raised
-                        ? [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.3),
-                              blurRadius: 4,
-                              offset: const Offset(0, 1.5),
-                            ),
-                          ]
-                        : null,
-                  ),
+                  decoration: colors.recessed
+                      ? KinariInsetBoxDecoration(
+                          color: Color.lerp(colors.offThumb, colors.onThumb, t),
+                          borderRadius: BorderRadius.circular(11),
+                        )
+                      : BoxDecoration(
+                          color: Color.lerp(colors.offThumb, colors.onThumb, t),
+                          borderRadius: BorderRadius.circular(11),
+                        ),
                   child: CustomPaint(
                     painter: _CheckPainter(progress: t, color: colors.check),
                   ),

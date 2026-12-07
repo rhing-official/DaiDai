@@ -2910,6 +2910,8 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
             ? (currentRoom?.memberIds ?? group.memberIds)
             : group.memberIds,
         conversationId: group.groupId,
+        // 寄合の情報が届くまでは、直前の並びを保つ（広場の全員が一瞬出るのを避ける）。
+        pending: group.roomsEnabled && currentRoom == null,
       ),
       currentUserId: currentUser.userId,
       isDm: false,

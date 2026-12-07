@@ -3,39 +3,6 @@ import 'package:flutter/material.dart';
 import '../theme/kinari/kinari_theme.dart';
 import 'kinari_nav_bar.dart' show paintKinariInset, paintKinariInsetShadows;
 
-/// 紙肌スタイルの部品に共通の、へこみ・浮き（2026-11-27）。メニューチップの帯と同じ作りで、
-/// 紙の面が、へこむ（内側の影と明かり）か、わずかに浮く（柔らかい影）。他のスタイルでは使わない。
-class KinariSurface {
-  KinariSurface._();
-
-  /// わずかな浮きの影（柔らかく、薄い）。
-  static List<BoxShadow> raisedShadows(Color ink) => [
-    BoxShadow(
-      color: ink.withValues(alpha: 0.22),
-      blurRadius: 6,
-      offset: const Offset(0, 2),
-    ),
-    BoxShadow(
-      color: Colors.white.withValues(alpha: 0.5),
-      blurRadius: 3,
-      offset: const Offset(0, -1),
-    ),
-  ];
-
-  /// 浮いた面の飾り。[color]は面の色、[line]があれば細い縁。
-  static BoxDecoration raised({
-    required Color color,
-    required Color ink,
-    double radius = 16,
-    Color? line,
-  }) => BoxDecoration(
-    color: color,
-    borderRadius: BorderRadius.circular(radius),
-    border: line == null ? null : Border.all(color: line),
-    boxShadow: raisedShadows(ink),
-  );
-}
-
 /// へこんだ面。[child]の背面に、へこみを描く（内側の影と明かり）。
 class KinariInset extends StatelessWidget {
   const KinariInset({
@@ -243,8 +210,8 @@ class KinariInsetBorder extends RoundedRectangleBorder {
 }
 
 /// へこんだ丸いボタン（紙肌）。内側の影と明かりのある丸に、細い線を巡らせる。[color]は面の色（紙色、またはアクセント）、[lineColor]は線の色。
-class KinariRaisedCircle extends StatelessWidget {
-  const KinariRaisedCircle({
+class KinariInsetCircle extends StatelessWidget {
+  const KinariInsetCircle({
     required this.color,
     required this.lineColor,
     required this.size,
@@ -264,7 +231,7 @@ class KinariRaisedCircle extends StatelessWidget {
     width: size,
     height: size,
     child: CustomPaint(
-      painter: _RaisedCirclePainter(color, lineColor),
+      painter: _InsetCirclePainter(color, lineColor),
       child: Material(
         color: Colors.transparent,
         shape: const CircleBorder(),
@@ -280,8 +247,8 @@ class KinariRaisedCircle extends StatelessWidget {
   );
 }
 
-class _RaisedCirclePainter extends CustomPainter {
-  _RaisedCirclePainter(this.color, this.line);
+class _InsetCirclePainter extends CustomPainter {
+  _InsetCirclePainter(this.color, this.line);
 
   final Color color;
   final Color line;
@@ -308,7 +275,7 @@ class _RaisedCirclePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _RaisedCirclePainter old) =>
+  bool shouldRepaint(covariant _InsetCirclePainter old) =>
       old.color != color || old.line != line;
 }
 
@@ -356,3 +323,122 @@ class _KinariInsetDecorationPainter extends BoxPainter {
     paintKinariInset(canvas, rrect, decoration.color, const Offset(1.5, 2));
   }
 }
+
+/// 紙肌の、へこんだ[BoxDecoration]（2026-12-07）。塗り・縁は[BoxDecoration]のまま、その上に
+/// 内側の影と明かりを重ねる。`BoxDecoration`を受け取る所へ、そのまま渡せる。
+/// 中身が不透明な時（画像など）は、前面の装飾として重ねる。
+class KinariInsetBoxDecoration extends BoxDecoration {
+  const KinariInsetBoxDecoration({
+    super.color,
+    super.border,
+    super.borderRadius,
+    super.shape,
+    this.depth = 1,
+  });
+
+  final double depth;
+
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) =>
+      _KinariInsetBoxPainter(this, super.createBoxPainter(onChanged));
+
+  @override
+  bool operator ==(Object other) =>
+      other is KinariInsetBoxDecoration &&
+      other.depth == depth &&
+      super == other;
+
+  @override
+  int get hashCode => Object.hash(super.hashCode, depth);
+}
+
+class _KinariInsetBoxPainter extends BoxPainter {
+  _KinariInsetBoxPainter(this.decoration, this.box);
+
+  final KinariInsetBoxDecoration decoration;
+  final BoxPainter box;
+
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
+    box.paint(canvas, offset, configuration);
+    final size = configuration.size;
+    if (size == null) return;
+    final rect = offset & size;
+    final radius = decoration.shape == BoxShape.circle
+        ? BorderRadius.circular(rect.shortestSide / 2)
+        : (decoration.borderRadius?.resolve(configuration.textDirection) ??
+              BorderRadius.zero);
+    final color = decoration.color;
+    paintKinariInsetShadows(
+      canvas,
+      radius.toRRect(rect),
+      const Offset(1.5, 2),
+      depth: decoration.depth,
+      dark: color != null && color.a > 0.5 && color.computeLuminance() < 0.2,
+    );
+  }
+
+  @override
+  void dispose() {
+    box.dispose();
+    super.dispose();
+  }
+}
+
+/// 紙肌の入力欄の枠。縁の内側に、へこみの影と明かりを重ねる（2026-12-07）。
+class KinariInsetInputBorder extends OutlineInputBorder {
+  const KinariInsetInputBorder({
+    super.borderSide,
+    super.borderRadius = const BorderRadius.all(Radius.circular(12)),
+    super.gapPadding,
+  });
+
+  @override
+  void paint(
+    Canvas canvas,
+    Rect rect, {
+    double? gapStart,
+    double gapExtent = 0.0,
+    double gapPercentage = 0.0,
+    TextDirection? textDirection,
+  }) {
+    paintKinariInsetShadows(
+      canvas,
+      borderRadius.resolve(textDirection).toRRect(rect),
+      const Offset(1.5, 2),
+    );
+    super.paint(
+      canvas,
+      rect,
+      gapStart: gapStart,
+      gapExtent: gapExtent,
+      gapPercentage: gapPercentage,
+      textDirection: textDirection,
+    );
+  }
+
+  @override
+  KinariInsetInputBorder copyWith({
+    BorderSide? borderSide,
+    BorderRadius? borderRadius,
+    double? gapPadding,
+  }) => KinariInsetInputBorder(
+    borderSide: borderSide ?? this.borderSide,
+    borderRadius: borderRadius ?? this.borderRadius,
+    gapPadding: gapPadding ?? this.gapPadding,
+  );
+
+  @override
+  KinariInsetInputBorder scale(double t) => KinariInsetInputBorder(
+    borderSide: borderSide.scale(t),
+    borderRadius: borderRadius * t,
+    gapPadding: gapPadding * t,
+  );
+}
+
+/// 紙肌の並べ替えで、掴んで動かしている行に影を付けない。他のスタイルは`null`（標準のまま）。
+ReorderItemProxyDecorator? kinariReorderProxy(BuildContext context) =>
+    isKinariTheme(context)
+    ? (child, index, animation) =>
+          Material(type: MaterialType.transparency, child: child)
+    : null;

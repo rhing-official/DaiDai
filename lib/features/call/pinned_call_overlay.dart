@@ -508,9 +508,16 @@ class _PinnedCallBubble extends ConsumerWidget {
       // 紙肌: へこんだ枠（2026-11-27）。
       return GestureDetector(
         onTap: () => _reopen(context, ref),
-        child: KinariInset(
-          color: Colors.grey.shade900,
-          radius: 14,
+        // 映像が不透明なので、へこみの影は前面に重ねる。
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.grey.shade900,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          foregroundDecoration: KinariInsetBoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          padding: const EdgeInsets.all(2),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
             child: bubbleSize,
@@ -672,7 +679,7 @@ class _MiniIconButton extends StatelessWidget {
       // 紙肌: `CallRoundButton`と同じ、浮いた丸（2026-11-27）。
       button = Opacity(
         opacity: enabled ? 1 : 0.4,
-        child: KinariRaisedCircle(
+        child: KinariInsetCircle(
           color: scheme.surface,
           lineColor: scheme.onSurface,
           size: 28,

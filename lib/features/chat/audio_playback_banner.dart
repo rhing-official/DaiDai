@@ -1,3 +1,4 @@
+import '../../theme/kinari/kinari_theme.dart';
 import '../../widgets/kinari_surface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -68,8 +69,10 @@ class AudioPlaybackBanner extends ConsumerWidget {
                   child: SliderTheme(
                     data: SliderThemeData(
                       trackHeight: 2,
-                      thumbShape: const RoundSliderThumbShape(
+                      thumbShape: RoundSliderThumbShape(
                         enabledThumbRadius: 6,
+                        elevation: isKinariTheme(context) ? 0 : 1,
+                        pressedElevation: isKinariTheme(context) ? 0 : 6,
                       ),
                       overlayShape: SliderComponentShape.noOverlay,
                       activeTrackColor: foreground,

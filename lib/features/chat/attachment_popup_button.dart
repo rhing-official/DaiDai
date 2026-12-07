@@ -473,7 +473,7 @@ class _AttachmentPopupButtonState extends State<AttachmentPopupButton> {
           // 紙肌: 浮いた丸に＋（タップは外側のListenerが受ける）。
           ? Padding(
               padding: const EdgeInsets.all(6),
-              child: KinariRaisedCircle(
+              child: KinariInsetCircle(
                 color: Theme.of(context).colorScheme.surface,
                 lineColor: Theme.of(context).colorScheme.onSurface,
                 size: 36,

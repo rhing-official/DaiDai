@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/strings.dart';
 import '../../utils/community_group.dart';
+import '../../widgets/ios_home_indicator_inset.dart';
 import '../../widgets/app_dialog.dart';
 import '../chat/join_group_screen.dart';
 import '../../providers/repository_providers.dart';
@@ -812,94 +813,97 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     // 外（ホームより前）へ出ないようにする（2026-10-04追加）。
     return BackBaseGuard(
       child: Scaffold(
-        body: SafeArea(
-          child: Stack(
-            children: [
-              // 劇画スタイル時のハーフトーン柄・ダイアゴナルアクセントの背景装飾
-              // （2026-07-30追加）は、語らいタブ等で中途半端に模様が透けて見える
-              // 見た目が良くないとの指摘を受け廃止した（2026-08-04）。背景は
-              // テーマの`scaffoldBackgroundColor`（`GekigaColors.background`）
-              // による単色の塗り潰しのみにする。
-              content,
-              if (isWide)
-                Positioned(
-                  left: _chipMargin,
-                  top: 0,
-                  bottom: 0,
-                  // GestureDetectorをCenterの外側に置くことで、当たり判定を
-                  // チップ自体の大きさではなく帯全体（Positionedの領域）に
-                  // 広げる。内側だとCenterの中でChild自身のサイズに縮んで
-                  // しまい、チップとチップの間の余白でスワイプしても
-                  // 反応しなかった。
-                  child: wrapWithSwipe(
-                    vertical: true,
-                    Align(
-                      alignment: switch (chipLayout.wideAlignment) {
-                        NavChipAlignment.start => Alignment.topCenter,
-                        NavChipAlignment.center => Alignment.center,
-                        NavChipAlignment.end => Alignment.bottomCenter,
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: _chipMargin,
-                        ),
-                        child: NavChipBand(
-                          entries: liquidEntries,
-                          selectedIndex: liquidSelected,
-                          slidePosition: _slidePos,
-                          vertical: true,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              for (var i = 0; i < chips.length; i++) ...[
-                                if (i > 0) const SizedBox(height: _chipGap),
-                                chips[i],
+        // iPhone・iPadは、下の操作バーの余白を詰める。
+        body: IosHomeIndicatorInset(
+          child: SafeArea(
+            child: Stack(
+              children: [
+                // 劇画スタイル時のハーフトーン柄・ダイアゴナルアクセントの背景装飾
+                // （2026-07-30追加）は、語らいタブ等で中途半端に模様が透けて見える
+                // 見た目が良くないとの指摘を受け廃止した（2026-08-04）。背景は
+                // テーマの`scaffoldBackgroundColor`（`GekigaColors.background`）
+                // による単色の塗り潰しのみにする。
+                content,
+                if (isWide)
+                  Positioned(
+                    left: _chipMargin,
+                    top: 0,
+                    bottom: 0,
+                    // GestureDetectorをCenterの外側に置くことで、当たり判定を
+                    // チップ自体の大きさではなく帯全体（Positionedの領域）に
+                    // 広げる。内側だとCenterの中でChild自身のサイズに縮んで
+                    // しまい、チップとチップの間の余白でスワイプしても
+                    // 反応しなかった。
+                    child: wrapWithSwipe(
+                      vertical: true,
+                      Align(
+                        alignment: switch (chipLayout.wideAlignment) {
+                          NavChipAlignment.start => Alignment.topCenter,
+                          NavChipAlignment.center => Alignment.center,
+                          NavChipAlignment.end => Alignment.bottomCenter,
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: _chipMargin,
+                          ),
+                          child: NavChipBand(
+                            entries: liquidEntries,
+                            selectedIndex: liquidSelected,
+                            slidePosition: _slidePos,
+                            vertical: true,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (var i = 0; i < chips.length; i++) ...[
+                                  if (i > 0) const SizedBox(height: _chipGap),
+                                  chips[i],
+                                ],
                               ],
-                            ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: _chipMargin,
+                    child: wrapWithSwipe(
+                      vertical: false,
+                      Align(
+                        alignment: switch (chipLayout.alignment) {
+                          NavChipAlignment.start => Alignment.centerLeft,
+                          NavChipAlignment.center => Alignment.center,
+                          NavChipAlignment.end => Alignment.centerRight,
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: _chipMargin,
+                          ),
+                          child: NavChipBand(
+                            key: _bandKey,
+                            entries: liquidEntries,
+                            selectedIndex: liquidSelected,
+                            slidePosition: _slidePos,
+                            vertical: false,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (var i = 0; i < chips.length; i++) ...[
+                                  if (i > 0) const SizedBox(width: _chipGap),
+                                  chips[i],
+                                ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                )
-              else
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: _chipMargin,
-                  child: wrapWithSwipe(
-                    vertical: false,
-                    Align(
-                      alignment: switch (chipLayout.alignment) {
-                        NavChipAlignment.start => Alignment.centerLeft,
-                        NavChipAlignment.center => Alignment.center,
-                        NavChipAlignment.end => Alignment.centerRight,
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: _chipMargin,
-                        ),
-                        child: NavChipBand(
-                          key: _bandKey,
-                          entries: liquidEntries,
-                          selectedIndex: liquidSelected,
-                          slidePosition: _slidePos,
-                          vertical: false,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              for (var i = 0; i < chips.length; i++) ...[
-                                if (i > 0) const SizedBox(width: _chipGap),
-                                chips[i],
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

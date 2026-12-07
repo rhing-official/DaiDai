@@ -17,10 +17,8 @@ class ToggleColors {
     required this.border,
     required this.borderWidth,
     required this.check,
-    this.raised = false,
+    this.recessed = false,
   });
-
-  /// つまみを、わずかに浮かせるか（紙肌、2026-11-27）。
 
   /// オンの時の塗り（トラック・チェックボックスの面）。
   final Color onFill;
@@ -34,7 +32,9 @@ class ToggleColors {
 
   /// オンのつまみ・面の上に描くチェックの色。
   final Color check;
-  final bool raised;
+
+  /// 溝とつまみを、へこませて描くか（紙肌）。
+  final bool recessed;
 
   static ToggleColors of(
     BuildContext context,
@@ -98,7 +98,7 @@ class ToggleColors {
           check: isDark ? const Color(0xFF121212) : Colors.white,
         );
       case AppUiStyle.kinari:
-        // へこんだトラックに、わずかに浮いた紙色のつまみ。
+        // へこんだトラックに、へこんだ紙色のつまみ。
         // 暗い背景を選んだ時は、つまみを明るい色（文字色）にし、トラックをより深くへこませて、
         // 背景と見分けがつくようにする。
         final dark = scheme.surface.computeLuminance() < 0.4;
@@ -115,7 +115,7 @@ class ToggleColors {
           border: scheme.onSurface.withValues(alpha: dark ? 0.55 : 0.3),
           borderWidth: 1,
           check: accent,
-          raised: true,
+          recessed: true,
         );
       case AppUiStyle.flat:
         return ToggleColors(

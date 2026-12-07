@@ -91,17 +91,15 @@ class KinariTheme {
       borderRadius: BorderRadius.circular(radius),
       side: BorderSide(color: ink.withValues(alpha: 0.4)),
     );
-    OutlineInputBorder field(Color color, double width) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide(color: color, width: width),
-    );
+    OutlineInputBorder field(Color color, double width) =>
+        KinariInsetInputBorder(
+          borderSide: BorderSide(color: color, width: width),
+        );
     // ポップアップは、へこんだ面（少し濃い紙色に、内側の影）。
     final popupColor = Color.lerp(palette.surface, Colors.black, 0.04);
     // 線は付けない（既読のポップアップと同じ、へこみだけ、2026-11-27、ユーザー指示）。
     KinariInsetBorder insetShape(double radius) =>
         KinariInsetBorder(borderRadius: BorderRadius.circular(radius));
-    // 浮く部品（ボタン・カード）は、柔らかい影でわずかに浮かせる。
-    final lift = ink.withValues(alpha: 0.4);
     final onAccent =
         onAccentColor ??
         (ThemeData.estimateBrightnessForColor(accentColor) == Brightness.dark
@@ -111,10 +109,13 @@ class KinariTheme {
       extensions: [...base.extensions.values, const KinariThemeMarker()],
       cardTheme: CardThemeData(
         color: palette.surface,
-        elevation: 2,
-        shadowColor: lift,
+        elevation: 0,
+        shadowColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
-        shape: shape(16),
+        shape: KinariInsetBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: shape(16).side,
+        ),
       ),
       dialogTheme: DialogThemeData(
         constraints: const BoxConstraints(maxWidth: 400),
@@ -193,6 +194,35 @@ class KinariTheme {
           backgroundColor: WidgetStatePropertyAll(popupColor),
           elevation: const WidgetStatePropertyAll(0),
           shape: WidgetStatePropertyAll(insetShape(12)),
+        ),
+      ),
+      // 面や縁を持つ部品は、全てへこませる（2026-12-07）。
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: (base.outlinedButtonTheme.style ?? const ButtonStyle()).copyWith(
+          shape: WidgetStatePropertyAll(insetShape(20)),
+        ),
+      ),
+      chipTheme: base.chipTheme.copyWith(
+        elevation: 0,
+        pressElevation: 0,
+        shadowColor: Colors.transparent,
+        selectedShadowColor: Colors.transparent,
+        shape: KinariInsetBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: shape(12).side,
+        ),
+      ),
+      snackBarTheme: base.snackBarTheme.copyWith(
+        elevation: 0,
+        shape: insetShape(8),
+      ),
+      checkboxTheme: base.checkboxTheme.copyWith(
+        shape: KinariInsetBorder(borderRadius: BorderRadius.circular(3)),
+      ),
+      sliderTheme: base.sliderTheme.copyWith(
+        thumbShape: const RoundSliderThumbShape(
+          elevation: 0,
+          pressedElevation: 0,
         ),
       ),
       inputDecorationTheme: base.inputDecorationTheme.copyWith(

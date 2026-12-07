@@ -66,11 +66,15 @@ class _PendingAccountAddBootstrapState
     final strings = ref.read(appStringsProvider);
     final overlay = Overlay.maybeOf(context);
     String? message;
+    var succeeded = false;
     try {
       final added = await ref
           .read(accountSwitcherProvider)
           .completePendingAdd(widget.currentUser);
-      if (added) message = strings.switchAccountsAdded;
+      if (added) {
+        message = strings.switchAccountsAdded;
+        succeeded = true;
+      }
     } on SwitchAccountException catch (error) {
       message = switchAccountFailureMessage(
         strings,
@@ -83,7 +87,11 @@ class _PendingAccountAddBootstrapState
     await _refreshIcon();
     ref.invalidate(savedAccountsProvider);
     if (message != null && overlay != null) {
-      showAutoDismissBannerIn(overlay, message: message);
+      showAutoDismissBannerIn(
+        overlay,
+        message: message,
+        kind: succeeded ? BannerKind.success : BannerKind.failure,
+      );
     }
   }
 

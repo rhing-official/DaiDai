@@ -136,38 +136,58 @@ void paintKinariInset(
     rrect,
     Paint()..color = Color.lerp(base, Colors.black, 0.04)!,
   );
-  paintKinariInsetShadows(canvas, rrect, offset, depth: depth, light: light);
+  paintKinariInsetShadows(
+    canvas,
+    rrect,
+    offset,
+    depth: depth,
+    light: light,
+    // 暗い面では黒い影が見えにくいので、濃くする。
+    dark: base.computeLuminance() < 0.2,
+  );
 }
 
 /// へこみの内側の影と明かりだけを描く（面は塗らない）。中身の前に重ねて描く用。
+///
+/// 上と左の影が必ず勝つようにする（2026-12-07）。以前は、白い明かりを影の後に全周へぼかして
+/// 重ねていた為、影が打ち消され、下の縁だけが光って、膨らんで見えた。明かりは先に、下と右の
+/// 縁の細い三日月形にだけ置き、影は後に描く。小さい部品は、ずれとぼかしを縮める。
 void paintKinariInsetShadows(
   Canvas canvas,
   RRect rrect,
   Offset offset, {
   double depth = 1,
   double light = 1,
+  bool dark = false,
 }) {
-  void inner(Offset o, Color color) {
-    canvas.save();
-    canvas.clipRRect(rrect);
-    final path = Path()
+  final scale = (rrect.outerRect.shortestSide / 32).clamp(0.45, 1.0);
+  final o = offset * scale;
+  canvas.save();
+  canvas.clipRRect(rrect);
+  canvas.drawPath(
+    Path.combine(
+      PathOperation.difference,
+      Path()..addRRect(rrect),
+      Path()..addRRect(rrect.shift(-o * 0.8)),
+    ),
+    Paint()
+      ..color = Colors.white.withValues(
+        alpha: (0.35 * depth * light).clamp(0.0, 0.45) * (dark ? 0.5 : 1),
+      )
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, scale),
+  );
+  canvas.drawPath(
+    Path()
       ..fillType = PathFillType.evenOdd
       ..addRect(rrect.outerRect.inflate(60))
-      ..addRRect(rrect.shift(o));
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = color
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.5),
-    );
-    canvas.restore();
-  }
-
-  inner(offset, Colors.black.withValues(alpha: (0.2 * depth).clamp(0.0, 1.0)));
-  inner(
-    -offset,
-    Colors.white.withValues(alpha: (0.7 * depth * light).clamp(0.0, 1.0)),
+      ..addRRect(rrect.shift(o * 1.4)),
+    Paint()
+      ..color = Colors.black.withValues(
+        alpha: ((dark ? 0.5 : 0.28) * depth).clamp(0.0, dark ? 0.75 : 0.55),
+      )
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 2.8 * scale),
   );
+  canvas.restore();
 }
 
 /// 選択色の塗りを、へこんで見せる（紙肌）。塗りのある所にだけ、チップの丸に沿った内側の影と
@@ -185,39 +205,6 @@ void paintKinariRecess(Canvas canvas, Rect bounds, Iterable<Rect> chips) {
       light: 0.3,
     );
   }
-  canvas.restore();
-}
-
-/// わずかに浮いた印（丸い角）を描く。
-void paintKinariPill(Canvas canvas, Rect rect, Color pill) {
-  final pillRRect = RRect.fromRectAndRadius(
-    rect,
-    Radius.circular(rect.shortestSide / 2),
-  );
-  // わずかな浮き: 印の下に、柔らかい影。
-  canvas.drawRRect(
-    pillRRect.shift(const Offset(0, 2)),
-    Paint()
-      ..color = Color.lerp(pill, Colors.black, 0.45)!.withValues(alpha: 0.35)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
-  );
-  canvas.drawRRect(pillRRect, Paint()..color = pill);
-  canvas.save();
-  canvas.clipRRect(pillRRect);
-  // 上の明かり。
-  canvas.drawRect(
-    rect,
-    Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          Colors.white.withValues(alpha: 0.18),
-          Colors.white.withValues(alpha: 0),
-          Colors.black.withValues(alpha: 0.1),
-        ],
-      ).createShader(rect),
-  );
   canvas.restore();
 }
 

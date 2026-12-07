@@ -367,6 +367,11 @@ class Strings {
     required this.settingsStickerSendModeDiscordSubtitle,
     required this.settingsDraftSyncTitle,
     required this.settingsDraftSyncSubtitle,
+    required this.downloadSavedToPhotos,
+    required this.downloadSavedToFolder,
+    required this.downloadFailed,
+    required this.settingsSuccessBannerTitle,
+    required this.settingsSuccessBannerSubtitle,
     required this.settingsChatNameLineTitle,
     required this.settingsChatNameLineSubtitle,
     required this.back,
@@ -1817,6 +1822,11 @@ class Strings {
   final String settingsStickerSendModeDiscordSubtitle;
   final String settingsDraftSyncTitle;
   final String settingsDraftSyncSubtitle;
+  final String downloadSavedToPhotos;
+  final String downloadSavedToFolder;
+  final String downloadFailed;
+  final String settingsSuccessBannerTitle;
+  final String settingsSuccessBannerSubtitle;
   final String settingsChatNameLineTitle;
   final String settingsChatNameLineSubtitle;
 
@@ -3606,6 +3616,12 @@ class Strings {
     settingsStickerSendModeDiscordSubtitle: 'タップすると即座に送信します',
     settingsDraftSyncTitle: '入力中のメッセージを他の端末と同期',
     settingsDraftSyncSubtitle: '入力欄に途中まで書いた内容を、別の端末で同じ語らいを開いた時に復元します',
+    downloadSavedToPhotos: '写真に保存しました',
+    downloadSavedToFolder: 'ダウンロードフォルダに保存しました',
+    downloadFailed: 'ダウンロードできませんでした',
+    settingsSuccessBannerTitle: '成功のお知らせを表示する',
+    settingsSuccessBannerSubtitle:
+        '転送やコピーなどが済んだ時の通知を、画面の上に出します。失敗の通知は常に出ます。この端末だけの設定です',
     settingsChatNameLineTitle: 'メッセージ画面の上に名前とメンバーを表示',
     settingsChatNameLineSubtitle:
         '寄合・お触れ・談論の名前と、人数・メンバーのアイコンを、メッセージ画面の上に出します。この端末だけの設定です',
@@ -5177,6 +5193,12 @@ class Strings {
     settingsDraftSyncTitle: 'Sync drafts across devices',
     settingsDraftSyncSubtitle:
         'Restores in-progress message text when you open the same conversation on another device',
+    downloadSavedToPhotos: 'Saved to your photos',
+    downloadSavedToFolder: 'Saved to the Downloads folder',
+    downloadFailed: 'Could not download',
+    settingsSuccessBannerTitle: 'Show success notices',
+    settingsSuccessBannerSubtitle:
+        'Shows a notice at the top of the screen when something such as forwarding or copying is done. Failure notices are always shown. This setting applies to this device only',
     settingsChatNameLineTitle: 'Show name and members above messages',
     settingsChatNameLineSubtitle:
         'Shows the name of the room, notice room or project board, with the number of members and their icons, above the messages. This applies to this device only',

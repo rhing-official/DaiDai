@@ -912,9 +912,9 @@ class _CallBgmSheetState extends ConsumerState<_CallBgmSheet> {
                       runSpacing: 4,
                       children: [
                         for (final p in bgm.playlists)
-                          ActionChip(
-                            label: Text(p.name),
-                            onPressed: () async {
+                          StylePill(
+                            label: p.name,
+                            onTap: () async {
                               await bgm.addToPlaylist(p.id, chosen);
                               if (!mounted) return;
                               setState(() {
@@ -1075,6 +1075,7 @@ class _CallBgmSheetState extends ConsumerState<_CallBgmSheet> {
                 )
               : album != null
               ? ReorderableListView(
+                  proxyDecorator: kinariReorderProxy(context),
                   scrollController: _scroll,
                   buildDefaultDragHandles: false,
                   onReorderItem: (from, to) {
@@ -1248,6 +1249,7 @@ class _CallBgmSheetState extends ConsumerState<_CallBgmSheet> {
                     child: Text(strings.callBgmPlaylistEmpty),
                   )
                 : ReorderableListView(
+                    proxyDecorator: kinariReorderProxy(context),
                     scrollController: _scroll,
                     buildDefaultDragHandles: false,
                     onReorderItem: (from, to) {

@@ -1775,7 +1775,11 @@ class _NotePaneViewState extends ConsumerState<NotePaneView>
         preview: ForwardPreview(files: [file.fileName]),
       );
       if (target == null || !mounted) return;
-      showAutoDismissBanner(context, message: strings.forwardSending);
+      showAutoDismissBanner(
+        context,
+        message: strings.forwardSending,
+        kind: BannerKind.success,
+      );
       await forwardBytes(
         ref: ref,
         bytes: file.bytes,
@@ -1786,7 +1790,11 @@ class _NotePaneViewState extends ConsumerState<NotePaneView>
         senderRhingSeed: widget.currentUser.rhingSeed,
       );
       if (mounted) {
-        showAutoDismissBanner(context, message: strings.forwardDone);
+        showAutoDismissBanner(
+          context,
+          message: strings.forwardDone,
+          kind: BannerKind.success,
+        );
       }
     } catch (e, st) {
       debugPrint('[note-forward] failed: $e\n$st');
@@ -2414,6 +2422,12 @@ Widget Function(Widget child) _insertMenuSurface(
           ),
         );
       case AppUiStyle.kinari:
+        return Material(
+          color: style.selectionMenuBackgroundColor,
+          clipBehavior: Clip.antiAlias,
+          shape: KinariInsetBorder(borderRadius: radius),
+          child: child,
+        );
       case AppUiStyle.flat:
         return Material(
           color: style.selectionMenuBackgroundColor,
@@ -2532,7 +2546,7 @@ class _CursorLineAddButtonState extends ConsumerState<_CursorLineAddButton> {
         );
       case AppUiStyle.kinari:
         // 紙肌: 浮いたアクセントの丸（明かり）。
-        return KinariRaisedCircle(
+        return KinariInsetCircle(
           color: scheme.primary,
           lineColor: scheme.onSurface,
           size: size,

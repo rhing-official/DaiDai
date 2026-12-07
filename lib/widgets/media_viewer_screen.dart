@@ -1,4 +1,5 @@
 import 'sticker_image.dart';
+import '../theme/kinari/kinari_theme.dart';
 import '../utils/forward_icon.dart';
 import '../utils/attachment_kind.dart';
 import '../utils/media_cache.dart';
@@ -210,7 +211,13 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
     )) {
       return;
     }
-    await downloadUrlToDevice(item.url, fileName: mediaDownloadFileName(item));
+    if (!mounted) return;
+    await downloadWithBanner(
+      context,
+      ref.read(appStringsProvider),
+      url: item.url,
+      fileName: mediaDownloadFileName(item),
+    );
   }
 
   /// 表示中の1件を、選んだ一対・広場の寄合へ転送する（2026-11-05）。送信前のトレイの
@@ -237,7 +244,11 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
       ),
     );
     if (target == null || !mounted) return;
-    showAutoDismissBanner(context, message: strings.forwardSending);
+    showAutoDismissBanner(
+      context,
+      message: strings.forwardSending,
+      kind: BannerKind.success,
+    );
     try {
       final me = await ref.read(userRepositoryProvider).getUser(uid);
       await forwardFile(
@@ -250,7 +261,11 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
         senderRhingSeed: me?.rhingSeed ?? '',
       );
       if (mounted) {
-        showAutoDismissBanner(context, message: strings.forwardDone);
+        showAutoDismissBanner(
+          context,
+          message: strings.forwardDone,
+          kind: BannerKind.success,
+        );
       }
     } catch (e, st) {
       debugPrint('転送に失敗: $e\n$st');
@@ -859,8 +874,10 @@ class _VideoViewerPageState extends State<_VideoViewerPage> {
                           activeTrackColor: Colors.transparent,
                           inactiveTrackColor: Colors.transparent,
                           thumbColor: Colors.white,
-                          thumbShape: const RoundSliderThumbShape(
+                          thumbShape: RoundSliderThumbShape(
                             enabledThumbRadius: 9,
+                            elevation: isKinariTheme(context) ? 0 : 1,
+                            pressedElevation: isKinariTheme(context) ? 0 : 6,
                           ),
                           overlayShape: const RoundSliderOverlayShape(
                             overlayRadius: 22,

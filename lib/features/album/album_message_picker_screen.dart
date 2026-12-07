@@ -98,6 +98,7 @@ class _AlbumMessagePickerScreenState
         showAutoDismissBannerIn(
           overlay,
           message: strings.albumAddedSnackbarMessage,
+          kind: BannerKind.success,
         );
       }
     } catch (_) {

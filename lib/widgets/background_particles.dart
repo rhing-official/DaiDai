@@ -109,37 +109,28 @@ class ParticleField extends ChangeNotifier {
 /// 横丁の部品の背面まで、1つの粒子の群れとして続いて見える。
 final particleField = ParticleField();
 
-/// 背景の層と同じ粒子を、別の場所（横丁のWebView・iframeの部品の背面）へ重ねて描く。触れる操作は通す。
-/// 部品の背面を通るので、部品が不透明な間は粒子は隠れて見えない（2026-12-06）。
-/// 粒子の座標は画面全体のもの。この部品の画面上の位置の分だけずらして描く。
-class BackgroundParticlesOverlay extends StatefulWidget {
+/// 背景の層と同じ粒子を、不透明な面（横丁の読み込み中の覆い、詳細の裏打ち）の上へ描く。
+/// 触れる操作は通す。粒子の座標は画面全体のものなので、この部品の画面上の位置の分だけずらして描く。
+/// 位置は描くたびに調べる（2026-12-07）。組み立てた時に1回だけ測る作りは、画面の外で組み立てた
+/// タブが、画面外の位置を覚えたままになり、粒子が全て範囲の外に出ていた。
+class BackgroundParticlesOverlay extends StatelessWidget {
   const BackgroundParticlesOverlay({super.key});
 
   @override
-  State<BackgroundParticlesOverlay> createState() =>
-      _BackgroundParticlesOverlayState();
-}
-
-class _BackgroundParticlesOverlayState
-    extends State<BackgroundParticlesOverlay> {
-  Offset _origin = Offset.zero;
-
-  void _measure() {
-    final box = context.findRenderObject();
-    if (box is! RenderBox || !box.hasSize) return;
-    final o = box.localToGlobal(Offset.zero);
-    if (o != _origin && mounted) setState(() => _origin = o);
-  }
-
-  @override
   Widget build(BuildContext context) {
-    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
     final dark = Theme.of(context).brightness == Brightness.dark;
+    Offset originOf() {
+      final box = context.findRenderObject();
+      return box is RenderBox && box.hasSize
+          ? box.localToGlobal(Offset.zero)
+          : Offset.zero;
+    }
+
     return IgnorePointer(
       child: RepaintBoundary(
         child: CustomPaint(
           size: Size.infinite,
-          painter: _ParticlePainter(particleField, dark, origin: _origin),
+          painter: _ParticlePainter(particleField, dark, originOf: originOf),
         ),
       ),
     );
@@ -210,12 +201,11 @@ class _BackgroundParticlesState extends State<BackgroundParticles>
 }
 
 class _ParticlePainter extends CustomPainter {
-  _ParticlePainter(this.sim, this.dark, {this.origin = Offset.zero})
-    : super(repaint: sim);
+  _ParticlePainter(this.sim, this.dark, {this.originOf}) : super(repaint: sim);
 
   final ParticleField sim;
   final bool dark;
-  final Offset origin;
+  final Offset Function()? originOf;
 
   static const _logoColors = [
     Color(0xFF2ECC71),
@@ -229,6 +219,7 @@ class _ParticlePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.clipRect(Offset.zero & size);
+    final origin = originOf?.call() ?? Offset.zero;
     canvas.translate(-origin.dx, -origin.dy);
     final ps = sim.particles;
     // 点はロゴの4色、線は淡い緑灰（ライト・ダーク共通、2026-12-02）。ライトは白い背景で見えるよう、濃さを上げる。
@@ -274,5 +265,5 @@ class _ParticlePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ParticlePainter old) =>
-      old.dark != dark || old.origin != origin;
+      old.dark != dark || old.originOf != originOf;
 }

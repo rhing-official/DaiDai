@@ -1,4 +1,5 @@
 import '../../utils/media_cache.dart';
+import '../../widgets/style_choice_chip.dart';
 import '../../utils/dialog_size.dart';
 import 'dart:async';
 
@@ -290,16 +291,15 @@ class ScheduledSendChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Align(
       alignment: Alignment.centerLeft,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-        child: InputChip(
-          avatar: Icon(Icons.schedule_send_outlined, color: scheme.onSurface),
-          label: Text(strings.scheduledChipLabel(formatScheduledTime(sendAt))),
+        child: StylePill(
+          leading: (fg) =>
+              Icon(Icons.schedule_send_outlined, size: 18, color: fg),
+          label: strings.scheduledChipLabel(formatScheduledTime(sendAt)),
           onDeleted: onClear,
-          deleteIconColor: scheme.onSurface,
         ),
       ),
     );

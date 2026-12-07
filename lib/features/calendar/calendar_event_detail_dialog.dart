@@ -194,7 +194,6 @@ class _CalendarEventDetailDialogState
         showAutoDismissBanner(
           context,
           message: strings.calendarGoogleNotSynced,
-          duration: const Duration(seconds: 8),
           actions: [
             TextButton(
               onPressed: () {

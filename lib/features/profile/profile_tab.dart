@@ -3672,6 +3672,7 @@ class _BirthdayDialogState extends ConsumerState<_BirthdayDialog> {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3),
         child: DropdownButtonFormField<T?>(
+          elevation: isKinariTheme(context) ? 0 : 8,
           initialValue: value,
           isExpanded: true,
           decoration: InputDecoration(

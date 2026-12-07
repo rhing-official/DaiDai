@@ -1,4 +1,5 @@
 import 'utils/notification_target.dart';
+import 'widgets/android_nav_bar_inset.dart';
 import 'widgets/account_switch_overlay.dart';
 import 'dart:async' show Timer, unawaited;
 import 'dart:io' show Platform;
@@ -33,6 +34,7 @@ import 'utils/perf_probe.dart';
 import 'push_notifications.dart';
 import 'l10n/app_locale.dart';
 import 'models/app_ui_style.dart';
+import 'providers/success_banner_enabled_provider.dart';
 import 'providers/repository_providers.dart';
 import 'providers/kiwami_providers.dart';
 import 'providers/accent_color_provider.dart';
@@ -426,6 +428,8 @@ class DaiDaiApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // 成功の通知バナーの設定を、起動時に読み込んでおく。
+    ref.watch(successBannerEnabledProvider);
     final accentColor = ref.watch(accentColorProvider);
     final textColorLight = ref.watch(effectiveTextColorLightProvider);
     final textColorDark = ref.watch(effectiveTextColorDarkProvider);
@@ -697,34 +701,44 @@ class DaiDaiApp extends ConsumerWidget {
                       ],
                     ),
                   ),
+                  // 背景の層より上は、Androidの3ボタンナビゲーションの下に入り込ませない
+                  // （2026-12-07）。背景は端まで描く。
                   Positioned.fill(
-                    child: MouseBackForwardListener(
-                      child: CallOverlayFocusGuard(
-                        child: child ?? const SizedBox.shrink(),
+                    child: AndroidNavBarInset(
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            child: MouseBackForwardListener(
+                              child: CallOverlayFocusGuard(
+                                child: child ?? const SizedBox.shrink(),
+                              ),
+                            ),
+                          ),
+                          const PinnedCallOverlay(),
+                          // PC・Webの通話画面は、今の画面の上に重ねる（2026-10-23）。
+                          const CallOverlay(),
+                          // 一対の着信（PC・Web）はバナーで知らせる（2026-10-23）。
+                          const IncomingCallBannerOverlay(),
+                          // 着信の全画面インテントで開かれた時、セッションの開始を待たずに全画面で出す
+                          // （2026-11-18）。
+                          const RingLaunchOverlay(),
+                          // 別アカウントへの切り替え中のスケルトン（2026-11-25）。
+                          const AccountSwitchOverlay(),
+                          // ロック画面の上の通話・着信の安全（終了後の認証・通話中の操作制限、2026-11-18）。
+                          const LockScreenCallGuard(),
+                          // 通話が終わったら、その語らいの寄合へ飛ぶ（2026-11-26）。
+                          const CallEndJump(),
+                          // 広場の通話開始バナーは全ルート・ボタン・ミニ表示より最前面に出す。
+                          const GroupCallBannerOverlay(),
+                          // 操作を促すガイドの案内の層（2026-10-17追加）。実行中だけ全ルートの
+                          // 前面に出る。
+                          const TutorialOverlay(),
+                          const BackDebugOverlay(),
+                          const PerfProbeOverlay(),
+                        ],
                       ),
                     ),
                   ),
-                  const PinnedCallOverlay(),
-                  // PC・Webの通話画面は、今の画面の上に重ねる（2026-10-23）。
-                  const CallOverlay(),
-                  // 一対の着信（PC・Web）はバナーで知らせる（2026-10-23）。
-                  const IncomingCallBannerOverlay(),
-                  // 着信の全画面インテントで開かれた時、セッションの開始を待たずに全画面で出す
-                  // （2026-11-18）。
-                  const RingLaunchOverlay(),
-                  // 別アカウントへの切り替え中のスケルトン（2026-11-25）。
-                  const AccountSwitchOverlay(),
-                  // ロック画面の上の通話・着信の安全（終了後の認証・通話中の操作制限、2026-11-18）。
-                  const LockScreenCallGuard(),
-                  // 通話が終わったら、その語らいの寄合へ飛ぶ（2026-11-26）。
-                  const CallEndJump(),
-                  // 広場の通話開始バナーは全ルート・ボタン・ミニ表示より最前面に出す。
-                  const GroupCallBannerOverlay(),
-                  // 操作を促すガイドの案内の層（2026-10-17追加）。実行中だけ全ルートの
-                  // 前面に出る。
-                  const TutorialOverlay(),
-                  const BackDebugOverlay(),
-                  const PerfProbeOverlay(),
                 ],
               ),
             ),

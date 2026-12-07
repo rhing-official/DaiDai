@@ -90,6 +90,7 @@ class _AlbumPickerSheetState extends ConsumerState<_AlbumPickerSheet> {
         showAutoDismissBannerIn(
           overlay,
           message: strings.albumAddedSnackbarMessage,
+          kind: BannerKind.success,
         );
       }
     } catch (_) {

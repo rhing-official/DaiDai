@@ -103,7 +103,7 @@ Widget flatCircleIconButton(
   final scheme = Theme.of(context).colorScheme;
   // 紙肌: 浮いた丸（明かり、細い線）。
   if (isKinariTheme(context)) {
-    return KinariRaisedCircle(
+    return KinariInsetCircle(
       color: scheme.surface,
       lineColor: scheme.onSurface,
       size: size,

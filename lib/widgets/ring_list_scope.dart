@@ -194,7 +194,15 @@ const double kRingListOutlineRadius = 6;
 
 /// 選択中の項目を囲む、線の角丸の枠（塗らない）。アクセントカラーの線（劇画は白）。メニューチップの丸と同じ。
 class RingOutline extends StatelessWidget {
-  const RingOutline({required this.style, this.radius = 12, super.key});
+  const RingOutline({
+    required this.style,
+    this.radius = 12,
+    this.inset = false,
+    super.key,
+  });
+
+  /// 紙肌で、背面に[KinariRingFill]が無い時（枠だけの表示）は、この枠がへこみの影を描く。
+  final bool inset;
 
   final AppUiStyle style;
   final double radius;
@@ -218,7 +226,12 @@ class RingOutline extends StatelessWidget {
     if (style == AppUiStyle.kinari) {
       // 紙肌: 囲んだ範囲を、メニューチップの丸と同じく、へこませる（線はアクセント）。
       return CustomPaint(
-        painter: _KinariOutlinePainter(scheme.surface, scheme.primary, radius),
+        painter: _KinariOutlinePainter(
+          scheme.surface,
+          scheme.primary,
+          radius,
+          inset: inset,
+        ),
       );
     }
     final (Color color, double width) = switch (style) {
@@ -240,7 +253,14 @@ class RingOutline extends StatelessWidget {
 }
 
 class _KinariOutlinePainter extends CustomPainter {
-  _KinariOutlinePainter(this.base, this.line, this.radius);
+  _KinariOutlinePainter(
+    this.base,
+    this.line,
+    this.radius, {
+    this.inset = false,
+  });
+
+  final bool inset;
 
   final Color base;
   final Color line;
@@ -254,6 +274,9 @@ class _KinariOutlinePainter extends CustomPainter {
     );
     // 面は、項目の背面の[KinariRingFill]が、アクセントカラーで塗り潰してへこませる
     // （2026-11-27）。この枠は、文字の上に重なる為、線だけを描く。
+    if (inset) {
+      paintKinariInsetShadows(canvas, rrect, const Offset(1.5, 2));
+    }
     canvas.drawRRect(
       rrect.deflate(0.9),
       Paint()
@@ -265,7 +288,10 @@ class _KinariOutlinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _KinariOutlinePainter old) =>
-      old.base != base || old.line != line || old.radius != radius;
+      old.base != base ||
+      old.line != line ||
+      old.radius != radius ||
+      old.inset != inset;
 }
 
 /// 紙肌の囲みで、選択中の項目の背面を、アクセントカラーで塗り潰す面（2026-11-27）。へこんだ穴に、

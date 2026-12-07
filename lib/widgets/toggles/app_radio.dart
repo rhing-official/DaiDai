@@ -9,6 +9,7 @@ import '../../providers/app_ui_style_provider.dart';
 import '../../theme/gekiga/gekiga_colors.dart';
 import '../../theme/motion.dart';
 import '../gekiga/settings_tile.dart';
+import '../kinari_surface.dart';
 import 'toggle_style.dart';
 
 /// 同じグループの中で、直前に外れたラジオの位置（2026-11-29）。選ばれたラジオが、
@@ -299,14 +300,7 @@ class _AppRadioMarkState extends ConsumerState<AppRadioMark>
                     width: 22,
                     height: 22,
                     alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: colors.onFill.withValues(alpha: 0.14 * t),
-                      border: Border.all(
-                        color: Color.lerp(colors.border, colors.onFill, t)!,
-                        width: colors.borderWidth + 0.8 * t,
-                      ),
-                    ),
+                    decoration: _ringDecoration(colors, t),
                     child: Container(
                       width: 12 * v.clamp(0.0, 1.6),
                       height: 12 * v.clamp(0.0, 1.6),
@@ -326,6 +320,21 @@ class _AppRadioMarkState extends ConsumerState<AppRadioMark>
       ),
     );
   }
+}
+
+BoxDecoration _ringDecoration(ToggleColors colors, double t) {
+  final color = colors.onFill.withValues(alpha: 0.14 * t);
+  final border = Border.all(
+    color: Color.lerp(colors.border, colors.onFill, t)!,
+    width: colors.borderWidth + 0.8 * t,
+  );
+  return colors.recessed
+      ? KinariInsetBoxDecoration(
+          shape: BoxShape.circle,
+          color: color,
+          border: border,
+        )
+      : BoxDecoration(shape: BoxShape.circle, color: color, border: border);
 }
 
 /// `RadioGroup<T>`の中で使う、行全体のタップで選べるラジオ付きの行

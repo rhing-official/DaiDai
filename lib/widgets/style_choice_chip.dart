@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/app_ui_style.dart';
+import '../providers/app_ui_style_provider.dart';
 import '../theme/block/block_theme.dart';
 import '../theme/gekiga/gekiga_colors.dart';
 import 'gekiga/gekiga_panel_box.dart';
 import 'glass/glass_surface.dart';
+import 'kinari_surface.dart';
 
 /// 選択式のチップ（権限管理のロール選択、管理画面の状態絞り込み等で共通）。
 /// 素の`ChoiceChip`はM3既定の青緑系の選択色が出てしまうため、UIスタイル毎に既存の選択表現へ揃える
@@ -22,7 +25,9 @@ class StyleChoiceChip extends StatelessWidget {
 
   final AppUiStyle uiStyle;
   final bool selected;
-  final VoidCallback onTap;
+
+  /// nullなら押せない（表示だけのピル）。
+  final VoidCallback? onTap;
 
   /// 文字色（選択状態・スタイルに応じた固定のコントラスト色）を受け取って中身を作る。
   final Widget Function(Color foreground) labelBuilder;
@@ -110,21 +115,43 @@ class StyleChoiceChip extends StatelessWidget {
             ),
           ),
         );
-      default:
+      case AppUiStyle.chalk:
+        // 版画の箱の共通部品が、チョークでは手描きの線と、塗りの質感にする。
+        return blockMaterialBox(
+          context,
+          radius: 20,
+          color: selected ? colorScheme.primary : null,
+          child: InkWell(
+            onTap: onTap,
+            child: _content(
+              selected ? colorScheme.onPrimary : colorScheme.onSurface,
+            ),
+          ),
+        );
+      case AppUiStyle.kinari:
+        return KinariInset(
+          color: colorScheme.surface,
+          well: selected ? colorScheme.primary : null,
+          radius: 20,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: onTap,
+              customBorder: const StadiumBorder(),
+              child: _content(
+                selected ? colorScheme.onPrimary : colorScheme.onSurface,
+              ),
+            ),
+          ),
+        );
+      case AppUiStyle.flat:
+        // 検索欄と同じ、背景の色の面とアクセントカラーの線（2026-12-07）。
         final fg = selected
             ? colorScheme.onPrimary
             : colorScheme.onSurfaceVariant;
         return Material(
-          color: selected
-              ? colorScheme.primary
-              : colorScheme.surfaceContainerHighest,
-          shape: StadiumBorder(
-            side: BorderSide(
-              color: selected
-                  ? colorScheme.primary
-                  : colorScheme.outlineVariant,
-            ),
-          ),
+          color: selected ? colorScheme.primary : colorScheme.surface,
+          shape: StadiumBorder(side: BorderSide(color: colorScheme.primary)),
           child: InkWell(
             onTap: onTap,
             customBorder: const StadiumBorder(),
@@ -132,6 +159,62 @@ class StyleChoiceChip extends StatelessWidget {
           ),
         );
     }
+  }
+}
+
+/// 今のUIスタイルのピル。アイコン・文字・消すボタンを並べる。押せる候補、入力中の札、
+/// 名前の札など、画面のピル全般で使う（2026-12-07）。
+class StylePill extends ConsumerWidget {
+  const StylePill({
+    super.key,
+    required this.label,
+    this.leading,
+    this.onTap,
+    this.selected = false,
+    this.onDeleted,
+  });
+
+  final String label;
+
+  /// 左端の絵。文字色を受け取って作る。
+  final Widget Function(Color foreground)? leading;
+  final VoidCallback? onTap;
+  final bool selected;
+  final VoidCallback? onDeleted;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return StyleChoiceChip(
+      uiStyle: ref.watch(appUiStyleProvider),
+      selected: selected,
+      onTap: onTap,
+      labelBuilder: (fg) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (leading != null) ...[leading!(fg), const SizedBox(width: 6)],
+          // 劇画の箱は中身の幅を制限しないので、長い文字はここで切る。
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width * 0.5,
+            ),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: fg),
+            ),
+          ),
+          if (onDeleted != null) ...[
+            const SizedBox(width: 6),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onDeleted,
+              child: Icon(Icons.close, size: 18, color: fg),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }
 

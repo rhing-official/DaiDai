@@ -6,15 +6,12 @@ import 'package:daidai/providers/app_locale_provider.dart';
 import 'package:daidai/providers/app_ui_style_provider.dart';
 import 'package:daidai/providers/contact_alias_providers.dart';
 import 'package:daidai/widgets/gekiga/gekiga_panel_box.dart';
+import 'package:daidai/widgets/style_choice_chip.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Future<void> _pump(
-  WidgetTester tester, {
-  required AppUiStyle style,
-  required bool styled,
-}) async {
+Future<void> _pump(WidgetTester tester, {required AppUiStyle style}) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -33,7 +30,6 @@ Future<void> _pump(
               AppUser(userId: 'u2', rhingSeed: 'bob'),
             ],
             conversationId: 'c',
-            styledMemberChips: styled,
           ),
         ),
       ),
@@ -43,24 +39,17 @@ Future<void> _pump(
 }
 
 void main() {
-  testWidgets('既定は、どのスタイルでも標準のChip（予定・日程調整のダイアログ）', (tester) async {
-    await _pump(tester, style: AppUiStyle.gekiga, styled: false);
-    expect(find.byType(Chip), findsNWidgets(2));
-    expect(find.byType(GekigaJointedTileList), findsNothing);
-  });
-
-  testWidgets('劇画では、メンバーをジグザグ枠の箱で出す（投票のダイアログ）', (tester) async {
-    await _pump(tester, style: AppUiStyle.gekiga, styled: true);
-    expect(find.byType(Chip), findsNothing);
-    expect(find.byType(GekigaJointedTileList), findsNWidgets(2));
-    expect(find.textContaining('alice'), findsOneWidget);
-  });
-
-  testWidgets('版画では、メンバーを太枠の箱で出し、フラットは標準のChipのまま', (tester) async {
-    await _pump(tester, style: AppUiStyle.block, styled: true);
-    expect(find.byType(Chip), findsNothing);
-    expect(find.textContaining('bob'), findsOneWidget);
-    await _pump(tester, style: AppUiStyle.flat, styled: true);
-    expect(find.byType(Chip), findsNWidgets(2));
-  });
+  // どの画面のメンバーのピルも、UIスタイルの共通部品で出す（2026-12-07）。
+  for (final style in [AppUiStyle.flat, AppUiStyle.block, AppUiStyle.gekiga]) {
+    testWidgets('$style: 標準のChipではなく、デザインのピルで出す', (tester) async {
+      await _pump(tester, style: style);
+      expect(find.byType(Chip), findsNothing);
+      expect(find.byType(StylePill), findsNWidgets(2));
+      expect(find.textContaining('alice'), findsOneWidget);
+      expect(
+        find.byType(GekigaJointedTileList),
+        style == AppUiStyle.gekiga ? findsNWidgets(2) : findsNothing,
+      );
+    });
+  }
 }

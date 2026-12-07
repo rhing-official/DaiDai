@@ -1,4 +1,5 @@
 import '../../utils/media_cache.dart';
+import '../../widgets/style_choice_chip.dart';
 import '../../utils/avatar_backdrop.dart';
 import '../../utils/contact_alias.dart';
 import '../../providers/contact_alias_providers.dart';
@@ -180,9 +181,7 @@ class GroupMemberListPopup extends ConsumerWidget {
           );
     } catch (e) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(publicStrings.failed)));
+      showAutoDismissBanner(context, message: publicStrings.failed);
     }
   }
 
@@ -619,21 +618,19 @@ class _MemberTile extends ConsumerWidget {
       // subtitle（2行目扱いでListTileの高さが自動的に広がる）に移動した。
       subtitle: Align(
         alignment: Alignment.centerLeft,
-        child: ActionChip(
-          avatar: assignedRoles.isNotEmpty && assignedRoles.first.color != null
-              ? CircleAvatar(
+        child: StylePill(
+          leading: assignedRoles.isNotEmpty && assignedRoles.first.color != null
+              ? (_) => CircleAvatar(
                   radius: 6,
                   backgroundColor: Color(
                     0xFF000000 | assignedRoles.first.color!,
                   ),
                 )
               : null,
-          label: Text(
-            assignedRoles.isEmpty
-                ? strings.groupRoleNoneLabel
-                : assignedRoles.map((r) => r.name).join('、'),
-          ),
-          onPressed: canManageRoles ? onEditRoles : null,
+          label: assignedRoles.isEmpty
+              ? strings.groupRoleNoneLabel
+              : assignedRoles.map((r) => r.name).join('、'),
+          onTap: canManageRoles ? onEditRoles : null,
         ),
       ),
       trailing: isOwner

@@ -49,6 +49,15 @@ BoxDecoration framedCardDecoration(
   Color? color,
 }) {
   final theme = Theme.of(context);
+  if (isKinariTheme(context)) {
+    return KinariInsetBoxDecoration(
+      color: color,
+      border: Border.all(
+        color: theme.colorScheme.onSurface.withValues(alpha: 0.25),
+      ),
+      borderRadius: borderRadius,
+    );
+  }
   if (isChalkTheme(context)) {
     return ChalkBoxDecoration(
       color: color,
@@ -81,6 +90,13 @@ Widget blockCardWrap(
   required BorderRadius borderRadius,
   required Widget child,
 }) {
+  if (isKinariTheme(context)) {
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: KinariInsetBoxDecoration(borderRadius: borderRadius),
+      child: child,
+    );
+  }
   if (!isBlockTheme(context)) return child;
   if (isChalkTheme(context)) {
     return DecoratedBox(
@@ -571,7 +587,18 @@ class BlockFieldFrame extends StatelessWidget {
               padding: const EdgeInsets.symmetric(
                 horizontal: kBlockFieldInsetX,
               ),
-              child: child,
+              // 箱が既にへこんでいるので、中の入力欄は枠と塗りを持たない。
+              child: Theme(
+                data: theme.copyWith(
+                  inputDecorationTheme: theme.inputDecorationTheme.copyWith(
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                  ),
+                ),
+                child: child,
+              ),
             ),
           )
         : Padding(

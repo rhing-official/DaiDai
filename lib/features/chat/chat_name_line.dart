@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:flutter/scheduler.dart';
 import '../../providers/group_providers.dart';
+import '../../widgets/pane_visibility.dart';
 import '../../providers/user_providers.dart';
 import '../../utils/member_sort.dart';
 import '../../widgets/app_dialog.dart';
@@ -28,7 +30,12 @@ class ChatNameLineData {
     required this.conversationId,
     this.showCount = true,
     this.ownerFirst = true,
+    this.pending = false,
   });
+
+  /// メンバーがまだ分からない間（寄合の読み込み中）は真。アイコンの並びは、直前の並びのまま
+  /// 保ち、分かった時に、差分だけを動かす。
+  final bool pending;
 
   /// 広場の長（管理者）を、並びの先頭に置くか。一対の会話では偽にする。
   final bool ownerFirst;
@@ -153,44 +160,46 @@ class ChatNameLine extends ConsumerWidget {
           shown = fit < 0 ? 0 : fit;
           extra = members.length - shown;
         }
-        return Row(
-          children: [
-            if (label.isNotEmpty) ...[
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: nameMax),
-                child: _plate(
-                  context,
-                  ref.watch(appUiStyleProvider),
-                  (textColor) => Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: style.copyWith(color: textColor),
+        // 名前・人数・アイコンのどこを押しても、メンバーの一覧を出す（2026-12-07）。
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: members.isEmpty ? null : () => _showAll(context, members),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (label.isNotEmpty) ...[
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: nameMax),
+                    child: _plate(
+                      context,
+                      ref.watch(appUiStyleProvider),
+                      (textColor) => Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: style.copyWith(color: textColor),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(width: 8),
-            ],
-            for (var i = 0; i < shown; i++)
-              Padding(
-                padding: const EdgeInsets.only(right: _gap),
-                child: MemberAvatar(
-                  userId: members[i].userId,
-                  rhingSeed: members[i].seed,
+                  const SizedBox(width: 8),
+                ],
+                _AvatarStrip(
+                  items: [
+                    for (var i = 0; i < shown; i++)
+                      (userId: members[i].userId, seed: members[i].seed),
+                  ],
                   conversationId: data.conversationId,
+                  pending: data.pending,
+                  cell: cell,
                   size: _radius * 2,
                 ),
-              ),
-            if (extra > 0)
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _showAll(context, members),
-                child: Text(
-                  '+$extra',
-                  style: TextStyle(color: color, fontSize: 12),
-                ),
-              ),
-          ],
+                if (extra > 0)
+                  Text('+$extra', style: TextStyle(color: color, fontSize: 12)),
+              ],
+            ),
+          ),
         );
       },
     );
@@ -296,6 +305,184 @@ class ChatNameLine extends ConsumerWidget {
                   ),
                 ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+typedef _AvItem = ({String userId, String seed});
+
+bool _sameIds(List<_AvItem> a, List<_AvItem> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i].userId != b[i].userId) return false;
+  }
+  return true;
+}
+
+/// メンバーのアイコンの列。並びが変わると、残る人は新しい位置へスライドし、新しく出る人は
+/// 左からスライドして現れ、消える人は右へ転がって消える（2026-12-07）。
+/// 寄合を切り替えるとメッセージ画面ごと作り直されるので、直前に見えていた列を静的に覚え、
+/// 新しい列は、そこから動き始める。
+class _AvatarStrip extends StatefulWidget {
+  const _AvatarStrip({
+    required this.items,
+    required this.conversationId,
+    required this.pending,
+    required this.cell,
+    required this.size,
+  });
+
+  final List<_AvItem> items;
+  final String conversationId;
+  final bool pending;
+  final double cell;
+  final double size;
+
+  @override
+  State<_AvatarStrip> createState() => _AvatarStripState();
+}
+
+class _AvatarStripState extends State<_AvatarStrip>
+    with SingleTickerProviderStateMixin {
+  /// 今、見えている列。切り替えの直前の列を引き継ぐ為に覚える。
+  static _AvatarStripState? _visible;
+  static List<_AvItem>? _lastItems;
+  static DateTime? _lastAt;
+
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 450),
+  );
+  late List<_AvItem> _from;
+  late List<_AvItem> _to;
+
+  bool get _reduceMotion => SchedulerBinding
+      .instance
+      .platformDispatcher
+      .accessibilityFeatures
+      .disableAnimations;
+
+  @override
+  void initState() {
+    super.initState();
+    List<_AvItem>? previous = _visible?._to;
+    if (previous == null &&
+        _lastAt != null &&
+        DateTime.now().difference(_lastAt!) < const Duration(seconds: 2)) {
+      previous = _lastItems;
+    }
+    _to = widget.pending && previous != null ? previous : widget.items;
+    _from = previous ?? _to;
+    if (!_sameIds(_from, _to) && !_reduceMotion) {
+      _controller.forward(from: 0);
+    } else {
+      _from = _to;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (PaneVisibility.of(context)) {
+      _visible = this;
+    } else if (_visible == this) {
+      // 隠れた時も、直前の列として覚える。広い画面では、切り替えた時に、前の画面が隠れる処理と
+      // 新しい画面の作成の順が決まっておらず、先に隠れると、引き継ぐ列が無くなり、動きが
+      // 始まらない時があった。
+      _visible = null;
+      _lastItems = _to;
+      _lastAt = DateTime.now();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _AvatarStrip old) {
+    super.didUpdateWidget(old);
+    if (widget.pending || _sameIds(widget.items, _to)) return;
+    if (_reduceMotion) {
+      _from = _to = widget.items;
+      return;
+    }
+    _from = _to;
+    _to = widget.items;
+    _controller.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    if (_visible == this) {
+      _visible = null;
+      _lastItems = _to;
+      _lastAt = DateTime.now();
+    }
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cell = widget.cell;
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final t = Curves.easeInOutCubic.transform(_controller.value);
+        final fromIndex = {
+          for (var i = 0; i < _from.length; i++) _from[i].userId: i,
+        };
+        final toIndex = {for (var i = 0; i < _to.length; i++) _to[i].userId: i};
+        final children = <Widget>[];
+        for (var i = 0; i < _to.length; i++) {
+          final item = _to[i];
+          final fromI = fromIndex[item.userId];
+          final double x;
+          final double opacity;
+          if (fromI != null) {
+            x = (fromI + (i - fromI) * t) * cell;
+            opacity = 1;
+          } else {
+            // 新しく出る人は、左から滑り込む。
+            x = (i - 1 + t) * cell;
+            opacity = t;
+          }
+          children.add(_slot(item, x, opacity, 0));
+        }
+        for (var i = 0; i < _from.length; i++) {
+          final item = _from[i];
+          if (toIndex.containsKey(item.userId)) continue;
+          // 消える人は、右へ転がり（進んだ距離に合わせて回る）、薄くなって消える。
+          final distance = cell * 2.2 * t;
+          final turns = distance / (math.pi * widget.size);
+          children.add(
+            _slot(item, i * cell + distance, 1 - t, turns * 2 * math.pi),
+          );
+        }
+        final count = _from.length + (_to.length - _from.length) * t;
+        return SizedBox(
+          width: count * cell,
+          height: widget.size,
+          child: Stack(clipBehavior: Clip.none, children: children),
+        );
+      },
+    );
+  }
+
+  Widget _slot(_AvItem item, double x, double opacity, double angle) {
+    return Positioned(
+      key: ValueKey(item.userId),
+      left: x,
+      top: 0,
+      child: Opacity(
+        opacity: opacity.clamp(0.0, 1.0),
+        child: Transform.rotate(
+          angle: angle,
+          child: MemberAvatar(
+            userId: item.userId,
+            rhingSeed: item.seed,
+            conversationId: widget.conversationId,
+            size: widget.size,
           ),
         ),
       ),

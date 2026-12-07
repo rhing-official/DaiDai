@@ -443,6 +443,12 @@ final Strings _stringsFr = Strings._(
   settingsDraftSyncTitle: 'Synchroniser les brouillons entre appareils',
   settingsDraftSyncSubtitle:
       'Restaure le texte en cours de saisie lorsque vous ouvrez la même conversation sur un autre appareil',
+  downloadSavedToPhotos: 'Enregistré dans vos photos',
+  downloadSavedToFolder: 'Enregistré dans le dossier Téléchargements',
+  downloadFailed: 'Téléchargement impossible',
+  settingsSuccessBannerTitle: 'Afficher les messages de réussite',
+  settingsSuccessBannerSubtitle:
+      'Affiche un message en haut de l’écran lorsqu’une action, comme un transfert ou une copie, est terminée. Les messages d’échec sont toujours affichés. Ce réglage ne concerne que cet appareil',
   settingsChatNameLineTitle:
       'Afficher le nom et les membres au-dessus des messages',
   settingsChatNameLineSubtitle:

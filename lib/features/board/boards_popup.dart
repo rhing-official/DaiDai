@@ -1,3 +1,4 @@
+import '../../utils/auto_dismiss_banner.dart';
 import 'package:flutter/material.dart';
 import '../../providers/chat_name_line_enabled_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -921,9 +922,7 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
         columns[i] = column.copyWith(name: name);
       case 'delete':
         if (columns.length <= 1) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(s.lastColumnCannotDelete)));
+          showAutoDismissBanner(context, message: s.lastColumnCannotDelete);
           return;
         }
         final ok = await confirmBoardDelete(
@@ -1473,89 +1472,105 @@ class BoardCardView extends ConsumerWidget {
     final currentColumn =
         board.columns.where((c) => c.id == card.columnId).firstOrNull ??
         (board.columns.isEmpty ? null : board.columns.first);
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    // 状態の選択と削除。広い画面は、見出しの同じ行の右端。狭い画面は、2行目の右端（2026-12-07）。
+    final actions = <Widget>[
+      // 状態（列）の選択は、押したまま項目へなぞって選べるプルダウン（寄合の「＋」と同じ
+      // 部品）。今の状態を、右端の矢印付きの箱に出し、開いた一覧では、今の状態に
+      // チェックを付ける（2026-12-02）。
+      if (currentColumn != null)
+        _StatusPullDown(
+          columns: board.columns,
+          current: currentColumn,
+          onSelected: (columnId) => repo.moveCard(
+            isDm: isDm,
+            parentId: board.parentId,
+            boardId: board.boardId,
+            cardId: card.cardId,
+            columnId: columnId,
+            order: card.order,
+          ),
+        ),
+      if (canDelete)
+        BoardHeaderIconButton(
+          icon: Icons.delete_outline,
+          onPressed: () async {
+            final ok = await confirmBoardDelete(
+              context,
+              isGlass: isGlass,
+              s: s,
+              message: s.deleteCardConfirm,
+            );
+            if (!ok) return;
+            await repo.deleteCard(
+              isDm: isDm,
+              parentId: board.parentId,
+              boardId: board.boardId,
+              cardId: card.cardId,
+            );
+          },
+        ),
+    ];
+    // 戻る矢印は出さない（ユーザー指示、2026-12-02）。代わりに、左の状態のパネルの
+    // 開閉ボタン（パネルの「看板へ戻る」から看板へ戻る）。
+    final toggle = BoardHeaderIconButton(
+      // 開いている間は塗りのアイコン、閉じている間は線のアイコン。
+      icon: panelOpen ? Icons.view_sidebar : Icons.view_sidebar_outlined,
+      onPressed: onTogglePanel,
+    );
+    // 談論の人数とメンバーのアイコン。名前は、狭い画面だけで、談論の名前ではなくカードの題名。
+    // 広い画面は設定に関わらず出し、狭い画面は設定に従う（2026-12-07）。
+    final nameLine =
+        board.memberIds.isNotEmpty &&
+            (!narrow || ref.watch(chatNameLineEnabledProvider))
+        ? ChatNameLine(
+            data: ChatNameLineData(
+              name: card.title,
+              memberIds: board.memberIds,
+              conversationId: board.parentId,
+              ownerFirst: !isDm,
+            ),
+            color: ref.watch(appUiStyleProvider) == AppUiStyle.gekiga
+                ? Colors.white
+                : Theme.of(context).colorScheme.onSurface,
+            showName: narrow,
+          )
+        : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 8, 8, 4),
-          child: Row(
-            children: [
-              // 戻る矢印は出さない（ユーザー指示、2026-12-02）。代わりに、左の状態のパネルの
-              // 開閉ボタン（パネルの「看板へ戻る」から看板へ戻る）。
-              BoardHeaderIconButton(
-                // 開いている間は塗りのアイコン、閉じている間は線のアイコン。
-                icon: panelOpen
-                    ? Icons.view_sidebar
-                    : Icons.view_sidebar_outlined,
-                onPressed: onTogglePanel,
-              ),
-              // カードの題名は、見出しに出さない（左の列に出ている、2026-12-02）。
-              // 開閉ボタンの右隣に、談論の人数とメンバーのアイコンを出す。名前は、狭い画面だけ。
-              // 広い画面は設定に関わらず出し、狭い画面は設定に従う（2026-12-07）。
-              if (board.memberIds.isNotEmpty &&
-                  (MediaQuery.sizeOf(context).width >= 600 ||
-                      ref.watch(chatNameLineEnabledProvider)))
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 8, right: 8),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: ChatNameLine(
-                        data: ChatNameLineData(
-                          name: board.name,
-                          memberIds: board.memberIds,
-                          conversationId: board.parentId,
-                          ownerFirst: !isDm,
-                        ),
-                        color:
-                            ref.watch(appUiStyleProvider) == AppUiStyle.gekiga
-                            ? Colors.white
-                            : Theme.of(context).colorScheme.onSurface,
-                        showName: MediaQuery.sizeOf(context).width < 600,
-                      ),
-                    ),
-                  ),
-                )
-              else
-                const Spacer(),
-              // 状態（列）の選択は、押したまま項目へなぞって選べるプルダウン（寄合の「＋」と同じ
-              // 部品）。今の状態を、右端の矢印付きの箱に出し、開いた一覧では、今の状態に
-              // チェックを付ける（2026-12-02）。
-              if (currentColumn != null)
-                _StatusPullDown(
-                  columns: board.columns,
-                  current: currentColumn,
-                  onSelected: (columnId) => repo.moveCard(
-                    isDm: isDm,
-                    parentId: board.parentId,
-                    boardId: board.boardId,
-                    cardId: card.cardId,
-                    columnId: columnId,
-                    order: card.order,
-                  ),
-                ),
-              if (canDelete)
-                BoardHeaderIconButton(
-                  icon: Icons.delete_outline,
-                  onPressed: () async {
-                    final ok = await confirmBoardDelete(
-                      context,
-                      isGlass: isGlass,
-                      s: s,
-                      message: s.deleteCardConfirm,
-                    );
-                    if (!ok) return;
-                    await repo.deleteCard(
-                      isDm: isDm,
-                      parentId: board.parentId,
-                      boardId: board.boardId,
-                      cardId: card.cardId,
-                    );
-                  },
-                ),
-            ],
+        // 狭い画面は、1行目に名前の行を左端から出し、2行目の左端に開閉ボタン、右端に状態の
+        // 選択と削除を置く。名前の行の左の余白は、通常のメッセージ画面と同じ16（2026-12-07）。
+        if (narrow) ...[
+          if (nameLine != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: nameLine,
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 4, 8, 4),
+            child: Row(children: [toggle, const Spacer(), ...actions]),
           ),
-        ),
+        ] else
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 8, 8, 4),
+            child: Row(
+              children: [
+                toggle,
+                // カードの題名は、見出しに出さない（左の列に出ている、2026-12-02）。
+                if (nameLine != null)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: nameLine,
+                    ),
+                  )
+                else
+                  const Spacer(),
+                ...actions,
+              ],
+            ),
+          ),
         Expanded(
           child: ChatScreen(
             key: ValueKey('board-card-${card.cardId}'),

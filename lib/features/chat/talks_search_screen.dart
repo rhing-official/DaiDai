@@ -21,11 +21,9 @@ import '../../providers/conversation_prefs_providers.dart';
 import '../../providers/repository_providers.dart';
 import '../../providers/user_providers.dart';
 import '../../utils/open_conversation.dart';
-import '../../theme/gekiga/gekiga_colors.dart';
-import '../../widgets/gekiga/gekiga_text_field.dart';
 import 'talks_search.dart';
+import 'talks_search_field.dart';
 import 'talks_tab.dart' show DirectMessageTile, GroupTile, dmSearchLabel;
-import '../../widgets/clearable_text_field.dart';
 
 /// モバイル（スマホ・タブレット）＋アイコン＋寄合一覧レイアウト
 /// （`TalksListLayoutStyle.iconSplit`）専用の語らい検索フルページ
@@ -146,51 +144,30 @@ class _TalksSearchScreenState extends ConsumerState<TalksSearchScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        // 劇画は語らい一覧の検索欄と同じジグザグ枠の入力欄にする（2026-11-08）。
-        // 枠が収まるようバーを少し高くする。
-        toolbarHeight: isGekiga ? 80 : null,
+        // 戻るボタンは出さない（2026-12-07）。端末の戻る操作で戻る。
+        automaticallyImplyLeading: false,
+        titleSpacing: 12,
+        // 検索欄の枠と影が収まるよう、バーを少し高くする。
+        toolbarHeight: isGekiga ? 80 : 72,
         // 版画はテーマのAppBarが下に細い線（枠線）を引くが、この検索画面では消す
         // （2026-11-08）。
         shape: uiStyle.isBoxed ? const Border() : null,
-        title: isGekiga
-            ? Padding(
-                // 上に余白を空ける（2026-11-08）。
-                padding: const EdgeInsets.only(top: 16, bottom: 8),
-                child: GekigaTextField(
-                  controller: _searchController,
-                  focusNode: _focusNode,
-                  autofocus: true,
-                  hintText: strings.talksSearchHint,
-                  prefixIcon: const Icon(
-                    Icons.search,
-                    color: GekigaColors.onPanel,
-                  ),
-                  suffixIcon: _searchController.text.isEmpty
-                      ? null
-                      : IconButton(
-                          icon: const Icon(
-                            Icons.clear,
-                            color: GekigaColors.onPanel,
-                          ),
-                          onPressed: () {
-                            _searchController.clear();
-                            _onSearchTextChanged();
-                            _focusNode.requestFocus();
-                          },
-                        ),
-                  onChanged: (_) => _onSearchTextChanged(),
-                ),
-              )
-            : ClearableTextField(
-                controller: _searchController,
-                focusNode: _focusNode,
-                autofocus: true,
-                decoration: InputDecoration(
-                  hintText: strings.talksSearchHint,
-                  border: InputBorder.none,
-                ),
-                onChanged: (_) => _onSearchTextChanged(),
-              ),
+        title: Padding(
+          // 上に余白を空ける（2026-11-08）。
+          padding: const EdgeInsets.only(top: 12, bottom: 4),
+          child: TalksSearchField(
+            controller: _searchController,
+            focusNode: _focusNode,
+            autofocus: true,
+            hintText: strings.talksSearchHint,
+            onChanged: _onSearchTextChanged,
+            onClear: () {
+              _searchController.clear();
+              _onSearchTextChanged();
+              _focusNode.requestFocus();
+            },
+          ),
+        ),
       ),
       body: StreamBuilder<List<DirectMessage>>(
         stream: directMessagesStream,

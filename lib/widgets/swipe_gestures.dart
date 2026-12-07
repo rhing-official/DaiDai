@@ -204,7 +204,7 @@ class PinchPriorityPageView extends StatefulWidget {
   final IndexedWidgetBuilder itemBuilder;
   final ValueChanged<int>? onPageChanged;
 
-  /// nullなら[SwipeDownToDismiss]自体でラップしない（アルバムビューアのように
+  /// nullなら下スワイプを判定しない（アルバムビューアのように
   /// 下スワイプで閉じる操作を持たない画面向け）。
   final VoidCallback? onDismiss;
 
@@ -221,13 +221,62 @@ class _PinchPriorityPageViewState extends State<PinchPriorityPageView> {
     setState(() => _zoomed = zoomed);
   }
 
-  void _incrementPointer(PointerDownEvent _) {
+  /// 下スワイプで閉じる判定の対象の指。2本目が触れたら、全部離れるまで判定しない。
+  int? _swipePointer;
+  Offset _swipeStart = Offset.zero;
+  VelocityTracker? _tracker;
+
+  /// この距離（論理ピクセル）以上、下へ引いて離すと閉じる。
+  static const double _dismissDistance = 80;
+
+  /// 短くても、この距離以上を速く払えば閉じる。
+  static const double _flingDistance = 24;
+  static const double _flingVelocity = 300;
+
+  void _incrementPointer(PointerDownEvent event) {
+    if (_pointerCount == 0 &&
+        (event.kind != PointerDeviceKind.mouse ||
+            event.buttons == kPrimaryButton)) {
+      _swipePointer = event.pointer;
+      _swipeStart = event.position;
+      _tracker = VelocityTracker.withKind(event.kind)
+        ..addPosition(event.timeStamp, event.position);
+    } else {
+      _swipePointer = null;
+    }
     setState(() => _pointerCount++);
   }
 
-  void _decrementPointer(PointerEvent _) {
+  void _trackPointer(PointerMoveEvent event) {
+    if (event.pointer != _swipePointer) return;
+    _tracker?.addPosition(event.timeStamp, event.position);
+  }
+
+  void _decrementPointer(PointerEvent event) {
+    if (event.pointer == _swipePointer) {
+      _swipePointer = null;
+      if (event is PointerUpEvent) _maybeDismiss(event);
+    }
     if (_pointerCount == 0) return;
     setState(() => _pointerCount--);
+  }
+
+  /// ジェスチャーの競合に任せると、拡大操作の`InteractiveViewer`が先に指を
+  /// 取り、下スワイプが届かないことがある（マウスは常に、指も1回の移動が
+  /// 大きい時）。指の動きを直接見て判定する（2026-12-07）。
+  void _maybeDismiss(PointerUpEvent event) {
+    final onDismiss = widget.onDismiss;
+    if (onDismiss == null || _zoomed) return;
+    final delta = event.position - _swipeStart;
+    // 横より縦が大きい、下向きの動きだけ。横はページ送り。
+    if (delta.dy <= 0 || delta.dy < delta.dx.abs() * 1.2) return;
+    final speed = _tracker?.getVelocity().pixelsPerSecond.dy ?? 0;
+    // 引いた後に、上へ払い戻した時は閉じない。
+    if (speed <= -kSwipeGestureVelocityThreshold) return;
+    if (delta.dy >= _dismissDistance ||
+        (delta.dy >= _flingDistance && speed >= _flingVelocity)) {
+      onDismiss();
+    }
   }
 
   @override
@@ -254,16 +303,10 @@ class _PinchPriorityPageViewState extends State<PinchPriorityPageView> {
       child: Listener(
         behavior: HitTestBehavior.translucent,
         onPointerDown: _incrementPointer,
+        onPointerMove: _trackPointer,
         onPointerUp: _decrementPointer,
         onPointerCancel: _decrementPointer,
-        child: widget.onDismiss == null
-            ? pageView
-            : SwipeDownToDismiss(
-                onDismiss: widget.onDismiss!,
-                // 拡大中は下スワイプで閉じず、拡大した内容を動かせるようにする。
-                enabled: !isMultiTouch && !_zoomed,
-                child: pageView,
-              ),
+        child: pageView,
       ),
     );
   }

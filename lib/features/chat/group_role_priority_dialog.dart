@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../widgets/kinari_surface.dart';
 import '../../l10n/strings.dart';
 import '../../models/app_ui_style.dart';
 import '../../models/group_role.dart';
@@ -113,6 +114,7 @@ class _GroupRolePriorityDialogState extends State<GroupRolePriorityDialog> {
                           ),
                         )
                       : ReorderableListView(
+                          proxyDecorator: kinariReorderProxy(context),
                           shrinkWrap: true,
                           padding: const EdgeInsets.symmetric(vertical: 8),
                           onReorderItem: _onReorderItem,

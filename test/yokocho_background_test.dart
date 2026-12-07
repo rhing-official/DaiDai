@@ -19,12 +19,13 @@ void main() {
     expect(yokochoBackgroundColor(theme), const Color(0xFF223322));
   });
 
-  // 粒子は、iOS・Androidとも、ページの中に描く（2026-12-06）。Androidで、WebViewの背面のFlutterの層に
-  // 描く作りは、実機で透明が効かず、見えなかった。
-  test('粒子は、iOS・Androidとも、ページの中に描く', () {
+  // Androidは、透明なページ越しに、アプリの背景の粒子を見せる（2026-12-07）。ページ内の別の粒子は、
+  // チップの帯の裏の粒子と動きが揃わない。
+  test('Androidはページを透明にし、iOSだけがページの中に粒子を描く', () {
+    expect(yokochoPageIsTransparent(TargetPlatform.android), isTrue);
+    expect(yokochoDrawsParticlesInPage(TargetPlatform.android), isFalse);
+    expect(yokochoPageIsTransparent(TargetPlatform.iOS), isFalse);
     expect(yokochoDrawsParticlesInPage(TargetPlatform.iOS), isTrue);
-    expect(yokochoDrawsParticlesInPage(TargetPlatform.android), isTrue);
-    expect(yokochoDrawsParticlesInPage(TargetPlatform.linux), isFalse);
   });
 
   test('粒子のJSは、bodyが無い読み込みの始めは、DOMContentLoadedまで待って始める', () {

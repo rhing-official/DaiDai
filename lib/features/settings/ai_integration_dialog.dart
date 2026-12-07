@@ -341,7 +341,11 @@ class _CopyFieldState extends State<_CopyField> {
           onPressed: () async {
             await Clipboard.setData(ClipboardData(text: widget.value));
             if (context.mounted) {
-              showAutoDismissBanner(context, message: widget.copiedMessage);
+              showAutoDismissBanner(
+                context,
+                message: widget.copiedMessage,
+                kind: BannerKind.success,
+              );
             }
           },
         ),

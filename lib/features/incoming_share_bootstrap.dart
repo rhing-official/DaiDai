@@ -57,10 +57,14 @@ class _IncomingShareBootstrapState
   }
 
   /// バナーを出す。画面（Overlay）が既に無い・失敗した時も、送信そのものは止めない。
-  void _banner(OverlayState? overlay, String message) {
+  void _banner(
+    OverlayState? overlay,
+    String message, {
+    BannerKind kind = BannerKind.failure,
+  }) {
     if (overlay == null || !overlay.mounted) return;
     try {
-      showAutoDismissBannerIn(overlay, message: message);
+      showAutoDismissBannerIn(overlay, message: message, kind: kind);
     } catch (e) {
       debugPrint('[incomingShare] banner failed: $e');
     }
@@ -106,10 +110,10 @@ class _IncomingShareBootstrapState
         'conversation=${target.conversationId} room=${target.roomId} '
         'mounted=$mounted',
       );
-      _banner(overlay, strings.forwardSending);
+      _banner(overlay, strings.forwardSending, kind: BannerKind.success);
       await _send(container, share, target);
       debugPrint('[incomingShare] sent');
-      _banner(overlay, strings.forwardDone);
+      _banner(overlay, strings.forwardDone, kind: BannerKind.success);
     } catch (e, st) {
       debugPrint('[incomingShare] send failed: $e\n$st');
       _banner(overlay, strings.forwardFailed);

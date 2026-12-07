@@ -5,8 +5,10 @@ import '../models/profile_card.dart';
 import '../theme/block/block_theme.dart';
 import '../theme/chalk/chalk_theme.dart';
 import '../theme/gekiga/gekiga_colors.dart';
+import '../theme/kinari/kinari_theme.dart';
 import '../utils/avatar_backdrop.dart';
 import 'focal_image.dart';
+import 'kinari_surface.dart';
 
 /// 一覧・メッセージ画面等の円形アイコン（`CircleAvatar`相当）。工房で編集した
 /// アイコンの表示領域（[focal]）を反映する（2026-10-11追加）。焦点が未設定・
@@ -115,6 +117,28 @@ class FocalCircleAvatar extends StatelessWidget {
         ),
       );
     }
+    // 紙肌: メッセージの送信者のアイコンと同じく、へこんだ丸の窪みに嵌める（全体の大きさは同じ）。
+    if (isKinariTheme(context)) {
+      final inset = radius >= 16 ? 3.0 : 2.0;
+      return SizedBox.square(
+        dimension: radius * 2,
+        child: KinariInset(
+          color: Theme.of(context).colorScheme.surface,
+          radius: radius,
+          padding: EdgeInsets.all(inset),
+          child: _circle(url, focal, backdrop, radius - inset),
+        ),
+      );
+    }
+    return _circle(url, focal, backdrop, radius);
+  }
+
+  Widget _circle(
+    String? url,
+    ImageFocal? focal,
+    Color backdrop,
+    double radius,
+  ) {
     if (url != null && focal != null && !focal.isDefault) {
       return CircleAvatar(
         radius: radius,

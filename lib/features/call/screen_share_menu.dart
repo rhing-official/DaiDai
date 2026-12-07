@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../theme/kinari/kinari_theme.dart';
 import '../../widgets/transitioned_overlay.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
@@ -226,11 +227,7 @@ Future<void> _start(
     settings.muteMic,
   );
   if (started && overlay != null && binding.audioMissing()) {
-    showAutoDismissBannerIn(
-      overlay,
-      message: strings.callScreenShareNoAudio,
-      duration: const Duration(seconds: 6),
-    );
+    showAutoDismissBannerIn(overlay, message: strings.callScreenShareNoAudio);
   }
 }
 
@@ -562,6 +559,7 @@ class _LinuxMonitorPickerState extends State<_LinuxMonitorPicker> {
               else ...[
                 if (monitors.length > 1)
                   DropdownButton<String>(
+                    elevation: isKinariTheme(context) ? 0 : 8,
                     isExpanded: true,
                     value: ScreenShareCapture.pickMonitor(
                       monitors,

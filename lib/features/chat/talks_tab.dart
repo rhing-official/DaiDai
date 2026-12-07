@@ -89,7 +89,6 @@ import '../../utils/platform_info.dart';
 import '../../widgets/gekiga/gekiga_icon_badge.dart';
 import '../../widgets/two_choice_dialog.dart';
 import '../../widgets/gekiga/gekiga_panel_box.dart';
-import '../../widgets/gekiga/gekiga_text_field.dart';
 import '../../widgets/glass/glass_avatar.dart';
 import '../../widgets/focal_circle_avatar.dart';
 import '../../widgets/glass/glass_icon_badge.dart';
@@ -129,6 +128,7 @@ import '../../widgets/pane_divider_box.dart';
 import 'public_plaza_browser.dart';
 import 'room_list_pane.dart';
 import 'talks_search.dart';
+import 'talks_search_field.dart';
 import '../../widgets/delayed_spinner.dart';
 
 enum _TalksCategory { dm, group }
@@ -3221,6 +3221,17 @@ class _TalksTabState extends ConsumerState<TalksTab>
                 return showSearchResults
                     ? TalksSearchResultsView(
                         publicSearchLabel: _publicSearchLabel(searchQuery),
+                        publicSearchBottomInset:
+                            iconRailExtendsToBottom(
+                              context,
+                              style: TalksListLayoutStyle.iconSplit,
+                              mirrored: ref.watch(iconSplitMirroredProvider),
+                              chipAlignment: ref
+                                  .watch(navChipLayoutProvider)
+                                  .alignment,
+                            )
+                            ? kNavChipSize + kNavChipMargin * 2
+                            : 0,
                         onSearchPublic: () =>
                             _showPublicPlazaBrowser(initialQuery: searchQuery),
                         sections: computeTalksSearchSections(
@@ -3849,140 +3860,21 @@ class _TalksTabState extends ConsumerState<TalksTab>
     VoidCallback? onTapOpen,
     FocusNode? focusNode,
   }) {
-    final uiStyle = ref.watch(appUiStyleProvider);
-    final hasQuery = _searchController.text.isNotEmpty;
-    Widget? clearButton(Color? color) {
-      if (!hasQuery) return null;
-      return IconButton(
-        icon: Icon(Icons.clear, color: color),
-        onPressed: () => setState(() {
-          _searchController.clear();
-          _messageSearchDebounce?.cancel();
-          _messageSearchSession.clear();
-          _messageMatches = const [];
-        }),
-      );
-    }
-
-    switch (uiStyle) {
-      case AppUiStyle.gekiga:
-        return GekigaTextField(
-          controller: _searchController,
-          thicknessBase: kGekigaBoxThicknessBase,
-          autofocus: autofocus,
-          focusNode: focusNode,
-          readOnly: onTapOpen != null,
-          onTap: onTapOpen,
-          hintText: strings.talksSearchHint,
-          prefixIcon: const Icon(Icons.search, color: GekigaColors.onPanel),
-          suffixIcon: clearButton(GekigaColors.onPanel),
-          onChanged: (_) => _onSearchTextChanged(),
-          onSubmitted: onSubmitted == null ? null : (_) => onSubmitted(),
-        );
-      case AppUiStyle.glass:
-        // ガラスUIのすりガラス外枠（GlassSurface）の中に、枠・塗り無しの
-        // 素のTextFieldを重ねる（`chat_screen.dart`の入力欄と同じ構成）。
-        return GlassSurface(
-          variant: GlassVariant.card,
-          borderRadius: BorderRadius.circular(24),
-          child: TextField(
-            controller: _searchController,
-            autofocus: autofocus,
-            focusNode: focusNode,
-            readOnly: onTapOpen != null,
-            onTap: onTapOpen,
-            decoration: InputDecoration(
-              filled: false,
-              border: InputBorder.none,
-              hintText: strings.talksSearchHint,
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: clearButton(null),
-            ),
-            onChanged: (_) => _onSearchTextChanged(),
-            onSubmitted: onSubmitted == null ? null : (_) => onSubmitted(),
-          ),
-        );
-      case AppUiStyle.chalk:
-      case AppUiStyle.block:
-        // 版画: 太枠と硬い影の箱の中に、枠・塗り無しの素のTextFieldを置く。
-        return Padding(
-          padding: const EdgeInsets.only(right: 4, bottom: 4),
-          child: blockMaterialBox(
-            context,
-            color: Theme.of(context).brightness == Brightness.light
-                ? Colors.white
-                : Theme.of(context).colorScheme.surface,
-            child: TextField(
-              controller: _searchController,
-              autofocus: autofocus,
-              focusNode: focusNode,
-              readOnly: onTapOpen != null,
-              onTap: onTapOpen,
-              decoration: InputDecoration(
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                hintText: strings.talksSearchHint,
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: clearButton(null),
-              ),
-              onChanged: (_) => _onSearchTextChanged(),
-              onSubmitted: onSubmitted == null ? null : (_) => onSubmitted(),
-            ),
-          ),
-        );
-      case AppUiStyle.kinari:
-        // へこんだ面（2026-11-27）。
-        return KinariInset(
-          color: Theme.of(context).colorScheme.surface,
-          radius: 24,
-          child: TextField(
-            controller: _searchController,
-            autofocus: autofocus,
-            focusNode: focusNode,
-            readOnly: onTapOpen != null,
-            onTap: onTapOpen,
-            decoration: InputDecoration(
-              filled: false,
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              hintText: strings.talksSearchHint,
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: clearButton(null),
-            ),
-            onChanged: (_) => _onSearchTextChanged(),
-            onSubmitted: onSubmitted == null ? null : (_) => onSubmitted(),
-          ),
-        );
-      case AppUiStyle.flat:
-        // ガラスと同じ形（角丸24）で、半透明にはせず不透明の面で塗り、アクセントカラーの線で
-        // 囲む（2026-11-27）。塗りは背景と同じ色。
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surface,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Theme.of(context).colorScheme.primary),
-          ),
-          child: TextField(
-            controller: _searchController,
-            autofocus: autofocus,
-            focusNode: focusNode,
-            readOnly: onTapOpen != null,
-            onTap: onTapOpen,
-            decoration: InputDecoration(
-              filled: false,
-              border: InputBorder.none,
-              hintText: strings.talksSearchHint,
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: clearButton(null),
-            ),
-            onChanged: (_) => _onSearchTextChanged(),
-            onSubmitted: onSubmitted == null ? null : (_) => onSubmitted(),
-          ),
-        );
-    }
+    return TalksSearchField(
+      controller: _searchController,
+      hintText: strings.talksSearchHint,
+      autofocus: autofocus,
+      focusNode: focusNode,
+      onTapOpen: onTapOpen,
+      onSubmitted: onSubmitted,
+      onChanged: _onSearchTextChanged,
+      onClear: () => setState(() {
+        _searchController.clear();
+        _messageSearchDebounce?.cancel();
+        _messageSearchSession.clear();
+        _messageMatches = const [];
+      }),
+    );
   }
 
   /// 検索欄に入力がある間、一対/広場/メッセージ内容の3区分でまとめて表示する
@@ -4021,6 +3913,14 @@ class _TalksTabState extends ConsumerState<TalksTab>
 
     return TalksSearchResultsView(
       publicSearchLabel: _publicSearchLabel(query),
+      // 標準の1列の一覧は、縦画面でチップの下まで伸びる。
+      publicSearchBottomInset:
+          standardListExtendsToBottom(
+            context,
+            style: ref.watch(talksListLayoutStyleProvider),
+          )
+          ? kNavChipSize + kNavChipMargin * 2
+          : 0,
       onSearchPublic: () => _showPublicPlazaBrowser(initialQuery: query),
       sections: sections,
       dmSectionLabel: vocab.dm,
@@ -6342,6 +6242,12 @@ class _ConversationGesturesState extends ConsumerState<_ConversationGestures> {
                       child: list,
                     );
                   case AppUiStyle.kinari:
+                    return Material(
+                      color: menuTheme.colorScheme.surface,
+                      clipBehavior: Clip.antiAlias,
+                      shape: KinariInsetBorder(borderRadius: radius),
+                      child: list,
+                    );
                   case AppUiStyle.flat:
                     return Material(
                       color: menuTheme.colorScheme.surface,

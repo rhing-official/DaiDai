@@ -1,3 +1,4 @@
+import '../../utils/auto_dismiss_banner.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -110,9 +111,7 @@ class _GroupInviteDialogState extends ConsumerState<GroupInviteDialog> {
   }
 
   void _showMessage(String text) {
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text(text)));
+    showAutoDismissBanner(context, message: text);
   }
 
   bool _canRevoke(GroupInviteLink link) =>

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'kinari_surface.dart';
 import '../models/app_ui_style.dart';
 import '../providers/app_ui_style_provider.dart';
 import '../theme/block/block_theme.dart';
@@ -89,6 +90,12 @@ class _PopupSurface extends ConsumerWidget {
           clipBehavior: Clip.antiAlias,
           child: child,
         ),
+      ),
+      AppUiStyle.kinari => Material(
+        color: Theme.of(context).colorScheme.surface,
+        shape: KinariInsetBorder(borderRadius: radius),
+        clipBehavior: Clip.antiAlias,
+        child: child,
       ),
       _ => Material(
         color: Theme.of(context).colorScheme.surface,

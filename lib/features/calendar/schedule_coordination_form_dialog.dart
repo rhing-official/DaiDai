@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../theme/kinari/kinari_theme.dart';
 import '../../utils/dialog_size.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -240,6 +241,7 @@ class _ScheduleCoordinationFormDialogState
                     ? _categoryId
                     : null;
                 return DropdownButtonFormField<String?>(
+                  elevation: isKinariTheme(context) ? 0 : 8,
                   initialValue: validCategoryId,
                   decoration: InputDecoration(
                     labelText: strings.calendarCategoryPickerLabel,

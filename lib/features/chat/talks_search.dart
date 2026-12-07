@@ -599,6 +599,7 @@ class TalksSearchResultsView extends ConsumerStatefulWidget {
     this.groupSelected,
     this.publicSearchLabel,
     this.onSearchPublic,
+    this.publicSearchBottomInset = 0,
     super.key,
   });
 
@@ -608,6 +609,10 @@ class TalksSearchResultsView extends ConsumerStatefulWidget {
   /// どちらかがnullなら、出さない（公開の広場を探す設定がオフの時）。
   final String? publicSearchLabel;
   final VoidCallback? onSearchPublic;
+
+  /// 公開の広場の行の下に空ける高さ。一覧が画面の下限まで伸びる縦画面では、行がメニューチップの
+  /// 下に入らないよう、チップの分を渡す（2026-12-07）。
+  final double publicSearchBottomInset;
   final String dmSectionLabel;
   final String groupSectionLabel;
   final String messageSectionLabel;
@@ -641,7 +646,10 @@ class _TalksSearchResultsViewState
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(child: body),
-        _PublicSearchRow(label: label, onTap: onTap),
+        Padding(
+          padding: EdgeInsets.only(bottom: widget.publicSearchBottomInset),
+          child: _PublicSearchRow(label: label, onTap: onTap),
+        ),
       ],
     );
   }

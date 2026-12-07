@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../theme/kinari/kinari_theme.dart';
 import '../../../models/app_ui_style.dart';
 import '../../../providers/app_ui_style_provider.dart';
 import '../../../l10n/strings.dart';
@@ -105,7 +106,11 @@ class _BgmSeekBarState extends State<BgmSeekBar> {
             SliderTheme(
               data: SliderTheme.of(context).copyWith(
                 trackHeight: 3,
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+                thumbShape: RoundSliderThumbShape(
+                  enabledThumbRadius: 6,
+                  elevation: isKinariTheme(context) ? 0 : 1,
+                  pressedElevation: isKinariTheme(context) ? 0 : 6,
+                ),
                 overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
               ),
               child: Slider(

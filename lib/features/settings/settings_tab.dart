@@ -1,3 +1,4 @@
+import '../../providers/success_banner_enabled_provider.dart';
 import '../../utils/media_cache.dart';
 import '../../utils/dialog_size.dart';
 import '../billing/play_billing.dart';
@@ -2245,14 +2246,11 @@ class _AccountPage extends ConsumerWidget {
         ref.watch(watchedUserProvider(currentUser.userId)).value?.rhingSeed ??
         currentUser.rhingSeed;
     Future<void> changeSeed() async {
-      final changed = await RhingSeedChangeDialog.show(
+      await RhingSeedChangeDialog.show(
         context,
         userId: currentUser.userId,
         currentSeed: liveSeed,
       );
-      if (changed == true && context.mounted) {
-        showAutoDismissBanner(context, message: strings.rhingSeedChangeDone);
-      }
     }
 
     return ListView(
@@ -6613,6 +6611,44 @@ class _NotificationsPage extends ConsumerWidget {
     }
   }
 
+  /// 成功のお知らせ（通知バナー）を出すか（2026-12-07）。失敗の通知は常に出す。
+  Widget _buildSuccessBannerTile(WidgetRef ref, bool isGekiga) {
+    final value = ref.watch(successBannerEnabledProvider);
+    final title = Text(strings.settingsSuccessBannerTitle);
+    final subtitle = Text(strings.settingsSuccessBannerSubtitle);
+    void set(bool v) =>
+        ref.read(successBannerEnabledProvider.notifier).setEnabled(v);
+    if (isGekiga) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: GekigaJointedTileList(
+          seeds: const [2],
+          selectedFlags: const [false],
+          children: [
+            GekigaTileContent(
+              selected: false,
+              title: title,
+              subtitle: subtitle,
+              trailing: AppSwitch(
+                value: value,
+                onChanged: set,
+                onDarkSurface: true,
+              ),
+              onTap: () => set(!value),
+            ),
+          ],
+        ),
+      );
+    }
+    return AppSwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      value: value,
+      title: title,
+      subtitle: subtitle,
+      onChanged: set,
+    );
+  }
+
   Widget _buildDeviceReceivingTile(
     BuildContext context,
     WidgetRef ref,
@@ -6709,6 +6745,7 @@ class _NotificationsPage extends ConsumerWidget {
             defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.iOS)
           _buildDeviceReceivingTile(context, ref, isGekiga),
+        _buildSuccessBannerTile(ref, isGekiga),
         const Divider(height: 24),
         // 通話画面を出た後のミニ表示と、アプリを離れた時のPiP（端末ごと、2026-11-18）。
         _SectionHeader(strings.settingsSubCallDisplay),

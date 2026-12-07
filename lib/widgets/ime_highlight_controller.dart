@@ -46,6 +46,50 @@ class ImeHighlightController extends TextEditingController {
     notifyListeners();
   }
 
+  /// 削除が、画像で表示している`:名前:`の一部に掛かったら、絵文字全体を消す（2026-12-07）。
+  /// 1文字だけ消すと画像の条件から外れ、名前の文字が現れるため。
+  @override
+  set value(TextEditingValue newValue) {
+    super.value = _deleteWholeEmojis(value, newValue);
+  }
+
+  TextEditingValue _deleteWholeEmojis(
+    TextEditingValue before,
+    TextEditingValue after,
+  ) {
+    final old = before.text;
+    final text = after.text;
+    final removed = old.length - text.length;
+    if (_customEmojis.isEmpty || removed <= 0) return after;
+    // 消えた範囲の先頭。同じ文字が続くと文字列だけでは決まらないため、カーソルを優先する。
+    bool deletedAt(int i) =>
+        i >= 0 &&
+        i <= text.length &&
+        old.substring(0, i) + old.substring(i + removed) == text;
+    var start = after.selection.isCollapsed ? after.selection.baseOffset : -1;
+    if (!deletedAt(start)) {
+      start = 0;
+      while (start < text.length && old[start] == text[start]) {
+        start++;
+      }
+      // 連続した1範囲の削除でなければ（置き換えなど）、そのままにする。
+      if (!deletedAt(start)) return after;
+    }
+    var from = start;
+    var to = start + removed;
+    for (final m in kEmojiTokenPattern.allMatches(old)) {
+      if (_customEmojis[m.group(1)] == null) continue;
+      if (m.start >= start + removed || m.end <= start) continue;
+      if (m.start < from) from = m.start;
+      if (m.end > to) to = m.end;
+    }
+    if (to - from == removed) return after;
+    return TextEditingValue(
+      text: old.replaceRange(from, to, ''),
+      selection: TextSelection.collapsed(offset: from),
+    );
+  }
+
   /// [span]の各文字列の中の、登録済みの`:名前:`を、画像に置き換える。画像は文字1つ分
   /// （`:`の位置）に置き、残りの文字は幅の無い文字にして、文字数と位置を本文と揃える
   /// （カーソル・選択の位置がずれない）。

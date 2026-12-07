@@ -1,4 +1,5 @@
 import '../../utils/attachment_kind.dart';
+import '../../widgets/style_choice_chip.dart';
 import '../../utils/forward_icon.dart';
 import '../../utils/media_cache.dart';
 import '../../providers/kiwami_providers.dart';
@@ -1537,6 +1538,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           ),
           child: content,
         );
+      } else if (isKinariTheme(context)) {
+        card = Container(
+          decoration: KinariInsetBoxDecoration(
+            color: theme.opaqueScaffoldBackground,
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(23),
+            child: content,
+          ),
+        );
       } else {
         card = Container(
           decoration: BoxDecoration(
@@ -2612,6 +2624,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               ),
             ],
             previousTimer: _bannerTimer,
+            kind: BannerKind.success,
           );
         }
       } catch (e, st) {
@@ -2669,6 +2682,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               pngList.length,
             ),
             previousTimer: _bannerTimer,
+            kind: BannerKind.success,
           );
         }
       } on GalException catch (e, st) {
@@ -2703,6 +2717,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         context,
         message: strings.chatScreenshotSplitMessage(pngList.length),
         previousTimer: _bannerTimer,
+        kind: BannerKind.success,
       );
     }
     try {
@@ -2964,6 +2979,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       context,
       message: ref.read(appStringsProvider).scheduledAdded,
       previousTimer: _bannerTimer,
+      kind: BannerKind.success,
     );
     return at;
   }
@@ -6323,8 +6339,12 @@ class _MessageRow extends ConsumerWidget {
               bottom: bottom,
               child: Material(
                 color: colorScheme.surface,
-                elevation: 8,
-                borderRadius: BorderRadius.circular(16),
+                elevation: isKinariTheme(context) ? 0 : 8,
+                shape: isKinariTheme(context)
+                    ? KinariInsetBorder(borderRadius: BorderRadius.circular(16))
+                    : RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
                 clipBehavior: Clip.antiAlias,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
@@ -9217,6 +9237,12 @@ class _MessageRow extends ConsumerWidget {
                     horizontal: 8,
                     vertical: 2,
                   ),
+                  // 紙肌は、へこませる。
+                  foregroundDecoration: isKinariTheme(context)
+                      ? KinariInsetBoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                        )
+                      : null,
                   decoration: BoxDecoration(
                     color: isGekiga
                         ? GekigaColors.panel
@@ -9254,6 +9280,12 @@ class _MessageRow extends ConsumerWidget {
                     horizontal: 8,
                     vertical: 2,
                   ),
+                  // 紙肌は、へこませる。
+                  foregroundDecoration: isKinariTheme(context)
+                      ? KinariInsetBoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                        )
+                      : null,
                   decoration: BoxDecoration(
                     color: isGekiga
                         ? GekigaColors.panel
@@ -9285,7 +9317,11 @@ class _MessageRow extends ConsumerWidget {
       preview: forwardPreviewOf(message),
     );
     if (target == null || !context.mounted) return;
-    showAutoDismissBanner(context, message: strings.forwardSending);
+    showAutoDismissBanner(
+      context,
+      message: strings.forwardSending,
+      kind: BannerKind.success,
+    );
     try {
       final me = await ref.read(userRepositoryProvider).getUser(currentUserId);
       await forwardMessage(
@@ -9296,7 +9332,11 @@ class _MessageRow extends ConsumerWidget {
         senderRhingSeed: me?.rhingSeed ?? '',
       );
       if (context.mounted) {
-        showAutoDismissBanner(context, message: strings.forwardDone);
+        showAutoDismissBanner(
+          context,
+          message: strings.forwardDone,
+          kind: BannerKind.success,
+        );
       }
     } catch (e, st) {
       debugPrint('転送に失敗: $e\n$st');
@@ -10703,8 +10743,11 @@ class _FileAttachmentBlockState extends ConsumerState<_FileAttachmentBlock>
     )) {
       return;
     }
-    await downloadUrlToDevice(
-      widget.metadata.url,
+    if (!mounted) return;
+    await downloadWithBanner(
+      context,
+      ref.read(appStringsProvider),
+      url: widget.metadata.url,
       fileName: widget.metadata.fileName,
     );
   }
@@ -11127,8 +11170,10 @@ class _FileAttachmentBlockState extends ConsumerState<_FileAttachmentBlock>
                         child: SliderTheme(
                           data: SliderThemeData(
                             trackHeight: 2,
-                            thumbShape: const RoundSliderThumbShape(
+                            thumbShape: RoundSliderThumbShape(
                               enabledThumbRadius: 5,
+                              elevation: isKinariTheme(context) ? 0 : 1,
+                              pressedElevation: isKinariTheme(context) ? 0 : 6,
                             ),
                             overlayShape: SliderComponentShape.noOverlay,
                             activeTrackColor: widget.onBubbleColor,
@@ -11928,10 +11973,13 @@ class _EmojiSuggestionStrip extends StatelessWidget {
           for (final name in names)
             Padding(
               padding: const EdgeInsets.only(right: 6),
-              child: ActionChip(
-                avatar: CustomEmojiImage(path: paths[name] ?? '', size: 22),
-                label: Text(':$name:'),
-                onPressed: () => onPick(name),
+              child: Center(
+                child: StylePill(
+                  leading: (_) =>
+                      CustomEmojiImage(path: paths[name] ?? '', size: 20),
+                  label: ':$name:',
+                  onTap: () => onPick(name),
+                ),
               ),
             ),
         ],

@@ -8,6 +8,7 @@ import '../../theme/motion.dart';
 import '../../models/app_ui_style.dart';
 import '../../providers/app_ui_style_provider.dart';
 import '../gekiga/settings_tile.dart';
+import '../kinari_surface.dart';
 import 'toggle_style.dart';
 
 /// 弾むチェックボックス（2026-11-05、Material標準の`Checkbox`の置き換え）。枠が塗りに
@@ -93,21 +94,30 @@ class _AppCheckboxState extends ConsumerState<AppCheckbox>
         final t = _c.value;
         // 弾み: 0→1の途中で少し大きくなってから戻る。
         final bump = 1 + 0.18 * math.sin(math.pi * t);
+        final fill = Color.lerp(Colors.transparent, colors.onFill, t);
+        final radius = BorderRadius.circular(6);
+        final border = Border.all(
+          color: _focused
+              ? scheme.onSurface
+              : Color.lerp(colors.border, colors.onFill, t)!,
+          width: _focused ? 2 : colors.borderWidth,
+        );
         return Transform.scale(
           scale: bump,
           child: Container(
             width: 22,
             height: 22,
-            decoration: BoxDecoration(
-              color: Color.lerp(Colors.transparent, colors.onFill, t),
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(
-                color: _focused
-                    ? scheme.onSurface
-                    : Color.lerp(colors.border, colors.onFill, t)!,
-                width: _focused ? 2 : colors.borderWidth,
-              ),
-            ),
+            decoration: colors.recessed
+                ? KinariInsetBoxDecoration(
+                    color: fill,
+                    borderRadius: radius,
+                    border: border,
+                  )
+                : BoxDecoration(
+                    color: fill,
+                    borderRadius: radius,
+                    border: border,
+                  ),
             child: CustomPaint(
               painter: _CheckPainter(
                 progress: Curves.easeOut.transform(t),

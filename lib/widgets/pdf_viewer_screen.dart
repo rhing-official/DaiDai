@@ -1,11 +1,11 @@
 import 'dart:math' as math;
 
+import '../utils/download_url.dart';
 import '../utils/media_cache.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pdfrx/pdfrx.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/strings.dart';
 import '../models/message.dart';
@@ -81,9 +81,12 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
     if (!await confirmDownload(context, ref, fileName: widget.fileName)) {
       return;
     }
-    await launchUrl(
-      Uri.parse(widget.url),
-      mode: LaunchMode.externalApplication,
+    if (!mounted) return;
+    await downloadWithBanner(
+      context,
+      ref.read(appStringsProvider),
+      url: widget.url,
+      fileName: widget.fileName,
     );
   }
 

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../widgets/kinari_surface.dart';
+import '../theme/kinari/kinari_theme.dart';
 import '../theme/chalk/chalk_theme.dart';
 import '../widgets/chalk_banner.dart';
 
@@ -17,35 +19,36 @@ void dismissAutoDismissBanner() {
   _activeEntry = null;
 }
 
-/// 通知用途のSnackBarに代わり、画面上部に[duration]（既定3秒）だけ
-/// コンテンツの上に浮かぶ形で表示して自動的に消えるバナーを表示する共通
-/// ヘルパー（2026-08-12、`ScaffoldMessenger`の永続バナー領域を使う実装から
-/// `Overlay`を使う実装へ変更。前者は画面のコンテンツを下に押しやってしまい
-/// UXが低いという指摘を受けた為、レイアウトに影響しない浮遊カードにした）。
+/// バナーの種類。失敗・案内は常に出し、成功のお知らせは設定で消せる。
+enum BannerKind { failure, success }
+
+/// 成功のお知らせを出すか（設定>通知、`successBannerEnabledProvider`が写す）。
+bool successBannersEnabled = true;
+
+/// 通知用途のSnackBarに代わり、画面上部にコンテンツの上へ浮かぶ形で表示して自動的に消える
+/// バナーを表示する共通ヘルパー（2026-08-12、`Overlay`を使う浮遊カード）。
 ///
-/// 呼び出し側がStateに`Timer?`フィールドを保持出来る場合は[previousTimer]
-/// に渡すと、短時間に連続して呼ばれた際に古いタイマーが新しいバナーを
-/// 誤って消してしまうことを防げる。保持出来ないstateless widgetから呼ぶ
-/// 場合は省略してよい（ごく稀に短時間で別の通知が連続すると、古いタイマーが
-/// 新しいバナーをわずかに早く消してしまう可能性があるが、エラー表示という
-/// 性質上実害は小さい）。
+/// 表示する時間は、ボタン付きが5秒、失敗が4秒、成功が2秒。上へ払うと直ぐ消える
+/// （2026-12-07）。消す予定は、バナー自身が持つ。呼び出し元の画面が閉じても消える。
+/// 以前は呼び出し元が持つ`Timer`で消しており、画面を閉じる時に取り消されて、バナーが
+/// 残り続けた。戻り値の`Timer`は、呼び出し元の形を保つ為だけのもので、取り消しても何も
+/// 起きない。
 ///
-/// [actions]を省略すると、閉じるボタンは出さず[duration]経過での自動消滅の
-/// みになる（2026-08-14、「×ボタンを出さないでほしい」という指摘を受けて
-/// 既定の閉じるアイコンボタンのフォールバックを廃止）。再送信ボタン等、
-/// 意味のある操作を伴う通知では引き続き[actions]に明示的に渡す。
+/// [actions]を省略すると、閉じるボタンは出さない（2026-08-14）。
 Timer showAutoDismissBanner(
   BuildContext context, {
   required String message,
   List<Widget>? actions,
   Timer? previousTimer,
-  Duration duration = const Duration(seconds: 3),
+  Duration? duration,
+  BannerKind kind = BannerKind.failure,
 }) => showAutoDismissBannerIn(
   Overlay.of(context),
   message: message,
   actions: actions,
   previousTimer: previousTimer,
   duration: duration,
+  kind: kind,
 );
 
 /// [showAutoDismissBanner]の、`Overlay`を直接渡す版（2026-11-11）。画面が閉じた後や
@@ -56,24 +59,39 @@ Timer showAutoDismissBannerIn(
   required String message,
   List<Widget>? actions,
   Timer? previousTimer,
-  Duration duration = const Duration(seconds: 3),
+  Duration? duration,
+  BannerKind kind = BannerKind.failure,
 }) {
-  previousTimer?.cancel();
+  final handle = Timer(Duration.zero, () {});
+  if (kind == BannerKind.success && !successBannersEnabled) return handle;
   dismissAutoDismissBanner();
 
   late final OverlayEntry entry;
   void dismiss() {
+    // 別のバナーに置き換わった後は、既に取り除かれている。
+    if (!identical(_activeEntry, entry)) return;
     entry.remove();
-    if (identical(_activeEntry, entry)) _activeEntry = null;
+    _activeEntry = null;
   }
 
+  final shownFor =
+      duration ??
+      Duration(
+        seconds: (actions?.isNotEmpty ?? false)
+            ? 5
+            : (kind == BannerKind.success ? 2 : 4),
+      );
   entry = OverlayEntry(
-    builder: (context) =>
-        _FloatingBanner(message: message, actions: actions ?? const []),
+    builder: (context) => _FloatingBanner(
+      message: message,
+      actions: actions ?? const [],
+      duration: shownFor,
+      onDismiss: dismiss,
+    ),
   );
   _activeEntry = entry;
   overlay.insert(entry);
-  return Timer(duration, dismiss);
+  return handle;
 }
 
 /// バナーに出す文から、文末の句点・ピリオドを取り除く（2026-11-25、ユーザー指示）。
@@ -89,14 +107,43 @@ String stripBannerTrailingPeriod(String message) {
 
 /// 中央揃え・テキスト量に応じた可変幅のピル状カード（2026-08-14、画面幅
 /// いっぱいに伸びる横長バーから変更）。
-class _FloatingBanner extends StatelessWidget {
-  const _FloatingBanner({required this.message, required this.actions});
+class _FloatingBanner extends StatefulWidget {
+  const _FloatingBanner({
+    required this.message,
+    required this.actions,
+    required this.duration,
+    required this.onDismiss,
+  });
 
   final String message;
   final List<Widget> actions;
+  final Duration duration;
+  final VoidCallback onDismiss;
+
+  @override
+  State<_FloatingBanner> createState() => _FloatingBannerState();
+}
+
+class _FloatingBannerState extends State<_FloatingBanner> {
+  late final Timer _timer = Timer(widget.duration, widget.onDismiss);
+  final _dismissKey = UniqueKey();
+
+  @override
+  void initState() {
+    super.initState();
+    _timer;
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final message = widget.message;
+    final actions = widget.actions;
     final colorScheme = Theme.of(context).colorScheme;
     final body = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -124,8 +171,12 @@ class _FloatingBanner extends StatelessWidget {
           )
         : Material(
             color: colorScheme.surfaceContainerHigh,
-            elevation: 6,
-            borderRadius: BorderRadius.circular(12),
+            elevation: isKinariTheme(context) ? 0 : 6,
+            shape: isKinariTheme(context)
+                ? KinariInsetBorder(borderRadius: BorderRadius.circular(12))
+                : RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
             child: body,
           );
     return Positioned(
@@ -135,7 +186,14 @@ class _FloatingBanner extends StatelessWidget {
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Center(child: card),
+          child: Center(
+            child: Dismissible(
+              key: _dismissKey,
+              direction: DismissDirection.up,
+              onDismissed: (_) => widget.onDismiss(),
+              child: card,
+            ),
+          ),
         ),
       ),
     );

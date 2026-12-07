@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/kinari/kinari_theme.dart';
+
 /// [AppDropdown]の選択肢1件。
 class AppDropdownItem<T> {
   const AppDropdownItem({required this.value, required this.label});
@@ -46,7 +48,8 @@ class AppDropdown<T> extends StatelessWidget {
     return InputDecorator(
       decoration: InputDecoration(
         labelText: label,
-        border: const OutlineInputBorder(),
+        // 紙肌は、テーマのへこんだ枠を使う。
+        border: isKinariTheme(context) ? null : const OutlineInputBorder(),
         // 下線は入力欄の枠で足りるため出さない。
         contentPadding: const EdgeInsets.symmetric(horizontal: 12),
       ),
@@ -57,7 +60,7 @@ class AppDropdown<T> extends StatelessWidget {
           hint: Text(placeholder),
           dropdownColor: menuColor,
           // 少しだけ浮いて見える影。
-          elevation: 4,
+          elevation: isKinariTheme(context) ? 0 : 4,
           borderRadius: BorderRadius.circular(8),
           items: [
             for (final item in items)
