@@ -1,3 +1,4 @@
+import 'preserved_motion.dart';
 import 'dart:async';
 
 import 'package:flutter/gestures.dart';
@@ -35,7 +36,10 @@ class InteractiveSwipeBackController {
     this.onWillCommit,
     this.consumeBack,
     this.notifyNavigator = true,
-  }) : _animationController = AnimationController(vsync: vsync);
+  }) : _animationController = AnimationController(
+         vsync: vsync,
+         animationBehavior: AnimationBehavior.preserve,
+       );
 
   final VoidCallback onCommit;
 
@@ -441,7 +445,7 @@ class _InteractiveSwipeBackTransitionState
 /// 2026-09-12追加）。承認待ち画面・QRスキャン画面など、GoRouteを
 /// 持たないpush先で使う。
 Route<T> slideBackRoute<T>({required WidgetBuilder builder}) {
-  return PageRouteBuilder<T>(
+  return AppPageRouteBuilder<T>(
     opaque: false,
     transitionsBuilder: (context, animation, secondaryAnimation, child) =>
         buildSlideInFromRightTransition(animation, child),

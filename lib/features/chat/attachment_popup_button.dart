@@ -1,3 +1,4 @@
+import '../../widgets/preserved_motion.dart';
 import '../../theme/block/block_theme.dart';
 import '../../theme/kinari/kinari_theme.dart';
 import '../../widgets/kinari_surface.dart';
@@ -266,7 +267,7 @@ class _AttachmentPopupButtonState extends State<AttachmentPopupButton> {
   Future<void> _openCamera() async {
     if (!mounted) return;
     final captured = await Navigator.of(context).push<CapturedMedia>(
-      MaterialPageRoute(builder: (_) => const CameraCaptureScreen()),
+      AppMaterialPageRoute(builder: (_) => const CameraCaptureScreen()),
     );
     if (captured == null) return;
     widget.onPicked([

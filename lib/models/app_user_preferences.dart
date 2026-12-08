@@ -26,6 +26,7 @@ class AppUserPreferences {
     this.slidePickEnabled,
     this.selectionWaterMotion,
     this.selectionMotion,
+    this.animationPreference,
     this.customAppearanceEnabled,
     this.customAppearanceColor,
     this.chatLayoutStyle,
@@ -100,6 +101,9 @@ class AppUserPreferences {
 
   /// 選択の動き（liquid／ring／none、2026-11-26追加）。旧[selectionWaterMotion]より優先する。
   final String? selectionMotion;
+
+  /// アニメーションを動かすか（system／on／off、2026-12-08追加）。
+  final String? animationPreference;
 
   /// カスタムの外観（背景色のカラーコード）を使うか、その色（ARGB、2026-11-26追加）。
   final bool? customAppearanceEnabled;
@@ -209,6 +213,7 @@ class AppUserPreferences {
       slidePickEnabled: json['slidePickEnabled'] as bool?,
       selectionWaterMotion: json['selectionWaterMotion'] as bool?,
       selectionMotion: json['selectionMotion'] as String?,
+      animationPreference: json['animationPreference'] as String?,
       customAppearanceEnabled: json['customAppearanceEnabled'] as bool?,
       customAppearanceColor: (json['customAppearanceColor'] as num?)?.toInt(),
       chatLayoutStyle: json['chatLayoutStyle'] as String?,
@@ -277,6 +282,8 @@ class AppUserPreferences {
       if (selectionWaterMotion != null)
         'selectionWaterMotion': selectionWaterMotion,
       if (selectionMotion != null) 'selectionMotion': selectionMotion,
+      if (animationPreference != null)
+        'animationPreference': animationPreference,
       if (customAppearanceEnabled != null)
         'customAppearanceEnabled': customAppearanceEnabled,
       if (customAppearanceColor != null)

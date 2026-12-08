@@ -35,6 +35,18 @@ Future<List<double>> _luma(Color base, Size size, {double depth = 1}) async {
 }
 
 void main() {
+  testWidgets('同じ形のへこみは、位置が違っても、覚えた影の画像を使い回す', (tester) async {
+    final canvas = Canvas(ui.PictureRecorder());
+    RRect at(double x) => RRect.fromRectAndRadius(
+      Rect.fromLTWH(x, x, 77, 33),
+      const Radius.circular(9),
+    );
+    paintKinariInset(canvas, at(0), Colors.black, const Offset(1.5, 2));
+    final length = kinariShadowCacheLength;
+    paintKinariInset(canvas, at(40), Colors.black, const Offset(1.5, 2));
+    expect(kinariShadowCacheLength, length);
+  });
+
   const colors = {
     '紙色': Color(0xFFE6DFD0),
     'アクセント': Color(0xFFEE7800),

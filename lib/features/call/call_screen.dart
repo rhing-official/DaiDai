@@ -16,6 +16,7 @@ import 'call_audio_sinks.dart';
 import 'call_avatar.dart';
 import 'bgm/call_bgm_bindings.dart';
 import 'call_tile_layout.dart';
+import 'pinned_call_mini.dart';
 import 'pip_controller.dart' show enterCallPip;
 import 'screen_share.dart' show ScreenShareCapture;
 import 'screen_share_menu.dart';
@@ -143,6 +144,8 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   }
 
   void _dock() {
+    // 通話画面が縮んで着くまで、ミニ表示を隠す（`CallPageFlight`）。
+    pinnedCallMiniReveal.value = 0;
     ref.read(activeCallSessionProvider.notifier).setMinimized(true);
     _popIntentionally();
   }
@@ -158,6 +161,8 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && Navigator.of(context).canPop()) {
         Navigator.of(context).pop();
+      } else {
+        pinnedCallMiniReveal.value = 1;
       }
     });
   }

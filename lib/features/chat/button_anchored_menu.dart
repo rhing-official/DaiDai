@@ -1,3 +1,4 @@
+import '../../widgets/preserved_motion.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
@@ -222,7 +223,8 @@ Future<T?> showAnchoredMenu<T>({
 /// 内容だけを載せるアンカー付きポップアップのルート（2026-11-05）。位置は`showMenu`と
 /// 同じ規則（[position]の左上、はみ出す側は反対側へ寄せ、画面の端から8px空ける）。
 /// 開閉は`buildDialogTransition`（画面遷移の種類に従う、吸い込みは画面の右下基点）。
-class _AnchoredPopupRoute<T> extends PopupRoute<T> {
+class _AnchoredPopupRoute<T> extends PopupRoute<T>
+    with PreservedRouteMotion<T> {
   _AnchoredPopupRoute({
     required this.position,
     required this.themes,

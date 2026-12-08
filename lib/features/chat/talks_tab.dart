@@ -1,3 +1,4 @@
+import '../../widgets/preserved_motion.dart';
 import '../../utils/media_cache.dart';
 import '../../utils/dialog_size.dart';
 import '../../utils/no_vertical_overscroll_behavior.dart';
@@ -5,6 +6,7 @@ import '../call/urgent_call.dart';
 import '../call/pinned_call_overlay.dart';
 import '../../utils/avatar_backdrop.dart';
 import '../../utils/contact_alias.dart';
+import '../../providers/talk_name_cache_provider.dart';
 import '../../providers/contact_alias_providers.dart';
 import '../../providers/talks_resume_provider.dart';
 import 'dart:math' as math;
@@ -115,6 +117,7 @@ import 'dm_settings_popup.dart';
 import '../../router/back_stack.dart';
 import 'group_settings_popup.dart';
 import '../board/boards_popup.dart';
+import 'room_member_memory.dart';
 import '../../models/board.dart';
 import '../../models/notice.dart';
 import '../notice/notice_pane.dart';
@@ -563,7 +566,10 @@ class _TalksTabState extends ConsumerState<TalksTab>
   /// [_iconSplitCollapse]をドラッグ終了後に0/1へ収束させるアニメーション
   /// （[InteractiveSwipeBackController]と同じ設計、2026-09-12追加）。
   late final AnimationController _iconSplitCollapseAnimController =
-      AnimationController(vsync: this);
+      AnimationController(
+        vsync: this,
+        animationBehavior: AnimationBehavior.preserve,
+      );
 
   /// ドラッグ中の累積移動量（px）。[_iconSplitCollapse]は0〜1の比率で
   /// 保持する為、ドラッグ開始時に現在の比率からpx換算で復元する。
@@ -611,7 +617,10 @@ class _TalksTabState extends ConsumerState<TalksTab>
   /// [_chatExpandCollapse]をドラッグ終了後に0/1へ収束させるアニメーション
   /// （[_iconSplitCollapseAnimController]と同じ設計）。
   late final AnimationController _chatExpandAnimController =
-      AnimationController(vsync: this);
+      AnimationController(
+        vsync: this,
+        animationBehavior: AnimationBehavior.preserve,
+      );
 
   /// ドラッグ中の累積移動量（px）。[_iconSplitCollapseDragCumulative]と同じ。
   double _chatExpandDragCumulative = 0;
@@ -864,6 +873,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
   late final AnimationController _roomSlideCtl = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 280),
+    animationBehavior: AnimationBehavior.preserve,
   );
   bool _searchHolding = false;
   String? _exitingKey;
@@ -1816,7 +1826,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
   ) {
     final isGlass = ref.read(appUiStyleProvider) == AppUiStyle.glass;
     final isKinari = ref.read(appUiStyleProvider) == AppUiStyle.kinari;
-    return showGeneralDialog<void>(
+    return showPreservedGeneralDialog<void>(
       context: context,
       barrierDismissible: true,
       barrierLabel: '',
@@ -2619,28 +2629,36 @@ class _TalksTabState extends ConsumerState<TalksTab>
           child: PaneVisibility(
             key: ValueKey('visibility-$key'),
             visible: key == activeKey,
-            child: _RoomPaneExit(
-              animation: key == _exitingKey ? _roomSlideCtl : null,
+            child: _RoomPaneFollow(
+              animation: _exitingKey != null && key == activeKey
+                  ? _roomSlideCtl
+                  : null,
               slotWidth: slotWidth,
-              frozenInset: key == _exitingKey ? _lastWideSearchInset : null,
-              frozenHeaderZone: key == _exitingKey ? _lastWideHeaderZone : null,
-              child: key.startsWith('dm-')
-                  ? _DmDetailWithRooms(
-                      key: ValueKey(key),
-                      currentUser: widget.currentUser,
-                      roomEntry: key == _entryKey ? _roomSlideCtl : null,
-                      dm: directMessages.firstWhere(
-                        (d) => d.dmId == key.substring('dm-'.length),
+              child: _RoomPaneExit(
+                animation: key == _exitingKey ? _roomSlideCtl : null,
+                slotWidth: slotWidth,
+                frozenInset: key == _exitingKey ? _lastWideSearchInset : null,
+                frozenHeaderZone: key == _exitingKey
+                    ? _lastWideHeaderZone
+                    : null,
+                child: key.startsWith('dm-')
+                    ? _DmDetailWithRooms(
+                        key: ValueKey(key),
+                        currentUser: widget.currentUser,
+                        roomEntry: key == _entryKey ? _roomSlideCtl : null,
+                        dm: directMessages.firstWhere(
+                          (d) => d.dmId == key.substring('dm-'.length),
+                        ),
+                      )
+                    : _GroupDetailWithRooms(
+                        key: ValueKey(key),
+                        currentUser: widget.currentUser,
+                        roomEntry: key == _entryKey ? _roomSlideCtl : null,
+                        group: groups.firstWhere(
+                          (g) => g.groupId == key.substring('group-'.length),
+                        ),
                       ),
-                    )
-                  : _GroupDetailWithRooms(
-                      key: ValueKey(key),
-                      currentUser: widget.currentUser,
-                      roomEntry: key == _entryKey ? _roomSlideCtl : null,
-                      group: groups.firstWhere(
-                        (g) => g.groupId == key.substring('group-'.length),
-                      ),
-                    ),
+              ),
             ),
           ),
         ),
@@ -4016,18 +4034,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
         // dmId→ラベルのマップを作る。
         final labelByDmId = <String, String>{
           for (final dm in dms)
-            dm.dmId: dmSearchLabel(
-              ref
-                  .watch(
-                    watchedUserProvider(
-                      dm.otherUserId(widget.currentUser.userId),
-                    ),
-                  )
-                  .value,
-              dm,
-              widget.currentUser.userId,
-              aliases: ref.watch(myContactAliasesProvider).value,
-            ),
+            dm.dmId: watchDmListLabel(ref, dm, widget.currentUser.userId),
         };
         return [...dms]..sort(
           (a, b) => compareKana(labelByDmId[a.dmId]!, labelByDmId[b.dmId]!),
@@ -4784,6 +4791,32 @@ String dmSearchLabel(
   );
 }
 
+/// 一覧に出す一対の相手の名前（2026-12-08）。相手と呼び名の読み込みが済むまでは、端末に覚えた
+/// 前回の名前を出し、無ければ空欄にする。読み込み中に[dmSearchLabel]を使うと、先にRhing Seedが出る。
+String watchDmListLabel(WidgetRef ref, DirectMessage dm, String currentUserId) {
+  final otherUserId = dm.otherUserId(currentUserId);
+  final user = ref.watch(watchedUserProvider(otherUserId));
+  final aliases = ref.watch(myContactAliasesProvider);
+  final cache = ref.watch(talkNameCacheProvider);
+  // 失敗した時は、待っても届かないので、従来の表示にする。
+  final settled =
+      (user.hasValue || user.hasError) &&
+      (aliases.hasValue || aliases.hasError);
+  if (!settled) {
+    return aliasOf(aliases.value, otherUserId) ??
+        cache.read(currentUserId, dm.dmId) ??
+        '';
+  }
+  final label = dmSearchLabel(
+    user.value,
+    dm,
+    currentUserId,
+    aliases: aliases.value,
+  );
+  if (!user.hasError) cache.remember(currentUserId, dm.dmId, label);
+  return label;
+}
+
 /// 語らい一覧の最新メッセージプレビュー文字列。テキスト/通話サマリーは
 /// 送信時に切り詰め済みの本文（[DirectMessage.lastMessagePreview]/
 /// [Group.lastMessagePreview]）をそのまま使い、画像/動画/ファイル/
@@ -4875,12 +4908,7 @@ class DirectMessageTile extends ConsumerWidget {
   Widget _buildTile(BuildContext context, WidgetRef ref) {
     final otherUserId = dm.otherUserId(currentUser.userId);
     final otherUser = ref.watch(watchedUserProvider(otherUserId)).value;
-    final label = dmSearchLabel(
-      otherUser,
-      dm,
-      currentUser.userId,
-      aliases: ref.watch(myContactAliasesProvider).value,
-    );
+    final label = watchDmListLabel(ref, dm, currentUser.userId);
     final iconUrl = otherUser?.effectiveIconFor(dm.dmId)?.url;
     final iconFocal = otherUser?.effectiveIconFocalFor(dm.dmId);
     final uiStyle = ref.watch(appUiStyleProvider);
@@ -4948,11 +4976,13 @@ class DirectMessageTile extends ConsumerWidget {
       lastMessageAt: dm.lastMessageAt?.toDate(),
       selected: selected,
     );
-    final trailingWidget = _ConversationTrailing(
+    // [onAccent]は、行がアクセントカラーで塗られているか。
+    Widget trailingWidget(bool onAccent) => _ConversationTrailing(
       pinned: pinned,
       muted: muted,
       unreadCount: unreadCount,
       selected: selected,
+      onAccent: onAccent,
       showAttention: request != null,
       conversationId: request == null ? dm.dmId : null,
     );
@@ -4964,7 +4994,7 @@ class DirectMessageTile extends ConsumerWidget {
           leading: leadingWidget,
           title: _ConversationTitle(
             text: label,
-            suffix: trailingWidget,
+            suffix: trailingWidget(selected),
             shrink: true,
           ),
           subtitle: subtitleWidget,
@@ -4990,7 +5020,10 @@ class DirectMessageTile extends ConsumerWidget {
                 iconColor: colorScheme.onSurfaceVariant,
                 textColor: colorScheme.onSurfaceVariant,
                 leading: leadingWidget,
-                title: _ConversationTitle(text: label, suffix: trailingWidget),
+                title: _ConversationTitle(
+                  text: label,
+                  suffix: trailingWidget(selected),
+                ),
                 subtitle: subtitleWidget,
                 onTap: onTap,
               ),
@@ -5022,7 +5055,12 @@ class DirectMessageTile extends ConsumerWidget {
             iconColor: chalkSelectedFg(context, sel),
             textColor: chalkSelectedFg(context, sel),
             leading: leadingWidget,
-            title: _ConversationTitle(text: label, suffix: trailingWidget),
+            title: _ConversationTitle(
+              text: label,
+              suffix: trailingWidget(
+                sel && RingListScope.styleOf(context) == null,
+              ),
+            ),
             subtitle: subtitleWidget,
             onTap: onTap,
           ),
@@ -5035,28 +5073,33 @@ class DirectMessageTile extends ConsumerWidget {
 /// 承認待ちの参加リクエスト件数バッジ（2026-10-11追加）。未読バッジ
 /// （[UnreadBadge]）とは別物と分かるよう、人追加アイコン付きにしている。
 class _JoinRequestBadge extends StatelessWidget {
-  const _JoinRequestBadge({required this.count});
+  const _JoinRequestBadge({required this.count, required this.onAccent});
 
   final int count;
+
+  /// [UnreadBadge.onAccent]と同じ。
+  final bool onAccent;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final fill = onAccent ? colorScheme.onPrimary : colorScheme.primary;
+    final ink = onAccent ? colorScheme.primary : colorScheme.onPrimary;
     final row = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.person_add_alt_1, size: 12, color: colorScheme.onPrimary),
+        Icon(Icons.person_add_alt_1, size: 12, color: ink),
         const SizedBox(width: 2),
         Text(
           count > 99 ? '99+' : '$count',
-          style: TextStyle(fontSize: 11, color: colorScheme.onPrimary),
+          style: TextStyle(fontSize: 11, color: ink),
         ),
       ],
     );
     // 紙肌: アクセントの札も、へこませる。
     if (isKinariTheme(context)) {
       return KinariInset(
-        color: colorScheme.primary,
+        color: fill,
         radius: 10,
         depth: 2.2,
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -5066,7 +5109,7 @@ class _JoinRequestBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: colorScheme.primary,
+        color: fill,
         borderRadius: BorderRadius.circular(10),
       ),
       child: row,
@@ -5170,23 +5213,26 @@ class GroupTile extends ConsumerWidget {
                   ?.length ??
               0)
         : 0;
-    final trailingBase = _ConversationTrailing(
-      pinned: pinned,
-      muted: muted,
-      unreadCount: unreadCount,
-      selected: selected,
-      conversationId: group.groupId,
-    );
-    final trailingWidget = joinRequestCount == 0
-        ? trailingBase
-        : Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _JoinRequestBadge(count: joinRequestCount),
-              const SizedBox(width: 8),
-              trailingBase,
-            ],
-          );
+    // [onAccent]は、行がアクセントカラーで塗られているか。
+    Widget trailingWidget(bool onAccent) {
+      final base = _ConversationTrailing(
+        pinned: pinned,
+        muted: muted,
+        unreadCount: unreadCount,
+        selected: selected,
+        onAccent: onAccent,
+        conversationId: group.groupId,
+      );
+      if (joinRequestCount == 0) return base;
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _JoinRequestBadge(count: joinRequestCount, onAccent: onAccent),
+          const SizedBox(width: 8),
+          base,
+        ],
+      );
+    }
 
     if (isGekiga) {
       return _ConversationGestures(
@@ -5199,7 +5245,7 @@ class GroupTile extends ConsumerWidget {
           leading: leadingWidget,
           title: _ConversationTitle(
             text: displayName,
-            suffix: trailingWidget,
+            suffix: trailingWidget(selected),
             shrink: true,
           ),
           subtitle: subtitleWidget,
@@ -5231,7 +5277,7 @@ class GroupTile extends ConsumerWidget {
                 leading: leadingWidget,
                 title: _ConversationTitle(
                   text: displayName,
-                  suffix: trailingWidget,
+                  suffix: trailingWidget(selected),
                 ),
                 subtitle: subtitleWidget,
                 onTap: onTap,
@@ -5270,7 +5316,9 @@ class GroupTile extends ConsumerWidget {
             leading: leadingWidget,
             title: _ConversationTitle(
               text: displayName,
-              suffix: trailingWidget,
+              suffix: trailingWidget(
+                sel && RingListScope.styleOf(context) == null,
+              ),
             ),
             subtitle: subtitleWidget,
             onTap: onTap,
@@ -5324,12 +5372,7 @@ class _DirectMessageIconTile extends ConsumerWidget {
   Widget _buildTile(BuildContext context, WidgetRef ref) {
     final otherUserId = dm.otherUserId(currentUser.userId);
     final otherUser = ref.watch(watchedUserProvider(otherUserId)).value;
-    final label = dmSearchLabel(
-      otherUser,
-      dm,
-      currentUser.userId,
-      aliases: ref.watch(myContactAliasesProvider).value,
-    );
+    final label = watchDmListLabel(ref, dm, currentUser.userId);
     final iconUrl = otherUser?.effectiveIconFor(dm.dmId)?.url;
     final iconFocal = otherUser?.effectiveIconFocalFor(dm.dmId);
     final isGlass = ref.watch(appUiStyleProvider) == AppUiStyle.glass;
@@ -5512,6 +5555,9 @@ class _ConversationIconTile extends ConsumerWidget {
             final railWidth = constraints.maxWidth + 20;
             final sideLabel = railWidth >= kIconSplitSideLabelMinWidth;
             final iconOnly = railWidth <= kIconSplitIconOnlyMaxWidth;
+            // 紙肌の件数はアクセントカラーなので、選択中の塗りの上では配色を入れ替える。
+            final kinariOnAccent =
+                selected && RingListScope.styleOf(context) == null;
             final avatarStack = Stack(
               clipBehavior: Clip.none,
               children: [
@@ -5642,7 +5688,10 @@ class _ConversationIconTile extends ConsumerWidget {
                         // アクセントのへこんだ札。
                         fill: switch (uiStyle) {
                           AppUiStyle.gekiga => GekigaColors.panel,
-                          AppUiStyle.kinari => colorScheme.primary,
+                          AppUiStyle.kinari =>
+                            kinariOnAccent
+                                ? colorScheme.onPrimary
+                                : colorScheme.primary,
                           _ => Colors.red.shade700,
                         },
                         kinariDepth: 2.2,
@@ -5661,7 +5710,10 @@ class _ConversationIconTile extends ConsumerWidget {
                             style: TextStyle(
                               color: switch (uiStyle) {
                                 AppUiStyle.gekiga => GekigaColors.onPanel,
-                                AppUiStyle.kinari => colorScheme.onPrimary,
+                                AppUiStyle.kinari =>
+                                  kinariOnAccent
+                                      ? colorScheme.primary
+                                      : colorScheme.onPrimary,
                                 _ => Colors.white,
                               },
                               fontSize: 10,
@@ -5829,6 +5881,7 @@ class _ConversationTrailing extends ConsumerWidget {
     required this.muted,
     required this.unreadCount,
     this.selected = false,
+    this.onAccent = false,
     this.showAttention = false,
     this.conversationId,
   });
@@ -5845,6 +5898,9 @@ class _ConversationTrailing extends ConsumerWidget {
 
   /// 劇画で行が選択中（白地）かどうか。文字と同じ色（選択中=黒、他=白）にする。
   final bool selected;
+
+  /// 行がアクセントカラーで塗られているか。件数の配色を入れ替える（[UnreadBadge.onAccent]）。
+  final bool onAccent;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -5890,10 +5946,10 @@ class _ConversationTrailing extends ConsumerWidget {
         ],
         if (showAttention) ...[
           if (pinned || muted) const SizedBox(width: 6),
-          const UnreadBadge.attention(),
+          UnreadBadge.attention(onAccent: onAccent),
         ] else if (unreadCount > 0) ...[
           if (pinned || muted) const SizedBox(width: 6),
-          UnreadBadge(count: unreadCount),
+          UnreadBadge(count: unreadCount, onAccent: onAccent),
         ],
       ],
     );
@@ -7190,13 +7246,7 @@ class _DmDetailWithRoomsState extends ConsumerState<_DmDetailWithRooms> {
     final dmRepository = ref.read(directMessageRepositoryProvider);
     final otherUserId = dm.otherUserId(currentUser.userId);
     final isGlass = ref.watch(appUiStyleProvider) == AppUiStyle.glass;
-    final otherUser = ref.watch(watchedUserProvider(otherUserId)).value;
-    final conversationName = dmSearchLabel(
-      otherUser,
-      dm,
-      currentUser.userId,
-      aliases: ref.watch(myContactAliasesProvider).value,
-    );
+    final conversationName = watchDmListLabel(ref, dm, currentUser.userId);
     final prefsById =
         ref.watch(conversationPrefsProvider(currentUser.userId)).value ??
         const <String, ConversationPrefs>{};
@@ -8087,13 +8137,22 @@ class _GroupDetailWithRoomsState extends ConsumerState<_GroupDetailWithRooms> {
                             widget.onExpandTap?.call();
                             return;
                           }
-                          leaveBoardWithCollapse(ref, activeBoardId, () {
-                            if (!mounted) return;
-                            setState(() {
-                              _selectedBoardId = null;
-                              _selectedNoticeId = n.noticeId;
-                            });
-                          });
+                          leaveBoardWithCollapse(
+                            ref,
+                            activeBoardId,
+                            () {
+                              if (!mounted) return;
+                              setState(() {
+                                _selectedBoardId = null;
+                                _selectedNoticeId = n.noticeId;
+                              });
+                            },
+                            nextMemberIds: notices
+                                .firstWhereOrNull(
+                                  (x) => x.noticeId == n.noticeId,
+                                )
+                                ?.memberIds,
+                          );
                         },
                   boards: [
                     for (final b in orderedByIds(
@@ -8121,13 +8180,20 @@ class _GroupDetailWithRoomsState extends ConsumerState<_GroupDetailWithRooms> {
                             widget.onExpandTap?.call();
                             return;
                           }
-                          leaveBoardWithCollapse(ref, activeBoardId, () {
-                            if (!mounted) return;
-                            setState(() {
-                              _selectedNoticeId = null;
-                              _selectedBoardId = b.boardId;
-                            });
-                          });
+                          leaveBoardWithCollapse(
+                            ref,
+                            activeBoardId,
+                            () {
+                              if (!mounted) return;
+                              setState(() {
+                                _selectedNoticeId = null;
+                                _selectedBoardId = b.boardId;
+                              });
+                            },
+                            nextMemberIds: boards
+                                .firstWhereOrNull((x) => x.boardId == b.boardId)
+                                ?.memberIds,
+                          );
                         },
                   onSelectRoom: widget.roomListOnly
                       ? (room) {
@@ -8149,16 +8215,35 @@ class _GroupDetailWithRoomsState extends ConsumerState<_GroupDetailWithRooms> {
                             return;
                           }
                           // 開いているカードが有る談論からは、左のパネルを収納してから移る。
-                          leaveBoardWithCollapse(ref, activeBoardId, () {
-                            if (!mounted) return;
-                            markRoomRead(room.roomId);
-                            setState(() {
-                              _selectedBoardId = null;
-                              _selectedNoticeId = null;
-                              _selectedRoomId = room.roomId;
-                              _paneGeneration++;
-                            });
-                          });
+                          leaveBoardWithCollapse(
+                            ref,
+                            activeBoardId,
+                            () {
+                              if (!mounted) return;
+                              // 切り替え先の画面が、寄合の一覧が届く前から人数を出せるように覚える。
+                              for (final r in rooms) {
+                                ref
+                                    .read(roomMemberMemoryProvider)
+                                    .remember(
+                                      group.groupId,
+                                      r.roomId,
+                                      r.memberIds,
+                                    );
+                              }
+                              markRoomRead(room.roomId);
+                              setState(() {
+                                _selectedBoardId = null;
+                                _selectedNoticeId = null;
+                                _selectedRoomId = room.roomId;
+                                _paneGeneration++;
+                              });
+                            },
+                            nextMemberIds: rooms
+                                .firstWhereOrNull(
+                                  (x) => x.roomId == room.roomId,
+                                )
+                                ?.memberIds,
+                          );
                         },
                   onCreateRoom: canManageRooms
                       ? (name) => groupRepository.createRoom(
@@ -8784,10 +8869,46 @@ class _RoomPaneEntry extends StatelessWidget {
           (animation ?? kAlwaysCompleteAnimation).value,
         );
         return ClipRect(
-          child: FractionalTranslation(
-            translation: Offset(-(1 - t), 0),
-            child: child,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            widthFactor: t,
+            child: FractionalTranslation(
+              translation: Offset(-(1 - t), 0),
+              child: child,
+            ),
           ),
+        );
+      },
+      child: child,
+    );
+  }
+}
+
+/// 前の語らいの寄合一覧が左へ消える間、新しい語らいのメッセージ画面の左端を、一覧の端に
+/// 合わせて動かす（2026-12-08、看板の収納と同じ）。[animation]がnullなら何もしない。
+class _RoomPaneFollow extends StatelessWidget {
+  const _RoomPaneFollow({
+    required this.animation,
+    required this.slotWidth,
+    required this.child,
+  });
+
+  final Animation<double>? animation;
+  final double slotWidth;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    // 木の形を変えない（状態を保つ）為、常に包む。
+    return AnimatedBuilder(
+      animation: animation ?? kAlwaysCompleteAnimation,
+      builder: (context, child) {
+        final t = Curves.easeInCubic.transform(
+          (animation ?? kAlwaysCompleteAnimation).value,
+        );
+        return Padding(
+          padding: EdgeInsets.only(left: slotWidth * (1 - t)),
+          child: child,
         );
       },
       child: child,

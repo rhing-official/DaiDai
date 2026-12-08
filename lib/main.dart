@@ -36,6 +36,7 @@ import 'utils/perf_probe.dart';
 import 'push_notifications.dart';
 import 'l10n/app_locale.dart';
 import 'models/app_ui_style.dart';
+import 'providers/talk_name_cache_provider.dart';
 import 'providers/success_banner_enabled_provider.dart';
 import 'providers/repository_providers.dart';
 import 'providers/kiwami_providers.dart';
@@ -89,7 +90,8 @@ import 'providers/theme_mode_provider.dart';
 import 'router/app_router.dart';
 import 'utils/page_reload/app_restart.dart';
 import 'router/back_stack.dart';
-import 'utils/always_animate_binding.dart';
+import 'utils/app_animation_binding.dart';
+import 'providers/animation_preference_provider.dart';
 import 'utils/android_notification_sound_sync.dart';
 import 'theme/app_theme.dart';
 import 'theme/block/block_theme.dart';
@@ -105,7 +107,7 @@ import 'utils/system_overlay.dart';
 import 'utils/web_redirect_sign_in.dart';
 
 Future<void> main() async {
-  AlwaysAnimateBinding.ensureInitialized();
+  AppAnimationBinding.ensureInitialized();
   // 【一時的な診断・原因が分かったら削除する】2026-11-12: 新規登録の直後に出る
   // 「ProviderSubscription.read on a subscription that was closed」の発生元の部品を
   // 特定するため、このエラーに限り、部品の名前と呼び出しの順序（スタック）を
@@ -224,9 +226,11 @@ Future<void> _launchApp({required bool firstLaunch}) async {
   final initialSlidePickEnabled = await loadInitialSlidePickEnabled();
   final initialBackgroundParticlesEnabled =
       await loadInitialBackgroundParticlesEnabled();
+  final initialTalkNameCache = await loadInitialTalkNameCache();
   final initialPublicPlazaBrowseEnabled =
       await loadInitialPublicPlazaBrowseEnabled();
   final initialSelectionMotion = await loadInitialSelectionMotion();
+  final initialAnimationPreference = await loadInitialAnimationPreference();
   final initialCustomAppearance = await loadInitialCustomAppearance();
   final initialBackgroundSchedule = await loadInitialBackgroundSchedule();
   final initialCustomBackgroundColors =
@@ -329,6 +333,9 @@ Future<void> _launchApp({required bool firstLaunch}) async {
         initialCustomAppearanceProvider.overrideWithValue(
           initialCustomAppearance,
         ),
+        initialAnimationPreferenceProvider.overrideWithValue(
+          initialAnimationPreference,
+        ),
         initialSelectionMotionProvider.overrideWithValue(
           initialSelectionMotion,
         ),
@@ -338,6 +345,7 @@ Future<void> _launchApp({required bool firstLaunch}) async {
         initialBackgroundParticlesEnabledProvider.overrideWithValue(
           initialBackgroundParticlesEnabled,
         ),
+        initialTalkNameCacheProvider.overrideWithValue(initialTalkNameCache),
         initialPublicPlazaBrowseEnabledProvider.overrideWithValue(
           initialPublicPlazaBrowseEnabled,
         ),

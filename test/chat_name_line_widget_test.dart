@@ -132,6 +132,61 @@ void main() {
     expect(find.text('n (7)'), findsOneWidget);
   });
 
+  testWidgets('動きの途中で画面が切り替わっても、途中の数から続ける', (tester) async {
+    Widget keyed(String key, int members) =>
+        app([KeyedSubtree(key: ValueKey(key), child: line(members))]);
+    await tester.pumpWidget(keyed('board', 2));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(keyed('board', 12));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 220));
+    await tester.pumpWidget(keyed('room', 12));
+    await tester.pump();
+    // 終わりの値へ飛ばず、途中の数のまま。
+    expect(find.text('n (12)'), findsNothing);
+    expect(texts(tester).any(['6', '7', '8', '9'].contains), isTrue);
+    // 残りの時間だけで終わる。
+    await tester.pump(const Duration(milliseconds: 240));
+    await tester.pump();
+    expect(find.text('n (12)'), findsOneWidget);
+  });
+
+  testWidgets('人数の無い語らいへ移るとアイコンは転がって消え、戻ると数が下から現れる', (tester) async {
+    const empty = SizedBox(
+      width: 400,
+      height: 28,
+      child: ChatNameLine(
+        data: ChatNameLineData(
+          memberIds: [],
+          conversationId: 'dm',
+          showCount: false,
+          ownerFirst: false,
+        ),
+        color: Colors.black,
+        showName: false,
+      ),
+    );
+    Widget keyed(String key, Widget child) =>
+        app([KeyedSubtree(key: ValueKey(key), child: child)]);
+    await tester.pumpWidget(keyed('g', line(3)));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(keyed('dm', empty));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.byType(MemberAvatar), findsNWidgets(3));
+    expect(tester.hasRunningAnimations, isTrue);
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(keyed('g2', line(3)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    // 前の数を経由せず、新しい数が現れる途中。
+    expect(texts(tester), contains('3'));
+    expect(find.text('n (3)'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.text('n (3)'), findsOneWidget);
+  });
+
   testWidgets('残してある別の語らいを見せ直すと、直前の数から動く', (tester) async {
     Widget both(bool second) => app([
       line(2, conversationId: 'a', visible: !second),

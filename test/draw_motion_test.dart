@@ -49,7 +49,14 @@ void main() {
       index.value = 2;
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 150));
-      expect(find.byType(ScribbleReveal), findsOneWidget);
+      // 選んだ項目は塗り始め、外れた項目はほどいている途中。
+      final reveals = tester
+          .widgetList<ScribbleReveal>(find.byType(ScribbleReveal))
+          .map((r) => r.progress)
+          .toList();
+      expect(reveals, hasLength(2));
+      expect(reveals.first, greaterThan(0.5));
+      expect(reveals.last, lessThan(0.5));
       await tester.pumpAndSettle();
       expect(find.byType(ScribbleReveal), findsNothing);
       expect(tester.takeException(), isNull);

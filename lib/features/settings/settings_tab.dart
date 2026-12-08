@@ -1,3 +1,5 @@
+import '../../widgets/preserved_motion.dart';
+import '../../providers/animation_preference_provider.dart';
 import '../../providers/success_banner_enabled_provider.dart';
 import '../../utils/media_cache.dart';
 import '../../utils/dialog_size.dart';
@@ -2042,11 +2044,11 @@ class _LicensePageContentState extends State<_LicensePageContent> {
           ),
           child: Navigator(
             key: widget.navigatorKey,
-            onGenerateRoute: (settings) => MaterialPageRoute<void>(
+            onGenerateRoute: (settings) => AppMaterialPageRoute<void>(
               builder: (context) => _LicenseListView(
                 onOpen: (package, entries) =>
                     widget.navigatorKey.currentState?.push(
-                      MaterialPageRoute<void>(
+                      AppMaterialPageRoute<void>(
                         builder: (_) => Scaffold(
                           body: _LicenseDetailView(
                             package: package,
@@ -2751,7 +2753,19 @@ class _ApplicationPage extends ConsumerWidget {
           ),
         ),
         // 画面遷移はUIの直下に置く（2026-11-06）。
-        (weight: 300, child: SlideTransitionFolder(strings: strings)),
+        // アニメーションは画面遷移の直下に置く。区画を分けないのは、上の`columnSplit`と
+        // `singleColumnFirst`の番号を変えない為（2026-12-08）。
+        (
+          weight: 470,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SlideTransitionFolder(strings: strings),
+              AnimationPreferenceFolder(strings: strings),
+            ],
+          ),
+        ),
         (weight: 330, child: AccentColorFolder(strings: strings)),
         // 背景の粒子のオン/オフは、メニューチップの項目とは別に、独立した区画に置く
         // （2026-12-03、ユーザー指示。メニューチップの区画に埋もれて見つからず、管理画面の
@@ -4989,6 +5003,87 @@ class SlideTransitionFolder extends ConsumerWidget {
         Padding(
           padding: _textPad(context, 16, 8),
           child: GekigaSectionHeader(strings.settingsSlideTransitionTitle),
+        ),
+        control,
+      ],
+    );
+  }
+}
+
+/// アニメーションを、端末に合わせる・オン・オフから選ぶ（2026-12-08）。
+class AnimationPreferenceFolder extends ConsumerWidget {
+  const AnimationPreferenceFolder({required this.strings, super.key});
+
+  final Strings strings;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = ref.watch(animationPreferenceProvider);
+    final isGekiga = ref.watch(appUiStyleProvider) == AppUiStyle.gekiga;
+
+    void select(AnimationPreference value) =>
+        ref.read(animationPreferenceProvider.notifier).setPreference(value);
+
+    final options = [
+      (
+        value: AnimationPreference.system,
+        title: strings.settingsAnimationSystem,
+      ),
+      (value: AnimationPreference.on, title: strings.settingsAnimationOn),
+      (value: AnimationPreference.off, title: strings.settingsAnimationOff),
+    ];
+
+    final control = isGekiga
+        ? GekigaJointedTileList(
+            seeds: [for (final option in options) option.value.hashCode],
+            selectedFlags: [
+              for (final option in options) current == option.value,
+            ],
+            children: [
+              for (final option in options)
+                GekigaTileContent(
+                  selected: current == option.value,
+                  leading: AppRadioMark(
+                    selected: current == option.value,
+                    color: (current == option.value)
+                        ? GekigaColors.panel
+                        : GekigaColors.onPanel,
+                  ),
+                  title: Text(option.title),
+                  onTap: () => select(option.value),
+                ),
+            ],
+          )
+        : RadioGroup<AnimationPreference>(
+            groupValue: current,
+            onChanged: (value) {
+              if (value != null) select(value);
+            },
+            child: Column(
+              children: [
+                for (final option in options)
+                  AppRadioListTile<AnimationPreference>(
+                    value: option.value,
+                    title: Text(option.title),
+                  ),
+              ],
+            ),
+          );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: _textPad(context, 16, 8),
+          child: GekigaSectionHeader(strings.settingsAnimationTitle),
+        ),
+        Padding(
+          padding: _textPad(context, 0, 8),
+          child: Text(
+            strings.settingsAnimationDescription,
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
         ),
         control,
       ],

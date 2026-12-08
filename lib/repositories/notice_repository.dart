@@ -11,6 +11,7 @@ import '../models/message_cursor.dart';
 import '../models/notice.dart';
 import '../models/standard_emoji.dart';
 import '../utils/attachment_upload.dart';
+import '../utils/reserve_sent_at.dart';
 
 /// お触れのRepository（2026-12-02）。広場（`groups/{id}/notices`）と、一対
 /// （`directMessages/{id}/notices`、2026-12-07）。`isDm`と`parentId`で指定する。投稿は
@@ -387,6 +388,12 @@ class FirestoreNoticeRepository implements NoticeRepository {
     ImageSendQuality quality = ImageSendQuality.standard,
   }) async {
     final ref = _posts(isDm, parentId, noticeId).doc();
+    final reservedSentAt = reserveSentAt(
+      _firestore,
+      userId: senderId,
+      conversationId: parentId,
+      messageId: ref.id,
+    );
     final fileMetadata = await uploadMessageAttachment(
       storage: _storage,
       storagePathPrefix: _filePrefix(isDm, parentId),
@@ -399,6 +406,7 @@ class FirestoreNoticeRepository implements NoticeRepository {
     );
     final message = Message(
       messageId: ref.id,
+      sentAt: await reservedSentAt,
       conversationId: noticeId,
       conversationType: 'notice',
       senderId: senderId,
@@ -426,6 +434,12 @@ class FirestoreNoticeRepository implements NoticeRepository {
       throw ArgumentError.value(items.length, 'items');
     }
     final ref = _posts(isDm, parentId, noticeId).doc();
+    final reservedSentAt = reserveSentAt(
+      _firestore,
+      userId: senderId,
+      conversationId: parentId,
+      messageId: ref.id,
+    );
     final attachments = await uploadMultiMessageAttachments(
       storage: _storage,
       storagePathPrefix: _filePrefix(isDm, parentId),
@@ -435,6 +449,7 @@ class FirestoreNoticeRepository implements NoticeRepository {
     );
     final message = Message(
       messageId: ref.id,
+      sentAt: await reservedSentAt,
       conversationId: noticeId,
       conversationType: 'notice',
       senderId: senderId,

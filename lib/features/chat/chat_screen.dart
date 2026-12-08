@@ -1,3 +1,4 @@
+import '../../widgets/preserved_motion.dart';
 import '../../utils/snap_into_range_scroll_physics.dart';
 import '../../utils/attachment_kind.dart';
 import '../../widgets/style_choice_chip.dart';
@@ -101,6 +102,7 @@ import '../poll/poll_detail_dialog.dart';
 import '../../widgets/pane_visibility.dart';
 import 'attachment_popup_button.dart';
 import 'pending_attachment_tray.dart';
+import 'pending_uploads.dart';
 import 'button_anchored_menu.dart';
 import '../../utils/attachment_upload.dart';
 import '../../utils/paste_event/paste_event.dart';
@@ -533,6 +535,86 @@ class _ChatNoMoreHistoryEntry extends _ChatListEntry {
   const _ChatNoMoreHistoryEntry();
 }
 
+class _ChatUploadingEntry extends _ChatListEntry {
+  const _ChatUploadingEntry(this.upload);
+
+  final PendingUpload upload;
+}
+
+/// アップロード中の添付の枠。自分の画面にだけ出る（2026-12-08）。
+class _UploadingBubble extends ConsumerWidget {
+  const _UploadingBubble({
+    required this.upload,
+    required this.alignRight,
+    required this.uiStyle,
+  });
+
+  final PendingUpload upload;
+  final bool alignRight;
+  final AppUiStyle uiStyle;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final strings = ref.watch(appStringsProvider);
+    final brightness = Theme.of(context).brightness;
+    final foreground = popupCardForeground(brightness, uiStyle);
+    final more = upload.fileNames.length - 1;
+    final caption = upload.caption;
+    return Align(
+      alignment: alignRight ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        width: 220,
+        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        padding: const EdgeInsets.all(12),
+        decoration: popupCardDecoration(
+          context,
+          brightness,
+          uiStyle,
+          radius: 16,
+        ),
+        child: DefaultTextStyle.merge(
+          style: TextStyle(color: foreground, fontSize: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.attach_file, size: 16, color: foreground),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      upload.fileNames.first,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (more > 0) Text(' +$more'),
+                ],
+              ),
+              if (caption != null) ...[
+                const SizedBox(height: 4),
+                Text(caption, maxLines: 3, overflow: TextOverflow.ellipsis),
+              ],
+              const SizedBox(height: 8),
+              LinearProgressIndicator(
+                value: upload.progress > 0 ? upload.progress : null,
+                minHeight: 4,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                strings.chatAttachmentUploadingLabel(
+                  (upload.progress * 100).clamp(0, 100).round(),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ChatDateSeparatorEntry extends _ChatListEntry {
   const _ChatDateSeparatorEntry(this.date);
   final DateTime date;
@@ -659,6 +741,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    _uploads.addListener(_onUploadsChanged);
     ensureImeTracking();
     _textController.customEmojis = widget.customEmojis;
     // 別のアプリ・ウィンドウから戻った時に、入力欄へカーソルを戻す（2026-11-01、
@@ -2923,11 +3006,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         _replyingTo = null;
         _replyingTo2 = null;
       });
-      await _sendPendingAttachments(
+      final sending = _sendPendingAttachments(
         caption: content.isEmpty ? null : content,
         replyTo: replyTo,
         sendAt: sendAt,
       );
+      // 押した位置の枠が見えるよう、完了を待たずに最新へ。
+      _scrollToLatestMessage();
+      await sending;
       _scrollToLatestMessage();
       return;
     }
@@ -3115,8 +3201,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
     final onSendMulti = widget.onSendMultiAttachment;
     setState(() => _uploadProgress = 0);
+    // 自分の画面にだけ、押した位置へ枠を出す。送信予定は、今は送らないので出さない。
+    final uploads = _uploads;
+    final upload = sendAt != null
+        ? null
+        : PendingUpload(
+            senderId: widget.currentUserId,
+            fileNames: [for (final a in attachments) a.fileName],
+            caption: caption,
+            afterMessageId: _cachedMessages.firstOrNull?.messageId,
+            knownIds: {for (final m in _cachedMessages) m.messageId},
+          );
+    if (upload != null) uploads.value = [...uploads.value, upload];
     try {
       void onProgress(double progress) {
+        upload?.progress = progress;
+        uploads.value = [...uploads.value];
         if (mounted) setState(() => _uploadProgress = progress);
       }
 
@@ -3177,6 +3277,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         ],
       );
     } finally {
+      uploads.value = [
+        for (final u in uploads.value)
+          if (u != upload) u,
+      ];
       if (mounted) setState(() => _uploadProgress = null);
     }
   }
@@ -3401,6 +3505,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   /// （2026-09-04追加、送信中に何も変化が無く「固まっている」ように見える
   /// 体感の悪さを改善する為）。
   double? _uploadProgress;
+
+  /// アップロード中の添付。画面を作り直しても残るよう、画面の外に持つ。
+  late final ValueNotifier<List<PendingUpload>> _uploads = pendingUploadsFor(
+    widget.key == null ? null : '${widget.currentUserId}/${widget.key}',
+  );
+
+  void _onUploadsChanged() {
+    if (mounted) setState(() {});
+  }
 
   /// 送信前のトレイに載せている画像・動画（2026-10-31）。送信ボタンでまとめて送る。
   final List<PickedAttachment> _pendingAttachments = [];
@@ -3768,6 +3881,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   @override
   void dispose() {
     _cancelPasteFiles?.call();
+    _uploads.removeListener(_onUploadsChanged);
     ComposerDraftTracker.set(this, false);
     _composerAnimationTimer?.cancel();
     _lifecycleListener.dispose();
@@ -3832,14 +3946,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     // （_measureComposerAreaのコメント参照）。
     WidgetsBinding.instance.addPostFrameCallback((_) => _measureComposerArea());
 
-    // 広い画面で、機能ボタンと同じ行に出す人数・アイコン。出さない時はnull。
+    // 広い画面で、機能ボタンと同じ行に出す人数・アイコン。出さない時はnull。人数の無い
+    // 語らいにも空の行を置き、直前のアイコンが転がって消えるようにする（2026-12-08）。
+    final nameLineData = widget.nameLine;
     final wideNameLineData =
         (MediaQuery.sizeOf(context).width >= 600 &&
             !_selecting &&
-            !_screenshotSelecting &&
-            widget.nameLine != null &&
-            widget.nameLine!.memberIds.isNotEmpty)
-        ? widget.nameLine
+            !_screenshotSelecting)
+        ? (nameLineData != null && nameLineData.memberIds.isNotEmpty
+              ? nameLineData
+              : ChatNameLineData(
+                  memberIds: const [],
+                  conversationId: widget.conversationId ?? '',
+                  showCount: false,
+                  ownerFirst: false,
+                ))
         : null;
 
     AppBar buildToolbar() {
@@ -4262,7 +4383,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       // 見えるようになった時に、この構築で改めて既読にする（2026-12-07）。
                       final viewing = PaneVisibility.of(context);
                       if (viewing) _notifyViewed(messages);
-                      if (messages.isEmpty) {
+                      if (messages.isEmpty && _uploads.value.isEmpty) {
                         return Padding(
                           padding: EdgeInsets.only(bottom: _composerAreaHeight),
                           child: Center(
@@ -4405,6 +4526,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           entries.add(const _ChatNoMoreHistoryEntry());
                         }
                       }
+                      // 届いた添付の枠は出さない（送信の完了より先に一覧へ出る）。
+                      final uploading = [
+                        for (final u in _uploads.value)
+                          if (!combined.any(u.matches)) u,
+                      ];
+                      void addUploading(bool Function(PendingUpload) test) {
+                        for (final u in uploading.where(test)) {
+                          entries.add(_ChatUploadingEntry(u));
+                        }
+                      }
+
+                      addUploading((u) => u.afterMessageId == null);
                       DateTime? currentDay;
                       for (var i = combined.length - 1; i >= 0; i--) {
                         final message = combined[i];
@@ -4416,7 +4549,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           entries.add(_ChatDateSeparatorEntry(sentAt));
                         }
                         entries.add(_ChatMessageEntry(message, sentAt));
+                        addUploading(
+                          (u) => u.afterMessageId == message.messageId,
+                        );
                       }
+                      // 直後に置くはずのメッセージが消えていたら、末尾に置く。
+                      addUploading(
+                        (u) =>
+                            u.afterMessageId != null &&
+                            !combined.any(
+                              (m) => m.messageId == u.afterMessageId,
+                            ),
+                      );
                       final reversedEntries = entries.reversed.toList();
 
                       // 返信先ジャンプ機能（_jumpToMessage）用に、messageIdから
@@ -4491,6 +4635,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                               ),
                             ),
                           ),
+                        ),
+                        _ChatUploadingEntry(:final upload) => _UploadingBubble(
+                          upload: upload,
+                          alignRight: layoutStyle == ChatLayoutStyle.sideBySide,
+                          uiStyle: uiStyle,
                         ),
                         _ChatDateSeparatorEntry(:final date) => _DateSeparator(
                           date: date,
@@ -5720,8 +5869,9 @@ Widget? _replyPreviewThumbnail(Message target) {
       if (url == null) return null;
       return ClipRRect(
         borderRadius: BorderRadius.circular(4),
-        child: Image(
-          image: cachedNetworkImage(url),
+        child: StickerImage(
+          url,
+          coverBox: const Size.square(size),
           width: size,
           height: size,
           fit: BoxFit.cover,
@@ -5751,8 +5901,9 @@ Widget? _replyPreviewThumbnail(Message target) {
       if (thumbUrl == null) return null;
       return ClipRRect(
         borderRadius: BorderRadius.circular(4),
-        child: Image(
-          image: cachedNetworkImage(thumbUrl),
+        child: StickerImage(
+          thumbUrl,
+          coverBox: const Size.square(size),
           width: size,
           height: size,
           fit: BoxFit.cover,
@@ -6299,7 +6450,7 @@ class _MessageRow extends ConsumerWidget {
     const width = 240.0;
     const minPopupSpace = 160.0;
 
-    showGeneralDialog<void>(
+    showPreservedGeneralDialog<void>(
       context: context,
       barrierDismissible: true,
       barrierLabel: '',
@@ -6398,7 +6549,7 @@ class _MessageRow extends ConsumerWidget {
     const minPopupSpace = 160.0;
     final reactors = reactorsOf(message.reactions, emoji);
 
-    showGeneralDialog<void>(
+    showPreservedGeneralDialog<void>(
       context: context,
       barrierDismissible: true,
       barrierLabel: '',
@@ -8820,6 +8971,7 @@ class _MessageRow extends ConsumerWidget {
         content = StickerImage(
           item.url,
           fit: BoxFit.cover,
+          coverBox: tile.size,
           errorBuilder: (_, _, _) => ColoredBox(
             color: Colors.black26,
             child: Icon(Icons.broken_image_outlined, color: onBubbleColor),
@@ -9061,6 +9213,7 @@ class _MessageRow extends ConsumerWidget {
         metadata.url,
         width: 280,
         fit: BoxFit.cover,
+        coverBox: const Size(280, 0),
         errorBuilder: (_, _, _) =>
             Icon(Icons.broken_image_outlined, color: onBubbleColor),
       );
@@ -9302,6 +9455,11 @@ class _MessageRow extends ConsumerWidget {
     // （2026-08-04追加）。自分が付けた分は、付け外しの結果が分かるよう
     // 白地黒文字に反転する（2026-12-07）。
     final isGekiga = uiStyle == AppUiStyle.gekiga;
+    // 絵文字のチップと＋ボタンは、同じ高さと最小の幅にする（2026-12-08）。
+    // 中身に合わせると、＋ボタンだけが小さくなる。文字を大きくする設定では一緒に伸びる。
+    final buttonHeight = MediaQuery.textScalerOf(
+      context,
+    ).scale(_kReactionButtonHeight);
 
     return Directionality(
       textDirection: alignRight ? TextDirection.rtl : TextDirection.ltr,
@@ -9310,6 +9468,8 @@ class _MessageRow extends ConsumerWidget {
         children: [
           for (final emoji in emojis)
             Builder(
+              // 人数の出入りの動きが、別の絵文字やメッセージへ移らないようにする。
+              key: ValueKey('${message.messageId}/$emoji'),
               builder: (chipContext) {
                 final isMine = myReactions.contains(emoji);
                 final count = reactorsOf(message.reactions, emoji).length;
@@ -9329,10 +9489,12 @@ class _MessageRow extends ConsumerWidget {
                   onLongPress: showList,
                   onSecondaryTapDown: (_) => showList(),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
+                    key: ValueKey('reaction-chip-$emoji'),
+                    height: buttonHeight,
+                    constraints: const BoxConstraints(
+                      minWidth: _kReactionButtonMinWidth,
                     ),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
                     // 紙肌は、へこませる。
                     foregroundDecoration: isKinariTheme(context)
                         ? KinariInsetBoxDecoration(
@@ -9352,19 +9514,19 @@ class _MessageRow extends ConsumerWidget {
                     ),
                     // 右寄せの行は列全体が右から左になる為、チップの中身は
                     // 左から右に固定し、人数が絵文字の左へ回らないようにする。
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      textDirection: TextDirection.ltr,
-                      children: [
-                        _ReactionGlyph(
-                          emoji: emoji,
-                          customEmojis: customEmojis,
-                          color: isGekiga ? gekigaForeground : null,
-                        ),
-                        if (count >= 2) ...[
-                          const SizedBox(width: 4),
-                          Text(
-                            '$count',
+                    child: Center(
+                      widthFactor: 1,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        textDirection: TextDirection.ltr,
+                        children: [
+                          _ReactionGlyph(
+                            emoji: emoji,
+                            customEmojis: customEmojis,
+                            color: isGekiga ? gekigaForeground : null,
+                          ),
+                          _SlidingReactionCount(
+                            count: count,
                             style: TextStyle(
                               fontSize: 12,
                               color: isGekiga
@@ -9373,7 +9535,7 @@ class _MessageRow extends ConsumerWidget {
                             ),
                           ),
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 );
@@ -9391,10 +9553,12 @@ class _MessageRow extends ConsumerWidget {
                   if (emoji != null) _toggleMyReaction(emoji);
                 },
                 child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
+                  key: const ValueKey('reaction-add'),
+                  height: buttonHeight,
+                  constraints: const BoxConstraints(
+                    minWidth: _kReactionButtonMinWidth,
                   ),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
                   // 紙肌は、へこませる。
                   foregroundDecoration: isKinariTheme(context)
                       ? KinariInsetBoxDecoration(
@@ -9407,10 +9571,13 @@ class _MessageRow extends ConsumerWidget {
                         : colorScheme.surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(999),
                   ),
-                  child: Icon(
-                    Icons.add_reaction_outlined,
-                    size: 14,
-                    color: isGekiga ? GekigaColors.onPanel : null,
+                  child: Center(
+                    widthFactor: 1,
+                    child: Icon(
+                      Icons.add_reaction_outlined,
+                      size: 14,
+                      color: isGekiga ? GekigaColors.onPanel : null,
+                    ),
                   ),
                 ),
               ),
@@ -9548,6 +9715,56 @@ Future<String?> _pickReactionEmoji(
     onEmojiSelected: (name) => key = reactionKeyFor(name, customEmojis),
   );
   return key;
+}
+
+/// 吹き出しの下のリアクションのボタンの大きさ。
+const _kReactionButtonHeight = 24.0;
+const _kReactionButtonMinWidth = 36.0;
+
+/// リアクションの人数。2人以上の時だけ出し、出入りは絵文字の陰から横へ滑らせて、
+/// チップの幅も一緒に伸び縮みする（2026-12-08）。最初に描く時は動かさない。
+class _SlidingReactionCount extends StatefulWidget {
+  const _SlidingReactionCount({required this.count, required this.style});
+
+  final int count;
+  final TextStyle style;
+
+  @override
+  State<_SlidingReactionCount> createState() => _SlidingReactionCountState();
+}
+
+class _SlidingReactionCountState extends State<_SlidingReactionCount> {
+  /// 消える間も出しておく、最後に表示した人数。
+  late int _shown = widget.count;
+
+  @override
+  void didUpdateWidget(covariant _SlidingReactionCount oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.count >= 2) _shown = widget.count;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: widget.count >= 2 ? 1 : 0),
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) => t == 0
+          ? const SizedBox.shrink()
+          : ClipRect(
+              child: Align(
+                alignment: Alignment.centerRight,
+                widthFactor: t,
+                heightFactor: 1,
+                child: child,
+              ),
+            ),
+      child: Padding(
+        padding: const EdgeInsets.only(left: 4),
+        child: Text('$_shown', style: widget.style),
+      ),
+    );
+  }
 }
 
 /// リアクションの絵。広場の絵文字（`:名前:`）は画像、それ以外は文字。

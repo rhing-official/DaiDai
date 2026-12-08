@@ -16,7 +16,7 @@ import 'toggle_style.dart';
 /// 弾むスイッチ（2026-11-05、Material標準の`Switch`の置き換え）。押すとつまみが横に
 /// 伸び、動いた先で少し行き過ぎてから戻る。トラックの色はなめらかに切り替わり、
 /// オンになるとつまみの中にチェックが描かれる。つまみのドラッグでも切り替わる。
-/// 端末の「動きを減らす」では即切り替える。
+/// 動きは「選択の動き」の扱いで、アニメーションの設定がオフでも動く（2026-12-08）。
 class AppSwitch extends ConsumerStatefulWidget {
   const AppSwitch({
     super.key,
@@ -61,10 +61,6 @@ class _AppSwitchState extends ConsumerState<AppSwitch>
 
   void _animateTo(bool on) {
     final target = on ? 1.0 : 0.0;
-    if (reduceMotion(context)) {
-      _position.value = target;
-      return;
-    }
     _position.animateTo(
       target,
       duration: toggleDurationFor(ref, springDuration),

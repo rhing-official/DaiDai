@@ -1,3 +1,4 @@
+import 'preserved_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -45,7 +46,7 @@ Future<T?> showTwoChoiceDialog<T>({
   final uiStyle = ProviderScope.containerOf(context).read(appUiStyleProvider);
   final isGlass = uiStyle == AppUiStyle.glass;
   final isBoxed = uiStyle == AppUiStyle.gekiga || uiStyle.isBoxed;
-  return showGeneralDialog<T>(
+  return showPreservedGeneralDialog<T>(
     context: context,
     barrierDismissible: true,
     barrierLabel: barrierLabel,

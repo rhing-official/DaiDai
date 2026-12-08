@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart' show ValueChanged, kIsWeb;
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 
 import '../utils/resilient_rooms_stream.dart';
+import '../utils/reserve_sent_at.dart';
 import '../models/app_user.dart';
 import '../models/group.dart';
 import '../models/group_emoji.dart';
@@ -1216,6 +1217,14 @@ class FirestoreGroupRepository implements GroupRepository {
     final roomRef = _roomRef(groupId, roomId);
     final messageRef = roomRef.collection('messages').doc();
 
+    final reservedSentAt = sendAt == null
+        ? reserveSentAt(
+            _firestore,
+            userId: senderId,
+            conversationId: groupId,
+            messageId: messageRef.id,
+          )
+        : null;
     final fileMetadata = await uploadMessageAttachment(
       storage: _storage,
       storagePathPrefix: 'groupFiles/$groupId',
@@ -1229,6 +1238,7 @@ class FirestoreGroupRepository implements GroupRepository {
 
     final message = Message(
       messageId: messageRef.id,
+      sentAt: await reservedSentAt,
       conversationId: roomId,
       conversationType: 'room',
       senderId: senderId,
@@ -1288,6 +1298,14 @@ class FirestoreGroupRepository implements GroupRepository {
     final roomRef = _roomRef(groupId, roomId);
     final messageRef = roomRef.collection('messages').doc();
 
+    final reservedSentAt = sendAt == null
+        ? reserveSentAt(
+            _firestore,
+            userId: senderId,
+            conversationId: groupId,
+            messageId: messageRef.id,
+          )
+        : null;
     final attachments = await uploadMultiMessageAttachments(
       storage: _storage,
       storagePathPrefix: 'groupFiles/$groupId',
@@ -1298,6 +1316,7 @@ class FirestoreGroupRepository implements GroupRepository {
 
     final message = Message(
       messageId: messageRef.id,
+      sentAt: await reservedSentAt,
       conversationId: roomId,
       conversationType: 'room',
       senderId: senderId,

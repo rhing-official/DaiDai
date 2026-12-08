@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,20 +8,22 @@ import 'package:pointer_interceptor/pointer_interceptor.dart';
 
 import '../../models/app_ui_style.dart';
 import '../../providers/app_ui_style_provider.dart';
+import '../../providers/call_display_provider.dart';
 import '../../providers/camera_availability_provider.dart';
 import '../../utils/platform_info.dart';
 import '../../widgets/swipe_gestures.dart';
 import 'active_call_session.dart';
 import 'call_audio_sinks.dart';
 import 'call_avatar.dart';
+import 'call_mini_flight.dart';
 import 'call_ring_ripple.dart';
 import '../../providers/call_bgm_provider.dart';
 import 'bgm/call_bgm_bindings.dart';
 import 'screen_share_menu.dart';
 import 'call_control_bar.dart';
 import 'call_pin_provider.dart';
+import 'pinned_call_mini.dart';
 import 'pinned_call_position.dart';
-import '../../theme/motion.dart';
 import 'send_gain.dart';
 import 'call_tile_layout.dart';
 import 'camera_availability.dart';
@@ -55,23 +56,19 @@ class _CallOverlayState extends ConsumerState<CallOverlay>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 450),
-    reverseDuration: const Duration(milliseconds: 350),
+    duration: kCallFlightDuration,
+    reverseDuration: kCallFlightReverseDuration,
   );
-  late final Animation<double> _curved = CurvedAnimation(
-    parent: _controller,
-    curve: popSlideCurve,
-    reverseCurve: popSlideCurve,
-  );
-
   @override
   void initState() {
     super.initState();
     // 閉じ終わったら作り直し、`SizedBox.shrink()`へ切り替える。切り替えないと、全面を覆う
     // 透明な層が残り、ミニ表示のタップ・ドラッグを奪っていた（2026-11-17）。
     _controller.addStatusListener((status) {
+      _updateReveal();
       if (status == AnimationStatus.dismissed && mounted) setState(() {});
     });
+    _controller.addListener(_updateReveal);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _sync();
     });
@@ -80,7 +77,17 @@ class _CallOverlayState extends ConsumerState<CallOverlay>
   @override
   void dispose() {
     _controller.dispose();
+    if (!isMobileCallPlatform) pinnedCallMiniReveal.value = 1;
     super.dispose();
+  }
+
+  /// 縮んでいる間は、本物のミニ表示を、枠が着くまで隠す（2026-12-08）。
+  /// モバイルは`CallDockFlight`が受け持つ。
+  void _updateReveal() {
+    if (isMobileCallPlatform) return;
+    pinnedCallMiniReveal.value = _controller.status == AnimationStatus.reverse
+        ? callMiniRevealAt(_controller.value)
+        : 1;
   }
 
   bool get _target =>
@@ -96,6 +103,7 @@ class _CallOverlayState extends ConsumerState<CallOverlay>
       _controller.value = 0;
     } else {
       _controller.reverse();
+      _updateReveal();
     }
   }
 
@@ -124,7 +132,7 @@ class _CallOverlayState extends ConsumerState<CallOverlay>
           initialEntries: [
             OverlayEntry(
               // 初期エントリは作り直されない為、開閉の状態は本体が自分で購読する。
-              builder: (context) => _CallOverlayBody(animation: _curved),
+              builder: (context) => _CallOverlayBody(animation: _controller),
             ),
           ],
         ),
@@ -157,7 +165,7 @@ class CallOverlayFocusGuard extends ConsumerWidget {
 class _CallOverlayBody extends ConsumerWidget {
   const _CallOverlayBody({required this.animation});
 
-  /// 0（ミニ表示）→1（通話画面）。
+  /// 0（ミニ表示）→1（通話画面）。曲線は掛かっていない。
   final Animation<double> animation;
 
   @override
@@ -171,13 +179,8 @@ class _CallOverlayBody extends ConsumerWidget {
     final topInset = MediaQuery.paddingOf(context).top;
     // 飛ぶ枠の両端: ミニ表示（`PinnedCallOverlay`と同じ位置）と、通話画面（中央、
     // 幅88%・高さ94%・最大幅960）。
-    final bubble =
-        clampPinnedCallOffset(
-          offset: ref.watch(pinnedCallOffsetProvider),
-          screen: screen,
-          topInset: topInset,
-        ) &
-        kPinnedCallSize;
+    final miniStyle = ref.watch(callMiniStyleProvider);
+    final miniOffset = ref.watch(pinnedCallOffsetProvider);
     final full = Rect.fromCenter(
       center: Offset(screen.width / 2, screen.height / 2),
       width: math.min(screen.width * 0.88, 960),
@@ -196,74 +199,29 @@ class _CallOverlayBody extends ConsumerWidget {
         onBack: close,
         child: AnimatedBuilder(
           animation: animation,
-          builder: (context, _) {
-            final t = animation.value;
-            // 中身は、広がりきる頃（0.6〜1）に現れ、縮み始めに先に消える。
-            final content = ((t - 0.6) / 0.4).clamp(0.0, 1.0);
-            final rect = Rect.lerp(bubble, full, t)!;
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  // ピン留めしたウィンドウがあれば、外（余白）のクリックでまずピンを外す。
-                  onTap: () {
-                    if (!opening) return;
-                    final pins = ref.read(callPinnedTilesProvider.notifier);
-                    if (ref.read(callPinnedTilesProvider).isNotEmpty) {
-                      pins.clear();
-                    } else {
-                      close();
-                    }
-                  },
-                  child: t <= 0
-                      ? const SizedBox.expand()
-                      : BackdropFilter(
-                          filter: ImageFilter.blur(
-                            sigmaX: 18 * t,
-                            sigmaY: 18 * t,
-                          ),
-                          child: ColoredBox(
-                            color: Colors.black.withValues(alpha: 0.45 * t),
-                          ),
-                        ),
-                ),
-                Positioned.fromRect(
-                  rect: rect,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(
-                      12 + 4 * t.clamp(0.0, 1.0),
-                    ),
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: ColoredBox(
-                            color: Colors.grey.shade900.withValues(
-                              alpha: 1 - content,
-                            ),
-                          ),
-                        ),
-                        if (content > 0)
-                          Positioned(
-                            left: 0,
-                            top: 0,
-                            width: full.width,
-                            height: full.height,
-                            child: Opacity(
-                              opacity: content,
-                              child: CallOverlayView(
-                                session: session,
-                                onClose: close,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            );
-          },
+          builder: (context, _) => CallMiniFlightFrame(
+            value: animation.value,
+            closing: animation.status == AnimationStatus.reverse,
+            mini: pinnedCallMiniTarget(
+              style: miniStyle,
+              offset: miniOffset,
+              screen: screen,
+              topInset: topInset,
+            ),
+            full: full,
+            fullRadius: 16,
+            // ピン留めしたウィンドウがあれば、外（余白）のクリックでまずピンを外す。
+            onBackdropTap: () {
+              if (!opening) return;
+              final pins = ref.read(callPinnedTilesProvider.notifier);
+              if (ref.read(callPinnedTilesProvider).isNotEmpty) {
+                pins.clear();
+              } else {
+                close();
+              }
+            },
+            child: CallOverlayView(session: session, onClose: close),
+          ),
         ),
       ),
     );

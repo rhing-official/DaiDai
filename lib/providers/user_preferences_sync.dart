@@ -1,3 +1,4 @@
+import 'animation_preference_provider.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -211,6 +212,13 @@ void applyRemoteUserPreferences(WidgetRef ref, AppUserPreferences preferences) {
           : SelectionMotion.fromLegacy(preferences.selectionWaterMotion!));
   if (remoteMotion != null) {
     ref.read(selectionMotionProvider.notifier).syncFromRemote(remoteMotion);
+  }
+  if (preferences.animationPreference != null) {
+    ref
+        .read(animationPreferenceProvider.notifier)
+        .syncFromRemote(
+          AnimationPreference.parse(preferences.animationPreference),
+        );
   }
   if (preferences.iconSplitMirrored != null) {
     ref

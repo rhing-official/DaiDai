@@ -7,6 +7,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart' show ValueChanged;
 
 import '../utils/resilient_rooms_stream.dart';
+import '../utils/reserve_sent_at.dart';
 import '../models/app_user.dart';
 import '../models/direct_message.dart';
 import '../models/dm_room.dart';
@@ -884,6 +885,14 @@ class FirestoreDirectMessageRepository implements DirectMessageRepository {
     final roomRef = _dmRoomRef(dmId, roomId);
     final messageRef = roomRef.collection('messages').doc();
 
+    final reservedSentAt = sendAt == null
+        ? reserveSentAt(
+            _firestore,
+            userId: senderId,
+            conversationId: dmId,
+            messageId: messageRef.id,
+          )
+        : null;
     final fileMetadata = await uploadMessageAttachment(
       storage: _storage,
       storagePathPrefix: 'dmFiles/$dmId',
@@ -897,6 +906,7 @@ class FirestoreDirectMessageRepository implements DirectMessageRepository {
 
     final message = Message(
       messageId: messageRef.id,
+      sentAt: await reservedSentAt,
       conversationId: roomId,
       conversationType: 'dm',
       senderId: senderId,
@@ -958,6 +968,14 @@ class FirestoreDirectMessageRepository implements DirectMessageRepository {
     final roomRef = _dmRoomRef(dmId, roomId);
     final messageRef = roomRef.collection('messages').doc();
 
+    final reservedSentAt = sendAt == null
+        ? reserveSentAt(
+            _firestore,
+            userId: senderId,
+            conversationId: dmId,
+            messageId: messageRef.id,
+          )
+        : null;
     final attachments = await uploadMultiMessageAttachments(
       storage: _storage,
       storagePathPrefix: 'dmFiles/$dmId',
@@ -968,6 +986,7 @@ class FirestoreDirectMessageRepository implements DirectMessageRepository {
 
     final message = Message(
       messageId: messageRef.id,
+      sentAt: await reservedSentAt,
       conversationId: roomId,
       conversationType: 'dm',
       senderId: senderId,

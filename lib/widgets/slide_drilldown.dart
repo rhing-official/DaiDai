@@ -119,6 +119,7 @@ class _SlideInDetailState extends State<_SlideInDetail>
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: popSlideDuration,
+    animationBehavior: AnimationBehavior.preserve,
   )..forward();
 
   bool _settled = false;
@@ -336,6 +337,7 @@ class _StackLayerState extends State<_StackLayer>
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: popSlideDuration,
+    animationBehavior: AnimationBehavior.preserve,
   )..forward();
 
   bool _settled = false;
@@ -422,15 +424,37 @@ class _DetailBackdrop extends StatelessWidget {
 /// 画面の塗りが透明で、後ろの層を見せる。画面を重ねて開くと、下の画面が透けて見える。
 /// 画面の塗りが不透明なデザインでは、何も足さずに子をそのまま返す（木の形は変えない）。
 /// 右スワイプで戻る動きは、この中で動くので、下の画面は、ずらした分だけ見える。
+///
+/// [particles]は、裏打ちの上に背景と同じ粒子を重ねる（2026-12-08）。不透明な裏打ちが本物の粒子を
+/// 隠すので、全画面のメッセージ画面と看板で使う。作りは[_DetailBackdrop]と同じ。
 class OpaqueScreenBackdrop extends StatelessWidget {
-  const OpaqueScreenBackdrop({required this.child, super.key});
+  const OpaqueScreenBackdrop({
+    required this.child,
+    this.particles = false,
+    super.key,
+  });
 
   final Widget child;
+  final bool particles;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return ColoredBox(color: _opaqueBackdrop(theme), child: child);
+    final color = _opaqueBackdrop(theme);
+    if (!particles) return ColoredBox(color: color, child: child);
+    final show =
+        theme.scaffoldBackgroundColor.a < 1 && _particlesEnabled(context);
+    // 粒子の有無で木の形を変えない（変えると、中の画面の状態が作り直される）。
+    return ColoredBox(
+      color: color,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          show ? const BackgroundParticlesOverlay() : const SizedBox.shrink(),
+          child,
+        ],
+      ),
+    );
   }
 }
 

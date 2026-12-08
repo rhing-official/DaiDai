@@ -1,3 +1,4 @@
+import '../widgets/preserved_motion.dart';
 import 'package:flutter/foundation.dart' show debugPrint, kDebugMode, kIsWeb;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +11,7 @@ import '../features/not_found/not_found_screen.dart';
 import '../features/app_gate.dart';
 import '../features/auth/auth_gate.dart';
 import '../features/call/active_call_session.dart';
+import '../features/call/call_mini_flight.dart';
 import '../features/call/call_screen.dart';
 import '../features/call/group_call_screen.dart';
 import '../features/board/board_screen.dart';
@@ -220,7 +222,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
     Widget Function(Animation<double>, Widget) transition =
         buildSlideInFromRightTransition,
     Duration transitionDuration = const Duration(milliseconds: 300),
-  }) => CustomTransitionPage<void>(
+  }) => AppTransitionPage<void>(
     key: state.pageKey,
     opaque: false,
     // 描きは、ペンの往復が見える長さにする（2026-11-28）。
@@ -262,6 +264,8 @@ final goRouterProvider = Provider<GoRouter>((ref) {
     Widget Function(Animation<double>, Widget) transition =
         buildSlideInFromRightTransition,
     bool Function()? consumeBack,
+    // 裏打ちの上に背景の粒子を重ねるか（メッセージ画面と看板、2026-12-08）。
+    bool particles = false,
   }) => opaqueFalsePage(
     state,
     InteractiveSwipeBackTransition(
@@ -277,7 +281,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       // 画面側で確実に受ける（Webはブラウザの履歴で処理するため対象外）。
       // チョーク・背景画像の意匠は画面の塗りが透明で、下の画面が透けるため、不透明に裏打ちする。
       child: consumeBack == null || kIsWeb
-          ? OpaqueScreenBackdrop(child: child)
+          ? OpaqueScreenBackdrop(particles: particles, child: child)
           : BackButtonListener(
               onBackButtonPressed: () async {
                 if (consumeBack()) return true;
@@ -287,7 +291,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
                 }
                 return false;
               },
-              child: OpaqueScreenBackdrop(child: child),
+              child: OpaqueScreenBackdrop(particles: particles, child: child),
             ),
     ),
     transition: transition,
@@ -432,7 +436,11 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           key: state.pageKey,
         ),
       ),
-      GoRoute(path: '/', builder: (context, state) => const AppGate()),
+      GoRoute(
+        path: '/',
+        pageBuilder: (context, state) =>
+            AppMaterialPage<void>(key: state.pageKey, child: const AppGate()),
+      ),
       GoRoute(
         path: '/chat/dm',
         // 戻る（ブラウザ・Androidのシステム戻る・マウスの戻る）でこのルートが
@@ -480,6 +488,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               state,
               pane,
               consumeBack: backStack.closeTopLayer,
+              particles: true,
               transition: (animation, child) => _holdWhileOpening(child),
             );
           }
@@ -488,11 +497,13 @@ final goRouterProvider = Provider<GoRouter>((ref) {
                   state,
                   pane,
                   consumeBack: backStack.closeTopLayer,
+                  particles: true,
                 )
               : slideDetailPage(
                   state,
                   pane,
                   consumeBack: backStack.closeTopLayer,
+                  particles: true,
                   transition: buildPopSlideTransition,
                 );
         },
@@ -534,6 +545,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               state,
               const SizedBox.shrink(),
               consumeBack: backStack.closeTopLayer,
+              particles: true,
             );
           }
           lastBoardArgs = args;
@@ -548,6 +560,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               allMemberIds: args.allMemberIds,
             ),
             consumeBack: backStack.closeTopLayer,
+            particles: true,
           );
         },
       ),
@@ -574,6 +587,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               state,
               pane,
               consumeBack: backStack.closeTopLayer,
+              particles: true,
               transition: (animation, child) => _holdWhileOpening(child),
             );
           }
@@ -582,11 +596,13 @@ final goRouterProvider = Provider<GoRouter>((ref) {
                   state,
                   pane,
                   consumeBack: backStack.closeTopLayer,
+                  particles: true,
                 )
               : slideDetailPage(
                   state,
                   pane,
                   consumeBack: backStack.closeTopLayer,
+                  particles: true,
                   transition: buildPopSlideTransition,
                 );
         },
@@ -664,24 +680,30 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/call',
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final args = state.extra! as CallArgs;
-          return CallScreen(
-            call: args.call,
-            isCaller: args.isCaller,
-            currentUserId: args.currentUserId,
+          return callPage(
+            key: state.pageKey,
+            child: CallScreen(
+              call: args.call,
+              isCaller: args.isCaller,
+              currentUserId: args.currentUserId,
+            ),
           );
         },
       ),
       GoRoute(
         path: '/group-call',
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final args = state.extra! as GroupCallArgs;
-          return GroupCallScreen(
-            groupCallId: args.groupCallId,
-            groupId: args.groupId,
-            currentUser: args.currentUser,
-            isVideo: args.isVideo,
+          return callPage(
+            key: state.pageKey,
+            child: GroupCallScreen(
+              groupCallId: args.groupCallId,
+              groupId: args.groupId,
+              currentUser: args.currentUser,
+              isVideo: args.isVideo,
+            ),
           );
         },
       ),

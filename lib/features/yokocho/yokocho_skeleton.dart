@@ -4,7 +4,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../theme/motion.dart';
 import '../../widgets/background_particles.dart';
 
 /// 横丁の読み込み中に出す、骨組みの表示（2026-11-29）。左上の見出し、右上のバー、検索欄、
@@ -42,7 +41,7 @@ class _YokochoSkeletonState extends State<YokochoSkeleton>
     _timer = Timer(_delay, () {
       if (!mounted) return;
       setState(() => _shown = true);
-      if (!reduceMotion(context)) _controller.repeat();
+      _controller.repeat();
     });
   }
 
@@ -65,7 +64,6 @@ class _YokochoSkeletonState extends State<YokochoSkeleton>
       );
     }
     final color = Theme.of(context).colorScheme.onSurface;
-    final still = reduceMotion(context);
     return ColoredBox(
       color: background,
       child: Stack(
@@ -81,9 +79,10 @@ class _YokochoSkeletonState extends State<YokochoSkeleton>
                 // 打たれる順番ごとに、始まりを少しずつ遅らせる。
                 Widget bar(double width, double height, {double radius = 6}) {
                   final start = (index++ * 0.035) % 0.6;
-                  final p = still
-                      ? 1.0
-                      : ((_controller.value - start) / 0.28).clamp(0.0, 1.0);
+                  final p = ((_controller.value - start) / 0.28).clamp(
+                    0.0,
+                    1.0,
+                  );
                   return _TypedBlock(
                     width: width,
                     height: height,

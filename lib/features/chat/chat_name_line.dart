@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:flutter/scheduler.dart';
+import 'package:flutter/semantics.dart';
 import '../../providers/group_providers.dart';
 import '../../providers/repository_providers.dart';
 import '../../widgets/pane_visibility.dart';
@@ -233,8 +233,9 @@ class ChatNameLine extends ConsumerWidget {
                       ),
                     ),
                   ),
-                // 読み込み中は、直前の並びを保つ為に残す。
-                if (shown > 0 || data.pending) ...[
+                // 読み込み中は、直前の並びを保つ為に残す。メンバーのいない行も残し、直前の
+                // アイコンを転がして消す。
+                if (shown > 0 || data.pending || data.memberIds.isEmpty) ...[
                   if (label.isNotEmpty && shown > 0) const SizedBox(width: 8),
                   // 切り替えの動きの途中は、前の寄合の列の幅が残るので、行の残りで止める。
                   Flexible(
@@ -449,9 +450,19 @@ class _Carry<T> {
   }
 }
 
-final _iconCarry = _Carry<List<_AvItem>>();
-final _countCarry = _Carry<int>();
-final _extraCarry = _Carry<int>();
+/// 引き継ぐ値は、行き先だけでなく、始点と進み具合も持つ。動きの途中で画面が切り替わっても、
+/// 続きから動かす為（看板の収納の途中の切り替え、2026-12-08）。[progress]は、止まっていれば1。
+typedef _StripState = ({
+  List<_AvItem> from,
+  List<_AvItem> to,
+  bool rollIn,
+  double progress,
+});
+typedef _CountState = ({int? from, int to, double progress});
+
+final _iconCarry = _Carry<_StripState>();
+final _countCarry = _Carry<_CountState>();
+final _extraCarry = _Carry<_CountState>();
 
 /// テストの間で、引き継ぎの値を持ち越さない。
 @visibleForTesting
@@ -463,11 +474,7 @@ void resetNameLineCarry() {
 
 const _moveDuration = Duration(milliseconds: 450);
 
-bool get _reduceMotion => SchedulerBinding
-    .instance
-    .platformDispatcher
-    .accessibilityFeatures
-    .disableAnimations;
+bool get _reduceMotion => SemanticsBinding.instance.disableAnimations;
 
 /// 縦画面で、別の語らいから来た時や、前の値が無い時は、前の値から変化させず、現れる動きにする
 /// （2026-12-08、ユーザー指示）。
@@ -491,7 +498,7 @@ class _RollingCount extends StatefulWidget {
     this.suffix = '',
   });
 
-  final _Carry<int> carry;
+  final _Carry<_CountState> carry;
   final String conversationId;
   final String prefix;
   final int value;
@@ -525,7 +532,15 @@ class _RollingCountState extends State<_RollingCount>
     if (_wasVisible == null || (visible && !_wasVisible!)) _start();
     _wasVisible = visible;
     if (visible) {
-      widget.carry.show(this, widget.conversationId, () => _to);
+      widget.carry.show(
+        this,
+        widget.conversationId,
+        () => (
+          from: _from,
+          to: _to,
+          progress: _controller.isAnimating ? _controller.value : 1.0,
+        ),
+      );
     } else {
       widget.carry.hide(this);
     }
@@ -533,13 +548,26 @@ class _RollingCountState extends State<_RollingCount>
 
   void _start() {
     final previous = widget.carry.previous;
+    final last = previous?.value;
+    if (last != null &&
+        last.progress < 1 &&
+        previous!.conversationId == widget.conversationId &&
+        last.to == widget.value &&
+        !_reduceMotion) {
+      _from = last.from;
+      _to = last.to;
+      _controller.forward(from: last.progress);
+      return;
+    }
     _to = widget.value;
     final appear = _appears(
       context,
       previous?.conversationId,
       widget.conversationId,
     );
-    _from = appear ? null : previous?.value ?? _to;
+    // 直前が、アイコンの無い行（人数を出さない語らい）なら、数も現れる動きにする。
+    final fromNothing = _iconCarry.previous?.value.to.isEmpty ?? false;
+    _from = appear || fromNothing ? null : last?.to ?? _to;
     if (!_reduceMotion && _from != _to) {
       _controller.forward(from: 0);
     } else {
@@ -674,7 +702,16 @@ class _AvatarStripState extends State<_AvatarStrip>
     if (_wasVisible == null || (visible && !_wasVisible!)) _start();
     _wasVisible = visible;
     if (visible) {
-      _iconCarry.show(this, widget.conversationId, () => _to);
+      _iconCarry.show(
+        this,
+        widget.conversationId,
+        () => (
+          from: _from,
+          to: _to,
+          rollIn: _rollIn,
+          progress: _controller.isAnimating ? _controller.value : 1.0,
+        ),
+      );
     } else {
       _iconCarry.hide(this);
     }
@@ -682,6 +719,18 @@ class _AvatarStripState extends State<_AvatarStrip>
 
   void _start() {
     final previous = _iconCarry.previous;
+    final last = previous?.value;
+    if (last != null &&
+        last.progress < 1 &&
+        previous!.conversationId == widget.conversationId &&
+        (widget.pending || _sameIds(widget.items, last.to)) &&
+        !_reduceMotion) {
+      _from = last.from;
+      _to = last.to;
+      _rollIn = last.rollIn;
+      _controller.forward(from: last.progress);
+      return;
+    }
     _rollIn = _appears(
       context,
       previous?.conversationId,
@@ -692,8 +741,8 @@ class _AvatarStripState extends State<_AvatarStrip>
       _from = const [];
       _to = widget.pending ? const [] : widget.items;
     } else {
-      _to = widget.pending && previous != null ? previous.value : widget.items;
-      _from = previous?.value ?? _to;
+      _to = widget.pending && last != null ? last.to : widget.items;
+      _from = last?.to ?? _to;
     }
     if (!_sameIds(_from, _to) && !_reduceMotion) {
       _controller.forward(from: 0);

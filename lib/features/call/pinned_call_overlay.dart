@@ -30,6 +30,7 @@ import 'call_audio_sinks.dart';
 import 'call_avatar.dart';
 import 'call_ring_ripple.dart';
 import 'camera_availability.dart';
+import 'pinned_call_mini.dart';
 import 'pinned_call_position.dart';
 import 'webrtc_call_controller.dart';
 
@@ -119,6 +120,15 @@ class PinnedCallOverlay extends ConsumerWidget {
       screen: screen,
       topInset: topInset,
     );
+    // 飛ぶ枠が合わせる角丸。[_PinnedCallBubble]のデザインごとの枠と揃える。
+    final uiStyle = ref.watch(appUiStyleProvider);
+    final double radius = switch (uiStyle) {
+      AppUiStyle.gekiga => 0,
+      AppUiStyle.glass => 16,
+      _ when isChalkTheme(context) => 16,
+      _ when isKinariTheme(context) => 14,
+      _ => 12,
+    };
     return ListenableBuilder(
       listenable: session.controllerListenable,
       builder: (context, _) {
@@ -129,26 +139,30 @@ class PinnedCallOverlay extends ConsumerWidget {
           // 上に重ねたこのミニ表示が受け取れるようにする（2026-10-11追加）。
           // ドラッグ用のボタンは設けず、ミニ表示そのものを掴んで動かせる
           // （2026-10-11追加）。タップ・内部ボタンは従来どおり動く。
-          child: PointerInterceptor(
-            child: _PinnedCallDragSurface(
-              currentOffset: () => clampPinnedCallOffset(
-                offset: ref.read(pinnedCallOffsetProvider),
-                screen: screen,
-                topInset: topInset,
+          child: PinnedCallMiniAnchor(
+            radius: radius,
+            color: Colors.grey.shade900,
+            child: PointerInterceptor(
+              child: _PinnedCallDragSurface(
+                currentOffset: () => clampPinnedCallOffset(
+                  offset: ref.read(pinnedCallOffsetProvider),
+                  screen: screen,
+                  topInset: topInset,
+                ),
+                onPointerMoved: (grab, pointer) {
+                  ref
+                      .read(pinnedCallOffsetProvider.notifier)
+                      .set(
+                        pinnedCallOffsetForPointer(
+                          pointer: pointer,
+                          grab: grab,
+                          screen: screen,
+                          topInset: topInset,
+                        ),
+                      );
+                },
+                child: _PinnedCallBubble(session: session),
               ),
-              onPointerMoved: (grab, pointer) {
-                ref
-                    .read(pinnedCallOffsetProvider.notifier)
-                    .set(
-                      pinnedCallOffsetForPointer(
-                        pointer: pointer,
-                        grab: grab,
-                        screen: screen,
-                        topInset: topInset,
-                      ),
-                    );
-              },
-              child: _PinnedCallBubble(session: session),
             ),
           ),
         );
@@ -844,71 +858,75 @@ class _PinnedCallLight extends ConsumerWidget {
       top: position?.dy ?? topInset + kPinnedCallMargin,
       left: position?.dx,
       right: position == null ? kPinnedCallMargin : null,
-      child: PointerInterceptor(
-        child: _PinnedCallDragSurface(
-          currentOffset: () {
-            // 右上の既定の位置で掴んだ時は、そこからの相対で動かす（チップの幅は概算）。
-            final current = ref.read(pinnedCallOffsetProvider);
-            return clampPinnedCallOffset(
-              offset:
-                  current ??
-                  Offset(
-                    screen.width - kPinnedChipSize.width - kPinnedCallMargin,
-                    topInset + kPinnedCallMargin,
-                  ),
-              screen: screen,
-              topInset: topInset,
-              bubble: kPinnedChipSize,
-            );
-          },
-          onPointerMoved: (grab, pointer) {
-            ref
-                .read(pinnedCallOffsetProvider.notifier)
-                .set(
-                  pinnedCallOffsetForPointer(
-                    pointer: pointer,
-                    grab: grab,
-                    screen: screen,
-                    topInset: topInset,
-                    bubble: kPinnedChipSize,
-                  ),
-                );
-          },
-          child: Material(
-            color: bg,
-            shape: const StadiumBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => reopenActiveCall(ref.read, session),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          muted ? Icons.mic_off : Icons.call,
-                          size: 16,
-                          color: fg,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          strings.callPresenceChipLabel,
-                          style: TextStyle(
-                            color: fg,
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
+      child: PinnedCallMiniAnchor(
+        radius: kPinnedChipSize.height,
+        color: bg,
+        child: PointerInterceptor(
+          child: _PinnedCallDragSurface(
+            currentOffset: () {
+              // 右上の既定の位置で掴んだ時は、そこからの相対で動かす（チップの幅は概算）。
+              final current = ref.read(pinnedCallOffsetProvider);
+              return clampPinnedCallOffset(
+                offset:
+                    current ??
+                    Offset(
+                      screen.width - kPinnedChipSize.width - kPinnedCallMargin,
+                      topInset + kPinnedCallMargin,
                     ),
-                    Positioned(left: 0, top: 0, child: sinkWidget),
-                  ],
+                screen: screen,
+                topInset: topInset,
+                bubble: kPinnedChipSize,
+              );
+            },
+            onPointerMoved: (grab, pointer) {
+              ref
+                  .read(pinnedCallOffsetProvider.notifier)
+                  .set(
+                    pinnedCallOffsetForPointer(
+                      pointer: pointer,
+                      grab: grab,
+                      screen: screen,
+                      topInset: topInset,
+                      bubble: kPinnedChipSize,
+                    ),
+                  );
+            },
+            child: Material(
+              color: bg,
+              shape: const StadiumBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => reopenActiveCall(ref.read, session),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            muted ? Icons.mic_off : Icons.call,
+                            size: 16,
+                            color: fg,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            strings.callPresenceChipLabel,
+                            style: TextStyle(
+                              color: fg,
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Positioned(left: 0, top: 0, child: sinkWidget),
+                    ],
+                  ),
                 ),
               ),
             ),

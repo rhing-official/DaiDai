@@ -17,7 +17,6 @@ import '../../providers/repository_providers.dart';
 import '../../repositories/group_emoji_repository.dart';
 import '../../services/app_functions.dart';
 import '../../utils/auto_dismiss_banner.dart';
-import '../../theme/motion.dart';
 import '../../widgets/app_dialog.dart';
 import '../admin/icon_crop_dialog.dart';
 import '../../widgets/custom_emoji_image.dart';
@@ -467,7 +466,7 @@ class _EmojiSkeletonRowState extends State<_EmojiSkeletonRow>
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    if (!reduceMotion(context)) _controller.repeat();
+    _controller.repeat();
   }
 
   @override
@@ -479,14 +478,11 @@ class _EmojiSkeletonRowState extends State<_EmojiSkeletonRow>
   @override
   Widget build(BuildContext context) {
     final color = Theme.of(context).colorScheme.onSurface;
-    final still = reduceMotion(context);
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
         Widget block(double width, double height, double start, double radius) {
-          final p = still
-              ? 1.0
-              : ((_controller.value - start) / 0.5).clamp(0.0, 1.0);
+          final p = ((_controller.value - start) / 0.5).clamp(0.0, 1.0);
           // 幅に応じたコマ数で区切り、1文字ずつ増えるように見せる。
           final steps = math.max(4, (width / 9).round());
           final w = p >= 1 ? width : width * ((p * steps).floor() / steps);

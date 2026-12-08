@@ -1,3 +1,4 @@
+import 'preserved_motion.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
@@ -39,7 +40,7 @@ class ChalkNavBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final target = (selectedIndex ?? -1).toDouble();
-    return TweenAnimationBuilder<double>(
+    return PreservedTweenAnimationBuilder<double>(
       tween: Tween(end: target),
       duration: const Duration(milliseconds: 320),
       curve: Curves.easeOutCubic,

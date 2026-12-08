@@ -33,6 +33,15 @@ void main() {
     expect(ref.read(boardLeavingProvider('b1')), isFalse);
   });
 
+  testWidgets('収納を始めると同時に、行き先のメンバーを名前の行へ渡す', (tester) async {
+    final ref = await pumpRef(tester);
+    ref.read(boardPaneWideProvider('b1').notifier).set(true);
+    leaveBoardWithCollapse(ref, 'b1', () {}, nextMemberIds: ['a', 'b']);
+    expect(ref.read(boardNextMembersProvider('b1')), ['a', 'b']);
+    await tester.pump(const Duration(seconds: 1));
+    expect(ref.read(boardNextMembersProvider('b1')), isNull);
+  });
+
   testWidgets('狭い画面・収納済みの時は、すぐに移る', (tester) async {
     final ref = await pumpRef(tester);
     var count = 0;

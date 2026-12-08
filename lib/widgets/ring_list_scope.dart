@@ -1,3 +1,4 @@
+import 'preserved_motion.dart';
 import '../theme/backdrop_base.dart';
 import '../theme/appearance_roles.dart';
 import 'package:flutter/material.dart';
@@ -592,6 +593,7 @@ class RingSlideHostState extends State<RingSlideHost>
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 320),
+    animationBehavior: AnimationBehavior.preserve,
   );
 
   RenderBox? _box;
@@ -869,7 +871,7 @@ class _RingSelectedMarkerState extends State<RingSelectedMarker> {
       children: [
         Positioned.fill(
           child: IgnorePointer(
-            child: TweenAnimationBuilder<double>(
+            child: PreservedTweenAnimationBuilder<double>(
               // 選ばれた項目の塗りは、すっと現す（前の項目の塗りは、すぐに消える）。
               tween: Tween(begin: 0, end: 1),
               duration: const Duration(milliseconds: 220),

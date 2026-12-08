@@ -402,7 +402,8 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
     final isGlass = uiStyle == AppUiStyle.glass;
 
     // 寄合のブロックの右端: 通話を始めた寄合なら通話中の標、未読があれば件数（2026-11-18）。
-    Widget? trailingOf(RoomListEntry room, Color fg) {
+    // [onAccent]は、行がアクセントカラーで塗られているか。件数の配色を入れ替える。
+    Widget? trailingOf(RoomListEntry room, Color fg, {required bool onAccent}) {
       if (room.roomId.startsWith(_kBoardItemPrefix)) return null;
       // お触れには、通話の標は出さず、未読の件数だけ出す（2026-12-02）。
       final isNotice = room.roomId.startsWith(_kNoticeItemPrefix);
@@ -423,7 +424,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
             ),
           if (unread) ...[
             const SizedBox(width: 6),
-            UnreadBadge(count: room.unreadCount),
+            UnreadBadge(count: room.unreadCount, onAccent: onAccent),
           ],
         ],
       );
@@ -548,6 +549,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
             trailing: trailingOf(
               room,
               isSelected ? GekigaColors.panel : GekigaColors.onPanel,
+              onAccent: isSelected,
             ),
             onTap: () => selectItem(room),
           ),
@@ -567,6 +569,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
           trailing: trailingOf(
             room,
             Theme.of(tileContext).colorScheme.onSurface,
+            onAccent: false,
           ),
           onTap: () => selectItem(room),
         );
@@ -596,7 +599,11 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
                 textColor: colorScheme.onSurfaceVariant,
                 leading: tagIcon,
                 title: _roomNameText(room.name),
-                trailing: trailingOf(room, colorScheme.onSurfaceVariant),
+                trailing: trailingOf(
+                  room,
+                  colorScheme.onSurfaceVariant,
+                  onAccent: isSelected,
+                ),
                 onTap: () => selectItem(room),
               ),
             ),
@@ -622,7 +629,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
                 textColor: fg,
                 leading: tagIcon,
                 title: _roomNameText(room.name),
-                trailing: trailingOf(room, fg),
+                trailing: trailingOf(room, fg, onAccent: isSelected),
                 onTap: () => selectItem(room),
               ),
             ),
@@ -642,7 +649,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
               textColor: fg,
               leading: tagIcon,
               title: _roomNameText(room.name),
-              trailing: trailingOf(room, fg),
+              trailing: trailingOf(room, fg, onAccent: isSelected),
               onTap: () => selectItem(room),
             ),
           ),
@@ -674,6 +681,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
             trailing: trailingOf(
               room,
               isSelected ? colorScheme.onPrimary : colorScheme.onSurface,
+              onAccent: isSelected,
             ),
             onTap: () => selectItem(room),
           ),

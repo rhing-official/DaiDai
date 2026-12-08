@@ -54,7 +54,11 @@ const _members = ['u1', 'u2'];
 
 // 回帰テスト（2026-12-08）: 人数とアイコンは、寄合・お触れと談論で、同じ高さに出す。
 void main() {
-  Future<(double, double)> measure(WidgetTester tester, Widget home) async {
+  Future<(double, double)> measure(
+    WidgetTester tester,
+    Widget home, {
+    int members = 2,
+  }) async {
     await tester.pumpWidget(
       ProviderScope(
         key: UniqueKey(),
@@ -83,10 +87,48 @@ void main() {
     expect(line, findsOneWidget);
     final count = find.descendant(
       of: line,
-      matching: find.textContaining('2)'),
+      matching: find.textContaining('$members)'),
     );
     return (tester.getCenter(line).dy, tester.getRect(count).top);
   }
+
+  testWidgets('収納している間は、行き先の人数を出す', (tester) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await measure(
+      tester,
+      Scaffold(
+        body: BoardCardView(
+          board: const Board(
+            boardId: 'b1',
+            parentId: 'g1',
+            name: 'b',
+            isPrivate: false,
+            memberIds: _members,
+            columns: [BoardColumn(id: 'c1', name: 'c')],
+            createdBy: 'u1',
+          ),
+          card: const BoardCard(
+            cardId: 'k1',
+            boardId: 'b1',
+            title: 'a',
+            columnId: 'c1',
+            order: 1,
+            createdBy: 'u1',
+          ),
+          isDm: false,
+          currentUser: const AppUser(userId: 'u1', rhingSeed: 'u1'),
+          canManage: true,
+          panelOpen: true,
+          onTogglePanel: () {},
+          leaving: true,
+          leavingMemberIds: const ['u1', 'u2', 'u3'],
+        ),
+      ),
+      members: 3,
+    );
+  });
 
   for (final size in const [Size(412, 868), Size(1200, 800)]) {
     for (final top in const [0.0, 40.0]) {

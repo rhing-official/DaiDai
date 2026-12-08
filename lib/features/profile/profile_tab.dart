@@ -1,3 +1,4 @@
+import '../../widgets/preserved_motion.dart';
 import '../../utils/media_cache.dart';
 import '../../theme/kinari/kinari_theme.dart';
 import '../../widgets/kinari_surface.dart';
@@ -707,7 +708,7 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
     _openingCardIndex.value = index;
     final editorKey = GlobalKey<_CardZoomEditorState>();
     try {
-      final route = PageRouteBuilder<void>(
+      final route = AppPageRouteBuilder<void>(
         opaque: false,
         barrierDismissible: true,
         // カード名入力欄は常にこのバリアの上に表示される（下記

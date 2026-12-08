@@ -48,7 +48,10 @@ class _SlideChipHighlightState extends ConsumerState<SlideChipHighlight>
 
   /// 今の塗りの位置（並びの中の小数の番号）。
   final ValueNotifier<double?> _pos = ValueNotifier(null);
-  late final AnimationController _controller = AnimationController(vsync: this);
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    animationBehavior: AnimationBehavior.preserve,
+  );
   double _from = 0;
   double _to = 0;
   int? _selected;

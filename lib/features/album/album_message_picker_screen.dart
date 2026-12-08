@@ -212,7 +212,16 @@ class _AlbumMessagePickerScreenState
                                         ),
                                   )
                                 : Image(
-                                    image: cachedNetworkImage(url),
+                                    image: sizedNetworkImage(
+                                      url,
+                                      box: const Size.square(
+                                        kAlbumTileMaxExtent,
+                                      ),
+                                      devicePixelRatio:
+                                          MediaQuery.devicePixelRatioOf(
+                                            context,
+                                          ),
+                                    ),
                                     fit: BoxFit.cover,
                                     errorBuilder: (_, _, _) =>
                                         const ColoredBox(color: Colors.black12),

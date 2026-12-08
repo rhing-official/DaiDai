@@ -537,7 +537,13 @@ class _AlbumPaneViewState extends ConsumerState<AlbumPaneView> {
                       ),
                     )
                   : Image(
-                      image: cachedNetworkImage(item.url),
+                      image: sizedNetworkImage(
+                        item.url,
+                        box: const Size.square(kAlbumTileMaxExtent),
+                        devicePixelRatio: MediaQuery.devicePixelRatioOf(
+                          context,
+                        ),
+                      ),
                       fit: BoxFit.cover,
                       errorBuilder: (_, _, _) =>
                           const ColoredBox(color: Colors.black12),

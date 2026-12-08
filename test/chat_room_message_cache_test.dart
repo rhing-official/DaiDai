@@ -38,6 +38,20 @@ void main() {
     await controller.close();
   });
 
+  test('受信前の空と、受信して0件は区別する', () async {
+    final entry = ChatRoomMessageCacheEntry();
+    final controller = StreamController<List<Message>>();
+    entry.ensureSubscribed(() => controller.stream);
+    expect(entry.hasReceivedLive, isFalse);
+
+    controller.add(const []);
+    await pumpEventQueue();
+
+    expect(entry.hasReceivedLive, isTrue);
+    expect(entry.liveTailMessages, isEmpty);
+    await controller.close();
+  });
+
   test('同じキーでattachし直しても既存データを引き継ぎ、購読を張り直さない', () async {
     final manager = ChatRoomMessageCacheManager();
     var subscribeCount = 0;

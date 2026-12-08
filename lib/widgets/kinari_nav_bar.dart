@@ -1,4 +1,6 @@
+import 'preserved_motion.dart';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,7 +34,7 @@ class KinariNavBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final target = (selectedIndex ?? -1).toDouble();
     final scheme = Theme.of(context).colorScheme;
-    return TweenAnimationBuilder<double>(
+    return PreservedTweenAnimationBuilder<double>(
       tween: Tween(end: target),
       duration: const Duration(milliseconds: 320),
       curve: Curves.easeOutCubic,
@@ -159,6 +161,83 @@ void paintKinariInsetShadows(
   double depth = 1,
   double light = 1,
   bool dark = false,
+}) {
+  final rect = rrect.outerRect;
+  if (rect.isEmpty) return;
+  final dpr =
+      ui.PlatformDispatcher.instance.implicitView?.devicePixelRatio ?? 1.0;
+  final image = _insetShadowCache.imageFor(
+    // 位置は含めない。同じ形の部品は、どこに在っても同じ画像を使う。
+    (rrect.shift(-rect.topLeft), offset, depth, light, dark, dpr),
+    width: (rect.width * dpr).ceil(),
+    height: (rect.height * dpr).ceil(),
+    paint: (c) {
+      c.scale(dpr);
+      _drawInsetShadows(
+        c,
+        rrect.shift(-rect.topLeft),
+        offset,
+        depth: depth,
+        light: light,
+        dark: dark,
+      );
+    },
+  );
+  canvas.drawImageRect(
+    image,
+    Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
+    rect.topLeft & Size(image.width / dpr, image.height / dpr),
+    Paint()..filterQuality = FilterQuality.low,
+  );
+}
+
+/// へこみの影を描いた画像を覚える（2026-12-08）。ぼかしを部品ごとに毎コマ描くと、メッセージ画面の
+/// 描画が1コマ50msを超えた。ImpellerはAndroidで描画の結果を覚えないので、自分で覚える。
+final _insetShadowCache = _ImageCache(maxBytes: 32 << 20);
+
+/// 覚えている影の画像の数。テスト用。
+@visibleForTesting
+int get kinariShadowCacheLength => _insetShadowCache._images.length;
+
+/// 使っていない順に捨てる、画像の置き場。
+class _ImageCache {
+  _ImageCache({required this.maxBytes});
+
+  final int maxBytes;
+  final _images = <Object, ui.Image>{};
+  int _bytes = 0;
+
+  ui.Image imageFor(
+    Object key, {
+    required int width,
+    required int height,
+    required void Function(Canvas) paint,
+  }) {
+    final cached = _images.remove(key);
+    if (cached != null) return _images[key] = cached;
+    final recorder = ui.PictureRecorder();
+    paint(Canvas(recorder));
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(width, height);
+    picture.dispose();
+    _images[key] = image;
+    _bytes += width * height * 4;
+    while (_bytes > maxBytes && _images.length > 1) {
+      final oldest = _images.remove(_images.keys.first)!;
+      _bytes -= oldest.width * oldest.height * 4;
+      oldest.dispose();
+    }
+    return image;
+  }
+}
+
+void _drawInsetShadows(
+  Canvas canvas,
+  RRect rrect,
+  Offset offset, {
+  required double depth,
+  required double light,
+  required bool dark,
 }) {
   final scale = (rrect.outerRect.shortestSide / 32).clamp(0.45, 1.0);
   final o = offset * scale;

@@ -56,6 +56,14 @@ String yokochoAccentHex(Color c) {
 @visibleForTesting
 String yokochoTopQueryKeysJs() => jsonEncode(kYokochoAppQueryKeys.toList());
 
+/// 横丁の面は、下のチップの帯の裏まで広げる（2026-12-08）。ページの末尾がチップに隠れない
+/// よう、ページの中で下に取る余白。横表示の広い画面では帯が左にあるので0。
+@visibleForTesting
+double yokochoBottomInset(double screenWidth) =>
+    screenWidth >= kNavChipWideBreakpoint
+    ? 0
+    : kNavChipSize + kNavChipMargin * 2;
+
 /// テスト用。WebViewへ差し込む、横丁の見た目のCSS。右上のバー（お気に入り・カート・アカウント）を
 /// 埋め込みでも出す規則が入っていることを、テストで守る（2026-12-06）。
 @visibleForTesting
@@ -135,6 +143,8 @@ class _YokochoIframeTabState extends ConsumerState<_YokochoIframeTab> {
           'theme': brightness == Brightness.dark ? 'dark' : 'light',
           'bg': bg,
           'accent': accent,
+          // 中へ差し込めないので、下の余白はURLで渡し、サイトが取る。
+          'inset': '${(kNavChipSize + kNavChipMargin * 2).round()}',
         },
         fragment: token == null ? null : 'token=$token',
       );
@@ -161,43 +171,36 @@ class _YokochoIframeTabState extends ConsumerState<_YokochoIframeTab> {
       });
     }
     final uri = _uri;
-    final bottomInset =
-        MediaQuery.sizeOf(context).width >= kNavChipWideBreakpoint
-        ? 0.0
-        : kNavChipSize + kNavChipMargin * 2;
-    // 下のチップの帯の裏は塗らず、アプリの背景（粒子を含む）をそのまま見せる。
+    // 下のチップの帯の裏まで広げる。末尾の余白は、横丁の中で取る。
     return SafeArea(
       bottom: false,
-      child: Padding(
-        padding: EdgeInsets.only(bottom: bottomInset),
-        // 背景の層が有る間は塗らず、アプリの背景（粒子を含む）をそのまま見せる（2026-12-07）。
-        child: ColoredBox(
-          color: backdropLayered(context)
-              ? Colors.transparent
-              : yokochoBackgroundColor(Theme.of(context)),
-          child: Stack(
-            children: [
-              if (uri != null)
-                Positioned.fill(
-                  child: yokochoIframe(
-                    uri,
-                    onLoaded: () {
-                      if (mounted && !_loaded) setState(() => _loaded = true);
-                    },
-                  ),
-                ),
+      // 背景の層が有る間は塗らず、アプリの背景（粒子を含む）をそのまま見せる（2026-12-07）。
+      child: ColoredBox(
+        color: backdropLayered(context)
+            ? Colors.transparent
+            : yokochoBackgroundColor(Theme.of(context)),
+        child: Stack(
+          children: [
+            if (uri != null)
               Positioned.fill(
-                child: IgnorePointer(
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 220),
-                    child: !_loaded
-                        ? const YokochoSkeleton(key: ValueKey('skeleton'))
-                        : const SizedBox.shrink(key: ValueKey('none')),
-                  ),
+                child: yokochoIframe(
+                  uri,
+                  onLoaded: () {
+                    if (mounted && !_loaded) setState(() => _loaded = true);
+                  },
                 ),
               ),
-            ],
-          ),
+            Positioned.fill(
+              child: IgnorePointer(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  child: !_loaded
+                      ? const YokochoSkeleton(key: ValueKey('skeleton'))
+                      : const SizedBox.shrink(key: ValueKey('none')),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -442,6 +445,7 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
 html,body{overscroll-behavior:none!important}
 html,body{background:transparent!important}
 main{padding-top:4.5rem!important}
+main{padding-bottom:var(--embed-bottom-inset,0px)!important}
 html[data-embed] .embed-hide:has(#account-chips-slot){display:block!important}
 nav:has(>#account-chips-slot){flex-direction:row!important;background:color-mix(in srgb,var(--color-surface) 80%,transparent)!important;border:1px solid color-mix(in srgb,var(--color-outline-variant) 60%,transparent)!important;box-shadow:var(--shadow-elevation-3)!important;-webkit-backdrop-filter:blur(12px)!important;backdrop-filter:blur(12px)!important;border-radius:9999px!important}
 nav:has(>#account-chips-slot) span[aria-hidden].block{width:1px!important;height:1.5rem!important}
@@ -457,11 +461,13 @@ nav:has(>#account-chips-slot) a,nav:has(>#account-chips-slot) button{border-radi
     final accentHex = yokochoAccentHex(ref.read(accentColorProvider));
     final dark = Theme.of(context).brightness == Brightness.dark;
     final transition = ref.read(slideTransitionStyleProvider);
+    final bottom = yokochoBottomInset(MediaQuery.sizeOf(context).width);
     return '''
 (function(){
   var e=document.documentElement;
   if(!e)return;
   e.style.setProperty("--color-surface","#$hex");
+  e.style.setProperty("--embed-bottom-inset","${bottom}px");
   // 青い部分を、アプリのアクセントカラーに置き換える。アプリで色を変えた時も、読み直さずに反映する。
   try{window.sessionStorage.setItem("rhing-embed-accent","$accentHex");if(window.__rhingApplyAccent)window.__rhingApplyAccent();}catch(_){}
   // サイト側の明るさの設定（保存値・OSの設定）に関わらず、アプリの明るさに揃える。
@@ -648,11 +654,6 @@ $_transitionJs
       });
     }
 
-    // 下のチップの帯（縦画面だけ）の高さ。横表示の広い画面では、帯が左にある。
-    final bottomInset =
-        MediaQuery.sizeOf(context).width >= kNavChipWideBreakpoint
-        ? 0.0
-        : kNavChipSize + kNavChipMargin * 2;
     return BackEntry(
       // 画面の戻る・Androidの戻るも、横丁の中のページを戻す。
       active: _activated && _canGoBack,
@@ -663,13 +664,9 @@ $_transitionJs
         bottom: false,
         child: Stack(
           children: [
-            // 横丁の面（背景色）とWebViewは、下のチップの帯の上までにする。帯の裏は塗らず、
-            // アプリの背景（粒子を含む）をそのまま見せる（2026-12-02）。
-            Positioned(
-              left: 0,
-              right: 0,
-              top: 0,
-              bottom: bottomInset,
+            // 横丁の面とWebViewは、下のチップの帯の裏まで広げる（2026-12-08）。末尾の余白は、
+            // 差し込みでページの中に取る。
+            Positioned.fill(
               // 背景の層が有る間は塗らない。アプリの背景（粒子を含む）が、下のチップの帯の裏と
               // 同じ層のまま、透明なページ越しに見える（2026-12-07）。
               child: ColoredBox(

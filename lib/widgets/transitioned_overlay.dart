@@ -95,6 +95,7 @@ class _TransitionedHostState extends State<_TransitionedHost>
     vsync: this,
     duration: popSlideDuration,
     reverseDuration: popSlideDuration,
+    animationBehavior: AnimationBehavior.preserve,
   );
   bool _closing = false;
 

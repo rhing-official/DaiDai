@@ -22,13 +22,10 @@ class AlwaysAnimatedImage extends StatelessWidget {
   }
 }
 
-/// アプリ全体のアニメーションを、端末の設定（`MediaQuery.disableAnimations`、
-/// OSの「アニメーション効果」オフ・視覚効果の軽減・ブラウザの
-/// `prefers-reduced-motion`）に関わらず常に再生する（2026-10-13、ユーザー指示。
-/// DaiDaiが採用しているアニメーション＝画面遷移・カードの飛行・各種演出は
-/// 世界観の一部の為、端末側の設定で止めない）。`main.dart`の
-/// `MaterialApp.router`の`builder`の最上位に置き、全ルート・ダイアログに効かせる。
-/// 端末の設定は読み取り専用の値として上書きするだけで、OSの設定自体は変えない。
+/// 画像（動くぺったん・絵文字・アイコン・GIF）を、端末の設定にもアプリのアニメーションの
+/// 設定にも関わらず、常に再生する。`Image`は`MediaQuery.disableAnimations`が真の間、1コマ目で
+/// 止まる為、アプリ全体で偽にする。`main.dart`の`MaterialApp.router`の`builder`の最上位に置く。
+/// 他の動きは`AppAnimationBinding`が決めるので、この値の影響を受けない（2026-12-08）。
 class AlwaysAnimations extends StatelessWidget {
   const AlwaysAnimations({required this.child, super.key});
 

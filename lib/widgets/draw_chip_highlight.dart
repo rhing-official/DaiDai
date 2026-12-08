@@ -45,9 +45,11 @@ class _DrawChipHighlightState extends ConsumerState<DrawChipHighlight>
   AnimationController _controllerFor(int i, {double initial = 0}) =>
       _controllers.putIfAbsent(
         i,
-        () =>
-            AnimationController(vsync: this, value: initial)
-              ..addListener(_ping.ping),
+        () => AnimationController(
+          vsync: this,
+          value: initial,
+          animationBehavior: AnimationBehavior.preserve,
+        )..addListener(_ping.ping),
       );
 
   @override

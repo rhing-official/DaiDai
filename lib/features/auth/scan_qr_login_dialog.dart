@@ -1,3 +1,4 @@
+import '../../widgets/preserved_motion.dart';
 import '../../utils/login_lock.dart';
 import '../../utils/auto_dismiss_banner.dart';
 import 'dart:async';
@@ -36,7 +37,7 @@ Future<void> startScanQrLogin(
     if (go != true || !context.mounted) return;
   }
   final scanned = await Navigator.of(context).push<String>(
-    MaterialPageRoute(
+    AppMaterialPageRoute(
       builder: (_) => QrScanScreen(title: strings.qrScanLoginButton),
     ),
   );

@@ -24,6 +24,7 @@ class StickerImage extends StatelessWidget {
     this.height,
     this.fit = BoxFit.contain,
     this.cacheWidth,
+    this.coverBox,
     this.errorBuilder,
   });
 
@@ -32,6 +33,9 @@ class StickerImage extends StatelessWidget {
   final double? height;
   final BoxFit fit;
   final int? cacheWidth;
+
+  /// 指定すると、この枠（論理ピクセル）を覆える大きさまで縮めて読み込む。SVGには効かない。
+  final Size? coverBox;
   final ImageErrorWidgetBuilder? errorBuilder;
 
   @override
@@ -59,11 +63,17 @@ class StickerImage extends StatelessWidget {
       );
     }
     return Image(
-      image: ResizeImage.resizeIfNeeded(
-        cacheWidth,
-        null,
-        cachedNetworkImage(url),
-      ),
+      image: coverBox != null
+          ? sizedNetworkImage(
+              url,
+              box: coverBox!,
+              devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+            )
+          : ResizeImage.resizeIfNeeded(
+              cacheWidth,
+              null,
+              cachedNetworkImage(url),
+            ),
       width: width,
       height: height,
       fit: fit,

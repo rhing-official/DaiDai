@@ -1,3 +1,4 @@
+import 'preserved_motion.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
@@ -95,6 +96,7 @@ class _LiquidTileGroupState extends ConsumerState<LiquidTileGroup>
   late final TileReveal _drawReveal = DrawReveal(_drawProgress);
   late final AnimationController _slideController = AnimationController(
     vsync: this,
+    animationBehavior: AnimationBehavior.preserve,
   )..addListener(_onSlideTick);
   double _slideFrom = 0;
   double _slideTo = 0;
@@ -349,7 +351,7 @@ extension on _LiquidTileGroupState {
                   ? rects[selected]
                   : null;
               if (rect == null) return const SizedBox.shrink();
-              return TweenAnimationBuilder<Rect?>(
+              return PreservedTweenAnimationBuilder<Rect?>(
                 tween: RectTween(end: rect),
                 duration: widget.suppressMotion
                     ? Duration.zero
@@ -773,7 +775,7 @@ class LiquidRowIndex extends InheritedWidget {
   bool updateShouldNotify(LiquidRowIndex old) => old.index != index;
 }
 
-/// 描き: 選ばれた見た目を、ペンが往復して塗るように現す（選択が外れた時は、塗りが短く消える）。
+/// 描き: 選ばれた見た目を、ペンが往復して塗るように現す。選択が外れた時は、逆向きにほどく。
 class _DrawTile extends StatefulWidget {
   const _DrawTile({
     required this.selected,
@@ -803,6 +805,7 @@ class _DrawTileState extends State<_DrawTile>
   late final AnimationController _c = AnimationController(
     vsync: this,
     value: widget.selected ? 1 : 0,
+    animationBehavior: AnimationBehavior.preserve,
   )..addListener(_report);
 
   TileDrawProgress? _reportTo;
@@ -827,19 +830,13 @@ class _DrawTileState extends State<_DrawTile>
   void didUpdateWidget(covariant _DrawTile old) {
     super.didUpdateWidget(old);
     if (widget.selected == old.selected) return;
-    if (widget.selected) {
-      _c.value = 0;
-      _c.animateTo(
-        1,
-        duration: const Duration(milliseconds: 800),
-        curve: Curves.easeInOut,
-      );
-    } else {
-      // 外れた項目の塗りは、すぐに消す（クリックした項目以外には、アクセントカラーを描かない）。
-      _c
-        ..stop()
-        ..value = 0;
-    }
+    // 外れた項目の塗りは、塗る時の逆向きに、ペンの経路をほどいて消す（2026-12-08、
+    // メニューチップと同じ）。途中で選び直した時は、今の所から動く。
+    _c.animateTo(
+      widget.selected ? 1 : 0,
+      duration: const Duration(milliseconds: 800),
+      curve: Curves.easeInOut,
+    );
   }
 
   @override

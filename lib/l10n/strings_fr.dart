@@ -164,6 +164,12 @@ final Strings _stringsFr = Strings._(
   settingsSlideTransitionSuck: 'Aspiration',
   settingsSlideTransitionPop: 'Jaillissement',
   settingsSlideTransitionDraw: 'Dessin',
+  settingsAnimationTitle: 'Animations',
+  settingsAnimationDescription:
+      "Choisissez si les icônes pivotent, si les éléments s’agrandissent et rétrécissent, etc.\nLe mouvement de la sélection et les transitions d’écran suivent leurs propres réglages.",
+  settingsAnimationSystem: 'Comme l’appareil',
+  settingsAnimationOn: 'Activées',
+  settingsAnimationOff: 'Désactivées',
   chatAttachmentExpired:
       'Cette pièce jointe a été supprimée, sa durée de conservation étant écoulée',
   settingsTextSizeTitle: 'Taille du texte',

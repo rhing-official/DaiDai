@@ -96,6 +96,10 @@ class ChatRoomMessageCacheEntry extends ChangeNotifier {
 
   bool _hasReceivedLive = false;
 
+  /// 最初のライブ窓を受信したか。受信前の空の一覧は「0件」ではなく読み込み中として扱う
+  /// （2026-12-08）。
+  bool get hasReceivedLive => _hasReceivedLive;
+
   bool isLoadingOlder = false;
   bool hasMoreHistory = true;
 

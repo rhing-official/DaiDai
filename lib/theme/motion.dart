@@ -1,5 +1,6 @@
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
 import '../models/slide_transition_style.dart';
@@ -282,6 +283,7 @@ const springCurve = Curves.easeOutBack;
 const pressDuration = Duration(milliseconds: 110);
 const pressScale = 0.96;
 
-/// 端末の「動きを減らす」設定が有効か。有効ならトグルは動かさずに即切り替える。
+/// アニメーションを止めるか。端末の設定と、アプリのアニメーションの設定で決まる
+/// （`AppAnimationBinding`）。`MediaQuery`は、GIFを動かし続ける為に常に偽にしているので見ない。
 bool reduceMotion(BuildContext context) =>
-    MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    SemanticsBinding.instance.disableAnimations;

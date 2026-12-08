@@ -664,7 +664,10 @@ class _DmChatPaneState extends ConsumerState<DmChatPane> {
     // messagesStreamに渡すstream自体のidentityを固定する為、値は
     // `_messagesController`へ流し込む（`_messagesController`のdocコメント
     // 参照）。
-    _messagesController.add(filteredMessages);
+    // 受信前の空の一覧は流さない。流すと「まだメッセージはありません」が出る（2026-12-08）。
+    if (_cacheEntry.hasReceivedLive || combined.isNotEmpty) {
+      _messagesController.add(filteredMessages);
+    }
     // 寄合タブバーは`ChatScreen`の外（`ChatScreen`のkeyがroomId込みで
     // 部屋切替のたびに作り直されるのに対し、この`_buildChatScreen`自体は
     // 生き続ける）に配置する（2026-09-14変更、詳細は下の`return`直前の
@@ -2874,7 +2877,10 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
     // messagesStreamに渡すstream自体のidentityを固定する為、値は
     // `_messagesController`へ流し込む（`_messagesController`のdocコメント
     // 参照）。
-    _messagesController.add(filteredMessages);
+    // 受信前の空の一覧は流さない。流すと「まだメッセージはありません」が出る（2026-12-08）。
+    if (_cacheEntry.hasReceivedLive || combined.isNotEmpty) {
+      _messagesController.add(filteredMessages);
+    }
     // 寄合タブバーは`ChatScreen`の外へ配置する（DM側の`_buildChatScreen`と
     // 同じ理由、2026-09-14変更。詳細は下の`return`直前のコメント参照）。
     final convPrefs = ref
@@ -2914,13 +2920,20 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
             itemOrder: group.itemOrder,
             onSelectBoard: (b) {
               if (b.boardId == _boardId) return;
-              leaveBoardWithCollapse(ref, _boardId, () {
-                if (!mounted) return;
-                setState(() {
-                  _noticeId = null;
-                  _boardId = b.boardId;
-                });
-              });
+              leaveBoardWithCollapse(
+                ref,
+                _boardId,
+                () {
+                  if (!mounted) return;
+                  setState(() {
+                    _noticeId = null;
+                    _boardId = b.boardId;
+                  });
+                },
+                nextMemberIds: boards
+                    .firstWhereOrNull((x) => x.boardId == b.boardId)
+                    ?.memberIds,
+              );
             },
             notices: [
               for (final n in orderedByIds(
@@ -2939,13 +2952,20 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
             ],
             selectedNoticeId: activeNoticeId,
             onSelectNotice: (n) {
-              leaveBoardWithCollapse(ref, _boardId, () {
-                if (!mounted) return;
-                setState(() {
-                  _boardId = null;
-                  _noticeId = n.noticeId;
-                });
-              });
+              leaveBoardWithCollapse(
+                ref,
+                _boardId,
+                () {
+                  if (!mounted) return;
+                  setState(() {
+                    _boardId = null;
+                    _noticeId = n.noticeId;
+                  });
+                },
+                nextMemberIds: notices
+                    .firstWhereOrNull((x) => x.noticeId == n.noticeId)
+                    ?.memberIds,
+              );
             },
             privateRoomIds: {
               for (final r in rooms)
@@ -2968,16 +2988,23 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
             textScaler: MediaQuery.textScalerOf(context),
             isGekiga: ref.watch(gekigaBoxedListProvider),
             onSelectRoom: (room) {
-              leaveBoardWithCollapse(ref, _boardId, () {
-                if (!mounted) return;
-                if (_boardId != null || _noticeId != null) {
-                  setState(() {
-                    _boardId = null;
-                    _noticeId = null;
-                  });
-                }
-                _switchRoom(room.roomId, room.name);
-              });
+              leaveBoardWithCollapse(
+                ref,
+                _boardId,
+                () {
+                  if (!mounted) return;
+                  if (_boardId != null || _noticeId != null) {
+                    setState(() {
+                      _boardId = null;
+                      _noticeId = null;
+                    });
+                  }
+                  _switchRoom(room.roomId, room.name);
+                },
+                nextMemberIds: rooms
+                    .firstWhereOrNull((x) => x.roomId == room.roomId)
+                    ?.memberIds,
+              );
             },
             conversationId: group.groupId,
             onCreateRoom: canManageRooms

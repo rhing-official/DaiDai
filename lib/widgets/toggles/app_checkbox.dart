@@ -12,7 +12,7 @@ import '../kinari_surface.dart';
 import 'toggle_style.dart';
 
 /// 弾むチェックボックス（2026-11-05、Material標準の`Checkbox`の置き換え）。枠が塗りに
-/// 変わり、チェックが描かれ、ポンと弾む。端末の「動きを減らす」では即切り替える。
+/// 変わり、チェックが描かれ、ポンと弾む。アニメーションの設定がオフでも動く（選択の動きの扱い）。
 class AppCheckbox extends ConsumerStatefulWidget {
   const AppCheckbox({
     super.key,
@@ -43,6 +43,7 @@ class _AppCheckboxState extends ConsumerState<AppCheckbox>
   late final AnimationController _c = AnimationController(
     vsync: this,
     value: widget.value ? 1 : 0,
+    animationBehavior: AnimationBehavior.preserve,
   );
   bool _focused = false;
 
@@ -53,11 +54,7 @@ class _AppCheckboxState extends ConsumerState<AppCheckbox>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.value == widget.value) return;
     final target = widget.value ? 1.0 : 0.0;
-    if (reduceMotion(context)) {
-      _c.value = target;
-    } else {
-      _c.animateTo(target, duration: toggleDurationFor(ref, springDuration));
-    }
+    _c.animateTo(target, duration: toggleDurationFor(ref, springDuration));
   }
 
   void _toggle() {

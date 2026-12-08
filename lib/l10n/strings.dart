@@ -151,6 +151,11 @@ class Strings {
     required this.settingsSlideTransitionSuck,
     required this.settingsSlideTransitionPop,
     required this.settingsSlideTransitionDraw,
+    required this.settingsAnimationTitle,
+    required this.settingsAnimationDescription,
+    required this.settingsAnimationSystem,
+    required this.settingsAnimationOn,
+    required this.settingsAnimationOff,
     required this.chatAttachmentExpired,
     required this.settingsTalksListLayoutTitle,
     required this.settingsTalksListLayoutNote,
@@ -1591,6 +1596,11 @@ class Strings {
   final String settingsSlideTransitionSuck;
   final String settingsSlideTransitionPop;
   final String settingsSlideTransitionDraw;
+  final String settingsAnimationTitle;
+  final String settingsAnimationDescription;
+  final String settingsAnimationSystem;
+  final String settingsAnimationOn;
+  final String settingsAnimationOff;
 
   /// 保存期限で添付が消えたメッセージの案内（2026-11-28）。
   final String chatAttachmentExpired;
@@ -3365,6 +3375,12 @@ class Strings {
     settingsSlideTransitionSuck: '吸い込み',
     settingsSlideTransitionPop: 'ポップ',
     settingsSlideTransitionDraw: '描き',
+    settingsAnimationTitle: 'アニメーション',
+    settingsAnimationDescription:
+        'アイコンの回転や伸び縮みなどの動きを選びます。\n選択の動きと画面遷移は、それぞれの設定に従います。',
+    settingsAnimationSystem: '端末に合わせる',
+    settingsAnimationOn: 'オン',
+    settingsAnimationOff: 'オフ',
     chatAttachmentExpired: '保存期限が過ぎたため、この添付は削除されました',
     settingsTalksListLayoutTitle: '語らい一覧のレイアウト',
     settingsTalksListLayoutNote:
@@ -4904,6 +4920,12 @@ class Strings {
     settingsSlideTransitionSuck: 'Suck in',
     settingsSlideTransitionPop: 'Pop',
     settingsSlideTransitionDraw: 'Draw',
+    settingsAnimationTitle: 'Animation',
+    settingsAnimationDescription:
+        'Choose whether icons turn, items grow and shrink, and so on.\nSelection movement and screen transitions follow their own settings.',
+    settingsAnimationSystem: 'Match device',
+    settingsAnimationOn: 'On',
+    settingsAnimationOff: 'Off',
     chatAttachmentExpired:
         'This attachment was deleted because its storage period has passed',
     settingsTalksListLayoutTitle: 'Talks list layout',

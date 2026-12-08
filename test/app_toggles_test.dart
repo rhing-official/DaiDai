@@ -17,6 +17,28 @@ Widget host(Widget child, {AppUiStyle style = AppUiStyle.flat}) {
 }
 
 void main() {
+  // トグルは「選択の動き」の扱いなので、アニメーションを止める設定でも動く（2026-12-08）。
+  testWidgets('アニメーションがオフでも、トグル3種は動く', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    for (final build in <Widget Function(bool)>[
+      (v) => AppSwitch(value: v, onChanged: (_) {}),
+      (v) => AppCheckbox(value: v, onChanged: (_) {}),
+      (v) => AppRadioMark(selected: v),
+    ]) {
+      await tester.pumpWidget(host(build(false)));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(host(build(true)));
+      await tester.pump();
+      // 5%の長さに縮むと、60ミリ秒後には終わっている。
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(tester.hasRunningAnimations, isTrue);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   for (final style in AppUiStyle.values) {
     testWidgets('スイッチはタップで切り替わる（$style）', (tester) async {
       var value = false;

@@ -1,3 +1,4 @@
+import '../../widgets/preserved_motion.dart';
 import '../../utils/attachment_upload.dart';
 import '../../utils/auto_dismiss_banner.dart';
 import 'package:flutter/material.dart';
@@ -786,14 +787,33 @@ final boardLeavingProvider =
       BoardLeavingNotifier.new,
     );
 
+/// 収納している最中の、行き先のメンバー。名前の行の人数とアイコンを、収納と同時に動かす為
+/// （2026-12-08）。nullは、談論のメンバーのまま。
+class BoardNextMembersNotifier extends Notifier<List<String>?> {
+  BoardNextMembersNotifier(this.boardId);
+
+  final String boardId;
+
+  @override
+  List<String>? build() => null;
+
+  void set(List<String>? memberIds) => state = memberIds;
+}
+
+final boardNextMembersProvider =
+    NotifierProvider.family<BoardNextMembersNotifier, List<String>?, String>(
+      BoardNextMembersNotifier.new,
+    );
+
 /// 談論から別の寄合・談論・お触れへ移る時に、左の看板を、先に、左へ収納してから、[leave]で
 /// 切り替える（2026-12-02）。カードを開いていない時や、横画面で自動で選んだカードの時も収納する
 /// （2026-12-08）。看板が出ていない（狭い画面・収納済み）時は、待たずに、すぐ[leave]。
 Future<void> leaveBoardWithCollapse(
   WidgetRef ref,
   String? boardId,
-  VoidCallback leave,
-) async {
+  VoidCallback leave, {
+  List<String>? nextMemberIds,
+}) async {
   if (boardId == null ||
       !ref.read(boardPanelOpenProvider(boardId)) ||
       !ref.read(boardPaneWideProvider(boardId))) {
@@ -801,10 +821,13 @@ Future<void> leaveBoardWithCollapse(
     return;
   }
   final leaving = ref.read(boardLeavingProvider(boardId).notifier);
+  final next = ref.read(boardNextMembersProvider(boardId).notifier);
+  next.set(nextMemberIds?.isEmpty ?? true ? null : nextMemberIds);
   leaving.set(true);
   await Future<void>.delayed(slideDuration);
   leave();
   leaving.set(false);
+  next.set(null);
 }
 
 class BoardPane extends ConsumerStatefulWidget {
@@ -1170,6 +1193,9 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
                     canManage: widget.canManage,
                     panelOpen: wide ? _panelOpen : _narrowShowPanel,
                     leaving: leaving,
+                    leavingMemberIds: ref.watch(
+                      boardNextMembersProvider(board.boardId),
+                    ),
                     onTogglePanel: () => setState(() {
                       if (wide) {
                         _panelOpen = !_panelOpen;
@@ -1496,6 +1522,7 @@ class BoardCardView extends ConsumerWidget {
     required this.panelOpen,
     required this.onTogglePanel,
     this.leaving = false,
+    this.leavingMemberIds,
     super.key,
   });
 
@@ -1511,6 +1538,9 @@ class BoardCardView extends ConsumerWidget {
 
   /// 別の項目へ移る為に、看板を収納している最中か。開閉ボタンも一緒に収納する。
   final bool leaving;
+
+  /// 収納している最中の、行き先のメンバー。
+  final List<String>? leavingMemberIds;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1579,7 +1609,7 @@ class BoardCardView extends ConsumerWidget {
         ? ChatNameLine(
             data: ChatNameLineData(
               name: card.title,
-              memberIds: board.memberIds,
+              memberIds: leavingMemberIds ?? board.memberIds,
               conversationId: board.parentId,
               ownerFirst: !isDm,
             ),
@@ -1665,6 +1695,7 @@ class BoardCardView extends ConsumerWidget {
                 cardId: card.cardId,
               ),
               builder: (replies, initialReplies) => ChatScreen(
+                key: ValueKey('board-reply-${card.cardId}'),
                 hideToolbar: true,
                 title: card.title,
                 currentUserId: currentUser.userId,
@@ -1840,7 +1871,7 @@ class _SlidingPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
+    return PreservedTweenAnimationBuilder<double>(
       // [enter]なら0から開く。以降は、今の値から、開閉の値へ動く。
       tween: Tween<double>(begin: enter || !open ? 0 : 1, end: open ? 1 : 0),
       duration: slideDuration,

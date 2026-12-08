@@ -1,3 +1,4 @@
+import '../../widgets/preserved_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -73,17 +74,17 @@ class _RhingSeedSetupScreenState extends ConsumerState<RhingSeedSetupScreen> {
       // 次回起動時に[AuthGate]が未回答として再度出す。
       final navigator = Navigator.of(context);
       navigator.pushReplacement(
-        MaterialPageRoute(
+        AppMaterialPageRoute(
           builder: (_) => ResidenceSurveyScreen(
             userId: appUser.userId,
             // この画面は置き換えで破棄される為、先に取ったNavigatorを使う。
             onCompleted: () => navigator.pushReplacement(
-              MaterialPageRoute(
+              AppMaterialPageRoute(
                 // 居住地アンケートの次に、初回の使い方ガイド（2026-10-17追加）。
                 builder: (_) => FirstRunTutorialScreen(
                   userId: appUser.userId,
                   onCompleted: () => navigator.pushReplacement(
-                    MaterialPageRoute(
+                    AppMaterialPageRoute(
                       builder: (_) => HomeScreen(currentUser: appUser),
                     ),
                   ),

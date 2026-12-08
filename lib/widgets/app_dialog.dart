@@ -1,3 +1,4 @@
+import 'preserved_motion.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/motion.dart';
@@ -45,7 +46,7 @@ Future<T?> showAppDialog<T>({
 
 /// [showAppDialog]のルート。素の`DialogRoute`の開閉（フェードだけ）を、画面遷移の
 /// 種類に従う動きに差し替える。
-class AppDialogRoute<T> extends DialogRoute<T> {
+class AppDialogRoute<T> extends DialogRoute<T> with PreservedRouteMotion<T> {
   AppDialogRoute({
     required super.context,
     required super.builder,

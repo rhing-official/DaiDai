@@ -3,6 +3,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart' show ValueChanged;
 import '../models/image_send_quality.dart';
 import '../utils/attachment_upload.dart';
+import '../utils/reserve_sent_at.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/board.dart';
@@ -473,6 +474,7 @@ class FirestoreBoardRepository implements BoardRepository {
 
   Message _reply(
     String messageId, {
+    Timestamp? sentAt,
     required String cardId,
     required String senderId,
     required String senderRhingSeed,
@@ -484,6 +486,7 @@ class FirestoreBoardRepository implements BoardRepository {
     String? caption,
     MessageStickerData? stickerData,
   }) => Message(
+    sentAt: sentAt,
     messageId: messageId,
     conversationId: cardId,
     conversationType: 'board',
@@ -539,6 +542,12 @@ class FirestoreBoardRepository implements BoardRepository {
     Message? replyTo,
   }) async {
     final messageRef = _replies(isDm, parentId, boardId, cardId).doc();
+    final reservedSentAt = reserveSentAt(
+      _firestore,
+      userId: senderId,
+      conversationId: parentId,
+      messageId: messageRef.id,
+    );
     final fileMetadata = await uploadMessageAttachment(
       storage: _storage,
       storagePathPrefix: _filePrefix(isDm, parentId),
@@ -557,6 +566,7 @@ class FirestoreBoardRepository implements BoardRepository {
       messageRef: messageRef,
       message: _reply(
         messageRef.id,
+        sentAt: await reservedSentAt,
         cardId: cardId,
         senderId: senderId,
         senderRhingSeed: senderRhingSeed,
@@ -586,6 +596,12 @@ class FirestoreBoardRepository implements BoardRepository {
       throw ArgumentError.value(items.length, 'items');
     }
     final messageRef = _replies(isDm, parentId, boardId, cardId).doc();
+    final reservedSentAt = reserveSentAt(
+      _firestore,
+      userId: senderId,
+      conversationId: parentId,
+      messageId: messageRef.id,
+    );
     final attachments = await uploadMultiMessageAttachments(
       storage: _storage,
       storagePathPrefix: _filePrefix(isDm, parentId),
@@ -601,6 +617,7 @@ class FirestoreBoardRepository implements BoardRepository {
       messageRef: messageRef,
       message: _reply(
         messageRef.id,
+        sentAt: await reservedSentAt,
         cardId: cardId,
         senderId: senderId,
         senderRhingSeed: senderRhingSeed,

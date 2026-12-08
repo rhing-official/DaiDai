@@ -4,6 +4,7 @@ import '../../theme/motion.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pointer_interceptor/pointer_interceptor.dart';
 
 import '../../l10n/strings.dart';
 import '../../utils/community_group.dart';
@@ -58,20 +59,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   /// 見せるか（`homeTabAppearRequestProvider`、2026-11-06）。
   bool _appear = false;
   late final AnimationController _slide =
-      AnimationController(vsync: this, duration: popSlideDuration)
-        ..addStatusListener((status) {
-          if (status == AnimationStatus.completed && _slideFrom != null) {
-            setState(() {
-              _slideFrom = null;
-              _appear = false;
-            });
-          }
-        });
+      AnimationController(
+        vsync: this,
+        duration: popSlideDuration,
+        animationBehavior: AnimationBehavior.preserve,
+      )..addStatusListener((status) {
+        if (status == AnimationStatus.completed && _slideFrom != null) {
+          setState(() {
+            _slideFrom = null;
+            _appear = false;
+          });
+        }
+      });
 
   // 横ドラッグ（設定・身だしなみのトップ）に追従するスライド量。画面幅に対する割合で、
   // 右が正（負なら表示順の右隣が左から寄ってくる）。離した後は`_settle`で0か±1へ寄せる。
   double _drag = 0;
-  late final AnimationController _settle = AnimationController(vsync: this);
+  late final AnimationController _settle = AnimationController(
+    vsync: this,
+    animationBehavior: AnimationBehavior.preserve,
+  );
   late final HomeTabDragController _dragController;
 
   /// 「アカウント」のチップを出すか。保存したアカウントが2つ以上で、縦画面（狭い画面）で、
@@ -882,20 +889,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                           padding: const EdgeInsets.symmetric(
                             horizontal: _chipMargin,
                           ),
-                          child: NavChipBand(
-                            key: _bandKey,
-                            entries: liquidEntries,
-                            selectedIndex: liquidSelected,
-                            slidePosition: _slidePos,
-                            vertical: false,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                for (var i = 0; i < chips.length; i++) ...[
-                                  if (i > 0) const SizedBox(width: _chipGap),
-                                  chips[i],
+                          // Webの横丁（iframe）が帯の裏まで広がるので、帯の上の操作を
+                          // iframeに奪われないようにする（2026-12-08）。
+                          child: PointerInterceptor(
+                            child: NavChipBand(
+                              key: _bandKey,
+                              entries: liquidEntries,
+                              selectedIndex: liquidSelected,
+                              slidePosition: _slidePos,
+                              vertical: false,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  for (var i = 0; i < chips.length; i++) ...[
+                                    if (i > 0) const SizedBox(width: _chipGap),
+                                    chips[i],
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
                           ),
                         ),

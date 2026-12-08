@@ -1,3 +1,4 @@
+import 'preserved_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -110,7 +111,7 @@ class RingNavBar extends ConsumerWidget {
     final target = (selectedIndex ?? -1).toDouble();
     // 帯のスタックを、動く位置の中に置く（チップが、丸の位置から、アイコンの色を決められるように）。
     // チップ自体（[child]）は、毎回作り直さない。
-    return TweenAnimationBuilder<double>(
+    return PreservedTweenAnimationBuilder<double>(
       tween: Tween(end: target),
       duration: const Duration(milliseconds: 320),
       curve: Curves.easeOutCubic,

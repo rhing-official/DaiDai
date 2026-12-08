@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/app_ui_style.dart';
 import '../../providers/app_ui_style_provider.dart';
 import '../../theme/gekiga/gekiga_colors.dart';
-import '../../theme/motion.dart';
 import '../gekiga/settings_tile.dart';
 import '../kinari_surface.dart';
 import 'toggle_style.dart';
@@ -55,16 +54,24 @@ class _AppRadioMarkState extends ConsumerState<AppRadioMark>
   late final AnimationController _dot = AnimationController(
     vsync: this,
     value: widget.selected ? 1 : 0,
+    animationBehavior: AnimationBehavior.preserve,
   );
   // 外枠の色づき: 0→1。
   late final AnimationController _ring = AnimationController(
     vsync: this,
     value: widget.selected ? 1 : 0,
+    animationBehavior: AnimationBehavior.preserve,
   );
   // 選んだ瞬間に外へ広がって消える輪。
-  late final AnimationController _pulse = AnimationController(vsync: this);
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    animationBehavior: AnimationBehavior.preserve,
+  );
   // 滑る丸の動き。
-  late final AnimationController _fly = AnimationController(vsync: this);
+  late final AnimationController _fly = AnimationController(
+    vsync: this,
+    animationBehavior: AnimationBehavior.preserve,
+  );
   OverlayEntry? _flyEntry;
   _AppRadioMarkState? _flySource;
   Offset? _flyFrom;
@@ -86,12 +93,6 @@ class _AppRadioMarkState extends ConsumerState<AppRadioMark>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.selected == widget.selected) return;
     final on = widget.selected;
-    if (reduceMotion(context)) {
-      _endFly();
-      _dot.value = on ? 1 : 0;
-      _ring.value = on ? 1 : 0;
-      return;
-    }
     final slidable = _groupKey != null;
     if (on) {
       _dot.value = 0;
