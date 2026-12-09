@@ -125,6 +125,8 @@ class TalksSearchField extends ConsumerWidget {
         return KinariInset(
           color: Theme.of(context).colorScheme.surface,
           radius: 24,
+          // 寄合一覧の出入りで幅が動くので、影の画像を使い回す（2026-12-09）。
+          stretchX: true,
           child: TextField(
             contextMenuBuilder: appTextContextMenu,
             controller: controller,

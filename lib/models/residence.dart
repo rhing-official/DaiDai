@@ -1,8 +1,9 @@
 import '../l10n/country_data.dart';
 import '../l10n/prefecture_data.dart';
 
-/// 住人の居住地（自己申告、2026-10-16追加）。伝書鳩の距離計算・現地時間、
-/// 利用地域の把握（国単位）、将来の安否確認に使う。GPSは使わない。
+/// 住人の居住地（自己申告、2026-10-16追加）。伝書鳩の距離計算・現地時間と、
+/// 将来の安否確認に使う。利用状況の集計には使わない。GPSは使わない。2026-12-09から、聞くのは
+/// 日本の都道府県だけ。それより前に保存した他の国とタイムゾーンは読めるように残す。
 /// `users/{uid}/private/residence`に保存し、本人以外は読めない。
 class Residence {
   const Residence({
@@ -11,13 +12,17 @@ class Residence {
     this.timeZone,
   });
 
-  /// ISO 3166-1 alpha-2（必須）。
+  /// 「日本以外」を選んだ人の[countryCode]。国は聞かないので、ISO 3166-1で
+  /// 利用者が自由に使える`ZZ`を「不明な国」の印にする。
+  static const outsideJapanCountryCode = 'ZZ';
+
+  /// ISO 3166-1 alpha-2（必須）。日本なら`JP`、他は[outsideJapanCountryCode]。
   final String countryCode;
 
   /// 日本の場合のみ。`JP-13`形式（任意）。
   final String? prefectureCode;
 
-  /// 時差が複数ある国の場合のみ。IANA名（任意）。未入力なら国の既定を使う。
+  /// 以前の回答にだけ有る。IANA名。今の画面では保存しない。
   final String? timeZone;
 
   Country? get country => countryByCode(countryCode);

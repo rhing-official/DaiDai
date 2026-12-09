@@ -1279,16 +1279,13 @@ class Strings {
     required this.residenceSurveyAppBarTitle,
     required this.residenceSurveyIntro,
     required this.residenceSurveyPrivacyNote,
-    required this.residenceSurveyCountryLabel,
     required this.residenceSurveyLanguageLabel,
-    required this.residenceSurveyCountryPlaceholder,
     required this.residenceSurveySearchHint,
     required this.residenceSurveyNoResults,
     required this.residenceSurveyPrefectureLabel,
-    required this.residenceSurveyTimeZoneLabel,
     required this.residenceSurveyNotSelected,
+    required this.residenceSurveyOutsideJapan,
     required this.residenceSurveySubmitButton,
-    required this.residenceSurveyCountryRequiredError,
     required this.residenceSurveySaveFailedTemplate,
     required this.settingsUsageGuide,
     required this.guideListIntro,
@@ -3060,16 +3057,13 @@ class Strings {
   final String residenceSurveyAppBarTitle;
   final String residenceSurveyIntro;
   final String residenceSurveyPrivacyNote;
-  final String residenceSurveyCountryLabel;
   final String residenceSurveyLanguageLabel;
-  final String residenceSurveyCountryPlaceholder;
   final String residenceSurveySearchHint;
   final String residenceSurveyNoResults;
   final String residenceSurveyPrefectureLabel;
-  final String residenceSurveyTimeZoneLabel;
   final String residenceSurveyNotSelected;
+  final String residenceSurveyOutsideJapan;
   final String residenceSurveySubmitButton;
-  final String residenceSurveyCountryRequiredError;
   final String Function(Object error) residenceSurveySaveFailedTemplate;
   final String settingsUsageGuide;
   final String guideListIntro;
@@ -4605,19 +4599,17 @@ class Strings {
     rhingSeedSetupFailedTemplate: (error) => '登録に失敗しました: $error',
     rhingSeedSetupSubmitButton: '決定',
     residenceSurveyAppBarTitle: 'お住まいの地域',
-    residenceSurveyIntro: 'お住まいの国を教えて下さい。遠くの人との連絡や、地域毎の利用状況の把握、今後の安否確認に使います。',
+    residenceSurveyIntro:
+        'お住まいの都道府県を教えて下さい。日本にお住まいでない方は「日本以外」を選べます。遠くの人との連絡や、今後の安否確認に使います。',
     residenceSurveyPrivacyNote:
-        '現在地は取得しません。入力した内容は自分だけが見られ、相手には国名も表示されません。設定からいつでも変更出来ます。',
-    residenceSurveyCountryLabel: '国（必須）',
+        '現在地は取得しません。入力した内容は自分だけが見られ、相手には居住地も表示されません。設定からいつでも変更出来ます。',
     residenceSurveyLanguageLabel: '表示言語',
-    residenceSurveyCountryPlaceholder: '国を選ぶ',
-    residenceSurveySearchHint: '国名で検索',
-    residenceSurveyNoResults: '該当する国が有りません',
+    residenceSurveySearchHint: '都道府県名で検索',
+    residenceSurveyNoResults: '該当する都道府県が有りません',
     residenceSurveyPrefectureLabel: '都道府県（任意）',
-    residenceSurveyTimeZoneLabel: 'タイムゾーン（任意）',
     residenceSurveyNotSelected: '選択しない',
+    residenceSurveyOutsideJapan: '日本以外',
     residenceSurveySubmitButton: '決定',
-    residenceSurveyCountryRequiredError: '国を選んで下さい',
     residenceSurveySaveFailedTemplate: (error) => '保存に失敗しました: $error',
     settingsUsageGuide: '使い方ガイド',
     guideListIntro: '知りたい機能を選んで下さい。',
@@ -6289,19 +6281,16 @@ class Strings {
     rhingSeedSetupSubmitButton: 'Confirm',
     residenceSurveyAppBarTitle: 'Where you live',
     residenceSurveyIntro:
-        'Tell us which country you live in. It is used for messages to faraway people, understanding usage by region, and future safety checks.',
+        'Tell us which prefecture of Japan you live in. If you live outside Japan, you can choose “Outside Japan”. It is used for messages to faraway people and future safety checks.',
     residenceSurveyPrivacyNote:
-        'Your current location is never collected. Only you can see what you enter — not even the country is shown to others. You can change it anytime in Settings.',
-    residenceSurveyCountryLabel: 'Country (required)',
+        'Your current location is never collected. Only you can see what you enter — not even your area is shown to others. You can change it anytime in Settings.',
     residenceSurveyLanguageLabel: 'Language',
-    residenceSurveyCountryPlaceholder: 'Select a country',
-    residenceSurveySearchHint: 'Search by country name',
-    residenceSurveyNoResults: 'No matching country',
+    residenceSurveySearchHint: 'Search by prefecture name',
+    residenceSurveyNoResults: 'No matching prefecture',
     residenceSurveyPrefectureLabel: 'Prefecture (optional)',
-    residenceSurveyTimeZoneLabel: 'Time zone (optional)',
     residenceSurveyNotSelected: 'Not specified',
+    residenceSurveyOutsideJapan: 'Outside Japan',
     residenceSurveySubmitButton: 'Confirm',
-    residenceSurveyCountryRequiredError: 'Please select a country',
     residenceSurveySaveFailedTemplate: (error) => 'Failed to save: $error',
     settingsUsageGuide: 'User guide',
     guideListIntro: 'Choose a feature to read about.',

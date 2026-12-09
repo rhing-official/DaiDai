@@ -223,9 +223,9 @@ service cloud.firestore {
           && request.resource.data.alias.size() <= 20;
       }
 
-      // users/{userId}/private/residence: 居住地の自己申告（国・都道府県・
-      // タイムゾーン、2026-10-16追加）。伝書鳩の距離計算・安否確認・国単位の
-      // 利用地域把握に使う。`users/{userId}`本体は全ログイン者が読めるため、
+      // users/{userId}/private/residence: 居住地の自己申告（都道府県か日本以外、
+      // 2026-10-16追加・2026-12-09に国の選択を廃止）。伝書鳩の距離計算と
+      // 安否確認に使う。`users/{userId}`本体は全ログイン者が読めるため、
       // 他の住人から居住地を読めないよう本人のみ読み書き可能なサブコレクション
       // に置く。countryCodeはISO 3166-1 alpha-2の2文字。
       match /private/{docId} {

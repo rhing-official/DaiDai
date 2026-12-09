@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:daidai/widgets/kinari_nav_bar.dart';
@@ -44,6 +45,60 @@ void main() {
     paintKinariInset(canvas, at(0), Colors.black, const Offset(1.5, 2));
     final length = kinariShadowCacheLength;
     paintKinariInset(canvas, at(40), Colors.black, const Offset(1.5, 2));
+    expect(kinariShadowCacheLength, length);
+  });
+
+  // 2026-12-09: 幅が動く検索欄は、影の画像を1枚だけ作って中央を引き伸ばす。
+  Future<List<int>> pixels(Size size, {required bool stretchX}) async {
+    final recorder = ui.PictureRecorder();
+    paintKinariInset(
+      Canvas(recorder),
+      RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(24)),
+      const Color(0xFFE6DFD0),
+      const Offset(1.5, 2),
+      stretchX: stretchX,
+    );
+    final image = await recorder.endRecording().toImage(
+      size.width.toInt(),
+      size.height.toInt(),
+    );
+    return (await image.toByteData())!.buffer.asUint8List();
+  }
+
+  testWidgets('引き伸ばした影は、幅ごとに作った影と同じ見た目になる', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.runAsync(() async {
+      for (final width in const [220.0, 517.0]) {
+        final size = Size(width, 48);
+        final plain = await pixels(size, stretchX: false);
+        final stretched = await pixels(size, stretchX: true);
+        var worst = 0;
+        for (var i = 0; i < plain.length; i++) {
+          worst = math.max(worst, (plain[i] - stretched[i]).abs());
+        }
+        expect(worst, lessThanOrEqualTo(3), reason: '幅$width');
+      }
+    });
+  });
+
+  testWidgets('引き伸ばす指定なら、幅が変わっても影の画像は増えない', (tester) async {
+    final canvas = Canvas(ui.PictureRecorder());
+    void paint(double width) => paintKinariInset(
+      canvas,
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(0, 0, width, 51),
+        const Radius.circular(24),
+      ),
+      const Color(0xFFE6DFD0),
+      const Offset(1.5, 2),
+      stretchX: true,
+    );
+    paint(200);
+    final length = kinariShadowCacheLength;
+    for (var w = 201.0; w < 600; w += 13.7) {
+      paint(w);
+    }
     expect(kinariShadowCacheLength, length);
   });
 

@@ -12,8 +12,12 @@ class KinariInset extends StatelessWidget {
     this.padding = EdgeInsets.zero,
     this.depth = 1,
     this.well,
+    this.stretchX = false,
     super.key,
   });
+
+  /// 幅が動く部品で、影の画像を使い回す（[paintKinariInsetShadows]参照）。[well]とは併用しない。
+  final bool stretchX;
 
   final Color color;
   final double radius;
@@ -29,13 +33,15 @@ class KinariInset extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => CustomPaint(
-    painter: _InsetPainter(color, radius, depth, well),
+    painter: _InsetPainter(color, radius, depth, well, stretchX),
     child: Padding(padding: padding, child: child),
   );
 }
 
 class _InsetPainter extends CustomPainter {
-  _InsetPainter(this.base, this.radius, this.depth, this.well);
+  _InsetPainter(this.base, this.radius, this.depth, this.well, this.stretchX);
+
+  final bool stretchX;
 
   final Color base;
   final double radius;
@@ -50,7 +56,14 @@ class _InsetPainter extends CustomPainter {
     );
     final w = well;
     if (w == null) {
-      paintKinariInset(canvas, outer, base, const Offset(1.5, 2), depth: depth);
+      paintKinariInset(
+        canvas,
+        outer,
+        base,
+        const Offset(1.5, 2),
+        depth: depth,
+        stretchX: stretchX,
+      );
       return;
     }
     paintKinariInset(canvas, outer, base, const Offset(1.5, 2));
@@ -73,7 +86,8 @@ class _InsetPainter extends CustomPainter {
       old.base != base ||
       old.radius != radius ||
       old.depth != depth ||
-      old.well != well;
+      old.well != well ||
+      old.stretchX != stretchX;
 }
 
 /// 一覧の行の箱。選択中は、アクセントカラーの、へこんだ面。選ばれていない行は、へこんだ面。

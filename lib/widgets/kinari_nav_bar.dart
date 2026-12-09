@@ -133,6 +133,7 @@ void paintKinariInset(
   Offset offset, {
   double depth = 1,
   double light = 1,
+  bool stretchX = false,
 }) {
   canvas.drawRRect(
     rrect,
@@ -146,6 +147,7 @@ void paintKinariInset(
     light: light,
     // 暗い面では黒い影が見えにくいので、濃くする。
     dark: base.computeLuminance() < 0.2,
+    stretchX: stretchX,
   );
 }
 
@@ -154,6 +156,9 @@ void paintKinariInset(
 /// 上と左の影が必ず勝つようにする（2026-12-07）。以前は、白い明かりを影の後に全周へぼかして
 /// 重ねていた為、影が打ち消され、下の縁だけが光って、膨らんで見えた。明かりは先に、下と右の
 /// 縁の細い三日月形にだけ置き、影は後に描く。小さい部品は、ずれとぼかしを縮める。
+///
+/// [stretchX]は、幅が動く部品の為の指定（2026-12-09）。影の画像を決まった幅で1枚だけ作り、
+/// 左右の端はそのまま、横に一様な中央を引き伸ばして貼る。幅ごとに画像を作り直さない。
 void paintKinariInsetShadows(
   Canvas canvas,
   RRect rrect,
@@ -161,21 +166,38 @@ void paintKinariInsetShadows(
   double depth = 1,
   double light = 1,
   bool dark = false,
+  bool stretchX = false,
 }) {
   final rect = rrect.outerRect;
   if (rect.isEmpty) return;
   final dpr =
       ui.PlatformDispatcher.instance.implicitView?.devicePixelRatio ?? 1.0;
+  var shape = rrect.shift(-rect.topLeft);
+  // 端の幅。角の丸みに、影のずれとぼかしが届く分を足す。
+  final cap = (math.max(rrect.tlRadiusX, rrect.trRadiusX) + 24).ceilToDouble();
+  final stretched = stretchX && rect.width > cap * 2 + 8;
+  if (stretched) {
+    shape = RRect.fromLTRBAndCorners(
+      0,
+      0,
+      cap * 2 + 8,
+      shape.height,
+      topLeft: shape.tlRadius,
+      topRight: shape.trRadius,
+      bottomRight: shape.brRadius,
+      bottomLeft: shape.blRadius,
+    );
+  }
   final image = _insetShadowCache.imageFor(
     // 位置は含めない。同じ形の部品は、どこに在っても同じ画像を使う。
-    (rrect.shift(-rect.topLeft), offset, depth, light, dark, dpr),
-    width: (rect.width * dpr).ceil(),
+    (shape, offset, depth, light, dark, dpr),
+    width: (shape.width * dpr).ceil(),
     height: (rect.height * dpr).ceil(),
     paint: (c) {
       c.scale(dpr);
       _drawInsetShadows(
         c,
-        rrect.shift(-rect.topLeft),
+        shape,
         offset,
         depth: depth,
         light: light,
@@ -183,11 +205,48 @@ void paintKinariInsetShadows(
       );
     },
   );
+  final paint = Paint()..filterQuality = FilterQuality.low;
+  if (!stretched) {
+    canvas.drawImageRect(
+      image,
+      Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
+      rect.topLeft & Size(image.width / dpr, image.height / dpr),
+      paint,
+    );
+    return;
+  }
+  // 継ぎ目に隙間が出ないよう、画素の境で切り分け、縁のぼかしを切る。
+  final capPx = (cap * dpr).roundToDouble();
+  final endWidth = capPx / dpr;
+  final h = image.height.toDouble();
+  final height = h / dpr;
+  paint.isAntiAlias = false;
+  // 左端。
   canvas.drawImageRect(
     image,
-    Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
-    rect.topLeft & Size(image.width / dpr, image.height / dpr),
-    Paint()..filterQuality = FilterQuality.low,
+    Rect.fromLTWH(0, 0, capPx, h),
+    Rect.fromLTWH(rect.left, rect.top, endWidth, height),
+    paint,
+  );
+  // 中央（引き伸ばす）。
+  canvas.drawImageRect(
+    image,
+    Rect.fromLTWH(capPx, 0, 1, h),
+    Rect.fromLTRB(
+      rect.left + endWidth,
+      rect.top,
+      rect.right - endWidth,
+      rect.top + height,
+    ),
+    paint,
+  );
+  // 右端。
+  final rightStart = (shape.width * dpr - capPx).roundToDouble();
+  canvas.drawImageRect(
+    image,
+    Rect.fromLTWH(rightStart, 0, capPx, h),
+    Rect.fromLTWH(rect.right - endWidth, rect.top, endWidth, height),
+    paint,
   );
 }
 

@@ -105,65 +105,46 @@ void main() {
   });
 
   group('ResidenceSurveyScreen', () {
-    testWidgets('初回は日本が選択済みで、そのまま決定できる（2026-12-01）', (tester) async {
-      await _pump(tester, onCompleted: () {});
-      expect(find.text('国を選ぶ'), findsNothing);
-      expect(find.text('日本'), findsOneWidget);
-      final button = tester.widget<ElevatedButton>(find.byType(ElevatedButton));
-      expect(button.onPressed, isNotNull);
-    });
+    Future<void> pick(WidgetTester tester, String query, String label) async {
+      await tester.tap(find.byKey(const ValueKey('residence-prefecture')));
+      await tester.pumpAndSettle();
+      // 検索欄付きのポップアップ。入力で絞り込んで選ぶ。
+      await tester.enterText(find.byType(TextField), query);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, label));
+      await tester.pumpAndSettle();
+    }
 
-    testWidgets('日本を選ぶと都道府県だけ、時差が複数ある国ではタイムゾーンだけ出る', (tester) async {
+    Future<void> submit(WidgetTester tester) async {
+      await tester.tap(find.byType(ElevatedButton));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('国とタイムゾーンは聞かず、都道府県だけを任意で聞く', (tester) async {
       await _pump(tester, onCompleted: () {});
 
-      // 初回は日本が選択済み（2026-12-01）。
       expect(find.text('都道府県（任意）'), findsOneWidget);
-      expect(find.text('タイムゾーン（任意）'), findsNothing);
-
-      await tester.tap(find.text('日本'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'アメリカ');
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('アメリカ合衆国'));
-      await tester.pumpAndSettle();
-      expect(find.text('都道府県（任意）'), findsNothing);
-      expect(find.text('タイムゾーン（任意）'), findsOneWidget);
-
-      await tester.tap(find.text('アメリカ合衆国'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'France');
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('フランス'));
-      await tester.pumpAndSettle();
-      expect(find.text('都道府県（任意）'), findsNothing);
+      expect(find.text('選択しない'), findsOneWidget);
+      expect(find.text('国（必須）'), findsNothing);
+      expect(find.text('日本'), findsNothing);
       expect(find.text('タイムゾーン（任意）'), findsNothing);
     });
 
-    testWidgets('国だけ選んで決定すると保存して完了を通知する', (tester) async {
+    testWidgets('何も選ばず決定すると日本として保存して完了を通知する', (tester) async {
       var completed = false;
       final repo = await _pump(tester, onCompleted: () => completed = true);
 
-      // 初回は日本が選択済み（2026-12-01）。
-      await tester.tap(find.byType(ElevatedButton));
-      await tester.pumpAndSettle();
+      await submit(tester);
 
       expect(completed, isTrue);
       expect(repo.saved['u1'], const Residence(countryCode: 'JP'));
     });
 
-    testWidgets('日本で都道府県を選ぶと一緒に保存される', (tester) async {
+    testWidgets('都道府県を選ぶと一緒に保存される', (tester) async {
       final repo = await _pump(tester, onCompleted: () {});
 
-      // 初回は日本が選択済み（2026-12-01）。
-      await tester.tap(find.byKey(const ValueKey('residence-prefecture')));
-      await tester.pumpAndSettle();
-      // 検索欄付きのポップアップ。入力で絞り込んで選ぶ。
-      await tester.enterText(find.byType(TextField), '東京');
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('東京都'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(ElevatedButton));
-      await tester.pumpAndSettle();
+      await pick(tester, '東京', '東京都');
+      await submit(tester);
 
       expect(
         repo.saved['u1'],
@@ -171,33 +152,64 @@ void main() {
       );
     });
 
-    testWidgets('国と一緒に表示言語を選べて、選ぶとこの画面がその言語に切り替わる', (tester) async {
+    testWidgets('「日本以外」は検索でも選べて、国を持たない印で保存される', (tester) async {
+      final repo = await _pump(tester, onCompleted: () {});
+
+      await pick(tester, '日本以外', '日本以外');
+      expect(find.text('日本以外'), findsOneWidget);
+      await submit(tester);
+
+      expect(
+        repo.saved['u1'],
+        const Residence(countryCode: Residence.outsideJapanCountryCode),
+      );
+      expect(repo.saved['u1']!.coordinates, isNull);
+    });
+
+    testWidgets('以前に他の国を保存した人は「日本以外」と出て、保存し直すと国が消える', (tester) async {
+      final repo = await _pump(
+        tester,
+        onCompleted: () {},
+        initial: const Residence(
+          countryCode: 'US',
+          timeZone: 'America/Los_Angeles',
+        ),
+      );
+
+      expect(find.text('日本以外'), findsOneWidget);
+      await submit(tester);
+
+      expect(
+        repo.saved['u1'],
+        const Residence(countryCode: Residence.outsideJapanCountryCode),
+      );
+    });
+
+    testWidgets('変更時は現在の都道府県が初期表示される', (tester) async {
+      await _pump(
+        tester,
+        onCompleted: () {},
+        initial: const Residence(countryCode: 'JP', prefectureCode: 'JP-26'),
+      );
+      expect(find.text('京都府'), findsOneWidget);
+    });
+
+    testWidgets('表示言語を選べて、選ぶとこの画面がその言語に切り替わる', (tester) async {
       SharedPreferences.setMockInitialValues({});
       await _pump(tester, onCompleted: () {});
       expect(find.text('表示言語'), findsOneWidget);
-      expect(find.text('国（必須）'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('residence-language')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('English'));
       await tester.pumpAndSettle();
       expect(find.text('Language'), findsOneWidget);
-      expect(find.text('Country (required)'), findsOneWidget);
-      expect(find.text('国（必須）'), findsNothing);
+      expect(find.text('Prefecture (optional)'), findsOneWidget);
+      expect(find.text('都道府県（任意）'), findsNothing);
 
       // 端末にも保存され、次回起動時にも引き継がれる。
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('appLocaleLanguageCode'), 'en');
-    });
-
-    testWidgets('変更時は現在の国が初期表示される', (tester) async {
-      await _pump(
-        tester,
-        onCompleted: () {},
-        initial: const Residence(countryCode: 'FR'),
-      );
-      expect(find.text('フランス'), findsOneWidget);
-      expect(find.text('国を選ぶ'), findsNothing);
     });
   });
 }

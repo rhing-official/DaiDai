@@ -130,6 +130,7 @@ import 'private_room_dialogs.dart';
 import '../../widgets/pane_divider_box.dart';
 import 'public_plaza_browser.dart';
 import 'room_list_pane.dart';
+import 'room_slide.dart';
 import 'talks_search.dart';
 import 'talks_search_field.dart';
 import '../../widgets/delayed_spinner.dart';
@@ -2629,7 +2630,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
           child: PaneVisibility(
             key: ValueKey('visibility-$key'),
             visible: key == activeKey,
-            child: _RoomPaneFollow(
+            child: RoomPaneFollow(
               animation: _exitingKey != null && key == activeKey
                   ? _roomSlideCtl
                   : null,
@@ -3775,13 +3776,9 @@ class _TalksTabState extends ConsumerState<TalksTab>
     final wide = _searchWide;
     // 寄合一覧が有る語らい→無い語らいへ移った時は、検索欄を、左へスライドして縮める
     // （寄合一覧のスライドと同じ動き、2026-11-26）。縮み終わるまで、浮いた検索欄を残す。
-    if (split && !wide && _searchOverlay.isShowing && !_searchHolding) {
-      _searchHolding = true;
-      Future<void>.delayed(const Duration(milliseconds: 300), () {
-        if (!mounted) return;
-        setState(() => _searchHolding = false);
-      });
-    }
+    // 終わりは、寄合一覧の収納の終わりに合わせる（2026-12-09）。
+    if (split && !wide && _searchOverlay.isShowing) _searchHolding = true;
+    if (wide) _searchHolding = false;
     final overlayTree = split && (wide || _searchHolding);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -3798,8 +3795,11 @@ class _TalksTabState extends ConsumerState<TalksTab>
           // 検索欄の実際の高さ（UIスタイルで違う）を一度だけ測り直す。
           setState(() => _searchFieldHeight = box.size.height);
         }
-      } else if (_searchOverlay.isShowing && !overlayTree) {
+      } else if (_searchOverlay.isShowing &&
+          (!split || (_searchHolding && _exitingKey == null))) {
+        // 収納が終わった（または寄合一覧が動かずに切り替わった）ので、浮いた検索欄を消す。
         _searchOverlay.hide();
+        setState(() => _searchHolding = false);
       }
     });
     if (!overlayTree) return _buildSearchField(strings);
@@ -3853,26 +3853,28 @@ class _TalksTabState extends ConsumerState<TalksTab>
               final collapsedWidth = roomListWidth - _kSearchRightGap;
               // 寄合一覧が無い語らいでは、通常の幅（語らい一覧の幅）まで縮む。
               final narrowWidth = _searchPlaceholderWidth;
-              final targetWidth = wide
-                  ? (wideWidth - (wideWidth - collapsedWidth) * chatExpand)
-                        .clamp(collapsedWidth, avail)
-                  : narrowWidth;
+              // 寄合一覧が有る時の幅。収納中も、縮み始めの幅として使う。
+              final expandedWidth =
+                  (wideWidth - (wideWidth - collapsedWidth) * chatExpand)
+                      .clamp(collapsedWidth, avail)
+                      .toDouble();
               return CompositedTransformFollower(
                 link: _searchLink,
                 showWhenUnlinked: false,
                 child: Align(
                   alignment: Alignment.topLeft,
-                  // 左端を固定して、右へスライドして伸びる・縮む。
-                  // 最初の幅は通常の幅から始める（寄合一覧が現れる時、検索欄が右へ伸びる）。
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(
-                      begin: narrowWidth,
-                      end: targetWidth.toDouble(),
-                    ),
-                    duration: const Duration(milliseconds: 260),
-                    curve: Curves.easeOutCubic,
-                    builder: (context, width, child) =>
-                        SizedBox(width: width, child: child),
+                  // 左端を固定して、右へスライドして伸びる・縮む。寄合一覧と同じ
+                  // アニメーションで幅を決め、時間・曲線・始まりのコマを揃える（2026-12-09）。
+                  child: RoomSlideSearchBox(
+                    // 動く間だけ購読する。`_roomSlideCtl.value`は`build`の中で戻すので、
+                    // 常に購読すると描画中の更新になる。
+                    animation: _entryKey != null || _exitingKey != null
+                        ? _roomSlideCtl
+                        : null,
+                    narrowWidth: narrowWidth,
+                    wideWidth: expandedWidth,
+                    wide: wide,
+                    entering: _entryKey != null,
                     child: Material(
                       type: MaterialType.transparency,
                       child: _buildSearchField(strings),
@@ -7617,6 +7619,9 @@ class _DmDetailWithRoomsState extends ConsumerState<_DmDetailWithRooms> {
               // の進行度に合わせて寄合一覧を畳めるようにする（2026-09-12追加、
               // ドラッグ検知自体は`_TalksTabState._buildIconSplitPane`側で行う）。
               final collapseProgress = widget.collapseProgress;
+              // 寄合一覧が現れる動きの幅。メッセージ画面を畳んで隠している分は除く。
+              final entryShift =
+                  splitWidths.list * (1 - (collapseProgress?.value ?? 0));
               final roomListBox = _LiveWidth(
                 base: splitWidths.list,
                 isRail: false,
@@ -7670,65 +7675,79 @@ class _DmDetailWithRoomsState extends ConsumerState<_DmDetailWithRooms> {
                   // `DirectMessage.roomsEnabled`参照）。寄合を増やす操作は
                   // ハンバーガーメニューから行う（`_DmMenuButton`参照）。
                   if (dm.roomsEnabled) ...[
-                    _RoomPaneEntry(
+                    RoomPaneEntry(
                       animation: widget.roomEntry,
                       child: roomListBox,
                     ),
-                    if (collapseProgress == null)
-                      listDivider
-                    else
-                      _CollapsibleDivider(
-                        progress: collapseProgress,
-                        dragHandle: listDivider,
-                      ),
+                    RoomEntryShift(
+                      animation: widget.roomEntry,
+                      shift: entryShift,
+                      child: collapseProgress == null
+                          ? listDivider
+                          : _CollapsibleDivider(
+                              progress: collapseProgress,
+                              dragHandle: listDivider,
+                            ),
+                    ),
                   ],
                   Expanded(
-                    child: buildExpandableChatPane(
-                      mirrored: widget.mirrored,
-                      collapseProgress: collapseProgress,
-                      onExpandTap: widget.onExpandTap,
-                      chatPane: activeNoticeId != null
-                          ? NoticePaneHost(
-                              key: ValueKey('detail-notice-$activeNoticeId'),
-                              noticeId: activeNoticeId,
-                              dmId: dm.dmId,
-                              currentUser: currentUser,
-                              onGone: () =>
-                                  setState(() => _selectedNoticeId = null),
-                            )
-                          : activeBoardId != null
-                          ? BoardPaneHost(
-                              key: ValueKey('detail-board-$activeBoardId'),
-                              boardId: activeBoardId,
-                              isDm: true,
-                              parentId: dm.dmId,
-                              currentUser: currentUser,
-                              canManage: canManageBoardsHere,
-                              allMemberIds: dm.participants,
-                              onGone: () =>
-                                  setState(() => _selectedBoardId = null),
-                            )
-                          : DmChatPane(
-                              key: ValueKey(
-                                'detail-dm-${dm.dmId}-$roomId-$_paneGeneration',
-                              ),
-                              currentUser: currentUser,
-                              dm: dm,
-                              roomId: roomId,
-                              roomName: roomName,
-                              onCallPressed: (roomId) =>
-                                  _startCall(dm, roomId: roomId),
-                              onVideoCallPressed: (roomId) =>
-                                  _startCall(dm, isVideo: true, roomId: roomId),
-                              onUrgentCallPressed: (roomId) =>
-                                  _startCall(dm, roomId: roomId, urgent: true),
-                              onUrgentVideoCallPressed: (roomId) => _startCall(
-                                dm,
-                                isVideo: true,
+                    child: RoomEntryChat(
+                      animation: widget.roomEntry,
+                      shift: entryShift,
+                      child: buildExpandableChatPane(
+                        mirrored: widget.mirrored,
+                        collapseProgress: collapseProgress,
+                        onExpandTap: widget.onExpandTap,
+                        chatPane: activeNoticeId != null
+                            ? NoticePaneHost(
+                                key: ValueKey('detail-notice-$activeNoticeId'),
+                                noticeId: activeNoticeId,
+                                dmId: dm.dmId,
+                                currentUser: currentUser,
+                                onGone: () =>
+                                    setState(() => _selectedNoticeId = null),
+                              )
+                            : activeBoardId != null
+                            ? BoardPaneHost(
+                                key: ValueKey('detail-board-$activeBoardId'),
+                                boardId: activeBoardId,
+                                isDm: true,
+                                parentId: dm.dmId,
+                                currentUser: currentUser,
+                                canManage: canManageBoardsHere,
+                                allMemberIds: dm.participants,
+                                onGone: () =>
+                                    setState(() => _selectedBoardId = null),
+                              )
+                            : DmChatPane(
+                                key: ValueKey(
+                                  'detail-dm-${dm.dmId}-$roomId-$_paneGeneration',
+                                ),
+                                currentUser: currentUser,
+                                dm: dm,
                                 roomId: roomId,
-                                urgent: true,
+                                roomName: roomName,
+                                onCallPressed: (roomId) =>
+                                    _startCall(dm, roomId: roomId),
+                                onVideoCallPressed: (roomId) => _startCall(
+                                  dm,
+                                  isVideo: true,
+                                  roomId: roomId,
+                                ),
+                                onUrgentCallPressed: (roomId) => _startCall(
+                                  dm,
+                                  roomId: roomId,
+                                  urgent: true,
+                                ),
+                                onUrgentVideoCallPressed: (roomId) =>
+                                    _startCall(
+                                      dm,
+                                      isVideo: true,
+                                      roomId: roomId,
+                                      urgent: true,
+                                    ),
                               ),
-                            ),
+                      ),
                     ),
                   ),
                 ],
@@ -8377,6 +8396,9 @@ class _GroupDetailWithRoomsState extends ConsumerState<_GroupDetailWithRooms> {
 
                 // [_DmDetailWithRoomsState]と同じ理由（2026-09-12追加）。
                 final collapseProgress = widget.collapseProgress;
+                // 寄合一覧が現れる動きの幅。メッセージ画面を畳んで隠している分は除く。
+                final entryShift =
+                    splitWidths.list * (1 - (collapseProgress?.value ?? 0));
                 final roomListBox = _LiveWidth(
                   base: splitWidths.list,
                   isRail: false,
@@ -8430,53 +8452,62 @@ class _GroupDetailWithRoomsState extends ConsumerState<_GroupDetailWithRooms> {
                     // `Group.roomsEnabled`参照）。「広場自体の設定」・寄合を増やす
                     // 操作はハンバーガーメニューから行う（`_GroupMenuButton`参照）。
                     if (group.roomsEnabled) ...[
-                      _RoomPaneEntry(
+                      RoomPaneEntry(
                         animation: widget.roomEntry,
                         child: roomListBox,
                       ),
-                      if (collapseProgress == null)
-                        listDivider
-                      else
-                        _CollapsibleDivider(
-                          progress: collapseProgress,
-                          dragHandle: listDivider,
-                        ),
+                      RoomEntryShift(
+                        animation: widget.roomEntry,
+                        shift: entryShift,
+                        child: collapseProgress == null
+                            ? listDivider
+                            : _CollapsibleDivider(
+                                progress: collapseProgress,
+                                dragHandle: listDivider,
+                              ),
+                      ),
                     ],
                     Expanded(
-                      child: buildExpandableChatPane(
-                        mirrored: widget.mirrored,
-                        collapseProgress: collapseProgress,
-                        onExpandTap: widget.onExpandTap,
-                        chatPane: activeNoticeId != null
-                            ? NoticePaneHost(
-                                key: ValueKey('detail-notice-$activeNoticeId'),
-                                noticeId: activeNoticeId,
-                                group: group,
-                                currentUser: currentUser,
-                                onGone: () =>
-                                    setState(() => _selectedNoticeId = null),
-                              )
-                            : activeBoardId != null
-                            ? BoardPaneHost(
-                                key: ValueKey('detail-board-$activeBoardId'),
-                                boardId: activeBoardId,
-                                isDm: false,
-                                parentId: group.groupId,
-                                currentUser: currentUser,
-                                canManage: canManageBoardsHere,
-                                allMemberIds: group.memberIds,
-                                onGone: () =>
-                                    setState(() => _selectedBoardId = null),
-                              )
-                            : GroupChatPane(
-                                key: ValueKey(
-                                  'detail-group-${group.groupId}-$roomId-$_paneGeneration',
+                      child: RoomEntryChat(
+                        animation: widget.roomEntry,
+                        shift: entryShift,
+                        child: buildExpandableChatPane(
+                          mirrored: widget.mirrored,
+                          collapseProgress: collapseProgress,
+                          onExpandTap: widget.onExpandTap,
+                          chatPane: activeNoticeId != null
+                              ? NoticePaneHost(
+                                  key: ValueKey(
+                                    'detail-notice-$activeNoticeId',
+                                  ),
+                                  noticeId: activeNoticeId,
+                                  group: group,
+                                  currentUser: currentUser,
+                                  onGone: () =>
+                                      setState(() => _selectedNoticeId = null),
+                                )
+                              : activeBoardId != null
+                              ? BoardPaneHost(
+                                  key: ValueKey('detail-board-$activeBoardId'),
+                                  boardId: activeBoardId,
+                                  isDm: false,
+                                  parentId: group.groupId,
+                                  currentUser: currentUser,
+                                  canManage: canManageBoardsHere,
+                                  allMemberIds: group.memberIds,
+                                  onGone: () =>
+                                      setState(() => _selectedBoardId = null),
+                                )
+                              : GroupChatPane(
+                                  key: ValueKey(
+                                    'detail-group-${group.groupId}-$roomId-$_paneGeneration',
+                                  ),
+                                  currentUser: currentUser,
+                                  group: group,
+                                  roomId: roomId,
+                                  roomName: roomName,
                                 ),
-                                currentUser: currentUser,
-                                group: group,
-                                roomId: roomId,
-                                roomName: roomName,
-                              ),
+                        ),
                       ),
                     ),
                   ],
@@ -8852,70 +8883,6 @@ class _NoHorizontalOverscrollBehavior extends NoVerticalOverscrollBehavior {
   }
 }
 
-/// 寄合一覧が、左からスライドして現れる（[animation]が0→1）。無ければ、そのまま。木の形は変えない
-/// （チャット本体の状態を保つ為）。
-class _RoomPaneEntry extends StatelessWidget {
-  const _RoomPaneEntry({required this.animation, required this.child});
-
-  final Animation<double>? animation;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: animation ?? kAlwaysCompleteAnimation,
-      builder: (context, child) {
-        final t = Curves.easeOutCubic.transform(
-          (animation ?? kAlwaysCompleteAnimation).value,
-        );
-        return ClipRect(
-          child: Align(
-            alignment: Alignment.centerLeft,
-            widthFactor: t,
-            child: FractionalTranslation(
-              translation: Offset(-(1 - t), 0),
-              child: child,
-            ),
-          ),
-        );
-      },
-      child: child,
-    );
-  }
-}
-
-/// 前の語らいの寄合一覧が左へ消える間、新しい語らいのメッセージ画面の左端を、一覧の端に
-/// 合わせて動かす（2026-12-08、看板の収納と同じ）。[animation]がnullなら何もしない。
-class _RoomPaneFollow extends StatelessWidget {
-  const _RoomPaneFollow({
-    required this.animation,
-    required this.slotWidth,
-    required this.child,
-  });
-
-  final Animation<double>? animation;
-  final double slotWidth;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    // 木の形を変えない（状態を保つ）為、常に包む。
-    return AnimatedBuilder(
-      animation: animation ?? kAlwaysCompleteAnimation,
-      builder: (context, child) {
-        final t = Curves.easeInCubic.transform(
-          (animation ?? kAlwaysCompleteAnimation).value,
-        );
-        return Padding(
-          padding: EdgeInsets.only(left: slotWidth * (1 - t)),
-          child: child,
-        );
-      },
-      child: child,
-    );
-  }
-}
-
 /// 寄合一覧が有る語らいから、無い語らいへ移った時、前の語らいの寄合一覧だけを残し、左へスライド
 /// して消す（[animation]が0→1。nullなら何もしない）。チャット本体は、クリップで隠す
 /// （状態は保つ為、木の形は変えない）。
@@ -8953,7 +8920,7 @@ class _RoomPaneExit extends StatelessWidget {
     return AnimatedBuilder(
       animation: animation ?? kAlwaysDismissedAnimation,
       builder: (context, child) {
-        final t = Curves.easeInCubic.transform(
+        final t = roomExitProgress(
           (animation ?? kAlwaysDismissedAnimation).value,
         );
         return IgnorePointer(
