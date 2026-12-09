@@ -78,3 +78,18 @@ functions/backups/
 
 # NDKのビルド生成物
 .cxx/
+
+# 利用規約で公開の置き場に置けない音。実体は非公開の DaiDai-assets。
+/assets/sounds/marimba_ring.mp3
+/android/app/src/main/res/raw/marimba_ring.mp3
+/assets/sounds/futuristic_dial.mp3
+/android/app/src/main/res/raw/futuristic_dial.mp3
+/assets/sounds/notification_message_pop.mp3
+/android/app/src/main/res/raw/notification_message_pop.mp3
+/assets/sounds/notification_happy_bells.mp3
+/android/app/src/main/res/raw/notification_happy_bells.mp3
+
+# 無断の二次配布が出来ない書体。実体は非公開の DaiDai-assets。
+/assets/fonts/Makinas4Flat-Regular.otf
+/assets/fonts/Pigmo01-Regular.otf
+/assets/fonts/PopRumCute-Regular.otf

@@ -15,6 +15,8 @@ DaiDaiが何をしているかを誰でも確かめられるように、ソー�
 
 **オープンソースではありません。** 読むことと、確かめる目的で自分の端末で動かすことは自由です。複製して使うこと、改変、再配布、サービスの運営は許可していません。詳しくは[LICENSE](LICENSE.md)を読んでください。
 
+配布の条件により、一部の音と書体は含めていません。ビルドする前に`tool/fill_private_assets.sh`を実行してください。
+
 安全上の問題を見付けた場合は、公開の場に書く前にinfo@rhing.jpへ知らせてください。
 
 ## 構成
@@ -42,6 +44,8 @@ A messaging app made in Japan by an independent developer, run under the trade n
 The source code is public so that anyone can check what DaiDai does.
 
 **It is not open source.** You are free to read it, and to run it on your own devices in order to check it. Reuse, modification, redistribution and running a service with it are not permitted. See [LICENSE](LICENSE.md).
+
+Some sounds and fonts are not included because of their licences. Run `tool/fill_private_assets.sh` before building.
 
 If you find a security issue, please tell us at info@rhing.jp before writing about it publicly.
 

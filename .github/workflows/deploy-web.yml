@@ -23,6 +23,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 利用規約で公開の置き場に置けない音と書体は、非公開の素材リポジトリから読み取り専用の鍵で取る。
+      - uses: actions/checkout@v4
+        with:
+          repository: rhing-official/DaiDai-assets
+          ssh-key: ${{ secrets.ASSETS_DEPLOY_KEY }}
+          path: _assets
+          persist-credentials: false
+
+      # 1つでも欠けたら、音の鳴らない版や代わりの書体の版を本番へ出さないように失敗させる。
+      - run: |
+          for name in marimba_ring futuristic_dial notification_message_pop notification_happy_bells; do
+            cp "_assets/sounds/$name.mp3" assets/sounds/
+            cp "_assets/sounds/$name.mp3" android/app/src/main/res/raw/
+          done
+          for name in Makinas4Flat-Regular.otf Pigmo01-Regular.otf PopRumCute-Regular.otf; do
+            cp "_assets/fonts/$name" assets/fonts/
+          done
+          rm -rf _assets
+
       - uses: subosito/flutter-action@v2
         with:
           channel: stable

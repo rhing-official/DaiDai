@@ -21,6 +21,10 @@
 
 同じファイルを`android/app/src/main/res/raw/`にも配置している（Android通知チャンネルのraw resourceとして参照するため、`push_notifications.dart`の`_notificationChannels`参照）。
 
+## このリポジトリに含めていない音
+
+Mixkitの`marimba_ring`・`futuristic_dial`・`notification_message_pop`・`notification_happy_bells`の4つは、[利用規約](https://mixkit.co/terms/)が複製と配布を禁じているため、2026-12-09からこのリポジトリに含めていない。配布する版を作る時に、非公開の素材置き場から加える。手元でビルドした版では、この4つは鳴らない。
+
 ## 除外方針
 
 Apple社のiPhone標準着信音・通知音と同名・同一の説明が付く音源（BigSoundBankの「Ouverture」「Marimba」「iPhone - Ringtone "Alarm"/"Sonar"」等、LINE/Discord等の実在SNSアプリの音源そのもの）は、著作権・商標上のリスクを避けるため候補から除外している。
