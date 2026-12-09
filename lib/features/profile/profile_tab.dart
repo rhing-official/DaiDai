@@ -562,8 +562,11 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
         ],
       );
     });
-    await _removeFromList('snsLinks', link.toJson());
-    await _addToList('snsLinks', updated.toJson());
+    try {
+      await _repository.updateSnsLink(_user.userId, updated);
+    } catch (e) {
+      _showError('${ref.read(appStringsProvider).profileSaveError}: $e');
+    }
   }
 
   Future<void> _deleteSnsLink(SnsLink link) async {

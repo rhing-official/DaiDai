@@ -167,6 +167,12 @@ class _FakeUserRepository implements UserRepository {
   }
 
   @override
+  Future<void> updateSnsLink(String userId, SnsLink link) async {
+    final base = saved ?? AppUser(userId: userId, rhingSeed: '');
+    saved = base.copyWith(snsLinks: replaceSnsLinkById(base.snsLinks, link));
+  }
+
+  @override
   Future<void> saveProfileCard(String userId, ProfileCard card) async {
     final base = saved ?? AppUser(userId: userId, rhingSeed: '');
     final cards = [...base.profileCards];

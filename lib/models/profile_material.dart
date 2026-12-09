@@ -127,6 +127,13 @@ class SnsLink {
   }
 }
 
+/// [links]のうち、[link]と同じidのものを同じ位置で置き換える。無ければ末尾に足す。
+List<SnsLink> replaceSnsLinkById(List<SnsLink> links, SnsLink link) {
+  final index = links.indexWhere((s) => s.id == link.id);
+  if (index == -1) return [...links, link];
+  return [...links]..[index] = link;
+}
+
 /// 誕生日の年の下限。
 const kMinBirthdayYear = 1900;
 

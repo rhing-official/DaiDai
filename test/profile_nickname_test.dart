@@ -154,6 +154,11 @@ class _FakeUserRepository implements UserRepository {
   Future<void> syncInvitePreview(String userId) async {}
 
   @override
+  Future<void> updateSnsLink(String userId, SnsLink link) {
+    throw UnimplementedError();
+  }
+
+  @override
   Future<void> saveProfileCard(String userId, ProfileCard card) {
     throw UnimplementedError();
   }

@@ -73,6 +73,12 @@ abstract class UserRepository {
     Map<String, dynamic> value,
   );
 
+  /// SNSのURLを1件、1回の書き込みで置き換える（2026-12-09追加）。
+  ///
+  /// 削除と追加の2回に分けると、firestore.rulesは追加の側を「件数を増やす操作」と
+  /// みなす。解約して無料の上限を超える件数を持つ人は、追加が拒まれてURLが消える。
+  Future<void> updateSnsLink(String userId, SnsLink link);
+
   /// activeIconId等、単一の値を持つフィールドを原子的に更新する。
   Future<void> setProfileField(String userId, String field, String? value);
 
@@ -371,6 +377,21 @@ class FirestoreUserRepository implements UserRepository {
     if (_invitePreviewFields.contains(field)) {
       await syncInvitePreview(userId);
     }
+  }
+
+  @override
+  Future<void> updateSnsLink(String userId, SnsLink link) async {
+    await _firestore.runTransaction((transaction) async {
+      final ref = _users.doc(userId);
+      final snapshot = await transaction.get(ref);
+      final data = snapshot.data();
+      if (data == null) return;
+      final links = replaceSnsLinkById(AppUser.fromJson(data).snsLinks, link);
+      transaction.update(ref, {
+        'snsLinks': links.map((s) => s.toJson()).toList(),
+      });
+    });
+    await syncInvitePreview(userId);
   }
 
   @override
