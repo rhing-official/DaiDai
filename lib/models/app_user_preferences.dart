@@ -42,7 +42,6 @@ class AppUserPreferences {
     this.conversationSortOrder,
     this.fontDesign,
     this.ringtoneSound,
-    this.callingSound,
     this.notificationSound,
     this.textColorLightArgb,
     this.textColorDarkArgb,
@@ -145,12 +144,9 @@ class AppUserPreferences {
   final String? fontDesign;
 
   /// 着信音（`SoundPreset.id`、又は`http`で始まるカスタムアップロード音源の
-  /// ダウンロードURL、2026-09-06追加）。
+  /// ダウンロードURL、2026-09-06追加）。発信中に相手の応答を待つ間に聞く音も、
+  /// 2026-12-10にこの設定へ統一した（旧: `callingSound`という別フィールド）。
   final String? ringtoneSound;
-
-  /// 呼出音（発信者が相手の応答を待つ間に聞く音。値の形式は[ringtoneSound]と
-  /// 同じ、2026-09-06追加）。
-  final String? callingSound;
 
   /// 通知音（メッセージ受信音、Androidのみ対応。値の形式は[ringtoneSound]と
   /// 同じ、2026-09-06 Phase B追加）。
@@ -243,7 +239,6 @@ class AppUserPreferences {
       conversationSortOrder: json['conversationSortOrder'] as String?,
       fontDesign: json['fontDesign'] as String?,
       ringtoneSound: json['ringtoneSound'] as String?,
-      callingSound: json['callingSound'] as String?,
       notificationSound: json['notificationSound'] as String?,
       textColorLightArgb: json['textColorLightArgb'] as int?,
       textColorDarkArgb: json['textColorDarkArgb'] as int?,
@@ -307,7 +302,6 @@ class AppUserPreferences {
         'conversationSortOrder': conversationSortOrder,
       if (fontDesign != null) 'fontDesign': fontDesign,
       if (ringtoneSound != null) 'ringtoneSound': ringtoneSound,
-      if (callingSound != null) 'callingSound': callingSound,
       if (notificationSound != null) 'notificationSound': notificationSound,
       if (textColorLightArgb != null) 'textColorLightArgb': textColorLightArgb,
       if (textColorDarkArgb != null) 'textColorDarkArgb': textColorDarkArgb,

@@ -298,7 +298,10 @@ async function sendVoipPush(
       type: PushType.voip,
       topic: APNS_VOIP_TOPIC,
       priority: Priority.immediate,
-      expiration: Math.floor(Date.now() / 1000) + 10,
+      // アプリを完全に終了した状態からの着信は、iOSがアプリを一から起動し直す為、他の
+      // 状態より配達・処理に時間が掛かる。10秒では、その間に期限が切れて配達されずに
+      // 終わる恐れが有ると分かった為、30秒へ延ばす（2026-12-09）。
+      expiration: Math.floor(Date.now() / 1000) + 30,
       data,
     });
     await getApnsVoipClient().send(note);

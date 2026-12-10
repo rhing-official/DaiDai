@@ -19,7 +19,6 @@ import 'package:daidai/models/message_time_format.dart';
 import 'package:daidai/providers/accent_color_provider.dart';
 import 'package:daidai/providers/app_locale_provider.dart';
 import 'package:daidai/providers/app_ui_style_provider.dart';
-import 'package:daidai/providers/calling_sound_provider.dart';
 import 'package:daidai/models/slide_transition_style.dart';
 import 'package:daidai/providers/chat_layout_style_provider.dart';
 import 'package:daidai/providers/slide_transition_style_provider.dart';
@@ -164,10 +163,8 @@ void main() {
                 FontDesign.hannariMincho,
               ),
               initialRingtoneSoundProvider.overrideWithValue(null),
-              initialCallingSoundProvider.overrideWithValue(null),
               // 通知ページ（音設定）が参照する、端末に保存されたカスタム音源・通知音。
               initialRingtoneCustomSoundProvider.overrideWithValue(null),
-              initialCallingCustomSoundProvider.overrideWithValue(null),
               initialNotificationSoundProvider.overrideWithValue(null),
               initialNotificationCustomSoundProvider.overrideWithValue(null),
 

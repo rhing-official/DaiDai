@@ -244,7 +244,6 @@ class Strings {
     required this.profileFontDesignDialogEditTitle,
     required this.settingsSubSound,
     required this.settingsSoundRingtoneTitle,
-    required this.settingsSoundCallingTitle,
     required this.settingsSubCallDisplay,
     required this.settingsCallMiniTitle,
     required this.settingsCallMiniVideoLabel,
@@ -257,7 +256,6 @@ class Strings {
     required this.settingsCallPipNeverLabel,
     required this.settingsCallPipHint,
     required this.settingsRingtoneEnabledTitle,
-    required this.settingsRingbackEnabledTitle,
     required this.settingsRingEnabledSubtitle,
     required this.settingsSoundNotificationTitle,
     required this.soundPresetRetroLabel,
@@ -1695,7 +1693,6 @@ class Strings {
   final String profileFontDesignDialogEditTitle;
   final String settingsSubSound;
   final String settingsSoundRingtoneTitle;
-  final String settingsSoundCallingTitle;
   final String settingsSubCallDisplay;
   final String settingsCallMiniTitle;
   final String settingsCallMiniVideoLabel;
@@ -1708,7 +1705,6 @@ class Strings {
   final String settingsCallPipNeverLabel;
   final String settingsCallPipHint;
   final String settingsRingtoneEnabledTitle;
-  final String settingsRingbackEnabledTitle;
   final String settingsRingEnabledSubtitle;
   final String settingsSoundNotificationTitle;
   final String soundPresetRetroLabel;
@@ -3474,7 +3470,6 @@ class Strings {
     profileFontDesignDialogEditTitle: 'フォントデザインを編集',
     settingsSubSound: 'サウンド',
     settingsSoundRingtoneTitle: '着信音',
-    settingsSoundCallingTitle: '呼出音',
     settingsSubCallDisplay: '通話',
     settingsCallMiniTitle: '通話画面を出た時のミニ表示',
     settingsCallMiniVideoLabel: '映像つきの小窓',
@@ -3489,7 +3484,6 @@ class Strings {
     settingsCallPipHint:
         'ピクチャーインピクチャーは、アプリから一度ホームに戻ってからでないと出ません。最近のアプリ画面から別のアプリへ直接移る時は、Androidの制約で出ません',
     settingsRingtoneEnabledTitle: '着信音を鳴らす',
-    settingsRingbackEnabledTitle: '呼出音を鳴らす',
     settingsRingEnabledSubtitle:
         'この端末だけの設定です。オフにすると、音が出ません（Androidの着信通知は振動も止まります）',
     settingsSoundNotificationTitle: '通知音',
@@ -5026,7 +5020,6 @@ class Strings {
     profileFontDesignDialogEditTitle: 'Edit font design',
     settingsSubSound: 'Sound',
     settingsSoundRingtoneTitle: 'Ringtone',
-    settingsSoundCallingTitle: 'Calling tone',
     settingsSubCallDisplay: 'Calls',
     settingsCallMiniTitle: 'Mini display after leaving the call screen',
     settingsCallMiniVideoLabel: 'Small window with video',
@@ -5041,7 +5034,6 @@ class Strings {
     settingsCallPipHint:
         'Picture-in-picture only appears after going back to the home screen first. It does not appear when you switch straight to another app from the recent apps screen, because of an Android limitation',
     settingsRingtoneEnabledTitle: 'Play the ringtone',
-    settingsRingbackEnabledTitle: 'Play the calling tone',
     settingsRingEnabledSubtitle:
         'This setting applies to this device only. When off, no sound plays (Android call notifications also stop vibrating)',
     settingsSoundNotificationTitle: 'Notification sound',

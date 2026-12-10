@@ -20,7 +20,6 @@ import 'package:daidai/models/message_time_format.dart';
 import 'package:daidai/providers/accent_color_provider.dart';
 import 'package:daidai/providers/app_locale_provider.dart';
 import 'package:daidai/providers/app_ui_style_provider.dart';
-import 'package:daidai/providers/calling_sound_provider.dart';
 import 'package:daidai/providers/chat_layout_style_provider.dart';
 import 'package:daidai/providers/custom_accent_colors_provider.dart';
 import 'package:daidai/providers/draft_sync_enabled_provider.dart';
@@ -172,7 +171,6 @@ void main() {
           initialAppUiStyleProvider.overrideWithValue(AppUiStyle.flat),
           initialFontDesignProvider.overrideWithValue(FontDesign.hannariMincho),
           initialRingtoneSoundProvider.overrideWithValue(null),
-          initialCallingSoundProvider.overrideWithValue(null),
           announcementRepositoryProvider.overrideWithValue(
             _FakeAnnouncementRepository(messages),
           ),

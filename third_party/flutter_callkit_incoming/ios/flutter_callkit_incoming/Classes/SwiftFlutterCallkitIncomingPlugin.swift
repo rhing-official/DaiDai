@@ -433,7 +433,13 @@ public class SwiftFlutterCallkitIncomingPlugin: NSObject, FlutterPlugin, CXProvi
             return
         }
         let call = self.callManager.callWithUUID(uuid: callUuid)
-        if onlyIfUnanswered && call?.data.isAccepted == true { return }
+        // 診断用（2026-12-09、DaiDai）。found=call_cancel等がこの通話を見付けたか、
+        // isAccepted=応答済みか、skipped=trueなら応答済みを理由に閉じずに戻った。
+        NSLog("[DaiDaiCall] endCallRemotely: found=\(call != nil) isAccepted=\(call?.data.isAccepted ?? false) onlyIfUnanswered=\(onlyIfUnanswered)")
+        if onlyIfUnanswered && call?.data.isAccepted == true {
+            NSLog("[DaiDaiCall] endCallRemotely: skipped (already answered)")
+            return
+        }
         self.sharedProvider?.reportCall(with: callUuid, endedAt: Date(), reason: .remoteEnded)
         if let call = call {
             // 一覧から外さないと、応答の期限切れの処理が不在着信の通知を出す。

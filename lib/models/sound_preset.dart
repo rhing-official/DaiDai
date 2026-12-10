@@ -1,7 +1,8 @@
-/// 着信音・呼出音・通知音のカスタマイズ機能で使う音源の種別
-/// （2026-09-06追加、`notification`は同日Phase Bとして追加）。
+/// 着信音・通知音のカスタマイズ機能で使う音源の種別（2026-09-06追加、
+/// `notification`は同日Phase Bとして追加。発信中に鳴らす音は2026-12-10に
+/// 「呼出音」という別カテゴリを廃止し着信音へ統一した）。
 ///
-/// 着信音・呼出音はDaiDaiが既にOSのプッシュ通知を経由せず`CallSoundPlayer`
+/// 着信音はDaiDaiが既にOSのプッシュ通知を経由せず`CallSoundPlayer`
 /// （audioplayers）でローカル再生している為、プラットフォームのOS制約を
 /// 受けず同梱プリセット＋端末からのアップロードの両方に対応出来る。
 /// 一方通知音は実際のOSプッシュ通知を経由する為、iOS/Web/Windows/Linux/
@@ -10,7 +11,7 @@
 /// sound_sync.dart`・`push_notifications.dart`参照）。`notification`の
 /// プリセット`id`はそのままAndroidのraw resource名として使う規約にしている
 /// （`android/app/src/main/res/raw/`配下のファイル名と一致させること）。
-enum SoundCategory { ringtone, calling, notification }
+enum SoundCategory { ringtone, notification }
 
 /// 同梱されている選択肢1件。表示名は`Strings`側（`settings_tab.dart`の
 /// `soundPresetLabel`）で日英切り替えする為、ここでは持たない
@@ -19,8 +20,8 @@ enum SoundCategory { ringtone, calling, notification }
 class SoundPreset {
   const SoundPreset({required this.id, required this.assetPath});
 
-  /// 保存値として使う識別子（`AppUserPreferences.ringtoneSound`/
-  /// `callingSound`にそのまま入る）。
+  /// 保存値として使う識別子（`AppUserPreferences.ringtoneSound`に
+  /// そのまま入る）。
   final String id;
 
   /// `AssetSource`にそのまま渡せる、`assets/`を含まない相対パス
@@ -28,11 +29,9 @@ class SoundPreset {
   final String assetPath;
 }
 
-/// 着信音・呼出音で共通に選べるプリセット一覧（2026-09-12本番音源に差し替え、
-/// 着信音・呼出音はユーザー判断で選択肢自体を共通化した。どちらを選ぶかは
-/// `ringtoneSoundProvider`/`callingSoundProvider`で個別に保存されるが、
-/// 選べる音源のリストは同じもの）。BigSoundBank（CC0）・Mixkit（Free
-/// License）の音源、詳細は`assets/sounds/LICENSE.md`参照。
+/// 着信音で選べるプリセット一覧（2026-09-12本番音源に差し替え）。
+/// BigSoundBank（CC0）・Mixkit（Free License）の音源、詳細は
+/// `assets/sounds/LICENSE.md`参照。
 const _callTonePresets = [
   SoundPreset(id: 'phonebooth_ring', assetPath: 'sounds/phonebooth_ring.mp3'),
   SoundPreset(id: 'marimba_ring', assetPath: 'sounds/marimba_ring.mp3'),
@@ -63,19 +62,18 @@ const _notificationPresets = [
 ];
 
 extension SoundCategoryPresets on SoundCategory {
-  /// このカテゴリで選べるプリセット一覧。着信音・呼出音は選択肢を共通化
-  /// している（設定自体は`AppUserPreferences.ringtoneSound`/`callingSound`
-  /// で個別に保存される）。
+  /// このカテゴリで選べるプリセット一覧。
   List<SoundPreset> get presets => switch (this) {
-    SoundCategory.ringtone || SoundCategory.calling => _callTonePresets,
+    SoundCategory.ringtone => _callTonePresets,
     SoundCategory.notification => _notificationPresets,
   };
 
-  /// 未設定時の標準の音。着信音・呼出音はマリンバ（2026-10-21、ユーザー指示）、
+  /// 未設定時の標準の音。着信音はマリンバ（2026-10-21、ユーザー指示）、
   /// 通知音はハッピー（2026-11-14変更、以前は一覧の先頭）。保存値が既にある人の設定は変わらない。
   SoundPreset get defaultPreset => switch (this) {
-    SoundCategory.ringtone || SoundCategory.calling =>
-      _callTonePresets.firstWhere((p) => p.id == 'marimba_ring'),
+    SoundCategory.ringtone => _callTonePresets.firstWhere(
+      (p) => p.id == 'marimba_ring',
+    ),
     SoundCategory.notification => _notificationPresets.firstWhere(
       (p) => p.id == 'notification_happy_bells',
     ),

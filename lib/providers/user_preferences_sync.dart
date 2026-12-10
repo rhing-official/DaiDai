@@ -24,7 +24,6 @@ import 'font_pins_provider.dart';
 import 'calendar_system_provider.dart';
 import 'calendar_week_start_provider.dart';
 import 'holiday_settings_provider.dart';
-import 'calling_sound_provider.dart';
 import 'chat_layout_style_provider.dart';
 import 'custom_appearance_provider.dart';
 import 'custom_background_colors_provider.dart';
@@ -257,11 +256,6 @@ void applyRemoteUserPreferences(WidgetRef ref, AppUserPreferences preferences) {
     ref
         .read(ringtoneSoundProvider.notifier)
         .syncFromRemote(preferences.ringtoneSound!);
-  }
-  if (preferences.callingSound != null) {
-    ref
-        .read(callingSoundProvider.notifier)
-        .syncFromRemote(preferences.callingSound!);
   }
   if (preferences.notificationSound != null) {
     ref

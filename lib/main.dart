@@ -48,7 +48,6 @@ import 'providers/font_pins_provider.dart';
 import 'providers/theme_pack_provider.dart';
 import 'theme/block/block_tokens.dart';
 import 'providers/app_ui_style_provider.dart';
-import 'providers/calling_sound_provider.dart';
 import 'providers/chat_layout_style_provider.dart';
 import 'providers/icon_split_layout_provider.dart';
 import 'providers/text_size_provider.dart';
@@ -253,7 +252,6 @@ Future<void> _launchApp({required bool firstLaunch}) async {
   final initialAppThemeMode = await loadInitialAppThemeMode();
   final initialDarkVariant = await loadInitialDarkVariant();
   final initialCallRingtoneEnabled = await loadInitialCallRingtoneEnabled();
-  final initialCallRingbackEnabled = await loadInitialCallRingbackEnabled();
   final initialCallMiniStyle = await loadInitialCallMiniStyle();
   final initialCallPipPolicy = await loadInitialCallPipPolicy();
   final initialAppUiStyle = await loadInitialAppUiStyle();
@@ -263,10 +261,8 @@ Future<void> _launchApp({required bool firstLaunch}) async {
   final initialConversationSortOrder = await loadInitialConversationSortOrder();
   final initialFontDesign = await loadInitialFontDesign();
   final initialRingtoneSound = await loadInitialRingtoneSound();
-  final initialCallingSound = await loadInitialCallingSound();
   final initialNotificationSound = await loadInitialNotificationSound();
   final initialRingtoneCustomSound = await loadInitialRingtoneCustomSound();
-  final initialCallingCustomSound = await loadInitialCallingCustomSound();
   final initialNotificationCustomSound =
       await loadInitialNotificationCustomSound();
   // 他端末で既にアップロード済みのカスタム通知音が同期されてきた場合に
@@ -393,9 +389,6 @@ Future<void> _launchApp({required bool firstLaunch}) async {
         initialCallRingtoneEnabledProvider.overrideWithValue(
           initialCallRingtoneEnabled,
         ),
-        initialCallRingbackEnabledProvider.overrideWithValue(
-          initialCallRingbackEnabled,
-        ),
         initialCallMiniStyleProvider.overrideWithValue(initialCallMiniStyle),
         initialCallPipPolicyProvider.overrideWithValue(initialCallPipPolicy),
         initialAppUiStyleProvider.overrideWithValue(initialAppUiStyle),
@@ -407,15 +400,11 @@ Future<void> _launchApp({required bool firstLaunch}) async {
         ),
         initialFontDesignProvider.overrideWithValue(initialFontDesign),
         initialRingtoneSoundProvider.overrideWithValue(initialRingtoneSound),
-        initialCallingSoundProvider.overrideWithValue(initialCallingSound),
         initialNotificationSoundProvider.overrideWithValue(
           initialNotificationSound,
         ),
         initialRingtoneCustomSoundProvider.overrideWithValue(
           initialRingtoneCustomSound,
-        ),
-        initialCallingCustomSoundProvider.overrideWithValue(
-          initialCallingCustomSound,
         ),
         initialNotificationCustomSoundProvider.overrideWithValue(
           initialNotificationCustomSound,

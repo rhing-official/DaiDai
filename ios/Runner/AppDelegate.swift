@@ -79,6 +79,7 @@ extension AppDelegate: PKPushRegistryDelegate {
       // 応答すると通話の状態が変わり、取り消しは応答した端末自身にも届く。応答済みの通話は
       // 閉じない。閉じる時も、拒否・終了のイベントを出さない。出すと、別の端末が応答した
       // 通話まで拒否扱いになる（2026-12-07）。
+      NSLog("[DaiDaiCall] call_cancel received for \(callId)")  // 診断用（2026-12-09）。
       SwiftFlutterCallkitIncomingPlugin.sharedInstance?.endCallRemotely(
         uuid.uuidString, onlyIfUnanswered: true
       )
@@ -105,6 +106,10 @@ extension AppDelegate: PKPushRegistryDelegate {
     // 発信者の写真をCallKitの着信画面へ結び付ける為のINPersonは、CXHandleの値と
     // INPersonHandleの値が一致している必要があり、暗号化前の生のhandleのままにする。
     data.normalHandle = 1
+    // 未指定だとプラグインのAVAudioSessionが`.default`モードのままになり、受話口の
+    // 出力ゲインが`.voiceChat`/`.videoChat`より低い。物理音量を上げても相手の声が
+    // ほとんど聞こえない不具合の原因だった（2026-12-09、あらじいのiPad9で確認）。
+    data.audioSessionMode = isVideo ? "videoChat" : "voiceChat"
     data.missedNotificationSubtitle = "不在着信"
     data.missedNotificationCallbackText = "かけ直す"
     data.callingNotificationSubtitle = "発信中"
@@ -220,6 +225,8 @@ extension AppDelegate: PKPushRegistryDelegate {
 // 自前で呼ぶ必要がある（準拠していない時はプラグイン側が自動で呼んでいた分）。
 extension AppDelegate: CallkitIncomingAppDelegate {
   func onAccept(_ call: Call, _ action: CXAnswerCallAction) {
+    // 診断用（2026-12-09）。Dart側の`[CALL]`ログとの前後関係を見る為。
+    NSLog("[DaiDaiCall] onAccept")
     action.fulfill()
   }
 
@@ -238,6 +245,8 @@ extension AppDelegate: CallkitIncomingAppDelegate {
   }
 
   func didActivateAudioSession(_ audioSession: AVAudioSession) {
+    // 診断用（2026-12-09）。
+    NSLog("[DaiDaiCall] didActivateAudioSession")
     let session = RTCAudioSession.sharedInstance()
     session.lockForConfiguration()
     session.useManualAudio = true
@@ -247,6 +256,8 @@ extension AppDelegate: CallkitIncomingAppDelegate {
   }
 
   func didDeactivateAudioSession(_ audioSession: AVAudioSession) {
+    // 診断用（2026-12-09）。
+    NSLog("[DaiDaiCall] didDeactivateAudioSession")
     let session = RTCAudioSession.sharedInstance()
     session.audioSessionDidDeactivate(audioSession)
     session.lockForConfiguration()

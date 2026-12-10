@@ -133,12 +133,12 @@ abstract class UserRepository {
   /// [updateUser]を通じて行うこと。
   Future<ProfileMaterial> uploadBackgroundImage(String userId, Uint8List bytes);
 
-  /// 着信音・呼出音のカスタム音源をアップロードし、ダウンロードURLを返す
+  /// 着信音のカスタム音源をアップロードし、ダウンロードURLを返す
   /// （2026-09-06追加）。アップロードのたびに一意なパスへ保存する為、
   /// 以前アップロードした音源ファイルを上書き・削除することは無い
   /// （2026-09-12更新: 他の音に変更しても元のファイルが消えないように、
   /// カテゴリ固定パスへの上書き方式から変更した）。Firestoreへの反映
-  /// （`AppUserPreferences.ringtoneSound`/`callingSound`）は呼び出し側が
+  /// （`AppUserPreferences.ringtoneSound`）は呼び出し側が
   /// 別途`updateUserPreference`で行うこと。
   Future<String> uploadCustomSound(
     String userId,

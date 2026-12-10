@@ -13,7 +13,6 @@ import 'package:daidai/models/message_time_format.dart';
 import 'package:daidai/providers/accent_color_provider.dart';
 import 'package:daidai/providers/app_locale_provider.dart';
 import 'package:daidai/providers/app_ui_style_provider.dart';
-import 'package:daidai/providers/calling_sound_provider.dart';
 import 'package:daidai/models/slide_transition_style.dart';
 import 'package:daidai/providers/chat_layout_style_provider.dart';
 import 'package:daidai/providers/slide_transition_style_provider.dart';
@@ -89,7 +88,6 @@ void main() {
           initialAppUiStyleProvider.overrideWithValue(AppUiStyle.flat),
           initialFontDesignProvider.overrideWithValue(FontDesign.hannariMincho),
           initialRingtoneSoundProvider.overrideWithValue(null),
-          initialCallingSoundProvider.overrideWithValue(null),
         ],
         child: const MaterialApp(
           home: Scaffold(body: ApplicationSettingsView()),

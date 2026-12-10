@@ -69,7 +69,6 @@ import '../../models/sound_preset.dart';
 import '../../models/sticker_send_mode.dart';
 import '../../providers/accent_color_provider.dart';
 import '../../providers/mic_denoise_provider.dart';
-import '../../providers/calling_sound_provider.dart';
 import '../../providers/custom_accent_colors_provider.dart';
 import '../../providers/app_locale_provider.dart';
 import '../../providers/app_ui_style_provider.dart';
@@ -6852,7 +6851,8 @@ class _NotificationsPage extends ConsumerWidget {
           ),
         const Divider(height: 24),
         _SectionHeader(strings.settingsSubSound),
-        // 着信音・呼出音を鳴らすか（端末ごと、2026-11-18）。
+        // 着信音を鳴らすか（端末ごと、2026-11-18）。発信中に相手の応答を
+        // 待つ間の音も、2026-12-10にこの設定へ統一した。
         AppSwitchListTile(
           contentPadding: EdgeInsets.zero,
           value: ref.watch(callRingtoneEnabledProvider),
@@ -6860,13 +6860,6 @@ class _NotificationsPage extends ConsumerWidget {
           subtitle: Text(strings.settingsRingEnabledSubtitle),
           onChanged: (v) =>
               ref.read(callRingtoneEnabledProvider.notifier).set(v),
-        ),
-        AppSwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          value: ref.watch(callRingbackEnabledProvider),
-          title: Text(strings.settingsRingbackEnabledTitle),
-          onChanged: (v) =>
-              ref.read(callRingbackEnabledProvider.notifier).set(v),
         ),
         // 緊急の着信をおやすみモード中も鳴らす許可はAndroidだけ（端末のおやすみモードの許可、
         // Webに同等が無いOS固有の設定、2026-11-25）。
@@ -6878,15 +6871,6 @@ class _NotificationsPage extends ConsumerWidget {
           category: SoundCategory.ringtone,
           currentValue: ref.watch(ringtoneSoundProvider),
           customSoundUpload: ref.watch(ringtoneCustomSoundProvider),
-          userId: currentUser.userId,
-        ),
-        const Divider(height: 24),
-        _SectionHeader(strings.settingsSoundCallingTitle),
-        _SoundSettingsFolder(
-          strings: strings,
-          category: SoundCategory.calling,
-          currentValue: ref.watch(callingSoundProvider),
-          customSoundUpload: ref.watch(callingCustomSoundProvider),
           userId: currentUser.userId,
         ),
         // 通知音（メッセージ受信音）はOSのプッシュ通知を経由する為、
@@ -6909,7 +6893,7 @@ class _NotificationsPage extends ConsumerWidget {
   }
 }
 
-/// 着信音・呼出音の選択（2026-09-06追加）。プリセットからのラジオ選択に
+/// 着信音の選択（2026-09-06追加）。プリセットからのラジオ選択に
 /// 加え、末尾の「アップロード」から端末の音声ファイルを選んでカスタム
 /// 音源に設定出来る（`UserRepository.uploadCustomSound`参照）。
 /// 通話中に実際に再生する`CallSoundPlayer`とは別に、試聴専用の
@@ -6989,8 +6973,6 @@ class _SoundSettingsFolderState extends ConsumerState<_SoundSettingsFolder> {
     switch (widget.category) {
       case SoundCategory.ringtone:
         ref.read(ringtoneSoundProvider.notifier).setSound(presetId);
-      case SoundCategory.calling:
-        ref.read(callingSoundProvider.notifier).setSound(presetId);
       case SoundCategory.notification:
         ref.read(notificationSoundProvider.notifier).setSound(presetId);
     }
@@ -7001,10 +6983,6 @@ class _SoundSettingsFolderState extends ConsumerState<_SoundSettingsFolder> {
       case SoundCategory.ringtone:
         return ref
             .read(ringtoneCustomSoundProvider.notifier)
-            .remember(url, fileName);
-      case SoundCategory.calling:
-        return ref
-            .read(callingCustomSoundProvider.notifier)
             .remember(url, fileName);
       case SoundCategory.notification:
         return ref
