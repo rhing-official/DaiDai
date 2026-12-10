@@ -317,6 +317,10 @@ class _SlideSelectListState extends ConsumerState<SlideSelectList>
 /// 2026-11-07以前に劇画UI限定であった仕組みの復活。横の揃えを指定した時だけ使う）。
 const _categoryListBlockMaxWidth = 300.0;
 
+/// 狭い画面で左右に寄せた時に、画面の端とブロックの間へ足す余裕（2026-12-10、ユーザー指示。
+/// 項目の余白8だけでは、端ぎりぎりに見えた）。項目の余白と合わせて、約20になる。
+const double kCategoryListEdgeInset = 12;
+
 /// 項目一覧（設定・身だしなみ）を画面内のどこに置くか決める（2026-11-07、
 /// 2026-11-23に中央・横の揃えへの同期を追加）。[Align]は子へ渡す制約を必ず緩める
 /// （最小0へ）ため、呼び出し元がタイトな高さ制約（広い画面のサイドバー）の中にいても、
@@ -348,6 +352,7 @@ Widget alignCategoryList(
   };
   return Align(
     alignment: Alignment(x, y),
+    // 画面の端との余白は、アプリ共通の外周（[ScreenEdgeInset]）が持つ。ここでは足さない。
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: _categoryListBlockMaxWidth),
       child: child,

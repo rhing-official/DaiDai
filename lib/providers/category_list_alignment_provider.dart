@@ -61,3 +61,84 @@ CategoryListVertical categoryListVerticalFromNavChipAlignment(
   NavChipAlignment.center => CategoryListVertical.center,
   NavChipAlignment.end => CategoryListVertical.bottom,
 };
+
+// ---- 項目一覧の揃え（メニューチップの揃えとは別、2026-12-10） ----
+// 以前は、狭い画面の左右の揃えと、広い画面の上下の揃えを、メニューチップの揃えへ同期していた。
+// 個別に選べるようにした。選んでいない間（null）は、従来どおり、メニューチップの揃えに従う。
+// 端末ごとに保存する。
+
+const _horizontalPrefsKey = 'categoryListHorizontal';
+const _verticalWidePrefsKey = 'categoryListVerticalWide';
+
+NavChipAlignment? _alignmentFromName(String? name) => switch (name) {
+  'start' => NavChipAlignment.start,
+  'center' => NavChipAlignment.center,
+  'end' => NavChipAlignment.end,
+  _ => null,
+};
+
+final initialCategoryListHorizontalProvider = Provider<NavChipAlignment?>(
+  (ref) => null,
+);
+final initialCategoryListVerticalWideProvider = Provider<NavChipAlignment?>(
+  (ref) => null,
+);
+
+Future<NavChipAlignment?> loadInitialCategoryListHorizontal() async {
+  final prefs = await SharedPreferences.getInstance();
+  return _alignmentFromName(prefs.getString(_horizontalPrefsKey));
+}
+
+Future<NavChipAlignment?> loadInitialCategoryListVerticalWide() async {
+  final prefs = await SharedPreferences.getInstance();
+  return _alignmentFromName(prefs.getString(_verticalWidePrefsKey));
+}
+
+/// 狭い画面の、項目一覧の左右の揃え。nullなら、メニューチップの揃えに従う。
+class CategoryListHorizontalNotifier extends Notifier<NavChipAlignment?> {
+  @override
+  NavChipAlignment? build() => ref.watch(initialCategoryListHorizontalProvider);
+
+  Future<void> set(NavChipAlignment value) async {
+    state = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_horizontalPrefsKey, value.name);
+  }
+
+  /// 「メニューチップの揃えに従う」へ戻す（UIパックの適用が使う、2026-12-10）。
+  Future<void> clear() async {
+    state = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_horizontalPrefsKey);
+  }
+}
+
+final categoryListHorizontalProvider =
+    NotifierProvider<CategoryListHorizontalNotifier, NavChipAlignment?>(
+      CategoryListHorizontalNotifier.new,
+    );
+
+/// 広い画面の、項目一覧（サイドバー）の上下の揃え。nullなら、メニューチップの縦の揃えに従う。
+class CategoryListVerticalWideNotifier extends Notifier<NavChipAlignment?> {
+  @override
+  NavChipAlignment? build() =>
+      ref.watch(initialCategoryListVerticalWideProvider);
+
+  Future<void> set(NavChipAlignment value) async {
+    state = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_verticalWidePrefsKey, value.name);
+  }
+
+  /// 「メニューチップの縦の揃えに従う」へ戻す（UIパックの適用が使う、2026-12-10）。
+  Future<void> clear() async {
+    state = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_verticalWidePrefsKey);
+  }
+}
+
+final categoryListVerticalWideProvider =
+    NotifierProvider<CategoryListVerticalWideNotifier, NavChipAlignment?>(
+      CategoryListVerticalWideNotifier.new,
+    );

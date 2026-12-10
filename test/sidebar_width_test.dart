@@ -11,6 +11,16 @@ void main() {
     expect(sidebarWidthFor(AppTextSize.large), 310);
     expect(sidebarWidthFor(AppTextSize.medium), 270);
     expect(sidebarWidthFor(AppTextSize.small), 230);
+    expect(sidebarWidthFor(AppTextSize.xsmall), 210);
+    expect(sidebarWidthFor(AppTextSize.xlarge), 350);
+  });
+
+  test('倍率の間は、幅を線形に補間する', () {
+    expect(sidebarWidthForScale(0.5), 210);
+    expect(sidebarWidthForScale(2.0), 350);
+    expect(sidebarWidthForScale(1.0), 230);
+    expect(sidebarWidthForScale(1.125), closeTo(250, 0.001));
+    expect(sidebarWidthForScale(1.625), closeTo(330, 0.001));
   });
 
   test('小<中<大の順に広がる', () {

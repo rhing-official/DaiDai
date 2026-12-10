@@ -69,4 +69,65 @@ void main() {
       expect(a, b);
     });
   }
+
+  // アイコン+寄合一覧の一対・広場のトグルと同じ組み立て（`talks_tab.dart`の`tabs`）。囲みの
+  // 大きなブロックは、列いっぱいでなく、2つの箱の幅に合わせる。
+  for (final style in [AppUiStyle.flat, AppUiStyle.chalk, AppUiStyle.block]) {
+    testWidgets('囲みの大きなブロックは、トグルの幅に合わせる（$style）', (tester) async {
+      const columnWidth = 112.0;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            initialAppUiStyleProvider.overrideWithValue(style),
+            initialSelectionMotionProvider.overrideWithValue(
+              SelectionMotion.ring,
+            ),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: columnWidth,
+                  child: Center(
+                    heightFactor: 1,
+                    child: LiquidTileGroup(
+                      key: const ValueKey('group'),
+                      itemCount: 2,
+                      selectedIndex: 0,
+                      child: Center(
+                        heightFactor: 1,
+                        widthFactor: 1,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            LiquidTile(
+                              index: 0,
+                              builder: (_, _) =>
+                                  const SizedBox(width: 60, height: 32),
+                            ),
+                            LiquidTile(
+                              index: 1,
+                              builder: (_, _) =>
+                                  const SizedBox(width: 60, height: 32),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final block = tester.getSize(find.byKey(const ValueKey('group'))).width;
+      expect(block, lessThan(columnWidth));
+      // 箱の幅（60）に、ブロックの内側の余白の両側分が付くだけ。
+      expect(block, lessThan(60 + 40));
+    });
+  }
 }

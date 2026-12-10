@@ -39,9 +39,9 @@ flutter:
   # adding or updating assets for this project.
   plugin:
     platforms:
-      android:
-        package: com.hiennv.flutter_callkit_incoming
-        pluginClass: FlutterCallkitIncomingPlugin
+      # DaiDaiの変更（2026-12-09）: Androidは外した。着信は`CallNotifications.kt`が担い、
+      # このプラグインを使わない。入れると`FOREGROUND_SERVICE_PHONE_CALL`などの権限が
+      # 混じり、Google Playの申告を求められる。
       ios:
         pluginClass: FlutterCallkitIncomingPlugin
 

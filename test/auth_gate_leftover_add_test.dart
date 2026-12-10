@@ -16,6 +16,7 @@ import 'package:daidai/repositories/switch_session_repository.dart';
 import 'package:daidai/repositories/user_repository.dart';
 import 'package:daidai/services/account_switcher.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'support/home_initials.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -132,6 +133,7 @@ Future<void> _pump(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        ...homeInitialOverrides(),
         // 新しいアカウントB（作成の途中）でログインして起動した。
         authRepositoryProvider.overrideWithValue(_FakeAuth(log, 'B')),
         accountSwitcherProvider.overrideWithValue(switcher),

@@ -36,7 +36,12 @@ import '../../widgets/vertical_edge_fade.dart';
 typedef RoomListEntry = ({String roomId, String name, int unreadCount});
 
 /// 談論（プロジェクトボード）1件分の一覧表示用の軽量データ（2026-12-02）。寄合の下に並べる。
-typedef BoardListEntry = ({String boardId, String name, bool isPrivate});
+typedef BoardListEntry = ({
+  String boardId,
+  String name,
+  bool isPrivate,
+  int unreadCount,
+});
 
 /// 寄合の下に並べるお触れ（2026-12-02追加）。
 typedef NoticeListEntry = ({
@@ -404,9 +409,11 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
     // 寄合のブロックの右端: 通話を始めた寄合なら通話中の標、未読があれば件数（2026-11-18）。
     // [onAccent]は、行がアクセントカラーで塗られているか。件数の配色を入れ替える。
     Widget? trailingOf(RoomListEntry room, Color fg, {required bool onAccent}) {
-      if (room.roomId.startsWith(_kBoardItemPrefix)) return null;
       // お触れには、通話の標は出さず、未読の件数だけ出す（2026-12-02）。
-      final isNotice = room.roomId.startsWith(_kNoticeItemPrefix);
+      // 談論にも、通話の標は出さず、未読の件数だけ出す（2026-12-10）。
+      final isNotice =
+          room.roomId.startsWith(_kNoticeItemPrefix) ||
+          room.roomId.startsWith(_kBoardItemPrefix);
       final conversationId = isNotice ? null : widget.conversationId;
       final unread = room.unreadCount > 0;
       if (conversationId == null && !unread) return null;
@@ -437,7 +444,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
         (
           roomId: '$_kBoardItemPrefix${b.boardId}',
           name: b.name,
-          unreadCount: 0,
+          unreadCount: b.unreadCount,
         ),
     ];
     final privateBoardItemIds = <String>{

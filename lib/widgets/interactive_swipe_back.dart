@@ -1,11 +1,14 @@
 import 'preserved_motion.dart';
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/slide_transition_style.dart';
 import 'liquify_effect.dart';
+import '../providers/home_shell_providers.dart';
 import '../theme/motion.dart';
 import 'slide_drilldown.dart';
 import 'scribble_paint.dart';
@@ -157,10 +160,23 @@ class InteractiveSwipeBackController {
     if (navigator != null && navigator.mounted) navigator.didStopUserGesture();
   }
 
+  /// 右スワイプで戻ると決まった時刻（2026-12-10）。画面を戻る処理（`onExit`の層の確認を含む）が
+  /// 終わるまでの間、「スワイプでは閉じない層」（ぺったんドック）を飛ばす判定に使う。
+  static DateTime? _lastSwipeCommitAt;
+
+  /// 直近に、右スワイプで戻ると決まったか（画面を戻る処理の間だけ真）。
+  static bool get swipeCommitRecent =>
+      _lastSwipeCommitAt != null &&
+      DateTime.now().difference(_lastSwipeCommitAt!) <
+          const Duration(seconds: 2);
+
   void _finish(bool wantCommit) {
     isGestureActive = false;
+    if (wantCommit) _lastSwipeCommitAt = DateTime.now();
     // 内側の階層を閉じた場合は、外側へ戻らず元の位置へ戻す。
-    final commit = wantCommit && !(consumeBack?.call() ?? false);
+    final consumed = wantCommit && (consumeBack?.call() ?? false);
+    if (consumed) _lastSwipeCommitAt = null;
+    final commit = wantCommit && !consumed;
 
     final start = progress.value;
     final target = commit ? maxDrag : 0.0;
@@ -242,21 +258,33 @@ class InteractiveSwipeBackScope extends InheritedWidget {
 /// 左スワイプでの「戻る」は以前は対応していたが（`alsoSwipeLeft`、
 /// ユーザー要望で追加）、誤操作につながるとの判断で2026-09-10に廃止した。
 /// 現在は右方向（ドラッグ・スクロールとも）のみが指追従の「戻る」に対応する。
-/// [onNext]（2026-09-12追加）は左方向のフリックのみに反応する離散的な
-/// コールバックで、指追従の演出は付かない（`SwipeBackDetector.onNext`と
-/// 同じ挙動）。設定/身だしなみのドリルダウンで隣接カテゴリへの切替に使う。
+/// [swipeToNextTab]（2026-12-10）がtrueなら、左方向のドラッグを、ホームの隣のタブへの
+/// 移動として指追従で中継する（設定/身だしなみのドリルダウン用）。以前の、左フリックで
+/// 隣接カテゴリへ切り替える離散的な`onNext`は廃止した。
 class InteractiveSwipeBackTransition extends StatefulWidget {
   const InteractiveSwipeBackTransition({
     required this.onBack,
     required this.child,
-    this.onNext,
+    this.swipeToNextTab = false,
     this.consumeBack,
     this.enabled = true,
+    this.handleSystemBack = false,
     super.key,
   });
 
   final VoidCallback onBack;
-  final VoidCallback? onNext;
+
+  /// trueなら、左へのドラッグを、ホームの隣のタブへの移動として中継する（2026-12-10）。
+  /// 指に追従して2つのタブが動き、離すと確定か戻りを決める。`HomeTabSwipe`と同じ中継先
+  /// （[homeTabDragControllerProvider]）を使う。右へのドラッグは従来どおり「戻る」。
+  final bool swipeToNextTab;
+
+  /// trueなら、Androidのシステムの戻る（3ボタンの戻る・戻るジェスチャー）も、右スワイプで戻ると
+  /// 同じ処理にする（2026-12-10）。この画面が最前面の間だけ、[consumeBack]を先に呼び、
+  /// 閉じるものが無ければ[onBack]を呼ぶ。上にダイアログ等が有る時は、受けずに任せる。
+  /// Webはブラウザの履歴が担当するので何もしない。ルートの画面（`slideDetailPage`・
+  /// `slideBackRoute`）だけが指定し、ホーム内のペインは、戻る履歴が受けるので指定しない。
+  final bool handleSystemBack;
 
   /// 戻るを確定する直前に呼ばれ、内側の階層を1つ閉じたら`true`を返す
   /// （[InteractiveSwipeBackController.consumeBack]参照）。
@@ -286,6 +314,9 @@ class _InteractiveSwipeBackTransitionState
       );
 
   double _cumulativeDx = 0;
+
+  /// 左ドラッグをタブの移動へ中継している間の、中継した合計（0以下）。nullなら中継していない。
+  double? _tabDx;
 
   /// トラックパッド/マウスホイールの水平スクロールで「戻る」を発火させる
   /// 際のデバウンス用タイマー（2026-09-10追加、`_handleScroll`参照）。
@@ -324,8 +355,30 @@ class _InteractiveSwipeBackTransitionState
     });
   }
 
+  void _finishTabDrag(double velocity) {
+    if (_tabDx == null) return;
+    _tabDx = null;
+    ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(homeTabDragControllerProvider).onEnd?.call(velocity);
+  }
+
+  Future<bool> _onSystemBack() async {
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    if (widget.consumeBack?.call() ?? false) return true;
+    widget.onBack();
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final body = _buildBody(context);
+    if (!widget.handleSystemBack || kIsWeb) return body;
+    return BackButtonListener(onBackButtonPressed: _onSystemBack, child: body);
+  }
+
+  Widget _buildBody(BuildContext context) {
     _controller.maxDrag = MediaQuery.sizeOf(context).width;
     return InteractiveSwipeBackScope(
       controller: _controller,
@@ -340,12 +393,31 @@ class _InteractiveSwipeBackTransitionState
           onHorizontalDragStart: widget.enabled
               ? (_) {
                   _cumulativeDx = _controller.progress.value;
+                  _tabDx = null;
                 }
               : null,
           onHorizontalDragUpdate: widget.enabled
               ? (details) {
                   if (_controller.blocked) {
                     _cumulativeDx = 0;
+                    return;
+                  }
+                  if (widget.swipeToNextTab &&
+                      !_controller.isGestureActive &&
+                      (_tabDx != null ||
+                          _cumulativeDx + details.delta.dx < 0)) {
+                    // 左へ引いている間は、隣のタブへ中継する。右へ戻しても0で止め、
+                    // 指を離すまで「戻る」には切り替えない。
+                    final before = _tabDx ?? 0;
+                    final after = (before + details.delta.dx).clamp(
+                      double.negativeInfinity,
+                      0.0,
+                    );
+                    _tabDx = after;
+                    ProviderScope.containerOf(context, listen: false)
+                        .read(homeTabDragControllerProvider)
+                        .onDelta
+                        ?.call(after - before);
                     return;
                   }
                   _cumulativeDx += details.delta.dx;
@@ -359,19 +431,18 @@ class _InteractiveSwipeBackTransitionState
               : null,
           onHorizontalDragCancel: widget.enabled
               ? () {
+                  _finishTabDrag(0);
                   _cumulativeDx = 0;
                   _controller.cancelExternalDrag();
                 }
               : null,
           onHorizontalDragEnd: widget.enabled
               ? (details) {
-                  if (!_controller.isGestureActive) {
-                    final velocity = details.primaryVelocity ?? 0;
-                    if (velocity <= -kSwipeGestureVelocityThreshold) {
-                      widget.onNext?.call();
-                    }
+                  if (_tabDx != null) {
+                    _finishTabDrag(details.primaryVelocity ?? 0);
                     return;
                   }
+                  if (!_controller.isGestureActive) return;
                   _controller.endExternalDrag(context, details.primaryVelocity);
                 }
               : null,
@@ -451,6 +522,7 @@ Route<T> slideBackRoute<T>({required WidgetBuilder builder}) {
         buildSlideInFromRightTransition(animation, child),
     pageBuilder: (context, animation, secondaryAnimation) {
       return InteractiveSwipeBackTransition(
+        handleSystemBack: true,
         onBack: () {
           if (Navigator.of(context).canPop()) Navigator.of(context).pop();
         },

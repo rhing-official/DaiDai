@@ -21,55 +21,38 @@ void main() {
   group('StickerPickerDock.snap', () {
     const screen = 800.0;
     final half = StickerPickerDock.halfHeight(screen);
-    final expanded = StickerPickerDock.expandedHeight(screen);
 
-    test('速い上スワイプは拡大、速い下スワイプは縮小', () {
+    test('速い下スワイプは閉じ、速い上スワイプでも半分より広げない', () {
+      expect(
+        StickerPickerDock.snap(
+          height: half,
+          velocity: 1500,
+          screenHeight: screen,
+        ),
+        StickerDockStage.closed,
+      );
       expect(
         StickerPickerDock.snap(
           height: half,
           velocity: -1500,
           screenHeight: screen,
         ),
-        StickerDockStage.expanded,
-      );
-      expect(
-        StickerPickerDock.snap(
-          height: half,
-          velocity: 1500,
-          screenHeight: screen,
-        ),
-        StickerDockStage.closed,
-      );
-      expect(
-        StickerPickerDock.snap(
-          height: expanded,
-          velocity: 1500,
-          screenHeight: screen,
-        ),
         StickerDockStage.half,
       );
     });
 
-    test('ゆっくり離した時は最寄りの段', () {
+    test('ゆっくり離した時は、半分の高さの半分を境に、閉じるか半分へ戻る', () {
       expect(
         StickerPickerDock.snap(height: 20, velocity: 0, screenHeight: screen),
         StickerDockStage.closed,
       );
       expect(
         StickerPickerDock.snap(
-          height: half + 30,
+          height: half - 30,
           velocity: 0,
           screenHeight: screen,
         ),
         StickerDockStage.half,
-      );
-      expect(
-        StickerPickerDock.snap(
-          height: expanded - 30,
-          velocity: 0,
-          screenHeight: screen,
-        ),
-        StickerDockStage.expanded,
       );
     });
   });

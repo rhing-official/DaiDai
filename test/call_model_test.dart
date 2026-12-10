@@ -19,4 +19,20 @@ void main() {
     expect(call.otherRhingSeed('u2'), 'alice');
     expect(call.otherUserId('u2'), 'u1');
   });
+
+  test('拒否の理由（相手が通話中）を読む。無い時はnull', () {
+    Map<String, dynamic> base() => {
+      'callerId': 'u1',
+      'callerRhingSeed': 'alice',
+      'calleeId': 'u2',
+      'calleeRhingSeed': 'bob',
+      'dmId': 'dm1',
+      'status': 'declined',
+    };
+    expect(Call.fromJson('c1', base()).declineReason, isNull);
+    expect(
+      Call.fromJson('c1', {...base(), 'declineReason': 'busy'}).declineReason,
+      kDeclineReasonBusy,
+    );
+  });
 }

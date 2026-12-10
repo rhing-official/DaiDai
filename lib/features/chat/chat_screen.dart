@@ -26,7 +26,8 @@ import 'dart:io' show File, Platform, Process;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/gestures.dart' show LongPressGestureRecognizer;
+import 'package:flutter/gestures.dart'
+    show LongPressGestureRecognizer, kTouchSlop;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugPrint, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
@@ -706,6 +707,42 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   bool get _suggestionPanelVisible =>
       (_stickerSuggestions.isNotEmpty || _emojiWordMatches.isNotEmpty) &&
       _suggestionsDismissedForText != _textController.text;
+
+  /// ぺったん/絵文字のドックが開いている間、メッセージ画面（一覧）への短いタップで、ドックを閉じる
+  /// （2026-12-10）。スクロールでは閉じない（開いたまま探せる）。押した瞬間ではなく、動きが小さく
+  /// 短いまま離した時だけ、タップとみなす。ドック自身・入力欄・上部バーは対象外。
+  Offset? _dockTapDownPosition;
+  Duration? _dockTapDownTime;
+
+  void _dockTapPointerDown(PointerDownEvent event) {
+    _dockTapDownPosition = null;
+    if (_stickerDockStage == StickerDockStage.closed) return;
+    final position = event.position;
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final dockTop =
+        screenHeight -
+        StickerPickerDock.halfHeight(screenHeight) -
+        MediaQuery.viewPaddingOf(context).bottom;
+    if (position.dy >= dockTop || position.dy <= _topBarHeight) return;
+    final composer = _composerAreaKey.currentContext?.findRenderObject();
+    if (composer is RenderBox && composer.hasSize) {
+      final rect = composer.localToGlobal(Offset.zero) & composer.size;
+      if (rect.contains(position)) return;
+    }
+    _dockTapDownPosition = position;
+    _dockTapDownTime = event.timeStamp;
+  }
+
+  void _dockTapPointerUp(PointerUpEvent event) {
+    final down = _dockTapDownPosition;
+    final downTime = _dockTapDownTime;
+    _dockTapDownPosition = null;
+    if (down == null || downTime == null) return;
+    if (_stickerDockStage == StickerDockStage.closed) return;
+    if ((event.position - down).distance > kTouchSlop) return;
+    if (event.timeStamp - downTime > const Duration(milliseconds: 300)) return;
+    _setStickerDockStage(StickerDockStage.closed);
+  }
 
   /// 画面のどこかを押した時、提案パネルの外側なら閉じる。パネルの中は閉じない。
   void _dismissSuggestionsOnOutsidePointer(PointerDownEvent event) {
@@ -1491,15 +1528,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       switch (stage) {
         StickerDockStage.closed => 0,
         StickerDockStage.half => StickerPickerDock.halfHeight(screenHeight),
-        StickerDockStage.expanded => StickerPickerDock.expandedHeight(
-          screenHeight,
-        ),
       };
 
   void _onDockDragUpdate(double dy) {
     final screenHeight = MediaQuery.sizeOf(context).height;
     final safeBottom = MediaQuery.viewPaddingOf(context).bottom;
-    final max = StickerPickerDock.expandedHeight(screenHeight) + safeBottom;
+    // 半分より上へは広げない（広げると入力欄が隠れる、2026-12-10）。
+    final max = StickerPickerDock.halfHeight(screenHeight) + safeBottom;
     final current =
         _dockDragHeight ??
         _dockStageHeight(_stickerDockStage, screenHeight) + safeBottom;
@@ -4296,7 +4331,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               KeyboardStableBody(
                 // キーボードが出ている間、上部バーの裏にずらしたメッセージが透けないようにする。
                 topClip: topBarHeight,
-                extraShift: math.max(dockHeight - safeBottom, 0),
+                // 入力欄の下の余白12のうち8を、ドックが開いている間だけ詰める（2026-12-10）。入力欄と
+                // ドックの間を、12から4へ狭める。開閉の途中は、ドックの高さに合わせて滑らかに変える。
+                extraShift: math.max(
+                  dockHeight -
+                      safeBottom -
+                      8 * (dockHeight / 48).clamp(0.0, 1.0),
+                  0,
+                ),
                 child: bodyChild!,
               ),
               Positioned(
@@ -4304,22 +4346,27 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 right: 0,
                 bottom: 0,
                 height: dockHeight,
-                child: StickerPickerDock(
-                  key: const ValueKey('stickerDock'),
-                  stage: _stickerDockStage,
-                  height: dockHeight,
-                  bottomInset: safeBottom,
-                  initialPackId: _stickerDockPackId,
-                  conversationKey: _stickerTabKey,
-                  customEmojis: widget.customEmojis,
-                  onEmojiSelected: widget.customEmojis.isEmpty
-                      ? null
-                      : _insertEmoji,
-                  onStageChanged: _setStickerDockStage,
-                  onDragUpdate: _onDockDragUpdate,
-                  onDragEnd: _onDockDragEnd,
-                  // 送信後も開いたまま（続けて送れる）。
-                  onStickerSelected: _handleStickerPicked,
+                // ドックの上の右スワイプは、画面を戻さない。横ドラッグを子側で受けて、祖先の右スワイプ
+                // 戻る（入力欄と同じ作り）に渡さない（2026-12-10）。
+                child: GestureDetector(
+                  onHorizontalDragUpdate: (_) {},
+                  child: StickerPickerDock(
+                    key: const ValueKey('stickerDock'),
+                    stage: _stickerDockStage,
+                    height: dockHeight,
+                    bottomInset: safeBottom,
+                    initialPackId: _stickerDockPackId,
+                    conversationKey: _stickerTabKey,
+                    customEmojis: widget.customEmojis,
+                    onEmojiSelected: widget.customEmojis.isEmpty
+                        ? null
+                        : _insertEmoji,
+                    onStageChanged: _setStickerDockStage,
+                    onDragUpdate: _onDockDragUpdate,
+                    onDragEnd: _onDockDragEnd,
+                    // 送信後も開いたまま（続けて送れる）。
+                    onStickerSelected: _handleStickerPicked,
+                  ),
                 ),
               ),
             ],
@@ -4781,16 +4828,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
                       return TweenAnimationBuilder<double>(
                         tween: Tween<double>(
-                          end:
-                              (_selecting ||
-                                  _screenshotSelecting ||
-                                  _stickerDockStage ==
-                                      StickerDockStage.expanded)
-                              ? (_stickerDockStage == StickerDockStage.expanded
-                                    // 拡大中は入力欄が無く、本体をずらした分だけ最新の行が
-                                    // ドックの裏へ入る為、下の安全領域ぶんを空ける。
-                                    ? MediaQuery.viewPaddingOf(context).bottom
-                                    : 0)
+                          end: (_selecting || _screenshotSelecting)
+                              ? 0
                               : _composerAreaHeight + _stickerPanelHeight,
                         ),
                         // 滑らかに動かすのは、入力中（フォーカス中）の伸び縮みと
@@ -4864,8 +4903,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   ),
                   if (!_selecting &&
                       !_screenshotSelecting &&
-                      widget.onSend != null &&
-                      _stickerDockStage != StickerDockStage.expanded)
+                      widget.onSend != null)
                     Positioned(
                       left: 0,
                       right: 0,
@@ -5529,6 +5567,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         child: BackEntry(
           active: _stickerDockStage != StickerDockStage.closed,
           layer: true,
+          // 右スワイプでは、ドックを閉じずに画面を戻す（2026-12-10）。システムの戻るは、先にドックを閉じる。
+          skipOnSwipe: true,
           scope: BackScope.talks,
           onBack: () => _setStickerDockStage(StickerDockStage.closed),
           child: PopScope(
@@ -5540,7 +5580,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             child: Listener(
               // 提案パネルの外側のクリックで、パネルを閉じる（タップ自体は妨げない）。
               behavior: HitTestBehavior.translucent,
-              onPointerDown: _dismissSuggestionsOnOutsidePointer,
+              onPointerDown: (event) {
+                _dismissSuggestionsOnOutsidePointer(event);
+                _dockTapPointerDown(event);
+              },
+              onPointerUp: _dockTapPointerUp,
+              onPointerCancel: (_) => _dockTapDownPosition = null,
               child: Focus(autofocus: true, child: scaffold),
             ),
           ),
@@ -5831,12 +5876,8 @@ Rect _anchorRectFromContext(BuildContext context) {
 /// 後の見た目の明るさとズレる（2026-09-26発覚: 濃いアクセントカラーの吹き
 /// 出しで黒文字がかみ合わない不具合の原因）。判定直前に[surfaceBase]へ
 /// 合成してから明るさを見る（[background]が不透明ならそのままの値になる）。
-Color _readableTextColorOn(Color background, Color surfaceBase) {
-  final composited = Color.alphaBlend(background, surfaceBase);
-  return ThemeData.estimateBrightnessForColor(composited) == Brightness.dark
-      ? TextProminence.darkPrimary
-      : TextProminence.lightPrimary;
-}
+Color _readableTextColorOn(Color background, Color surfaceBase) =>
+    readableTextColorOn(background, surfaceBase);
 
 String _replySnippetLabel(Message target, Vocabulary? vocabulary) {
   if (target.contentType == 'sticker') {
@@ -6732,13 +6773,14 @@ class _MessageRow extends ConsumerWidget {
     // アクセントカラーを使うよう揃えている（ガラスUIの`GlassSurface`縁の
     // 光彩と統一する為）。
     final bubbleAccentBorderColor = colorScheme.primary;
+    // 自分の吹き出しは、アクセントそのもので塗るので、文字は、設定の「アクセント上の文字色」
+    // （`colorScheme.onPrimary`）にする（2026-12-10）。相手は、塗りとの対比で黒か白を選ぶ。
     final onBubbleColor = switch (uiStyle) {
       AppUiStyle.gekiga => isMe ? Colors.black : Colors.white,
-      AppUiStyle.flat ||
-      AppUiStyle.kinari ||
-      AppUiStyle.chalk ||
-      AppUiStyle.block => _readableTextColorOn(bubbleFill, colorScheme.surface),
-      AppUiStyle.glass => _readableTextColorOn(bubbleFill, colorScheme.surface),
+      _ =>
+        isMe
+            ? colorScheme.onPrimary
+            : _readableTextColorOn(bubbleFill, colorScheme.surface),
     };
     // `@`メンション先の強調（2026-10-11）。個人宛・`@everyone`は全て同じ
     // 見た目にする（誰宛かで濃さを変えない）。フラット/ガラスはアクセント
@@ -6793,7 +6835,17 @@ class _MessageRow extends ConsumerWidget {
           return (background, _readableTextColorOn(background, listBase));
         }
 
-        final accent = highlightOf(colorScheme.primary);
+        // 自分の吹き出しは、アクセントそのもので塗るので、アクセントの強調では埋もれる。
+        // 文字色の薄い重ねで、塗りと区別する（2026-12-10）。
+        final accent = isMe
+            ? (
+                Color.alphaBlend(
+                  onBubbleColor.withValues(alpha: 0.22),
+                  bubbleFill,
+                ),
+                onBubbleColor,
+              )
+            : highlightOf(colorScheme.primary);
         mentionBackground = accent.$1;
         mentionColor = accent.$2;
         final resolveColor = senderNameColorResolver;

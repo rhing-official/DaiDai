@@ -3,8 +3,6 @@ import '../../utils/media_cache.dart';
 import '../../theme/kinari/kinari_theme.dart';
 import '../../widgets/kinari_surface.dart';
 import '../../utils/avatar_backdrop.dart';
-import '../../utils/contact_alias.dart';
-import '../../providers/contact_alias_providers.dart';
 import 'dart:async';
 import 'dart:math';
 import 'dart:ui' show lerpDouble;
@@ -55,6 +53,7 @@ import '../../theme/block/block_theme.dart';
 import '../../providers/text_size_provider.dart';
 import '../../providers/selection_motion_provider.dart';
 import '../../widgets/ring_list_scope.dart';
+import '../../widgets/uniform_block_column.dart';
 import '../../utils/sidebar_width.dart';
 import '../../widgets/gekiga/gekiga_panel_box.dart';
 import '../../widgets/gekiga/gekiga_section_header.dart';
@@ -71,7 +70,8 @@ import '../../widgets/profile_card_view.dart';
 import '../../widgets/slide_drilldown.dart';
 import '../../widgets/vertical_edge_fade.dart';
 import '../chat/conversation_profile_card_dialog.dart';
-import '../chat/talks_tab.dart' show CategoryTab, kIconSplitHandleWidth;
+import '../chat/talks_tab.dart'
+    show CategoryTab, kIconSplitHandleWidth, watchDmListLabel;
 import '../../l10n/tutorial_content.dart';
 import '../guide/tutorial/tutorial_controller.dart';
 import '../guide/tutorial/tutorial_target.dart';
@@ -882,6 +882,7 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                 context,
                 style: ref.watch(appUiStyleProvider),
                 size: ref.watch(appTextSizeProvider),
+                scale: ref.watch(animatedTextScaleProvider),
                 ring: ref.watch(navBandMergedProvider),
                 titles: [for (final c in categories) c.title],
               ),
@@ -913,13 +914,6 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
     }
 
     final selected = _findCategory(categories, _selectedSection);
-    final selectedIndex = selected == null
-        ? -1
-        : categories.indexWhere((c) => c.section == selected.section);
-    final nextCategory =
-        selectedIndex >= 0 && selectedIndex < categories.length - 1
-        ? categories[selectedIndex + 1]
-        : null;
     // 狭い画面での上端位置は設定タブ（settings_tab.dartの`_SettingsTabState`）
     // と揃える（Align+ConstrainedBox(maxWidth:480)+Padding(top:56)）。
     // カテゴリ一覧⇔詳細の切り替えは設定タブと同じ`SlideDrilldown`で、
@@ -930,10 +924,12 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 480),
-        child: Padding(
-          padding: const EdgeInsets.only(top: 56),
-          child: SlideDrilldown(
-            master: HomeTabSwipe(
+        child: SlideDrilldown(
+          topInset: kDrilldownTopInset,
+          // カテゴリ一覧はスクロールしないので、外側の余白をそのまま取る。
+          master: Padding(
+            padding: const EdgeInsets.only(top: kDrilldownTopInset),
+            child: HomeTabSwipe(
               child: _ProfileCategoryList(
                 key: const ValueKey('profile-categories'),
                 categories: categories,
@@ -943,22 +939,21 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                 large: true,
               ),
             ),
-            detail: selected == null
-                ? null
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: _buildContent(selected.section, strings, vocab),
-                      ),
-                    ],
-                  ),
-            detailKey: selected?.section,
-            onBack: () => setState(() => _selectedSection = null),
-            onNext: nextCategory == null
-                ? null
-                : () => setState(() => _selectedSection = nextCategory.section),
           ),
+          detail: selected == null
+              ? null
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: _buildContent(selected.section, strings, vocab),
+                    ),
+                  ],
+                ),
+          detailKey: selected?.section,
+          onBack: () => setState(() => _selectedSection = null),
+          // 左スワイプは、指に追従して、右隣のメニューチップのタブへ移る（2026-12-10）。
+          swipeToNextTab: true,
         ),
       ),
     );
@@ -1035,11 +1030,16 @@ class _ProfileCategoryList extends ConsumerWidget {
     // ナビチップの縦の揃え（`wideAlignment`）へ同期する（2026-11-23）。
     final vertical = narrow
         ? ref.watch(categoryListVerticalProvider)
-        : categoryListVerticalFromNavChipAlignment(chipLayout.wideAlignment);
+        : categoryListVerticalFromNavChipAlignment(
+            ref.watch(categoryListVerticalWideProvider) ??
+                chipLayout.wideAlignment,
+          );
     // 横の揃えは狭い画面だけ、ナビチップの横の揃え（左/中央/右）へ同期する
     // （2026-11-23）。広い画面はサイドバー自体に横の揃えという概念が無いため`null`
     // のまま（幅いっぱい・左揃え固定）。
-    final horizontal = narrow ? chipLayout.alignment : null;
+    final horizontal = narrow
+        ? ref.watch(categoryListHorizontalProvider) ?? chipLayout.alignment
+        : null;
     final tileHorizontal = horizontal ?? NavChipAlignment.start;
     return SlideSelectList(
       itemCount: categories.length,
@@ -1065,6 +1065,7 @@ class _ProfileCategoryList extends ConsumerWidget {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: GekigaJointedTileList(
+                  uniform: true,
                   horizontal: tileHorizontal,
                   seeds: [
                     for (final category in categories) category.title.hashCode,
@@ -1109,36 +1110,36 @@ class _ProfileCategoryList extends ConsumerWidget {
             itemCount: categories.length,
             selectedIndex: selectedTile,
             ringRadius: kRingListOutlineRadius,
-            child: ListView(
-              // 内容量どおりに縮め、alignCategoryListのAlignで上下左右へ動かせる
-              // ようにする（2026-11-23、画面の広さを問わず常時true）。
-              shrinkWrap: true,
-              // 一覧自体はスクロールさせない（2026-11-11、2026-11-23に画面の
-              // 広さを問わず常時適用へ変更。上のGekiga版と同じ理由）。
-              physics: const NeverScrollableScrollPhysics(),
+            child: Padding(
+              // 全ての項目を、一番大きい項目の幅と高さに揃える（2026-12-10）。囲みの時も、
+              // 親の幅いっぱいに広げず、揃えた幅にする。`ListTile`の固有幅は余白を数えない為、
+              // 以前の`blockFitWidth`と同じ余裕を足す。
               padding: ringListPadding(
                 ref.watch(navBandMergedProvider),
                 bottom: 8,
               ),
-              children: [
-                for (var i = 0; i < categories.length; i++)
-                  KeyedSubtree(
-                    key: keyFor(i),
-                    child: _tutorialTargeted(
-                      categories[i],
-                      LiquidTile(
-                        index: i,
-                        builder: (context, sel) => _ProfileCategoryTile(
-                          icon: categories[i].icon,
-                          title: categories[i].title,
-                          selected: sel,
-                          horizontal: tileHorizontal,
-                          onTap: () => onSelect(categories[i]),
+              child: UniformBlockColumn(
+                extraWidth: 32,
+                children: [
+                  for (var i = 0; i < categories.length; i++)
+                    KeyedSubtree(
+                      key: keyFor(i),
+                      child: _tutorialTargeted(
+                        categories[i],
+                        LiquidTile(
+                          index: i,
+                          builder: (context, sel) => _ProfileCategoryTile(
+                            icon: categories[i].icon,
+                            title: categories[i].title,
+                            selected: sel,
+                            horizontal: tileHorizontal,
+                            onTap: () => onSelect(categories[i]),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         );
@@ -1360,7 +1361,9 @@ class _KuraView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.all(16),
+      // 別のカテゴリへ移って戻っても、スクロール位置を保つ。
+      key: const PageStorageKey<String>('profile-kura'),
+      padding: withTopInset(context, const EdgeInsets.all(16)),
       children: [
         _MaterialSection(
           title: strings.profileIconSection,
@@ -1470,7 +1473,8 @@ class _WorkshopView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.all(16),
+      key: const PageStorageKey<String>('profile-workshop'),
+      padding: withTopInset(context, const EdgeInsets.all(16)),
       children: [
         if (user.profileCards.isNotEmpty) ...[
           Text(
@@ -2033,7 +2037,7 @@ class _WorkshopConversationCardSection extends ConsumerWidget {
           for (final dm in assignedDms)
             _ProfileCardAssignmentRow(
               strings: strings,
-              title: '@${dm.otherRhingSeed(user.userId)}',
+              title: watchDmListLabel(ref, dm, user.userId),
               cards: user.usableProfileCards,
               selectedCardId: user.conversationProfileCardId[dm.dmId],
               activeCard: user.activeProfileCard,
@@ -2095,15 +2099,8 @@ class _AddConversationCardDialogState
     super.dispose();
   }
 
-  String _dmTitle(DirectMessage dm) {
-    final otherUserId = dm.otherUserId(widget.userId);
-    final otherUser = ref.watch(watchedUserProvider(otherUserId)).value;
-    return resolveDisplayName(
-      alias: aliasOf(ref.watch(myContactAliasesProvider).value, otherUserId),
-      nickname: otherUser?.effectiveNicknameFor(dm.dmId)?.text,
-      rhingSeed: dm.otherRhingSeed(widget.userId),
-    );
-  }
+  /// 一覧と同じ決め方（呼び名優先。読み込み中・失敗ではSeedへ落とさない、2026-12-10）。
+  String _dmTitle(DirectMessage dm) => watchDmListLabel(ref, dm, widget.userId);
 
   @override
   Widget build(BuildContext context) {
@@ -5918,12 +5915,14 @@ class _FontColorDialogState extends ConsumerState<_FontColorDialog> {
     final presets = [
       for (final hex in kFontColorPresets)
         (hex: hex, color: tryParseHexColor(hex)!, isCustom: false),
+      // 固定プリセットと同じ色の登録色は、並べない（同じカラーコードを2つ出さない）。
       for (final color in custom)
-        (
-          hex: color.toHexString().replaceFirst('#', ''),
-          color: color,
-          isCustom: true,
-        ),
+        if (!kFontColorPresets.any((hex) => tryParseHexColor(hex) == color))
+          (
+            hex: color.toHexString().replaceFirst('#', ''),
+            color: color,
+            isCustom: true,
+          ),
     ];
     final title = Text(strings.workshopFontColorLabel);
     final content = SizedBox(

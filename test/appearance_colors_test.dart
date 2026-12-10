@@ -18,6 +18,18 @@ void main() {
   const text = AppearanceColorKind.text;
   const onAccent = AppearanceColorKind.onAccent;
 
+  test('フォントカラーの標準の色の末尾に白が有り、アクセント上には足さない', () {
+    expect(standardColorsOf(text).last, const Color(0xFFFFFFFF));
+    expect(
+      standardColorsOf(text).where((c) => c == const Color(0xFFFFFFFF)).length,
+      1,
+    );
+    expect(
+      standardColorsOf(onAccent),
+      isNot(contains(const Color(0xFFFFFFFF))),
+    );
+  });
+
   test('既定は外観ごとの標準の色', () {
     final c = make();
     Color eff(AppearanceSlot s, AppearanceColorKind k) =>

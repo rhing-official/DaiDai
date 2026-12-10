@@ -226,10 +226,12 @@ enum FontDesign {
       ? this
       : FontDesign.notoSansJp;
 
+  /// 保存された値が無い間（設定するまで）の既定は、キウイ丸（2026-12-10、ユーザー指示）。
+  /// キウイ丸は極み限定なので、極みでない人は、表示が[notoSansJp]に戻る（[resolvedFor]）。
   static FontDesign fromName(String? name) {
     return FontDesign.values.firstWhere(
       (design) => design.name == name,
-      orElse: () => FontDesign.zenMaruGothic,
+      orElse: () => FontDesign.kiwiMaru,
     );
   }
 }

@@ -3,6 +3,7 @@ import '../../widgets/kinari_surface.dart';
 import '../kinari/kinari_theme.dart';
 import 'package:flutter/rendering.dart';
 import '../../widgets/ring_list_scope.dart';
+import '../../widgets/uniform_block_column.dart';
 import 'package:flutter/material.dart';
 
 import '../chalk/chalk_paint.dart';
@@ -654,6 +655,8 @@ Widget blockFitWidth(
       // 囲みの大きなブロックの中では、項目が自前の箱を描かず、選択の枠も項目の幅いっぱいに
       // 描く。文字の幅に縮めると、文字の部分しか押せなくなるので、縮めない（2026-11-26）。
       if (RingListScope.styleOf(context) != null) return box;
+      // 全ての項目を同じ大きさに揃える一覧の中でも、縮めず、一覧が決めた幅にする（2026-12-10）。
+      if (UniformBlockColumn.isInside(context)) return box;
       return Align(
         alignment: switch (horizontal) {
           NavChipAlignment.start => Alignment.centerLeft,

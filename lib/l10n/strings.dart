@@ -70,6 +70,8 @@ class Strings {
     required this.settingsNavChipsAlignEnd,
     required this.settingsNavChipsAlignTop,
     required this.settingsCategoryListVerticalTitle,
+    required this.settingsCategoryListHorizontalTitle,
+    required this.settingsCategoryListVerticalWideTitle,
     required this.settingsCategoryListVerticalTop,
     required this.settingsCategoryListVerticalCenter,
     required this.settingsCategoryListVerticalBottom,
@@ -153,17 +155,17 @@ class Strings {
     required this.settingsSlideTransitionDraw,
     required this.settingsAnimationTitle,
     required this.settingsAnimationDescription,
-    required this.settingsAnimationSystem,
-    required this.settingsAnimationOn,
-    required this.settingsAnimationOff,
+    required this.settingsAnimationToggle,
     required this.chatAttachmentExpired,
     required this.settingsTalksListLayoutTitle,
     required this.settingsTalksListLayoutNote,
     required this.settingsTextSizeTitle,
     required this.settingsTextSizeSubtitle,
+    required this.settingsTextSizeExtraSmall,
     required this.settingsTextSizeSmall,
     required this.settingsTextSizeMedium,
     required this.settingsTextSizeLarge,
+    required this.settingsTextSizeExtraLarge,
     required this.settingsIconSplitAdjustNote,
     required this.settingsIconSplitAdjustTitle,
     required this.settingsIconSplitAdjustButton,
@@ -363,6 +365,10 @@ class Strings {
     required this.settingsSendKeySilentEnterToSend,
     required this.settingsSendKeySilentCtrlEnterToSend,
     required this.settingsAdvancedSectionTitle,
+    required this.settingsGroupLook,
+    required this.settingsGroupMotion,
+    required this.settingsGroupOperation,
+    required this.settingsGroupLanguageTime,
     required this.settingsStickerSendModeTitle,
     required this.settingsStickerSendModeLine,
     required this.settingsStickerSendModeLineSubtitle,
@@ -586,31 +592,6 @@ class Strings {
     required this.forwardSending,
     required this.forwardDone,
     required this.forwardFailed,
-    required this.setupBack,
-    required this.setupNext,
-    required this.setupDone,
-    required this.setupSkip,
-    required this.setupProgress,
-    required this.setupPresetTitle,
-    required this.setupPresetDescription,
-    required this.setupPresetStandardName,
-    required this.setupPresetStandardDescription,
-    required this.setupPresetCrispName,
-    required this.setupPresetCrispDescription,
-    required this.setupPresetPlayfulName,
-    required this.setupPresetPlayfulDescription,
-    required this.setupAppearanceTitle,
-    required this.setupAppearanceDescription,
-    required this.setupAccentTitle,
-    required this.setupAccentDescription,
-    required this.setupFontTitle,
-    required this.setupFontDescription,
-    required this.setupMessageTitle,
-    required this.setupMessageDescription,
-    required this.setupTalksListTitle,
-    required this.setupTalksListDescription,
-    required this.setupSendKeyTitle,
-    required this.setupSendKeyDescription,
     required this.pdfPageCount,
     required this.pdfDownloadAction,
     required this.cancel,
@@ -1487,6 +1468,8 @@ class Strings {
   final String settingsNavChipsAlignEnd;
   final String settingsNavChipsAlignTop;
   final String settingsCategoryListVerticalTitle;
+  final String settingsCategoryListHorizontalTitle;
+  final String settingsCategoryListVerticalWideTitle;
   final String settingsCategoryListVerticalTop;
   final String settingsCategoryListVerticalCenter;
   final String settingsCategoryListVerticalBottom;
@@ -1593,9 +1576,7 @@ class Strings {
   final String settingsSlideTransitionDraw;
   final String settingsAnimationTitle;
   final String settingsAnimationDescription;
-  final String settingsAnimationSystem;
-  final String settingsAnimationOn;
-  final String settingsAnimationOff;
+  final String settingsAnimationToggle;
 
   /// 保存期限で添付が消えたメッセージの案内（2026-11-28）。
   final String chatAttachmentExpired;
@@ -1605,9 +1586,11 @@ class Strings {
   final String settingsTalksListLayoutNote;
   final String settingsTextSizeTitle;
   final String settingsTextSizeSubtitle;
+  final String settingsTextSizeExtraSmall;
   final String settingsTextSizeSmall;
   final String settingsTextSizeMedium;
   final String settingsTextSizeLarge;
+  final String settingsTextSizeExtraLarge;
   final String settingsIconSplitAdjustNote;
   final String settingsIconSplitAdjustTitle;
   final String settingsIconSplitAdjustButton;
@@ -1815,6 +1798,10 @@ class Strings {
   final String settingsSendKeySilentEnterToSend;
   final String settingsSendKeySilentCtrlEnterToSend;
   final String settingsAdvancedSectionTitle;
+  final String settingsGroupLook;
+  final String settingsGroupMotion;
+  final String settingsGroupOperation;
+  final String settingsGroupLanguageTime;
   final String settingsStickerSendModeTitle;
   final String settingsStickerSendModeLine;
   final String settingsStickerSendModeLineSubtitle;
@@ -2112,31 +2099,6 @@ class Strings {
   final String forwardSending;
   final String forwardDone;
   final String forwardFailed;
-  final String setupBack;
-  final String setupNext;
-  final String setupDone;
-  final String setupSkip;
-  final String Function(int current, int total) setupProgress;
-  final String setupPresetTitle;
-  final String setupPresetDescription;
-  final String setupPresetStandardName;
-  final String setupPresetStandardDescription;
-  final String setupPresetCrispName;
-  final String setupPresetCrispDescription;
-  final String setupPresetPlayfulName;
-  final String setupPresetPlayfulDescription;
-  final String setupAppearanceTitle;
-  final String setupAppearanceDescription;
-  final String setupAccentTitle;
-  final String setupAccentDescription;
-  final String setupFontTitle;
-  final String setupFontDescription;
-  final String setupMessageTitle;
-  final String setupMessageDescription;
-  final String setupTalksListTitle;
-  final String setupTalksListDescription;
-  final String setupSendKeyTitle;
-  final String setupSendKeyDescription;
 
   /// PDFのプレビューに添える総ページ数（例「12ページ」）。
   final String Function(int count) pdfPageCount;
@@ -3276,7 +3238,9 @@ class Strings {
     settingsNavChipsAlignCenter: '中央揃え',
     settingsNavChipsAlignEnd: '右揃え',
     settingsNavChipsAlignTop: '上揃え',
-    settingsCategoryListVerticalTitle: '設定・身だしなみの項目の位置',
+    settingsCategoryListVerticalTitle: '設定・身だしなみの項目の上下の位置',
+    settingsCategoryListHorizontalTitle: '設定・身だしなみの項目の左右の位置',
+    settingsCategoryListVerticalWideTitle: '設定・身だしなみの項目の上下の位置',
     settingsCategoryListVerticalTop: '上',
     settingsCategoryListVerticalCenter: '中央',
     settingsCategoryListVerticalBottom: '下',
@@ -3334,7 +3298,7 @@ class Strings {
     settingsTimeFormat: '時刻の表示方法',
     settingsTimeFormat24h: '24時間表記',
     settingsTimeFormat12h: '12時間表記',
-    settingsSubUI: 'デザイン',
+    settingsSubUI: 'スタイル',
     settingsUIDescription: 'アプリ全体の見た目を選べます。',
     settingsUiStyleFlatLabel: 'フラット',
     settingsUiStyleGekigaLabel: '劇画',
@@ -3367,10 +3331,8 @@ class Strings {
     settingsSlideTransitionDraw: '描き',
     settingsAnimationTitle: 'アニメーション',
     settingsAnimationDescription:
-        'アイコンの回転や伸び縮みなどの動きを選びます。\n選択の動きと画面遷移は、それぞれの設定に従います。',
-    settingsAnimationSystem: '端末に合わせる',
-    settingsAnimationOn: 'オン',
-    settingsAnimationOff: 'オフ',
+        'アイコンの回転や伸び縮みなどの動きを、使うかどうかを選びます。\n初期設定では、端末の設定に合わせます。一度切り替えると、以後はこの設定に従います。\n選択の動きと画面遷移は、それぞれの設定に従います。',
+    settingsAnimationToggle: 'アニメーションを使う',
     chatAttachmentExpired: '保存期限が過ぎたため、この添付は削除されました',
     settingsTalksListLayoutTitle: '語らい一覧のレイアウト',
     settingsTalksListLayoutNote:
@@ -3378,16 +3340,18 @@ class Strings {
     settingsTextSizeTitle: 'フォントサイズ',
     settingsTextSizeSubtitle:
         'アプリ全体の文字の大きさを変えます。\n「アイコン＋寄合一覧」の幅とアイコンも一緒に大きくなります。\nこの端末だけに保存されます。',
+    settingsTextSizeExtraSmall: '特小',
     settingsTextSizeSmall: '小',
     settingsTextSizeMedium: '中',
     settingsTextSizeLarge: '大',
+    settingsTextSizeExtraLarge: '特大',
     settingsIconSplitAdjustTitle: '幅を調整',
     settingsIconSplitAdjustButton: '幅を調整する',
     settingsIconSplitAdjustNote:
         '語らい一覧の幅は、下のブロックを押すと区切り線をドラッグして変えられます（ダブルタップで元の幅、タップで終了）。\nこの端末だけに保存されます。',
     settingsBackgroundParticlesTitle: '背景の粒子',
     settingsBackgroundParticlesSubtitle:
-        '背景に、粒子と線を表示します。マウスや指の近くで、線が伸びます。\nこの端末だけに保存されます。',
+        '背景に、粒子と線を表示します。マウスや指の近くで、線が伸びます。\nアカウントに保存され、他の端末にも反映されます。',
     settingsSlidePickTitle: '押したまま滑らせて選ぶ',
     settingsSlidePickSubtitle:
         'メニューチップや語らいのボタンを押したまま指を滑らせ、離した所を選びます。\nオフにすると、1回ずつタップして操作します。',
@@ -3443,8 +3407,8 @@ class Strings {
     fontDesignChikaraYowaku851Label: '851チカラヨワク',
     fontDesignKiwamiExclusiveNotice: '極み限定',
     kiwamiOnlyTitle: '極み限定の機能です',
-    kiwamiOnlyFontBody: 'このフォントは、有料プラン「極み」で使えます。購入の方法は準備中です。',
-    kiwamiOnlyReadReceiptsBody: '既読を隠す機能は、有料プラン「極み」で使えます。購入の方法は準備中です。',
+    kiwamiOnlyFontBody: 'このフォントは、有料プラン「極み」で使えます。',
+    kiwamiOnlyReadReceiptsBody: '既読を隠す機能は、有料プラン「極み」で使えます。',
     kiwamiOnlyClose: '閉じる',
     kiwamiUnavailableOnStore: 'この機能は、このアプリでは使えません。',
     kiwamiOnlyProfileLimitBody:
@@ -3607,6 +3571,10 @@ class Strings {
     settingsSendKeySilentEnterToSend: 'Ctrl+Enterで相手に通知せず送信',
     settingsSendKeySilentCtrlEnterToSend: 'Ctrl+Shift+Enterで相手に通知せず送信',
     settingsAdvancedSectionTitle: '詳細設定',
+    settingsGroupLook: '見た目',
+    settingsGroupMotion: '動き',
+    settingsGroupOperation: '操作',
+    settingsGroupLanguageTime: '言語と時刻',
     settingsStickerSendModeTitle: 'ぺったんの送信方式',
     settingsStickerSendModeLine: '2回タップで送信',
     settingsStickerSendModeLineSubtitle: '1回目のタップで拡大表示、同じぺったんをもう一度タップすると送信します',
@@ -3842,31 +3810,6 @@ class Strings {
     forwardSending: '転送しています…',
     forwardDone: '転送しました',
     forwardFailed: '転送出来ませんでした',
-    setupBack: '戻る',
-    setupNext: '次へ',
-    setupDone: '完了',
-    setupSkip: '後で',
-    setupProgress: (c, t) => '$c / $t',
-    setupPresetTitle: 'おすすめから選ぶ',
-    setupPresetDescription: '気に入ったものを選ぶと、まとめて設定されます。次の画面から、細かく変えられます。',
-    setupPresetStandardName: '標準',
-    setupPresetStandardDescription: 'ガラスのような質感と、やわらかい薄紫。',
-    setupPresetCrispName: 'くっきり',
-    setupPresetCrispDescription: 'フラットで見やすい、青のシンプルな見た目。',
-    setupPresetPlayfulName: '遊び心',
-    setupPresetPlayfulDescription: '手描き風の劇画。白黒で、インパクトのある見た目。',
-    setupAppearanceTitle: '見た目の雰囲気',
-    setupAppearanceDescription: '選ぶとすぐ、後ろの画面が変わります。後で設定から、いつでも変えられます。',
-    setupAccentTitle: '色',
-    setupAccentDescription: 'ボタンや強調に使う色を選びます。劇画では背景の色になります。',
-    setupFontTitle: '文字のかたち',
-    setupFontDescription: '画面全体の文字のデザインを選びます。',
-    setupMessageTitle: 'メッセージの見え方',
-    setupMessageDescription: '自分と相手の吹き出しの並べ方と、時刻の表示を選びます。',
-    setupTalksListTitle: '語らい一覧の見え方',
-    setupTalksListDescription: '語らいの一覧の並べ方を選びます。',
-    setupSendKeyTitle: '送信のしかた',
-    setupSendKeyDescription: 'Enterキーを押した時の動きを選びます。',
     pdfPageCount: (count) => '$countページ',
     pdfDownloadAction: 'ダウンロードして開く',
     cancel: 'キャンセル',
@@ -4807,7 +4750,11 @@ class Strings {
     settingsNavChipsAlignEnd: 'Right',
     settingsNavChipsAlignTop: 'Top',
     settingsCategoryListVerticalTitle:
-        'Position of the Settings and Profile lists',
+        'Vertical position of the Settings and Profile lists',
+    settingsCategoryListHorizontalTitle:
+        'Horizontal position of the Settings and Profile lists',
+    settingsCategoryListVerticalWideTitle:
+        'Vertical position of the Settings and Profile lists',
     settingsCategoryListVerticalTop: 'Top',
     settingsCategoryListVerticalCenter: 'Centre',
     settingsCategoryListVerticalBottom: 'Bottom',
@@ -4872,7 +4819,7 @@ class Strings {
     settingsTimeFormat: 'Time display',
     settingsTimeFormat24h: '24-hour',
     settingsTimeFormat12h: '12-hour',
-    settingsSubUI: 'Design',
+    settingsSubUI: 'Style',
     settingsUIDescription: 'Choose how the whole app looks.',
     settingsUiStyleFlatLabel: 'Flat',
     settingsUiStyleGekigaLabel: 'Gekiga',
@@ -4908,10 +4855,8 @@ class Strings {
     settingsSlideTransitionDraw: 'Draw',
     settingsAnimationTitle: 'Animation',
     settingsAnimationDescription:
-        'Choose whether icons turn, items grow and shrink, and so on.\nSelection movement and screen transitions follow their own settings.',
-    settingsAnimationSystem: 'Match device',
-    settingsAnimationOn: 'On',
-    settingsAnimationOff: 'Off',
+        'Choose whether icons turn, items grow and shrink, and so on.\nBy default, this follows your device setting. Once you switch it, it follows your choice from then on.\nSelection movement and screen transitions follow their own settings.',
+    settingsAnimationToggle: 'Use animation',
     chatAttachmentExpired:
         'This attachment was deleted because its storage period has passed',
     settingsTalksListLayoutTitle: 'Talks list layout',
@@ -4920,16 +4865,18 @@ class Strings {
     settingsTextSizeTitle: 'Text size',
     settingsTextSizeSubtitle:
         'Changes the size of the text throughout the app. The width and icons of the icon and room list grow with it. Saved on this device only.',
+    settingsTextSizeExtraSmall: 'Extra small',
     settingsTextSizeSmall: 'Small',
     settingsTextSizeMedium: 'Medium',
     settingsTextSizeLarge: 'Large',
+    settingsTextSizeExtraLarge: 'Extra large',
     settingsIconSplitAdjustTitle: 'Adjust widths',
     settingsIconSplitAdjustButton: 'Adjust widths',
     settingsIconSplitAdjustNote:
         'Press the block below, then drag the divider lines in the talks list to change its width (double-tap to reset, tap to finish). Saved on this device only.',
     settingsBackgroundParticlesTitle: 'Background particles',
     settingsBackgroundParticlesSubtitle:
-        'Shows drifting particles and lines in the background. Lines reach out towards your pointer or finger. Saved on this device only.',
+        'Shows drifting particles and lines in the background. Lines reach out towards your pointer or finger. Saved to your account and applied on your other devices too.',
     settingsSlidePickTitle: 'Press and slide to choose',
     settingsSlidePickSubtitle:
         'Press a menu chip or a talks button and slide your finger, then lift it over your choice. Turn this off to tap once at a time.',
@@ -4988,10 +4935,9 @@ class Strings {
     fontDesignChikaraYowaku851Label: '851 Chikara-yowaku',
     fontDesignKiwamiExclusiveNotice: 'Premium only',
     kiwamiOnlyTitle: 'This is a Premium feature',
-    kiwamiOnlyFontBody:
-        'This font is available with the paid Premium plan. How to subscribe is coming soon.',
+    kiwamiOnlyFontBody: 'This font is available with the paid Premium plan.',
     kiwamiOnlyReadReceiptsBody:
-        'Hiding read receipts is available with the paid Premium plan. How to subscribe is coming soon.',
+        'Hiding read receipts is available with the paid Premium plan.',
     kiwamiOnlyClose: 'Close',
     kiwamiUnavailableOnStore: 'This feature is not available in this app.',
     kiwamiOnlyProfileLimitBody:
@@ -5180,6 +5126,10 @@ class Strings {
     settingsSendKeySilentCtrlEnterToSend:
         'Ctrl+Shift+Enter to send without notifying the recipient',
     settingsAdvancedSectionTitle: 'Advanced settings',
+    settingsGroupLook: 'Appearance',
+    settingsGroupMotion: 'Motion',
+    settingsGroupOperation: 'Controls',
+    settingsGroupLanguageTime: 'Language and time',
     settingsStickerSendModeTitle: 'Sticker sending method',
     settingsStickerSendModeLine: 'Tap twice to send',
     settingsStickerSendModeLineSubtitle:
@@ -5445,36 +5395,6 @@ class Strings {
     forwardSending: 'Forwarding…',
     forwardDone: 'Forwarded',
     forwardFailed: 'Could not forward',
-    setupBack: 'Back',
-    setupNext: 'Next',
-    setupDone: 'Done',
-    setupSkip: 'Later',
-    setupProgress: (c, t) => '$c / $t',
-    setupPresetTitle: 'Start from a suggestion',
-    setupPresetDescription:
-        'Pick one you like and everything is set at once. You can fine-tune each part on the next screens.',
-    setupPresetStandardName: 'Standard',
-    setupPresetStandardDescription: 'A glassy finish in a soft lilac.',
-    setupPresetCrispName: 'Crisp',
-    setupPresetCrispDescription: 'Flat, clear and simple, in blue.',
-    setupPresetPlayfulName: 'Playful',
-    setupPresetPlayfulDescription:
-        'Hand-drawn Gekiga in black and white, with plenty of punch.',
-    setupAppearanceTitle: 'Overall look',
-    setupAppearanceDescription:
-        'The screen behind updates straight away. You can change this any time in Settings.',
-    setupAccentTitle: 'Colour',
-    setupAccentDescription:
-        'Choose the colour used for buttons and highlights. In Gekiga it becomes the background colour.',
-    setupFontTitle: 'Typeface',
-    setupFontDescription: 'Choose the typeface used across the app.',
-    setupMessageTitle: 'How messages look',
-    setupMessageDescription:
-        'Choose how your bubbles and theirs are laid out, and how times are shown.',
-    setupTalksListTitle: 'How the conversation list looks',
-    setupTalksListDescription: 'Choose how your conversations are listed.',
-    setupSendKeyTitle: 'Sending messages',
-    setupSendKeyDescription: 'Choose what the Enter key does.',
     pdfPageCount: (count) => count == 1 ? '1 page' : '$count pages',
     pdfDownloadAction: 'Download to open',
     cancel: 'Cancel',

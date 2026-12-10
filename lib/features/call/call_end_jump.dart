@@ -3,9 +3,12 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/strings.dart' show appStringsProvider;
 import '../../providers/locked_call_providers.dart';
 import '../../providers/repository_providers.dart';
-import '../../router/app_router.dart' show globalBackStack, globalRouter;
+import '../../router/app_router.dart'
+    show globalBackStack, globalRouter, goRouterProvider;
+import '../../utils/auto_dismiss_banner.dart';
 import '../../utils/user_activity.dart';
 import 'active_call_session.dart';
 import 'webrtc_call_controller.dart';
@@ -78,6 +81,10 @@ class _CallEndJumpState extends ConsumerState<CallEndJump> {
     }
     final ended = _tracked;
     final connected = _connected;
+    // 相手が別の通話中で拒否した時は、通話画面が閉じた後に知らせる（2026-12-10）。
+    if (ended is OneToOneCallSession && ended.controller.calleeBusy) {
+      _showCalleeBusy();
+    }
     _tracked = null;
     _connected = false;
     _listenable?.removeListener(_onControllerChanged);
@@ -86,6 +93,20 @@ class _CallEndJumpState extends ConsumerState<CallEndJump> {
     if (!_mayJump(ended)) return;
     // 通話画面が閉じ終わってから飛ぶ。
     Timer(const Duration(milliseconds: 700), () => unawaited(_jump(ended)));
+  }
+
+  void _showCalleeBusy() {
+    final overlay = ref
+        .read(goRouterProvider)
+        .routerDelegate
+        .navigatorKey
+        .currentState
+        ?.overlay;
+    if (overlay == null) return;
+    showAutoDismissBannerIn(
+      overlay,
+      message: ref.read(appStringsProvider).callCalleeBusy,
+    );
   }
 
   bool _mayJump(ActiveCallSession ended) {

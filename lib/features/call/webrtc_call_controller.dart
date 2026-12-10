@@ -861,6 +861,8 @@ class WebrtcCallController extends ChangeNotifier {
       callLog('1:1 initialize failed (isCaller=$isCaller): $e\n$st');
       _error = '通話を開始出来ませんでした（マイクの利用を許可して下さい）: $e';
       _state = CallConnectionState.ended;
+      // `_finish`を通らない終わり方なので、音もここで止める（2026-12-10）。
+      unawaited(soundPlayer.stopRingtone());
       notifyListeners();
     } finally {
       if (!_initialized.isCompleted) _initialized.complete();
@@ -1046,6 +1048,7 @@ class WebrtcCallController extends ChangeNotifier {
     _callSub?.cancel();
     _callSub = _callRepository.watchCall(call.callId).listen((updated) async {
       if (updated == null || _isTerminal(updated.status)) {
+        _noteBusy(updated);
         _finish();
         return;
       }
@@ -1089,6 +1092,10 @@ class WebrtcCallController extends ChangeNotifier {
           answerSdp != _pendingLocalAnswerSdp &&
           answerSdp != _lastAppliedAnswerSdp) {
         _lastAppliedAnswerSdp = answerSdp;
+        // 相手が応答した。呼出音は、接続の適用の成否に関わらず、ここで止める。以前は、適用が
+        // 終わって通話が`active`になる所でしか止めず、適用を読み飛ばす・失敗する時に、応答後も
+        // 鳴り続けた（2026-12-10）。
+        unawaited(soundPlayer.stopRingtone());
         callLog(
           '1:1 answer applying sdp=${answerSdp.length} '
           'signaling=${_peerConnection?.signalingState}',
@@ -1176,6 +1183,7 @@ class WebrtcCallController extends ChangeNotifier {
   void _watchForCancelWhileRinging() {
     _callSub = _callRepository.watchCall(call.callId).listen((updated) {
       if (updated == null || _isTerminal(updated.status)) {
+        _noteBusy(updated);
         _finish();
         return;
       }
@@ -1226,7 +1234,10 @@ class WebrtcCallController extends ChangeNotifier {
     // 応答の準備中（マイク取得・オファー待ち）に発信側が切っても見逃さない。通話の状態の購読は
     // [_startPerpetualWatcher]が始まるまで止まっていたため、終了だけを見る軽い購読を張る。
     _callSub = _callRepository.watchCall(call.callId).listen((updated) {
-      if (updated == null || _isTerminal(updated.status)) _finish();
+      if (updated == null || _isTerminal(updated.status)) {
+        _noteBusy(updated);
+        _finish();
+      }
     });
     try {
       // 応答操作（ユーザー操作）の中で自分のカメラ・マイクを取得する。カメラが
@@ -1269,6 +1280,19 @@ class WebrtcCallController extends ChangeNotifier {
     _startPerpetualWatcher();
   }
 
+  bool _calleeBusy = false;
+
+  /// 相手が別の通話中で、着信を拒否したか（2026-12-10、発信側だけ）。通話画面が閉じた後、
+  /// 「相手は通話中です」と知らせるのに使う。
+  bool get calleeBusy => _calleeBusy;
+
+  void _noteBusy(Call? updated) {
+    if (updated == null || updated.status != CallStatus.declined) return;
+    if (updated.declineReason != kDeclineReasonBusy) return;
+    // 発信側だけ。着信側は、自分が書いた拒否なので、知らせない。
+    if (isCaller) _calleeBusy = true;
+  }
+
   bool _isTerminal(CallStatus status) {
     return status == CallStatus.ended ||
         status == CallStatus.declined ||
@@ -1293,8 +1317,14 @@ class WebrtcCallController extends ChangeNotifier {
   }
 
   Future<void> decline() async {
-    await _callRepository.updateStatus(call.callId, CallStatus.declined);
-    _finish();
+    // 書き込みの成否や遅さに関わらず、拒否した瞬間に音を止め、画面も閉じる。以前は、書き込みが
+    // 失敗すると、例外で`_finish`まで進まず、着信音が鳴り続けた（2026-12-10）。
+    unawaited(soundPlayer.stopRingtone());
+    try {
+      await _callRepository.updateStatus(call.callId, CallStatus.declined);
+    } finally {
+      _finish();
+    }
   }
 
   Future<void> hangUp() async {

@@ -37,6 +37,7 @@ import 'dark_variant_provider.dart';
 import 'draft_sync_enabled_provider.dart';
 import 'icon_split_mirrored_provider.dart';
 import 'bgm_preferences_provider.dart';
+import 'background_particles_provider.dart';
 import 'join_video_camera_on_provider.dart';
 import 'font_design_provider.dart';
 import 'gekiga_background_color_provider.dart';
@@ -48,6 +49,7 @@ import 'send_key_mode_provider.dart';
 import 'sticker_send_mode_provider.dart';
 import 'appearance_colors_provider.dart';
 import 'theme_mode_provider.dart';
+import '../features/setup/ui_packs.dart';
 
 /// ログイン直後、Firestoreに保存されている表示設定（[AppUserPreferences]）で
 /// 端末側の状態を上書きする（`AuthGate`から呼ぶ）。値が保存されていない項目
@@ -229,6 +231,11 @@ void applyRemoteUserPreferences(WidgetRef ref, AppUserPreferences preferences) {
         .read(joinVideoCameraOnProvider.notifier)
         .syncFromRemote(preferences.joinVideoCameraOn!);
   }
+  if (preferences.backgroundParticlesEnabled != null) {
+    ref
+        .read(backgroundParticlesEnabledProvider.notifier)
+        .syncFromRemote(preferences.backgroundParticlesEnabled!);
+  }
   if (preferences.bgmVolume != null ||
       preferences.bgmPlayOrder != null ||
       preferences.bgmTab != null) {
@@ -246,6 +253,9 @@ void applyRemoteUserPreferences(WidgetRef ref, AppUserPreferences preferences) {
         .syncFromRemote(
           ConversationSortOrder.fromName(preferences.conversationSortOrder),
         );
+  }
+  if (preferences.uiPacks != null) {
+    ref.read(uiPacksProvider.notifier).syncFromRemote(preferences.uiPacks!);
   }
   if (preferences.fontDesign != null) {
     ref

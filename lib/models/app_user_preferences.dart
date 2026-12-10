@@ -19,6 +19,7 @@ class AppUserPreferences {
     this.stickerSendMode,
     this.draftSyncEnabled,
     this.joinVideoCameraOn,
+    this.backgroundParticlesEnabled,
     this.bgmVolume,
     this.bgmPlayOrder,
     this.bgmTab,
@@ -39,6 +40,7 @@ class AppUserPreferences {
     this.customBackgroundColorsArgb,
     this.customFontColorsArgb,
     this.removedDefaultColorPresetsHex,
+    this.uiPacks,
     this.conversationSortOrder,
     this.fontDesign,
     this.ringtoneSound,
@@ -79,6 +81,9 @@ class AppUserPreferences {
 
   /// ビデオ通話に応答・参加した時にカメラをオンで入るか（2026-11-01追加、null=標準のオン）。
   final bool? joinVideoCameraOn;
+
+  /// 背景の粒子と線を敷くか（2026-12-10追加、null=標準のオン）。以前は端末ごとの保存だった。
+  final bool? backgroundParticlesEnabled;
 
   /// 通話のBGMの音量（スライダーの位置0〜1）と再生順（`BgmPlayOrder.name`）。前回の状態を
   /// 引き継ぐ（2026-11-16追加、null=標準の50%・順番）。
@@ -136,6 +141,9 @@ class AppUserPreferences {
   /// （設定タブ`_kDefaultColorPresets`の要素のうち非表示化されたもの。
   /// 復活させる手段は無い、2026-09-15追加）。
   final List<String>? removedDefaultColorPresetsHex;
+
+  /// UIパック3枠（2026-12-10）。空の枠は`null`。中身は`UiPack.toJson`の形。
+  final List<dynamic>? uiPacks;
 
   /// 語らい一覧の並べ替え順（`ConversationSortOrder`のname、2026-09-02追加）。
   final String? conversationSortOrder;
@@ -202,6 +210,7 @@ class AppUserPreferences {
       stickerSendMode: json['stickerSendMode'] as String?,
       draftSyncEnabled: json['draftSyncEnabled'] as bool?,
       joinVideoCameraOn: json['joinVideoCameraOn'] as bool?,
+      backgroundParticlesEnabled: json['backgroundParticlesEnabled'] as bool?,
       bgmVolume: (json['bgmVolume'] as num?)?.toDouble(),
       bgmPlayOrder: json['bgmPlayOrder'] as String?,
       bgmTab: (json['bgmTab'] as num?)?.toInt(),
@@ -236,6 +245,7 @@ class AppUserPreferences {
           (json['removedDefaultColorPresetsHex'] as List<dynamic>?)
               ?.map((e) => e as String)
               .toList(),
+      uiPacks: json['uiPacks'] as List<dynamic>?,
       conversationSortOrder: json['conversationSortOrder'] as String?,
       fontDesign: json['fontDesign'] as String?,
       ringtoneSound: json['ringtoneSound'] as String?,
@@ -269,6 +279,8 @@ class AppUserPreferences {
       if (stickerSendMode != null) 'stickerSendMode': stickerSendMode,
       if (draftSyncEnabled != null) 'draftSyncEnabled': draftSyncEnabled,
       if (joinVideoCameraOn != null) 'joinVideoCameraOn': joinVideoCameraOn,
+      if (backgroundParticlesEnabled != null)
+        'backgroundParticlesEnabled': backgroundParticlesEnabled,
       if (bgmVolume != null) 'bgmVolume': bgmVolume,
       if (bgmPlayOrder != null) 'bgmPlayOrder': bgmPlayOrder,
       if (bgmTab != null) 'bgmTab': bgmTab,
@@ -298,6 +310,7 @@ class AppUserPreferences {
         'customFontColorsArgb': customFontColorsArgb,
       if (removedDefaultColorPresetsHex != null)
         'removedDefaultColorPresetsHex': removedDefaultColorPresetsHex,
+      if (uiPacks != null) 'uiPacks': uiPacks,
       if (conversationSortOrder != null)
         'conversationSortOrder': conversationSortOrder,
       if (fontDesign != null) 'fontDesign': fontDesign,

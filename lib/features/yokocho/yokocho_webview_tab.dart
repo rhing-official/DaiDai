@@ -11,6 +11,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../../models/app_user.dart';
 import '../../models/nav_chip_layout.dart';
 import '../../providers/accent_color_provider.dart';
+import '../../providers/appearance_colors_provider.dart';
 import '../../providers/background_particles_provider.dart';
 import '../../providers/home_shell_providers.dart';
 import '../../providers/nav_chip_layout_provider.dart';
@@ -49,6 +50,26 @@ String yokochoAccentHex(Color c) {
   int ch(double v) => (v * 255).round().clamp(0, 255);
   String two(double v) => ch(v).toRadixString(16).padLeft(2, '0');
   return '${two(c.r)}${two(c.g)}${two(c.b)}';
+}
+
+/// 利用者が選んだ「アクセント上の文字色」を、横丁のURLへ渡す`RRGGBB`にする（2026-12-10）。今の外観の
+/// 適用中の色だけを渡す。選んでいなければnullで、横丁は、黒と白のうち塗りとの対比が大きい方を使う。
+String? yokochoOnAccentHex(Color? c) => c == null ? null : yokochoAccentHex(c);
+
+/// 今の外観で、利用者が選んだ「アクセント上の文字色」。選んでいなければnull。
+Color? _appliedOnAccent(WidgetRef ref, {bool watch = true}) {
+  if (!watch) {
+    final slot = ref.read(currentAppearanceSlotProvider);
+    return ref
+        .read(appearanceColorsProvider)[slot]?[AppearanceColorKind.onAccent]
+        ?.applied;
+  }
+  final slot = ref.watch(currentAppearanceSlotProvider);
+  return ref.watch(
+    appearanceColorsProvider.select(
+      (s) => s[slot]?[AppearanceColorKind.onAccent]?.applied,
+    ),
+  );
 }
 
 /// 差し込みJSが、横丁のトップと認めるクエリのキー（JSの配列、2026-12-06）。Dartの
@@ -109,14 +130,21 @@ class _YokochoIframeTabState extends ConsumerState<_YokochoIframeTab> {
   Brightness? _brightness;
   String? _bg;
   String? _accent;
+  String? _onAccent;
   String? _userId;
 
-  Future<void> _start(Brightness brightness, String bg, String accent) async {
+  Future<void> _start(
+    Brightness brightness,
+    String bg,
+    String accent,
+    String? onAccent,
+  ) async {
     if (_starting) return;
     _starting = true;
     _brightness = brightness;
     _bg = bg;
     _accent = accent;
+    _onAccent = onAccent;
     _userId = widget.currentUser.userId;
     if (mounted) {
       setState(() {
@@ -143,6 +171,7 @@ class _YokochoIframeTabState extends ConsumerState<_YokochoIframeTab> {
           'theme': brightness == Brightness.dark ? 'dark' : 'light',
           'bg': bg,
           'accent': accent,
+          'onaccent': ?onAccent,
           // 中へ差し込めないので、下の余白はURLで渡し、サイトが取る。
           'inset': '${(kNavChipSize + kNavChipMargin * 2).round()}',
         },
@@ -156,6 +185,7 @@ class _YokochoIframeTabState extends ConsumerState<_YokochoIframeTab> {
     final brightness = Theme.of(context).brightness;
     final bg = yokochoBackgroundHex(Theme.of(context));
     final accent = yokochoAccentHex(ref.watch(accentColorProvider));
+    final onAccent = yokochoOnAccentHex(_appliedOnAccent(ref));
     final selected =
         ref.watch(homeSelectedTabProvider) == HomeTabId.yokocho.index;
     // 初めて開いた時に読み込む。明るさ・アクセントカラー・アカウントが変わったら読み込み直す。
@@ -165,9 +195,10 @@ class _YokochoIframeTabState extends ConsumerState<_YokochoIframeTab> {
             _brightness != brightness ||
             _bg != bg ||
             _accent != accent ||
+            _onAccent != onAccent ||
             _userId != widget.currentUser.userId)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _start(brightness, bg, accent);
+        if (mounted) _start(brightness, bg, accent, onAccent);
       });
     }
     final uri = _uri;
@@ -446,6 +477,7 @@ html,body{overscroll-behavior:none!important}
 html,body{background:transparent!important}
 main{padding-top:4.5rem!important}
 main{padding-bottom:var(--embed-bottom-inset,0px)!important}
+main{-webkit-mask-image:linear-gradient(to bottom,#000 var(--daidai-fade-a,100%),transparent var(--daidai-fade-b,100%));mask-image:linear-gradient(to bottom,#000 var(--daidai-fade-a,100%),transparent var(--daidai-fade-b,100%))}
 html[data-embed] .embed-hide:has(#account-chips-slot){display:block!important}
 nav:has(>#account-chips-slot){flex-direction:row!important;background:color-mix(in srgb,var(--color-surface) 80%,transparent)!important;border:1px solid color-mix(in srgb,var(--color-outline-variant) 60%,transparent)!important;box-shadow:var(--shadow-elevation-3)!important;-webkit-backdrop-filter:blur(12px)!important;backdrop-filter:blur(12px)!important;border-radius:9999px!important}
 nav:has(>#account-chips-slot) span[aria-hidden].block{width:1px!important;height:1.5rem!important}
@@ -459,9 +491,14 @@ nav:has(>#account-chips-slot) a,nav:has(>#account-chips-slot) button{border-radi
   String _injectionScript() {
     final hex = _backgroundHex();
     final accentHex = yokochoAccentHex(ref.read(accentColorProvider));
+    final onAccentHex = yokochoOnAccentHex(_appliedOnAccent(ref, watch: false));
     final dark = Theme.of(context).brightness == Brightness.dark;
     final transition = ref.read(slideTransitionStyleProvider);
     final bottom = yokochoBottomInset(MediaQuery.sizeOf(context).width);
+    final particleHex = ref
+        .read(particlePaletteProvider)
+        .map(yokochoAccentHex)
+        .join(',');
     return '''
 (function(){
   var e=document.documentElement;
@@ -469,7 +506,9 @@ nav:has(>#account-chips-slot) a,nav:has(>#account-chips-slot) button{border-radi
   e.style.setProperty("--color-surface","#$hex");
   e.style.setProperty("--embed-bottom-inset","${bottom}px");
   // 青い部分を、アプリのアクセントカラーに置き換える。アプリで色を変えた時も、読み直さずに反映する。
-  try{window.sessionStorage.setItem("rhing-embed-accent","$accentHex");if(window.__rhingApplyAccent)window.__rhingApplyAccent();}catch(_){}
+  try{window.sessionStorage.setItem("rhing-embed-accent","$accentHex");${onAccentHex == null ? 'window.sessionStorage.removeItem("rhing-embed-onaccent");' : 'window.sessionStorage.setItem("rhing-embed-onaccent","$onAccentHex");'}if(window.__rhingApplyAccent)window.__rhingApplyAccent();}catch(_){}
+  // 背景の粒子の点の色（標準のプリセット・登録色・今のアクセントカラー）。サイトの粒子が使う。
+  try{window.sessionStorage.setItem("rhing-embed-particle-colors","$particleHex");}catch(_){}
   // サイト側の明るさの設定（保存値・OSの設定）に関わらず、アプリの明るさに揃える。
   e.classList.toggle("dark",$dark);
   e.style.colorScheme=${dark ? '"dark"' : '"light"'};
@@ -477,6 +516,31 @@ nav:has(>#account-chips-slot) a,nav:has(>#account-chips-slot) button{border-radi
   var st=document.getElementById(id);
   if(!st){st=document.createElement("style");st.id=id;(document.head||e).appendChild(st);}
   st.textContent=${jsonEncode(_injectedCss)};
+  // ページの下端を、他のタブと同じく、透明へ滲ませる。マスクは`main`の座標で掛かるので、
+  // 画面の下端の位置を、スクロールと`main`の位置に合わせて、変数へ入れ直す。
+  if(!window.__daidaiFade){
+    var fadeQueued=false;
+    var fadeUpdate=function(){
+      fadeQueued=false;
+      var m=document.querySelector("main");
+      if(!m)return;
+      var edge=window.innerHeight-m.getBoundingClientRect().top;
+      m.style.setProperty("--daidai-fade-a",(edge-12)+"px");
+      m.style.setProperty("--daidai-fade-b",edge+"px");
+    };
+    var fadeSchedule=function(){
+      if(fadeQueued)return;
+      fadeQueued=true;
+      requestAnimationFrame(fadeUpdate);
+    };
+    window.__daidaiFade=fadeSchedule;
+    window.addEventListener("scroll",fadeSchedule,{passive:true});
+    window.addEventListener("resize",fadeSchedule);
+    if(window.MutationObserver&&document.body){
+      new MutationObserver(fadeSchedule).observe(document.body,{childList:true,subtree:true});
+    }
+  }
+  if(window.__daidaiFade)window.__daidaiFade();
   if(!window.__daidaiTitleObserver){
     var hideTitle=function(){
       var hs=document.querySelectorAll("h1");
@@ -607,6 +671,7 @@ $_transitionJs
         'theme': brightness == Brightness.dark ? 'dark' : 'light',
         'bg': bg,
         'accent': yokochoAccentHex(ref.read(accentColorProvider)),
+        'onaccent': ?yokochoOnAccentHex(_appliedOnAccent(ref, watch: false)),
       },
       fragment: token == null ? null : 'token=$token',
     );
@@ -621,6 +686,7 @@ $_transitionJs
     ref.watch(slideTransitionStyleProvider);
     // アクセントカラーが変わったら組み直し、差し込みを新しい色で入れ直す。
     ref.watch(accentColorProvider);
+    _appliedOnAccent(ref);
     final particles = ref.watch(backgroundParticlesEnabledProvider);
     final selected =
         ref.watch(homeSelectedTabProvider) == HomeTabId.yokocho.index;

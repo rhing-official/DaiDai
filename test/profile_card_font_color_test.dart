@@ -79,12 +79,12 @@ void main() {
     );
   });
 
-  test('文字色の固定プリセットは、アクセントの10色（不透明）＋白の11種類', () {
-    expect(kDefaultColorPresets.length, 10);
-    expect(kDefaultColorPresets, contains('A997C6CC'));
-    expect(kFontColorPresets.length, 11);
+  test('文字色の固定プリセットは、アクセントの9色（不透明）＋白の10種類', () {
+    expect(kDefaultColorPresets.length, 9);
+    expect(kDefaultColorPresets, contains('88B04B'));
+    expect(kFontColorPresets.length, 10);
     expect(kFontColorPresets.last, 'FFFFFF');
     expect(kFontColorPresets.every((h) => h.length == 6), isTrue);
-    expect(kFontColorPresets.first, 'F08300');
+    expect(kFontColorPresets.first, 'FF0000');
   });
 }

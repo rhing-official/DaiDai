@@ -1,5 +1,6 @@
 import '../../utils/auto_dismiss_banner.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/slide_drilldown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -34,7 +35,7 @@ class GuideTopicListPage extends ConsumerWidget {
     final strings = ref.watch(appStringsProvider);
     final locale = ref.watch(appLocaleProvider);
     return ListView(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: withTopInset(context, const EdgeInsets.only(bottom: 24)),
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),

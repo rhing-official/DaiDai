@@ -91,6 +91,7 @@ import '../../providers/custom_appearance_provider.dart';
 import '../../providers/custom_background_colors_provider.dart';
 import '../../providers/selection_motion_provider.dart';
 import '../../widgets/ring_list_scope.dart';
+import '../../widgets/uniform_block_column.dart';
 import '../../providers/background_particles_provider.dart';
 import '../../providers/public_plaza_browse_provider.dart';
 import '../../providers/slide_pick_enabled_provider.dart';
@@ -137,6 +138,8 @@ import '../auth/residence_survey_screen.dart';
 import '../../models/residence.dart';
 import '../guide/guide_pages.dart';
 import '../../widgets/media_preview_frame.dart';
+import '../../widgets/selection_motion_demo.dart';
+import '../../widgets/slide_transition_demo.dart';
 import '../../widgets/copy_link_row.dart';
 import '../../widgets/honeycomb_color_picker.dart';
 import '../../widgets/gekiga/gekiga_panel_box.dart';
@@ -152,6 +155,12 @@ import '../../widgets/slide_back_page_transitions.dart';
 import '../../widgets/slide_drilldown.dart';
 import '../../widgets/vertical_edge_fade.dart';
 import '../auth/passcode_setup_dialog.dart';
+import '../setup/initial_setup_screen.dart' show openTasteQuiz;
+import '../setup/taste_snapshot.dart';
+import '../setup/ui_pack_layout_dialog.dart';
+import '../setup/ui_packs.dart';
+import '../../widgets/press_drag_menu.dart';
+import '../../l10n/taste_quiz_strings.dart';
 import '../auth/two_factor_setup_dialog.dart';
 import '../chat/announcement_screen.dart';
 import '../chat/join_group_screen.dart';
@@ -275,6 +284,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     if (_showGuide)
       DrilldownLayer(
         key: 'guide',
+        insetAware: true,
         child: _buildGuideList(),
         onBack: () => setState(() => _showGuide = false),
       ),
@@ -444,6 +454,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
         if (_showAbout || _showLicenses)
           DrilldownLayer(
             key: 'about',
+            insetAware: true,
             child: _AboutPageContent(
               strings: strings,
               onOpenLicenses: () => setState(() => _showLicenses = true),
@@ -459,6 +470,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
         if (_showLicenses)
           DrilldownLayer(
             key: 'licenses',
+            insetAware: true,
             child: _buildLicensePage(),
             onBack: _backFromLicenses,
             consumeBack: _popLicenseDetail,
@@ -622,13 +634,6 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     }
 
     final selected = _findCategoryById(categories, _selectedId);
-    final selectedIndex = selected == null
-        ? -1
-        : categories.indexWhere((c) => c.id == selected.id);
-    final nextCategory =
-        selectedIndex >= 0 && selectedIndex < categories.length - 1
-        ? categories[selectedIndex + 1]
-        : null;
 
     // 階層は`SlideDrilldownStack`のレイヤーとして重ねる（2026-10-16、理由は
     // 広い画面側の`wideLayers`参照）。下位階層の表示中は`_selectedId`が
@@ -642,15 +647,16 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       if (layerCategory != null)
         DrilldownLayer(
           key: 'cat-${layerCategory.id}',
+          insetAware: true,
           child: _NarrowSettingsPage(category: layerCategory),
           onBack: () => setState(() => _selectedId = null),
-          onNext: nextCategory == null
-              ? null
-              : () => setState(() => _selectedId = nextCategory.id),
+          // 左スワイプは、指に追従して、右隣のメニューチップのタブへ移る（2026-12-10）。
+          swipeToNextTab: true,
         ),
       if (_showAbout || _showLicenses)
         DrilldownLayer(
           key: 'about',
+          insetAware: true,
           child: _AboutPageContent(
             strings: strings,
             onOpenLicenses: () => setState(() => _showLicenses = true),
@@ -666,6 +672,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       if (_showLicenses)
         DrilldownLayer(
           key: 'licenses',
+          insetAware: true,
           child: _buildLicensePage(),
           onBack: _backFromLicenses,
           consumeBack: _popLicenseDetail,
@@ -678,10 +685,12 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 480),
-        child: Padding(
-          padding: const EdgeInsets.only(top: 56),
-          child: SlideDrilldownStack(
-            base: HomeTabSwipe(
+        child: SlideDrilldownStack(
+          topInset: kDrilldownTopInset,
+          // カテゴリ一覧はスクロールしないので、外側の余白をそのまま取る（縦位置の揃えを変えない）。
+          base: HomeTabSwipe(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 56),
               child: _CategoryList(
                 key: const ValueKey('settings-categories'),
                 categories: categories,
@@ -690,8 +699,8 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                 large: true,
               ),
             ),
-            layers: layers,
           ),
+          layers: layers,
         ),
       ),
     );
@@ -812,11 +821,16 @@ class _CategoryList extends ConsumerWidget {
     // ナビチップの縦の揃え（`wideAlignment`）へ同期する（2026-11-23）。
     final vertical = narrow
         ? ref.watch(categoryListVerticalProvider)
-        : categoryListVerticalFromNavChipAlignment(chipLayout.wideAlignment);
+        : categoryListVerticalFromNavChipAlignment(
+            ref.watch(categoryListVerticalWideProvider) ??
+                chipLayout.wideAlignment,
+          );
     // 横の揃えは狭い画面だけ、ナビチップの横の揃え（左/中央/右）へ同期する
     // （2026-11-23）。広い画面はサイドバー自体に横の揃えという概念が無いため`null`
     // のまま（幅いっぱい・左揃え固定）。
-    final horizontal = narrow ? chipLayout.alignment : null;
+    final horizontal = narrow
+        ? ref.watch(categoryListHorizontalProvider) ?? chipLayout.alignment
+        : null;
     final tileHorizontal = horizontal ?? NavChipAlignment.start;
     return SlideSelectList(
       itemCount: categories.length,
@@ -841,6 +855,7 @@ class _CategoryList extends ConsumerWidget {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: GekigaJointedTileList(
+                  uniform: true,
                   horizontal: tileHorizontal,
                   seeds: [
                     for (final category in categories) category.title.hashCode,
@@ -883,37 +898,34 @@ class _CategoryList extends ConsumerWidget {
             itemCount: categories.length,
             selectedIndex: selectedTile,
             ringRadius: kRingListOutlineRadius,
-            child: ListView(
-              // 内容量どおりに縮め、alignCategoryListのAlignで上下左右へ動かせる
-              // ようにする（2026-11-23、画面の広さを問わず常時true）。
-              shrinkWrap: true,
-              // 一覧自体はスクロールさせない（2026-11-11、2026-11-23に画面の
-              // 広さを問わず常時適用へ変更。以前は狭い画面＝滑らせて選ぶ操作
-              // 専用だったが、広い画面でも「滑らせて選ぶ」をOFFにした時に
-              // 一覧がスクロールできてしまっていた為、ON/OFF・画面幅を
-              // 問わず統一した）。
-              physics: const NeverScrollableScrollPhysics(),
+            child: Padding(
+              // 全ての項目を、一番大きい項目の幅と高さに揃える（2026-12-10）。囲みの時も、
+              // 親の幅いっぱいに広げず、揃えた幅にする。`ListTile`の固有幅は余白を数えない為、
+              // 以前の`blockFitWidth`と同じ余裕を足す。
               padding: ringListPadding(
                 ref.watch(navBandMergedProvider),
                 bottom: 8,
               ),
-              children: [
-                for (var i = 0; i < categories.length; i++)
-                  KeyedSubtree(
-                    key: keyFor(i),
-                    child: LiquidTile(
-                      index: i,
-                      builder: (context, sel) => _FolderTile(
-                        icon: categories[i].icon,
-                        title: categories[i].title,
-                        selected: sel,
-                        trailingChevron: false,
-                        horizontal: tileHorizontal,
-                        onTap: () => onSelect(categories[i]),
+              child: UniformBlockColumn(
+                extraWidth: 32,
+                children: [
+                  for (var i = 0; i < categories.length; i++)
+                    KeyedSubtree(
+                      key: keyFor(i),
+                      child: LiquidTile(
+                        index: i,
+                        builder: (context, sel) => _FolderTile(
+                          icon: categories[i].icon,
+                          title: categories[i].title,
+                          selected: sel,
+                          trailingChevron: false,
+                          horizontal: tileHorizontal,
+                          onTap: () => onSelect(categories[i]),
+                        ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         );
@@ -1359,6 +1371,339 @@ class _SeedSearchableRowState extends ConsumerState<_SeedSearchableRow> {
 }
 
 /// タップするとその場でアクションを実行する行（例: ログアウト）。
+/// 好みから設定を作る入口と、直前の設定へ戻す入口（2026-12-10）。控えが無い間は、戻す入口を出さない。
+class _TasteQuizEntry extends ConsumerStatefulWidget {
+  const _TasteQuizEntry();
+
+  @override
+  ConsumerState<_TasteQuizEntry> createState() => _TasteQuizEntryState();
+}
+
+class _TasteQuizEntryState extends ConsumerState<_TasteQuizEntry> {
+  Future<void> _open() async {
+    final userId = ref.read(authStateProvider).value?.uid;
+    final kiwami = userId != null && ref.read(isKiwamiProvider(userId));
+    await openTasteQuiz(context, userId: userId, kiwami: kiwami);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = ref.watch(tasteQuizStringsProvider);
+    final scheme = Theme.of(context).colorScheme;
+    // 目立たせる入口（2026-12-10、ユーザー指示）。アクセントの塗りは、左のアイコンの丸と
+    // 右の矢印の丸だけにし、文字は中立色のまま（アクセント色の文字は使わない決まり）。
+    Widget badge(IconData icon) => Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(color: scheme.primary, shape: BoxShape.circle),
+      child: Icon(icon, color: scheme.onPrimary, size: 24),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Card(
+            margin: EdgeInsets.zero,
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: _open,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 16,
+                ),
+                child: Row(
+                  children: [
+                    badge(Icons.auto_awesome),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            strings.entryTitle,
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            strings.entrySubtitle,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    badge(Icons.arrow_forward),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          const _UiPackRow(),
+        ],
+      ),
+    );
+  }
+}
+
+/// UIパック3枠の行（2026-12-10）。押すと、その設定へ切り替わる。空の枠を押すと、今の設定を保存する。
+/// 右の「⋮」から、今の設定の保存・名前の変更・消すを選べる。
+class _UiPackRow extends ConsumerWidget {
+  const _UiPackRow();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final strings = ref.watch(tasteQuizStringsProvider);
+    final packs = ref.watch(uiPacksProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(
+            strings.packsTitle,
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold),
+          ),
+        ),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            // 狭い画面では、縦に並べる。
+            final narrow = constraints.maxWidth < 420;
+            // 最初から3つは出さない。1つ設定したら2つ目、2つ目を設定したら3つ目を出す
+            // （2026-12-10、ユーザー指示）。間を消した時も、最後の設定済みの次までを出す。
+            final lastFilled = packs.lastIndexWhere((p) => p != null);
+            final visible = (lastFilled + 2).clamp(1, kUiPackSlots);
+            final slots = [
+              for (var i = 0; i < visible; i++)
+                _UiPackSlot(index: i, pack: packs[i]),
+            ];
+            if (narrow) {
+              return Column(
+                children: [
+                  for (final (i, w) in slots.indexed) ...[
+                    if (i > 0) const SizedBox(height: 8),
+                    w,
+                  ],
+                ],
+              );
+            }
+            // 横に並べる時は、出ている枠だけで幅を分ける。名前と空の枠の文言が入る幅になる
+            // （2026-12-11、ユーザー指示。出ていない枠の分まで幅を空けると、文言が入らなかった）。
+            return Row(
+              children: [
+                for (var i = 0; i < slots.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  Expanded(child: slots[i]),
+                ],
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+enum _PackAction { save, layout, rename, delete }
+
+class _UiPackSlot extends ConsumerWidget {
+  const _UiPackSlot({required this.index, required this.pack});
+
+  final int index;
+  final UiPack? pack;
+
+  Future<void> _saveHere(
+    BuildContext context,
+    WidgetRef ref,
+    TasteQuizStrings strings,
+  ) async {
+    final existing = pack;
+    if (existing != null) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          content: Text(strings.packOverwrite(existing.name)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(
+                MaterialLocalizations.of(dialogContext).cancelButtonLabel,
+              ),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(
+                MaterialLocalizations.of(dialogContext).okButtonLabel,
+              ),
+            ),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    final snapshot = TasteSnapshot.capture(ref);
+    await ref
+        .read(uiPacksProvider.notifier)
+        .setSlot(
+          index,
+          UiPack(
+            name: existing?.name ?? strings.packDefaultName(index + 1),
+            snapshot: snapshot,
+          ),
+        );
+  }
+
+  Future<void> _rename(
+    BuildContext context,
+    WidgetRef ref,
+    TasteQuizStrings strings,
+  ) async {
+    final controller = TextEditingController(text: pack?.name ?? '');
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(strings.packRenameTitle),
+        content: ClearableTextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 20,
+          onSubmitted: (v) => Navigator.of(dialogContext).pop(v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(
+              MaterialLocalizations.of(dialogContext).cancelButtonLabel,
+            ),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
+            child: Text(MaterialLocalizations.of(dialogContext).okButtonLabel),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    final trimmed = name?.trim();
+    if (trimmed == null || trimmed.isEmpty) return;
+    await ref.read(uiPacksProvider.notifier).rename(index, trimmed);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final strings = ref.watch(tasteQuizStringsProvider);
+    final scheme = Theme.of(context).colorScheme;
+    final current = pack;
+    Future<void> tap() async {
+      if (current == null) {
+        await _saveHere(context, ref, strings);
+      } else {
+        await runWithCurtain(
+          context,
+          strings.applying,
+          () => current.snapshot.restore(ref),
+        );
+      }
+    }
+
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              onTap: tap,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
+                child: Row(
+                  children: [
+                    Icon(
+                      current == null ? Icons.add : Icons.palette_outlined,
+                      size: 20,
+                      color: scheme.onSurface,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        current?.name ?? strings.packEmpty,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: current == null
+                              ? FontWeight.normal
+                              : FontWeight.bold,
+                          color: current == null
+                              ? scheme.onSurfaceVariant
+                              : scheme.onSurface,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          // 設定するまでは、三点リーダを出さない（2026-12-11、ユーザー指示）。
+          // 空の枠は、押すと今の設定を保存する。
+          if (current != null)
+            PressDragMenuButton<_PackAction>(
+              menuWidth: 220,
+              items: [
+                PressDragMenuItem(
+                  value: _PackAction.save,
+                  icon: Icons.save_outlined,
+                  label: strings.packSave,
+                ),
+                ...[
+                  PressDragMenuItem(
+                    value: _PackAction.layout,
+                    icon: Icons.dashboard_customize_outlined,
+                    label: strings.layout['menu']!,
+                  ),
+                  PressDragMenuItem(
+                    value: _PackAction.rename,
+                    icon: Icons.edit_outlined,
+                    label: strings.packRename,
+                  ),
+                  PressDragMenuItem(
+                    value: _PackAction.delete,
+                    icon: Icons.delete_outline,
+                    label: strings.packDelete,
+                  ),
+                ],
+              ],
+              onSelected: (action) async {
+                switch (action) {
+                  case _PackAction.save:
+                    await _saveHere(context, ref, strings);
+                  case _PackAction.layout:
+                    await showUiPackLayoutDialog(context, index);
+                  case _PackAction.rename:
+                    await _rename(context, ref, strings);
+                  case _PackAction.delete:
+                    await ref
+                        .read(uiPacksProvider.notifier)
+                        .setSlot(index, null);
+                }
+              },
+              child: const Padding(
+                padding: EdgeInsets.all(12),
+                child: Icon(Icons.more_vert, size: 20),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ActionRow extends StatelessWidget {
   const _ActionRow({
     required this.label,
@@ -1862,7 +2207,9 @@ class _SupportPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return ListView(
-      padding: const EdgeInsets.only(bottom: 24),
+      // 別のカテゴリへ移って戻っても、スクロール位置を保つ。
+      key: const PageStorageKey<String>('settings-support'),
+      padding: withTopInset(context, const EdgeInsets.only(bottom: 24)),
       children: [
         _ActionRow(
           label: strings.settingsAnnouncements,
@@ -1942,7 +2289,8 @@ class _AboutPageContentState extends State<_AboutPageContent> {
       builder: (context, snapshot) {
         final info = snapshot.data;
         return ListView(
-          padding: const EdgeInsets.only(bottom: 24),
+          key: const PageStorageKey<String>('settings-about'),
+          padding: withTopInset(context, const EdgeInsets.only(bottom: 24)),
           children: [
             _InfoRow(
               label: strings.settingsAppVersion,
@@ -2150,7 +2498,8 @@ class _LicenseListViewState extends State<_LicenseListView> {
           final names = data.keys.toList()
             ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
           return ListView(
-            padding: const EdgeInsets.only(bottom: 24),
+            key: const PageStorageKey<String>('settings-licenses'),
+            padding: withTopInset(context, const EdgeInsets.only(bottom: 24)),
             children: [
               for (final name in names)
                 SettingsTile(
@@ -2198,7 +2547,12 @@ class _LicenseDetailView extends StatelessWidget {
     return Material(
       type: MaterialType.transparency,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+        key: PageStorageKey<String>('settings-license-$package'),
+        padding: withTopInset(
+          context,
+          // 上は0。他のカテゴリの詳細と、ページの上端を揃える。
+          const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        ),
         children: [
           GekigaSectionHeader(package),
           for (final entry in entries)
@@ -2250,88 +2604,116 @@ class _AccountPage extends ConsumerWidget {
     }
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: 24),
+      key: const PageStorageKey<String>('settings-account'),
+      padding: withTopInset(context, const EdgeInsets.only(bottom: 24)),
       children: [
-        _SectionHeader(strings.settingsAccountInfoSection),
-        _CopyableInfoRow(
-          label: strings.settingsRhingSeedLabel,
-          // 変更後すぐ表示が替わるよう、保存済みの住人を購読して使う。
-          value: '@$liveSeed',
-          // 劇画では、箱が白地（文字は黒）なので、標準の`IconButton`だと白い印が白地に
-          // 溶けて見えない。コピーのボタンと同じ黒いバッジにする（2026-11-08）。
-          trailing: ref.watch(appUiStyleProvider) == AppUiStyle.gekiga
-              ? Tooltip(
-                  message: strings.settingsRhingSeedChange,
-                  child: GekigaIconButton(
-                    icon: Icons.edit_outlined,
-                    onPressed: changeSeed,
-                  ),
-                )
-              : IconButton(
-                  icon: const Icon(Icons.edit_outlined),
-                  tooltip: strings.settingsRhingSeedChange,
-                  onPressed: changeSeed,
-                ),
-        ),
-        _SeedSearchableRow(strings: strings, currentUser: currentUser),
-        // 居住地（伝書鳩・安否確認用の自己申告、2026-10-16追加）。
-        _ActionRow(label: strings.settingsResidence, onTap: onOpenResidence),
-        // 複数アカウントの切り替え（2026-11-11、極みの特典、当面はWebだけ）。
-        AccountSwitcherSection(strings: strings, currentUser: currentUser),
-        const Divider(height: 24),
-        _SectionHeader(strings.settingsSecurity),
-        _TwoFactorRow(strings: strings, rhingSeed: currentUser.rhingSeed),
-        _ActionRow(
-          label: strings.settingsPasskey,
-          onTap: () => PasskeyManagementDialog.show(context),
-        ),
-        _QrLoginRow(strings: strings),
-        // AIエージェント連携（bot API、2026-11-09）。自分のAIに全ての会話を
-        // 読ませ、返信させるためのトークンを作る。
-        _ActionRow(
-          label: strings.assistantTitle,
-          onTap: () => AiIntegrationDialog.show(context, ref, currentUser),
-        ),
-        // パスコードロック（2026-11-06、設定>使い心地から移動）。端末ローカルのセキュア
-        // ストレージ・生体認証に依存するので、管理画面には出さない（この画面は利用者用）。
-        _PasscodeLockFolder(strings: strings, showHeader: false),
-        const Divider(height: 24),
-        _SectionHeader(strings.settingsGoogleCalendarSyncSectionTitle),
-        _GoogleCalendarSyncRow(strings: strings, currentUser: currentUser),
-        const Divider(height: 24),
-        _SectionHeader(strings.kiwamiSectionTitle),
-        if (kiwamiPurchaseAllowed())
-          _KiwamiRow(strings: strings, currentUser: currentUser),
-        const Divider(height: 24),
-        _SectionHeader(strings.settingsStickersSection),
-        _ActionRow(
-          label: strings.settingsManageOwnedStickers,
-          onTap: () {
-            final isGlass = ref.read(appUiStyleProvider) == AppUiStyle.glass;
-            final content = ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 400, maxHeight: 640),
-              child: OwnedStickerPacksPopup(userId: currentUser.userId),
-            );
-            showAppDialog<void>(
-              context: context,
-              // ガラスUIでは素の`Dialog`だと背景・`Card`とも透明になり
-              // ダイアログの輪郭自体が見えなくなっていた（2026-09-14修正、
-              // 中のカードがポップアップと同色で視認性を欠くという報告の
-              // 調査で判明。`GlassAlertDialog`と同じ「透明なDialog＋
-              // GlassSurfaceで縁取り」パターンを踏襲）。
-              builder: (_) => isGlass
-                  ? Dialog(
-                      backgroundColor: Colors.transparent,
-                      elevation: 0,
-                      child: GlassSurface(
-                        variant: GlassVariant.floating,
-                        borderRadius: BorderRadius.circular(24),
-                        child: content,
+        _SettingsGroup(
+          groupKey: 'account.info',
+          title: strings.settingsAccountInfoSection,
+          first: true,
+          children: [
+            _CopyableInfoRow(
+              label: strings.settingsRhingSeedLabel,
+              // 変更後すぐ表示が替わるよう、保存済みの住人を購読して使う。
+              value: '@$liveSeed',
+              // 劇画では、箱が白地（文字は黒）なので、標準の`IconButton`だと白い印が白地に
+              // 溶けて見えない。コピーのボタンと同じ黒いバッジにする（2026-11-08）。
+              trailing: ref.watch(appUiStyleProvider) == AppUiStyle.gekiga
+                  ? Tooltip(
+                      message: strings.settingsRhingSeedChange,
+                      child: GekigaIconButton(
+                        icon: Icons.edit_outlined,
+                        onPressed: changeSeed,
                       ),
                     )
-                  : Dialog(child: content),
-            );
-          },
+                  : IconButton(
+                      icon: const Icon(Icons.edit_outlined),
+                      tooltip: strings.settingsRhingSeedChange,
+                      onPressed: changeSeed,
+                    ),
+            ),
+            _SeedSearchableRow(strings: strings, currentUser: currentUser),
+            // 居住地（伝書鳩・安否確認用の自己申告、2026-10-16追加）。
+            _ActionRow(
+              label: strings.settingsResidence,
+              onTap: onOpenResidence,
+            ),
+            // 複数アカウントの切り替え（2026-11-11、極みの特典、当面はWebだけ）。
+            AccountSwitcherSection(strings: strings, currentUser: currentUser),
+          ],
+        ),
+        _SettingsGroup(
+          groupKey: 'account.security',
+          title: strings.settingsSecurity,
+          children: [
+            _TwoFactorRow(strings: strings, rhingSeed: currentUser.rhingSeed),
+            _ActionRow(
+              label: strings.settingsPasskey,
+              onTap: () => PasskeyManagementDialog.show(context),
+            ),
+            _QrLoginRow(strings: strings),
+            // AIエージェント連携（bot API、2026-11-09）。自分のAIに全ての会話を
+            // 読ませ、返信させるためのトークンを作る。
+            _ActionRow(
+              label: strings.assistantTitle,
+              onTap: () => AiIntegrationDialog.show(context, ref, currentUser),
+            ),
+            // パスコードロック（2026-11-06、設定>使い心地から移動）。端末ローカルのセキュア
+            // ストレージ・生体認証に依存するので、管理画面には出さない（この画面は利用者用）。
+            _PasscodeLockFolder(strings: strings, showHeader: false),
+          ],
+        ),
+        _SettingsGroup(
+          groupKey: 'account.calendar',
+          title: strings.settingsGoogleCalendarSyncSectionTitle,
+          children: [
+            _GoogleCalendarSyncRow(strings: strings, currentUser: currentUser),
+          ],
+        ),
+        if (kiwamiPurchaseAllowed())
+          _SettingsGroup(
+            groupKey: 'account.kiwami',
+            title: strings.kiwamiSectionTitle,
+            children: [_KiwamiRow(strings: strings, currentUser: currentUser)],
+          ),
+        _SettingsGroup(
+          groupKey: 'account.stickers',
+          title: strings.settingsStickersSection,
+          children: [
+            _ActionRow(
+              label: strings.settingsManageOwnedStickers,
+              onTap: () {
+                final isGlass =
+                    ref.read(appUiStyleProvider) == AppUiStyle.glass;
+                final content = ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: 400,
+                    maxHeight: 640,
+                  ),
+                  child: OwnedStickerPacksPopup(userId: currentUser.userId),
+                );
+                showAppDialog<void>(
+                  context: context,
+                  // ガラスUIでは素の`Dialog`だと背景・`Card`とも透明になり
+                  // ダイアログの輪郭自体が見えなくなっていた（2026-09-14修正、
+                  // 中のカードがポップアップと同色で視認性を欠くという報告の
+                  // 調査で判明。`GlassAlertDialog`と同じ「透明なDialog＋
+                  // GlassSurfaceで縁取り」パターンを踏襲）。
+                  builder: (_) => isGlass
+                      ? Dialog(
+                          backgroundColor: Colors.transparent,
+                          elevation: 0,
+                          child: GlassSurface(
+                            variant: GlassVariant.floating,
+                            borderRadius: BorderRadius.circular(24),
+                            child: content,
+                          ),
+                        )
+                      : Dialog(child: content),
+                );
+              },
+            ),
+          ],
         ),
         const Divider(height: 24),
         _ActionRow(
@@ -2718,7 +3100,10 @@ class _ApplicationPage extends ConsumerWidget {
     final isGekiga = ref.watch(appUiStyleProvider) == AppUiStyle.gekiga;
     // 項目のまとまり毎に分け、広い画面では横に並べて、スクロール無しで全部に
     // 届くようにする（2026-11-06）。`weight`は縦の高さの目安（列への振り分け用）。
+    // 好みの質問の入口は、ページの一番上に置く（2026-12-10、ユーザー指示）。区画に入れると、
+    // `columnSplit`と`singleColumnFirst`の番号がずれる為、区画の外の`header`にした。
     return _MultiColumnSections(
+      header: const _TasteQuizEntry(),
       // 横に並ぶ時は、列ごとに縦スクロールする（2026-11-06）。
       scrollPerColumn: true,
       storageId: 'application',
@@ -2732,23 +3117,35 @@ class _ApplicationPage extends ConsumerWidget {
       sections: [
         // 劇画UI選択中は、外観（ライト/ダーク）が見た目に効かない為、項目ごと
         // 表示しない（2026-10-31、以前はグレーアウトして案内を出していた）。
-        if (!isGekiga) (weight: 220, child: AppearanceFolder(strings: strings)),
+        if (!isGekiga)
+          (
+            weight: 220,
+            child: _GroupedSection(
+              groupKey: 'look',
+              title: strings.settingsGroupLook,
+              child: AppearanceFolder(strings: strings),
+            ),
+          ),
         (
           weight: 360,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _SectionHeader(strings.settingsSubUI),
-              Padding(
-                padding: _textPad(context, 0, 8),
-                child: Text(
-                  strings.settingsUIDescription,
-                  style: Theme.of(context).textTheme.bodyMedium,
+          child: _GroupedSection(
+            groupKey: 'look',
+            title: strings.settingsGroupLook,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _SectionHeader(strings.settingsSubUI),
+                Padding(
+                  padding: _textPad(context, 0, 8),
+                  child: Text(
+                    strings.settingsUIDescription,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
                 ),
-              ),
-              UiStyleFolder(strings: strings),
-              _SelectionMotionChoice(strings: strings),
-            ],
+                UiStyleFolder(strings: strings),
+                _SelectionMotionChoice(strings: strings),
+              ],
+            ),
           ),
         ),
         // 画面遷移はUIの直下に置く（2026-11-06）。
@@ -2756,47 +3153,102 @@ class _ApplicationPage extends ConsumerWidget {
         // `singleColumnFirst`の番号を変えない為（2026-12-08）。
         (
           weight: 470,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SlideTransitionFolder(strings: strings),
-              AnimationPreferenceFolder(strings: strings),
-            ],
+          child: _GroupedSection(
+            groupKey: 'motion',
+            title: strings.settingsGroupMotion,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SlideTransitionFolder(strings: strings),
+                AnimationPreferenceFolder(strings: strings),
+              ],
+            ),
           ),
         ),
-        (weight: 330, child: AccentColorFolder(strings: strings)),
+        (
+          weight: 330,
+          child: _GroupedSection(
+            groupKey: 'look',
+            title: strings.settingsGroupLook,
+            child: AccentColorFolder(strings: strings),
+          ),
+        ),
         // 背景の粒子のオン/オフは、メニューチップの項目とは別に、独立した区画に置く
         // （2026-12-03、ユーザー指示。メニューチップの区画に埋もれて見つからず、管理画面の
         // 設定にはメニューチップの区画が無く出なかった）。
-        (weight: 90, child: _BackgroundParticlesSwitch(strings: strings)),
-        if (!isGekiga) (weight: 280, child: const _TextColorFolder()),
-        (weight: 230, child: TextSizeFolder(strings: strings)),
+        (
+          weight: 90,
+          child: _GroupedSection(
+            groupKey: 'look',
+            title: strings.settingsGroupLook,
+            child: _BackgroundParticlesSwitch(strings: strings),
+          ),
+        ),
+        if (!isGekiga)
+          (
+            weight: 280,
+            child: _GroupedSection(
+              groupKey: 'look',
+              title: strings.settingsGroupLook,
+              child: const _TextColorFolder(),
+            ),
+          ),
+        (
+          weight: 230,
+          child: _GroupedSection(
+            groupKey: 'look',
+            title: strings.settingsGroupLook,
+            child: TextSizeFolder(strings: strings),
+          ),
+        ),
         (
           weight: 450,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _SectionHeader(strings.settingsFontDesign),
-              FontDesignFolder(strings: strings),
-            ],
+          child: _GroupedSection(
+            groupKey: 'look',
+            title: strings.settingsGroupLook,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _SectionHeader(strings.settingsFontDesign),
+                FontDesignFolder(strings: strings),
+              ],
+            ),
           ),
         ),
         if (showNavChips)
           (
             weight: 400,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _SectionHeader(strings.settingsNavChipsTitle),
-                NavChipLayoutFolder(strings: strings),
-                const Divider(height: 24),
-                _SlidePickSwitch(strings: strings),
-              ],
+            child: _GroupedSection(
+              groupKey: 'operation',
+              title: strings.settingsGroupOperation,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _SectionHeader(strings.settingsNavChipsTitle),
+                  NavChipLayoutFolder(strings: strings),
+                  const Divider(height: 24),
+                  _SlidePickSwitch(strings: strings),
+                ],
+              ),
             ),
           ),
-        (weight: 300, child: _LanguageFolder(strings: strings)),
-        (weight: 180, child: TimeFormatFolder(strings: strings)),
+        (
+          weight: 300,
+          child: _GroupedSection(
+            groupKey: 'lang',
+            title: strings.settingsGroupLanguageTime,
+            child: _LanguageFolder(strings: strings),
+          ),
+        ),
+        (
+          weight: 180,
+          child: _GroupedSection(
+            groupKey: 'lang',
+            title: strings.settingsGroupLanguageTime,
+            child: TimeFormatFolder(strings: strings),
+          ),
+        ),
       ],
     );
   }
@@ -2821,6 +3273,50 @@ class _MicDenoiseRow extends ConsumerWidget {
   }
 }
 
+/// 設定ページの、折りたためる分類（2026-12-10）。語らいの「詳細設定」と同じ[SettingsAccordionSection]で、
+/// 開閉は[settingsExpansionProvider]が覚える。縦画面は[first]の分類だけ最初から開き、広い画面は全て開く。
+class _SettingsGroup extends StatelessWidget {
+  const _SettingsGroup({
+    required this.groupKey,
+    required this.title,
+    required this.children,
+    this.first = false,
+  });
+
+  final String groupKey;
+  final String title;
+  final List<Widget> children;
+  final bool first;
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingsAccordionSection(
+      stateKey: 'settings.$groupKey',
+      title: title,
+      initiallyExpanded:
+          first || MediaQuery.sizeOf(context).width >= kNavChipWideBreakpoint,
+      children: children,
+    );
+  }
+}
+
+/// [_MultiColumnSections]の区画に付ける、分類の印。1列の時だけ、同じ[groupKey]の区画を1つの
+/// [_SettingsGroup]へまとめる。複数列の時は、何もせず中身をそのまま出す（広い画面は全て開いて並べる）。
+class _GroupedSection extends StatelessWidget {
+  const _GroupedSection({
+    required this.groupKey,
+    required this.title,
+    required this.child,
+  });
+
+  final String groupKey;
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
 /// 設定ページの項目のまとまりを、幅に応じて横に並べる（2026-11-06）。狭い時（1列）は従来どおり
 /// 縦に並べて区切り線を挟む。広い時は、まとまりの順を保ったまま高さの目安（`weight`）で
 /// 列に振り分け、全体を1つのスクロールにまとめる（収まれば、スクロールしなくてよい）。
@@ -2831,9 +3327,18 @@ class _MultiColumnSections extends StatelessWidget {
     this.scrollPerColumn = false,
     this.storageId,
     this.singleColumnFirst,
+    this.maxColumns = _maxColumns,
+    this.header,
   });
 
   final List<({double weight, Widget child})> sections;
+
+  /// 全ての区画の上に置く部品。1列では、一覧の先頭の項目として、上端の余白の下から始め、
+  /// 滲みに掛からないようにする。複数列では、列の上に固定する。
+  final Widget? header;
+
+  /// 横に並べる列数の上限。既定は[_maxColumns]。
+  final int maxColumns;
 
   /// 1列（縦画面など）の時だけ、このまとまり（[sections]の番号）を先頭へ移す。列が複数の時は、
   /// 元の順のまま。
@@ -2862,7 +3367,7 @@ class _MultiColumnSections extends StatelessWidget {
       builder: (context, constraints) {
         final columns = (constraints.maxWidth / _minColumnWidth)
             .floor()
-            .clamp(1, math.min(_maxColumns, sections.length))
+            .clamp(1, math.min(maxColumns, sections.length))
             .toInt();
         if (columns == 1) {
           final first = singleColumnFirst;
@@ -2871,13 +3376,50 @@ class _MultiColumnSections extends StatelessWidget {
             for (var i = 0; i < sections.length; i++)
               if (i != first) i,
           ];
+          // 分類の印が付いた区画は、同じ分類ごとに1つの折りたたみへまとめる（最初に現れた位置に置く）。
+          final entries = <Widget>[];
+          final groupIndex = <String, int>{};
+          final groupChildren = <String, List<Widget>>{};
+          final groupTitles = <String, String>{};
+          var firstGroup = true;
+          for (final i in order) {
+            final child = sections[i].child;
+            if (child is _GroupedSection) {
+              final members = groupChildren[child.groupKey];
+              if (members == null) {
+                groupIndex[child.groupKey] = entries.length;
+                groupChildren[child.groupKey] = [child.child];
+                groupTitles[child.groupKey] = child.title;
+                entries.add(const SizedBox.shrink());
+              } else {
+                members.add(child.child);
+              }
+            } else {
+              entries.add(child);
+            }
+          }
+          for (final key in groupIndex.keys) {
+            entries[groupIndex[key]!] = _SettingsGroup(
+              groupKey: '${storageId ?? 'page'}.$key',
+              title: groupTitles[key]!,
+              first: firstGroup,
+              children: [
+                for (final (n, c) in groupChildren[key]!.indexed) ...[
+                  if (n > 0) const Divider(height: 24),
+                  c,
+                ],
+              ],
+            );
+            firstGroup = false;
+          }
           return ListView(
             key: _keyFor('list'),
-            padding: const EdgeInsets.only(bottom: 24),
+            padding: withTopInset(context, const EdgeInsets.only(bottom: 24)),
             children: [
-              for (final (n, i) in order.indexed) ...[
+              ?header,
+              for (final (n, e) in entries.indexed) ...[
                 if (n > 0) const Divider(height: 24),
-                sections[i].child,
+                e,
               ],
             ],
           );
@@ -2906,9 +3448,17 @@ class _MultiColumnSections extends StatelessWidget {
           groups[index].add(section.child);
           cumulative += section.weight;
         }
+        // 複数列の時、header（好みの入口とUIパック）は、全幅ではなく1列目の先頭に収める
+        // （2026-12-11、ユーザー指示）。
         Widget columnOf(int c) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (c == 0 && header != null) ...[
+              // 上端の滲みに掛からないよう、他の列の見出しと同じだけ上を空ける。
+              const SizedBox(height: 16),
+              header!,
+              const Divider(height: 24),
+            ],
             for (var i = 0; i < groups[c].length; i++) ...[
               if (i > 0) const Divider(height: 24),
               groups[c][i],
@@ -2984,48 +3534,52 @@ class TextSizeFolder extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final current = ref.watch(appTextSizeProvider);
-    final isGekiga = ref.watch(appUiStyleProvider) == AppUiStyle.gekiga;
     void select(AppTextSize size) =>
         ref.read(appTextSizeProvider.notifier).setSize(size);
-    final options = [
-      (size: AppTextSize.small, label: strings.settingsTextSizeSmall),
-      (size: AppTextSize.medium, label: strings.settingsTextSizeMedium),
-      (size: AppTextSize.large, label: strings.settingsTextSizeLarge),
-    ];
-    final control = isGekiga
-        ? GekigaJointedTileList(
-            seeds: [for (final o in options) o.size.hashCode],
-            selectedFlags: [for (final o in options) current == o.size],
-            children: [
-              for (final o in options)
-                GekigaTileContent(
-                  selected: current == o.size,
-                  leading: AppRadioMark(
-                    selected: current == o.size,
-                    color: (current == o.size)
-                        ? GekigaColors.panel
-                        : GekigaColors.onPanel,
-                  ),
-                  title: Text(o.label),
-                  onTap: () => select(o.size),
-                ),
-            ],
-          )
-        : RadioGroup<AppTextSize>(
-            groupValue: current,
-            onChanged: (value) {
-              if (value != null) select(value);
-            },
-            child: Column(
-              children: [
-                for (final o in options)
-                  AppRadioListTile<AppTextSize>(
-                    value: o.size,
-                    title: Text(o.label),
-                  ),
-              ],
+    final labels = {
+      AppTextSize.xsmall: strings.settingsTextSizeExtraSmall,
+      AppTextSize.small: strings.settingsTextSizeSmall,
+      AppTextSize.medium: strings.settingsTextSizeMedium,
+      AppTextSize.large: strings.settingsTextSizeLarge,
+      AppTextSize.xlarge: strings.settingsTextSizeExtraLarge,
+    };
+    // 5段階のバー（2026-12-10）。動かすたびに、全画面の文字が拡縮して追従する。
+    final control = Padding(
+      padding: _textPad(context, 0, 8),
+      child: Row(
+        children: [
+          const Icon(Icons.text_fields, size: 16),
+          Expanded(
+            child: Slider(
+              key: const ValueKey('text-size-slider'),
+              min: 0,
+              max: (AppTextSize.values.length - 1).toDouble(),
+              divisions: AppTextSize.values.length - 1,
+              value: current.index.toDouble(),
+              label: labels[current],
+              // バーに触れている間は、画面の拡縮を止める（2026-12-10）。拡縮すると、バーより上の
+              // 項目の高さと、設定の項目一覧の幅が変わり、バーが指から逃げる。スクロールを
+              // 補正して留める方法は、補正が1フレーム遅れて、かえって揺れた。離した時に拡縮する。
+              onChangeStart: (_) =>
+                  ref.read(textSizeHoldProvider.notifier).set(true),
+              onChangeEnd: (_) =>
+                  ref.read(textSizeHoldProvider.notifier).set(false),
+              onChanged: (v) => select(AppTextSize.values[v.round()]),
             ),
-          );
+          ),
+          const Icon(Icons.text_fields, size: 28),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 72,
+            child: Text(
+              labels[current]!,
+              key: const ValueKey('text-size-label'),
+              textAlign: TextAlign.end,
+            ),
+          ),
+        ],
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -3540,6 +4094,10 @@ class _AccentColorFolderState extends ConsumerState<AccentColorFolder> {
 
   /// 劇画・ブロックは透明度を使わない（6桁まで、プリセットの末尾のアルファも
   /// 見せない、2026-11-06）。
+  /// 同じカラーコードか。劇画は背景色を常に不透明として扱うので、透明度の差は見ない。
+  bool _sameColorHere(Color a, Color b) =>
+      _opaqueOnly ? a.withAlpha(0xFF) == b.withAlpha(0xFF) : a == b;
+
   bool get _opaqueOnly {
     final style = ref.read(appUiStyleProvider);
     return style == AppUiStyle.gekiga || style == AppUiStyle.block;
@@ -3628,8 +4186,7 @@ class _AccentColorFolderState extends ConsumerState<AccentColorFolder> {
     // 劇画UIは背景色を常に不透明として扱うため、アルファ差だけの重複は
     // 同一色とみなして弾く（同じ見た目の色が2つのスウォッチとして並ぶのを
     // 防ぐ）。フラット/ガラスは従来通りアルファ込みの完全一致で比較する。
-    bool sameColor(Color a, Color b) =>
-        _opaqueOnly ? a.withAlpha(0xFF) == b.withAlpha(0xFF) : a == b;
+    bool sameColor(Color a, Color b) => _sameColorHere(a, b);
     final alreadyShown =
         defaultColors.any((c) => sameColor(c, activeColor)) ||
         customColors.any((c) => sameColor(c, activeColor));
@@ -3696,12 +4253,18 @@ class _AccentColorFolderState extends ConsumerState<AccentColorFolder> {
       for (final hex in kDefaultColorPresets)
         if (!removedDefaultHex.contains(hex))
           (hex: hex, isDefault: true, color: tryParseHexColor(hex)!),
+      // 固定プリセットと同じ色の登録色は、並べない（同じカラーコードを2つ出さない）。
       for (final color in customColors)
-        (
-          hex: color.toHexString().replaceFirst('#', ''),
-          isDefault: false,
-          color: color,
-        ),
+        if (!kDefaultColorPresets.any(
+          (hex) =>
+              !removedDefaultHex.contains(hex) &&
+              _sameColorHere(tryParseHexColor(hex)!, color),
+        ))
+          (
+            hex: color.toHexString().replaceFirst('#', ''),
+            isDefault: false,
+            color: color,
+          ),
     ];
 
     final accentColorField = isGekiga
@@ -3847,7 +4410,10 @@ class _AccentColorFolderState extends ConsumerState<AccentColorFolder> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+          // 上は16。3列に並んだ時、アクセントカラーは2列目の先頭になる。他の列の先頭の見出し
+          // （`_SectionHeader`・背景）と同じ上余白にして、上端の座標を揃える。0だと、2列目だけ上へずれて、
+          // 上端の滲み（`VerticalEdgeFade`）に掛かる。
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
           // 劇画UI選択中は「背景色」の意味で使う（フラットUIのようにColorScheme
           // 全体の種にはせず、背景のみを変更する。黒/白基調の他パーツは
           // 引き続き固定）。2026-08-05変更、以前はこの欄自体を劇画UI選択中は
@@ -4554,82 +5120,108 @@ class _UiStyleFolderState extends ConsumerState<UiStyleFolder> {
       );
     }
 
-    // 劇画スタイル選択中は、この選択肢自体もギザギザ枠（選択中=白地黒字）
-    // で表示する。選んだ瞬間に見た目が切り替わるので選択結果がそのまま
-    // プレビューになる（2026-08-03、選択肢の見た目統一のため追加）。
-    final Widget list = isGekiga
-        ? GekigaJointedTileList(
-            seeds: [
-              for (final id in visible) id.hashCode,
-              if (hasMore) 'uiDesignShowMore'.hashCode,
-            ],
-            selectedFlags: [
-              for (final id in visible) id == selectedId,
-              if (hasMore) false,
-            ],
+    // 各デザインの行は、そのデザイン自身の見た目の箱で描く（2026-12-10、ユーザー指示）。選ぶ前に、
+    // 見た目が分かる。意匠は、版画に流し込むので、版画の箱。箱の面・枠・影は、囲みの大きなブロック
+    // （[ringBlockBackground]）と同じ描き方を使う。
+    Widget designRow(String id) {
+      final rowStyle = id.startsWith('pack:')
+          ? AppUiStyle.block
+          : AppUiStyle.fromName(id.substring(6));
+      final rowGekiga = rowStyle == AppUiStyle.gekiga;
+      final fg = rowGekiga
+          ? GekigaColors.onPanel
+          : Theme.of(context).colorScheme.onSurface;
+      final selected = id == selectedId;
+      // 版画の硬い影は、箱の外へ出るので、その分の余白を右と下に足す。
+      final shadow = rowStyle == AppUiStyle.block ? 6.0 : 0.0;
+      return Semantics(
+        inMutuallyExclusiveGroup: true,
+        checked: selected,
+        child: Padding(
+          key: ValueKey(id),
+          padding: EdgeInsets.fromLTRB(16, 4, 16 + shadow, 4 + shadow),
+          child: Stack(
             children: [
-              for (final id in visible)
-                GekigaTileContent(
-                  selected: id == selectedId,
-                  leading: AppRadioMark(
-                    selected: id == selectedId,
-                    color: id == selectedId
-                        ? GekigaColors.panel
-                        : GekigaColors.onPanel,
+              Positioned.fill(child: ringBlockBackground(context, rowStyle)),
+              Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    select(id);
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    child: Row(
+                      children: [
+                        AppRadioMark(
+                          selected: selected,
+                          color: rowGekiga ? fg : null,
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: DefaultTextStyle.merge(
+                            style: TextStyle(color: fg),
+                            child: titleOf(id),
+                          ),
+                        ),
+                        pinButton(id, color: fg),
+                      ],
+                    ),
                   ),
-                  title: titleOf(id),
-                  trailing: pinButton(
-                    id,
-                    color: id == selectedId
-                        ? GekigaColors.panel
-                        : GekigaColors.onPanel,
-                  ),
-                  onTap: () => select(id),
                 ),
-              if (hasMore)
-                GekigaTileContent(
-                  leading: Icon(
-                    expanded ? Icons.expand_less : Icons.expand_more,
-                  ),
-                  title: Text(
-                    expanded
-                        ? strings.showLess
-                        : strings.fontDesignShowMoreTemplate(remaining),
-                  ),
-                  onTap: toggleExpanded,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final Widget showMore = !hasMore
+        ? const SizedBox.shrink()
+        : isGekiga
+        ? GekigaJointedTileList(
+            seeds: ['uiDesignShowMore'.hashCode],
+            selectedFlags: const [false],
+            children: [
+              GekigaTileContent(
+                leading: Icon(expanded ? Icons.expand_less : Icons.expand_more),
+                title: Text(
+                  expanded
+                      ? strings.showLess
+                      : strings.fontDesignShowMoreTemplate(remaining),
                 ),
+                onTap: toggleExpanded,
+              ),
             ],
           )
-        : RadioGroup<String>(
-            groupValue: selectedId,
-            onChanged: (value) {
-              if (value != null) select(value);
-            },
-            child: Column(
-              children: [
-                for (final id in visible)
-                  AppRadioListTile<String>(
-                    key: ValueKey(id),
-                    value: id,
-                    title: titleOf(id),
-                    secondary: pinButton(id),
-                  ),
-                if (hasMore)
-                  SettingsTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                    leading: Icon(
-                      expanded ? Icons.expand_less : Icons.expand_more,
-                    ),
-                    title: Text(
-                      expanded
-                          ? strings.showLess
-                          : strings.fontDesignShowMoreTemplate(remaining),
-                    ),
-                    onTap: toggleExpanded,
-                  ),
-              ],
+        : SettingsTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+            leading: Icon(expanded ? Icons.expand_less : Icons.expand_more),
+            title: Text(
+              expanded
+                  ? strings.showLess
+                  : strings.fontDesignShowMoreTemplate(remaining),
             ),
+            onTap: toggleExpanded,
           );
+    // 行の箱は、一番広い行の幅にそろえ、列いっぱいには広げない（2026-12-10、ユーザー指示）。
+    final Widget list = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        IntrinsicWidth(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [for (final id in visible) designRow(id)],
+          ),
+        ),
+        showMore,
+      ],
+    );
 
     final theme = Theme.of(context);
     return Column(
@@ -4968,13 +5560,16 @@ class SlideTransitionFolder extends ConsumerWidget {
               for (final option in options)
                 GekigaTileContent(
                   selected: style == option.value,
-                  leading: AppRadioMark(
-                    selected: style == option.value,
-                    color: (style == option.value)
-                        ? GekigaColors.panel
-                        : GekigaColors.onPanel,
+                  title: radioTitleRow(
+                    AppRadioMark(
+                      selected: style == option.value,
+                      color: (style == option.value)
+                          ? GekigaColors.panel
+                          : GekigaColors.onPanel,
+                    ),
+                    Text(option.title),
                   ),
-                  title: Text(option.title),
+                  subtitle: SlideTransitionDemo(style: option.value),
                   onTap: () => select(option.value),
                 ),
             ],
@@ -4989,7 +5584,9 @@ class SlideTransitionFolder extends ConsumerWidget {
                 for (final option in options)
                   AppRadioListTile<SlideTransitionStyle>(
                     value: option.value,
+                    markInTitle: true,
                     title: Text(option.title),
+                    subtitle: SlideTransitionDemo(style: option.value),
                   ),
               ],
             ),
@@ -5009,7 +5606,8 @@ class SlideTransitionFolder extends ConsumerWidget {
   }
 }
 
-/// アニメーションを、端末に合わせる・オン・オフから選ぶ（2026-12-08）。
+/// アニメーションを使うかのトグル（2026-12-08、2026-12-10にラジオ3択から変更）。触るまでは端末の
+/// 設定の結果を映し、一度でも触ると、触った値を保存して以後それに従う。
 class AnimationPreferenceFolder extends ConsumerWidget {
   const AnimationPreferenceFolder({required this.strings, super.key});
 
@@ -5017,56 +5615,40 @@ class AnimationPreferenceFolder extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final current = ref.watch(animationPreferenceProvider);
+    final preference = ref.watch(animationPreferenceProvider);
     final isGekiga = ref.watch(appUiStyleProvider) == AppUiStyle.gekiga;
+    final enabled = animationEnabledFor(
+      preference,
+      deviceDisables: MediaQuery.disableAnimationsOf(context),
+    );
 
-    void select(AnimationPreference value) =>
-        ref.read(animationPreferenceProvider.notifier).setPreference(value);
-
-    final options = [
-      (
-        value: AnimationPreference.system,
-        title: strings.settingsAnimationSystem,
-      ),
-      (value: AnimationPreference.on, title: strings.settingsAnimationOn),
-      (value: AnimationPreference.off, title: strings.settingsAnimationOff),
-    ];
+    void setEnabled(bool value) => ref
+        .read(animationPreferenceProvider.notifier)
+        .setPreference(
+          value ? AnimationPreference.on : AnimationPreference.off,
+        );
 
     final control = isGekiga
         ? GekigaJointedTileList(
-            seeds: [for (final option in options) option.value.hashCode],
-            selectedFlags: [
-              for (final option in options) current == option.value,
-            ],
+            seeds: const [2],
+            selectedFlags: const [false],
             children: [
-              for (final option in options)
-                GekigaTileContent(
-                  selected: current == option.value,
-                  leading: AppRadioMark(
-                    selected: current == option.value,
-                    color: (current == option.value)
-                        ? GekigaColors.panel
-                        : GekigaColors.onPanel,
-                  ),
-                  title: Text(option.title),
-                  onTap: () => select(option.value),
+              GekigaTileContent(
+                selected: false,
+                title: Text(strings.settingsAnimationToggle),
+                trailing: AppSwitch(
+                  value: enabled,
+                  onChanged: setEnabled,
+                  onDarkSurface: true,
                 ),
+                onTap: () => setEnabled(!enabled),
+              ),
             ],
           )
-        : RadioGroup<AnimationPreference>(
-            groupValue: current,
-            onChanged: (value) {
-              if (value != null) select(value);
-            },
-            child: Column(
-              children: [
-                for (final option in options)
-                  AppRadioListTile<AnimationPreference>(
-                    value: option.value,
-                    title: Text(option.title),
-                  ),
-              ],
-            ),
+        : AppSwitchListTile(
+            value: enabled,
+            title: Text(strings.settingsAnimationToggle),
+            onChanged: setEnabled,
           );
 
     return Column(
@@ -5309,6 +5891,19 @@ class NavChipLayoutFolder extends ConsumerWidget {
     final wideAlignmentControl = alignmentControlFor(
       current: layout.wideAlignment,
       onSelect: notifier.setWideAlignment,
+      forWide: true,
+    );
+    // 項目一覧の揃え。メニューチップの揃えとは別に選ぶ（2026-12-10）。選んでいない間は、
+    // メニューチップの揃えに従う。
+    final listHorizontalControl = alignmentControlFor(
+      current: ref.watch(categoryListHorizontalProvider) ?? layout.alignment,
+      onSelect: ref.read(categoryListHorizontalProvider.notifier).set,
+      forWide: false,
+    );
+    final listVerticalWideControl = alignmentControlFor(
+      current:
+          ref.watch(categoryListVerticalWideProvider) ?? layout.wideAlignment,
+      onSelect: ref.read(categoryListVerticalWideProvider.notifier).set,
       forWide: true,
     );
 
@@ -5611,6 +6206,21 @@ class NavChipLayoutFolder extends ConsumerWidget {
             ),
           ),
           listVerticalControl,
+          Padding(
+            padding: _textPad(context, 16, 8),
+            child: GekigaSectionHeader(
+              strings.settingsCategoryListHorizontalTitle,
+            ),
+          ),
+          listHorizontalControl,
+        ] else ...[
+          Padding(
+            padding: _textPad(context, 16, 8),
+            child: GekigaSectionHeader(
+              strings.settingsCategoryListVerticalWideTitle,
+            ),
+          ),
+          listVerticalWideControl,
         ],
       ],
     );
@@ -5929,9 +6539,11 @@ class _TalkPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _MultiColumnSections(
-      // 3列の時は、左=ブロック・メッセージの表示・語らい一覧のレイアウト・公開の広場を探す
-      // （最下、2026-12-04、ユーザー指示）、中央=カレンダー、右=詳細設定（2026-11-06）。
-      columnSplit: const [4, 1, 1],
+      // 語らいは2列にする（2026-12-10、ユーザー指示）。左=ブロック・メッセージの表示・語らい一覧の
+      // レイアウト・公開の広場を探す・メッセージ画面の上の名前とメンバー（最下）、右=カレンダー・詳細設定。
+      // 以前は3列で、詳細設定が列の振り分けから漏れていた。
+      maxColumns: 2,
+      columnSplit: const [5, 2],
       storageId: 'talk',
       sections: [
         (
@@ -6781,7 +7393,9 @@ class _NotificationsPage extends ConsumerWidget {
     void setEnabled(bool value) => _setEnabled(context, ref, value);
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      key: const PageStorageKey<String>('settings-notifications'),
+      // 上は0。他のカテゴリの詳細と、ページの上端を揃える。
+      padding: withTopInset(context, const EdgeInsets.fromLTRB(16, 0, 16, 16)),
       // 全ての行を最初に組み立てる。通知のページは、高さの大きく違う行（音の選択の長い一覧など）が
       // 並ぶ。必要な分だけ組み立てる既定の方式では、下から上へスクロールする時、まだ組み立てて
       // いない行の高さを見積もって、位置が最下部へ戻され続けることが有る（2026-11-27、
@@ -6824,70 +7438,81 @@ class _NotificationsPage extends ConsumerWidget {
         _buildSuccessBannerTile(ref, isGekiga),
         const Divider(height: 24),
         // 通話画面を出た後のミニ表示と、アプリを離れた時のPiP（端末ごと、2026-11-18）。
-        _SectionHeader(strings.settingsSubCallDisplay),
-        _SettingsChoiceList<CallMiniStyle>(
-          title: strings.settingsCallMiniTitle,
-          hint: strings.settingsCallMiniNoneHint,
-          value: ref.watch(callMiniStyleProvider),
-          options: [
-            (CallMiniStyle.video, strings.settingsCallMiniVideoLabel),
-            (CallMiniStyle.bar, strings.settingsCallMiniBarLabel),
-            (CallMiniStyle.none, strings.settingsCallMiniNoneLabel),
+        _SettingsGroup(
+          groupKey: 'notifications.call',
+          title: strings.settingsSubCallDisplay,
+          first: true,
+          children: [
+            _SettingsChoiceList<CallMiniStyle>(
+              title: strings.settingsCallMiniTitle,
+              hint: strings.settingsCallMiniNoneHint,
+              value: ref.watch(callMiniStyleProvider),
+              options: [
+                (CallMiniStyle.video, strings.settingsCallMiniVideoLabel),
+                (CallMiniStyle.bar, strings.settingsCallMiniBarLabel),
+                (CallMiniStyle.none, strings.settingsCallMiniNoneLabel),
+              ],
+              onChanged: (v) => ref.read(callMiniStyleProvider.notifier).set(v),
+            ),
+            // OS標準のPiPはAndroidだけ（Webに同等が無いOS固有の設定）。
+            if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+              _SettingsChoiceList<CallPipPolicy>(
+                title: strings.settingsCallPipTitle,
+                hint: strings.settingsCallPipHint,
+                value: ref.watch(callPipPolicyProvider),
+                options: [
+                  (CallPipPolicy.video, strings.settingsCallPipVideoLabel),
+                  (CallPipPolicy.always, strings.settingsCallPipAlwaysLabel),
+                  (CallPipPolicy.never, strings.settingsCallPipNeverLabel),
+                ],
+                onChanged: (v) =>
+                    ref.read(callPipPolicyProvider.notifier).set(v),
+              ),
           ],
-          onChanged: (v) => ref.read(callMiniStyleProvider.notifier).set(v),
         ),
-        // OS標準のPiPはAndroidだけ（Webに同等が無いOS固有の設定）。
-        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
-          _SettingsChoiceList<CallPipPolicy>(
-            title: strings.settingsCallPipTitle,
-            hint: strings.settingsCallPipHint,
-            value: ref.watch(callPipPolicyProvider),
-            options: [
-              (CallPipPolicy.video, strings.settingsCallPipVideoLabel),
-              (CallPipPolicy.always, strings.settingsCallPipAlwaysLabel),
-              (CallPipPolicy.never, strings.settingsCallPipNeverLabel),
+        _SettingsGroup(
+          groupKey: 'notifications.sound',
+          title: strings.settingsSubSound,
+          children: [
+            // 着信音を鳴らすか（端末ごと、2026-11-18）。発信中に相手の応答を
+            // 待つ間の音も、2026-12-10にこの設定へ統一した。
+            AppSwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: ref.watch(callRingtoneEnabledProvider),
+              title: Text(strings.settingsRingtoneEnabledTitle),
+              subtitle: Text(strings.settingsRingEnabledSubtitle),
+              onChanged: (v) =>
+                  ref.read(callRingtoneEnabledProvider.notifier).set(v),
+            ),
+            // 緊急の着信をおやすみモード中も鳴らす許可はAndroidだけ（端末のおやすみモードの許可、
+            // Webに同等が無いOS固有の設定、2026-11-25）。
+            if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+              const UrgentCallAccessTile(),
+            _SectionHeader(strings.settingsSoundRingtoneTitle),
+            _SoundSettingsFolder(
+              strings: strings,
+              category: SoundCategory.ringtone,
+              currentValue: ref.watch(ringtoneSoundProvider),
+              customSoundUpload: ref.watch(ringtoneCustomSoundProvider),
+              userId: currentUser.userId,
+            ),
+            // 通知音（メッセージ受信音）はOSのプッシュ通知を経由する為、
+            // 現状プッシュ通知自体が実装されているAndroidのみ対応（Phase B、
+            // 2026-09-06追加）。Web/iOS/Windows/Linux/macOSには表示しない
+            // （`sound_preset.dart`のSoundCategory.notificationコメント参照）。
+            if (!kIsWeb && Platform.isAndroid) ...[
+              const Divider(height: 24),
+              _SectionHeader(strings.settingsSoundNotificationTitle),
+              _SoundSettingsFolder(
+                strings: strings,
+                category: SoundCategory.notification,
+                currentValue: ref.watch(notificationSoundProvider),
+                customSoundUpload: ref.watch(notificationCustomSoundProvider),
+                userId: currentUser.userId,
+              ),
             ],
-            onChanged: (v) => ref.read(callPipPolicyProvider.notifier).set(v),
-          ),
-        const Divider(height: 24),
-        _SectionHeader(strings.settingsSubSound),
-        // 着信音を鳴らすか（端末ごと、2026-11-18）。発信中に相手の応答を
-        // 待つ間の音も、2026-12-10にこの設定へ統一した。
-        AppSwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          value: ref.watch(callRingtoneEnabledProvider),
-          title: Text(strings.settingsRingtoneEnabledTitle),
-          subtitle: Text(strings.settingsRingEnabledSubtitle),
-          onChanged: (v) =>
-              ref.read(callRingtoneEnabledProvider.notifier).set(v),
+          ],
         ),
-        // 緊急の着信をおやすみモード中も鳴らす許可はAndroidだけ（端末のおやすみモードの許可、
-        // Webに同等が無いOS固有の設定、2026-11-25）。
-        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
-          const UrgentCallAccessTile(),
-        _SectionHeader(strings.settingsSoundRingtoneTitle),
-        _SoundSettingsFolder(
-          strings: strings,
-          category: SoundCategory.ringtone,
-          currentValue: ref.watch(ringtoneSoundProvider),
-          customSoundUpload: ref.watch(ringtoneCustomSoundProvider),
-          userId: currentUser.userId,
-        ),
-        // 通知音（メッセージ受信音）はOSのプッシュ通知を経由する為、
-        // 現状プッシュ通知自体が実装されているAndroidのみ対応（Phase B、
-        // 2026-09-06追加）。Web/iOS/Windows/Linux/macOSには表示しない
-        // （`sound_preset.dart`のSoundCategory.notificationコメント参照）。
-        if (!kIsWeb && Platform.isAndroid) ...[
-          const Divider(height: 24),
-          _SectionHeader(strings.settingsSoundNotificationTitle),
-          _SoundSettingsFolder(
-            strings: strings,
-            category: SoundCategory.notification,
-            currentValue: ref.watch(notificationSoundProvider),
-            customSoundUpload: ref.watch(notificationCustomSoundProvider),
-            userId: currentUser.userId,
-          ),
-        ],
       ],
     );
   }
@@ -7511,13 +8136,16 @@ class _SelectionMotionChoice extends ConsumerWidget {
               for (final o in options)
                 GekigaTileContent(
                   selected: o.$1 == liquid,
-                  leading: AppRadioMark(
-                    selected: o.$1 == liquid,
-                    color: o.$1 == liquid
-                        ? GekigaColors.panel
-                        : GekigaColors.onPanel,
+                  title: radioTitleRow(
+                    AppRadioMark(
+                      selected: o.$1 == liquid,
+                      color: o.$1 == liquid
+                          ? GekigaColors.panel
+                          : GekigaColors.onPanel,
+                    ),
+                    Text(o.$2),
                   ),
-                  title: Text(o.$2),
+                  subtitle: SelectionMotionDemo(motion: o.$1),
                   onTap: () => select(o.$1),
                 ),
             ],
@@ -7532,7 +8160,9 @@ class _SelectionMotionChoice extends ConsumerWidget {
                 for (final o in options)
                   AppRadioListTile<SelectionMotion>(
                     value: o.$1,
+                    markInTitle: true,
                     title: Text(o.$2),
+                    subtitle: SelectionMotionDemo(motion: o.$1),
                   ),
               ],
             ),

@@ -15,4 +15,11 @@ void main() {
       contains('padding-bottom:var(--embed-bottom-inset,0px)'),
     );
   });
+
+  test('差し込みのCSSが、ページの下端を透明へ滲ませるマスクを持つ', () {
+    final css = yokochoInjectedCssForTest();
+    expect(css, contains('mask-image:linear-gradient'));
+    expect(css, contains('--daidai-fade-a'));
+    expect(css, contains('--daidai-fade-b'));
+  });
 }

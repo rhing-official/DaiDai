@@ -41,6 +41,9 @@ class _IncomingCallListenerState extends ConsumerState<IncomingCallListener> {
   /// 二重になっていた）。着信が無くなったら（応答・終了）忘れる。
   String? _handledCallId;
 
+  /// 通話中だと知らせて拒否済みの通話（同じ通話へ何度も書かない）。
+  String? _busyDeclinedCallId;
+
   @override
   Widget build(BuildContext context) {
     // 応答の指示と通話のセッションは、どちらが先に揃うか決まっていないので、両方を見る。
@@ -86,7 +89,15 @@ class _IncomingCallListenerState extends ConsumerState<IncomingCallListener> {
       if (!ref
           .read(activeCallSessionProvider.notifier)
           .canAcceptIncomingOneToOne(call)) {
-        callLog('incoming: ignored (another call is active)');
+        callLog('incoming: busy (another call is active)');
+        // 発信側へ通話中だと知らせる（2026-12-10）。同じ通話へは1回だけ。
+        if (_busyDeclinedCallId != call.callId) {
+          _busyDeclinedCallId = call.callId;
+          ref
+              .read(callRepositoryProvider)
+              .declineBusy(call.callId)
+              .catchError((_) {});
+        }
         return;
       }
       // フルスクリーンを経由せず直接セッションを開始する（PC・Web・アプリ共通）。

@@ -1,3 +1,8 @@
+import 'package:daidai/models/app_ui_style.dart';
+import 'package:daidai/providers/app_ui_style_provider.dart';
+import 'package:daidai/providers/accent_color_provider.dart';
+import 'package:daidai/providers/custom_accent_colors_provider.dart';
+import 'package:daidai/utils/color_presets.dart';
 import 'package:daidai/providers/background_particles_provider.dart';
 import 'package:daidai/widgets/background_particles.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  particlePaletteTests();
   overlayTests();
   test('サイズが変わると、既存粒子は相対位置を保ったまま新サイズへ広がる', () {
     final field = ParticleField();
@@ -84,5 +90,29 @@ void overlayTests() {
     expect(overlay, findsWidgets);
     expect(tester.renderObject(overlay.first), paints..circle());
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+}
+
+// 粒子の点の色（2026-12-10）: 標準のプリセット・登録色・今のアクセントカラーを、重複なく並べる。
+void particlePaletteTests() {
+  test('点の色は、プリセット・登録色・今の色を、重複なく並べる', () {
+    final container = ProviderContainer(
+      overrides: [
+        initialAppUiStyleProvider.overrideWithValue(AppUiStyle.flat),
+        initialAccentColorProvider.overrideWithValue(const Color(0xCC123456)),
+        initialCustomAccentColorsProvider.overrideWithValue(const [
+          Color(0xCC654321),
+          Color(0xFFFF0000),
+        ]),
+        initialAccentColorsByStyleProvider.overrideWithValue(const {}),
+      ],
+    );
+    addTearDown(container.dispose);
+    final palette = container.read(particlePaletteProvider);
+    // プリセット9色＋新しい登録色1色（FF0000は重複）＋今の色。
+    expect(palette.length, kDefaultColorPresets.length + 2);
+    expect(palette.every((c) => c.a == 1), isTrue);
+    expect(palette.last.toARGB32(), 0xFF123456);
+    expect(palette.map((c) => c.toARGB32()).toSet().length, palette.length);
   });
 }

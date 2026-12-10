@@ -14,16 +14,39 @@ import '../providers/text_size_provider.dart';
 ///
 /// 2026-11-26: 項目のブロックを約20%長くするため小276・中324・大372へ広げたが、全スタイルで
 /// ブロックを文字の幅に合わせる方針にしたため、同日、元の小230・中270・大310へ戻した。
+///
+/// 2026-12-10: 特小・特大を足した。特小は小より狭く210、特大は大より広く350。
+const double kSidebarWidthExtraSmall = 210.0;
 const double kSidebarWidthSmall = 230.0;
 const double kSidebarWidthMedium = 270.0;
 const double kSidebarWidthLarge = 310.0;
+const double kSidebarWidthExtraLarge = 350.0;
 
 /// フォントサイズ[size]に対応するサイドバーの標準幅。
 double sidebarWidthFor(AppTextSize size) => switch (size) {
+  AppTextSize.xsmall => kSidebarWidthExtraSmall,
+  AppTextSize.xlarge => kSidebarWidthExtraLarge,
   AppTextSize.small => kSidebarWidthSmall,
   AppTextSize.medium => kSidebarWidthMedium,
   AppTextSize.large => kSidebarWidthLarge,
 };
+
+/// 倍率[scale]に対応する幅。5段階の値の間は線形に補間する。フォントサイズを変えている間、
+/// 文字の拡縮と同じ倍率で、幅も動かす為に使う（2026-12-10）。
+double sidebarWidthForScale(double scale) {
+  final steps = AppTextSize.values;
+  if (scale <= steps.first.scale) return sidebarWidthFor(steps.first);
+  if (scale >= steps.last.scale) return sidebarWidthFor(steps.last);
+  for (var i = 0; i < steps.length - 1; i++) {
+    final a = steps[i];
+    final b = steps[i + 1];
+    if (scale <= b.scale) {
+      final t = (scale - a.scale) / (b.scale - a.scale);
+      return sidebarWidthFor(a) + (sidebarWidthFor(b) - sidebarWidthFor(a)) * t;
+    }
+  }
+  return sidebarWidthFor(steps.last);
+}
 
 /// 設定・身だしなみで、項目の箱の見える右端から、区切り線までの距離（2026-12-05、ユーザー指示）。
 /// 全てのデザインで同じにする。影や太枠も、見える右端に数える。
@@ -60,6 +83,7 @@ double categorySidebarWidth(
   required AppTextSize size,
   required bool ring,
   required Iterable<String> titles,
+  double? scale,
 }) {
   final theme = Theme.of(context).textTheme;
   final base = style == AppUiStyle.gekiga ? theme.titleMedium : theme.bodyLarge;
@@ -87,5 +111,8 @@ double categorySidebarWidth(
     wanted =
         edges.left + content + fit + edges.overhang + kSidebarBoxToDividerGap;
   }
-  return wanted.clamp(kCategorySidebarMinWidth, sidebarWidthFor(size));
+  return wanted.clamp(
+    kCategorySidebarMinWidth,
+    scale == null ? sidebarWidthFor(size) : sidebarWidthForScale(scale),
+  );
 }

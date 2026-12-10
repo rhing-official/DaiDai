@@ -57,6 +57,42 @@ void main() {
     }
   }
 
+  test('自分の塗りは、アクセントそのもの（半透明は相手の色に重ねた色）', () {
+    const bg = Color(0xFFF2F2F5);
+    const opaque = Color(0xFFEE7800);
+    expect(chatBubbleFill(background: bg, accent: opaque, isMe: true), opaque);
+    const translucent = Color(0xCC3D2EE0);
+    final other = chatBubbleFill(
+      background: bg,
+      accent: translucent,
+      isMe: false,
+    );
+    expect(
+      chatBubbleFill(background: bg, accent: translucent, isMe: true),
+      Color.alphaBlend(translucent, other),
+    );
+  });
+
+  // 自分の吹き出しの文字は、塗りの輝度から黒か白を選ぶ（`_readableTextColorOn`と同じ規則）。
+  for (final ac in const {
+    '橙': Color(0xFFEE7800),
+    '白に近い': Color(0xFFFFFBE6),
+    '黒に近い': Color(0xFF101040),
+    '青': Color(0xFF2E5BE0),
+  }.entries) {
+    for (final bg in backgrounds.entries) {
+      test('自分の吹き出しの文字が読める（${bg.key}、${ac.key}）', () {
+        final fill = chatBubbleFill(
+          background: bg.value,
+          accent: ac.value,
+          isMe: true,
+        );
+        final text = readableTextColorOn(fill, bg.value);
+        expect(_contrast(fill, text), greaterThanOrEqualTo(4.5));
+      });
+    }
+  }
+
   test('紙肌の強さは、他より小さい離し方になる', () {
     const bg = Color(0xFFEFE9DD);
     final normal = chatBubbleFill(

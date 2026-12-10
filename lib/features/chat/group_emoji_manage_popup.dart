@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:firebase_core/firebase_core.dart' show FirebaseException;
@@ -23,6 +22,7 @@ import '../../widgets/custom_emoji_image.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/clearable_text_field.dart';
+import '../../widgets/skeletonized.dart';
 
 /// 広場のカスタム絵文字の管理画面（2026-12-01、広場の設定からのポップアップの中身）。
 /// 権限`manageEmojis`を持つ人（長を含む）だけが開ける（呼び出し側で出し分ける）。
@@ -444,80 +444,38 @@ class _EmojiNameDialogState extends State<EmojiNameDialog> {
   }
 }
 
-/// 絵文字の保存中に、その行の代わりに出す骨組み（2026-12-01）。絵文字の画像の四角と、名前の
-/// 帯が、文字を打つように左から右へ1コマずつ伸びて現れる（横丁の骨組みと同じ動き）。
-class _EmojiSkeletonRow extends StatefulWidget {
+/// 絵文字の保存中に、その行の代わりに出す骨組み（2026-12-01）。2026-12-10に、本物の行
+/// （画像・名前・編集と削除のボタン）と同じ`ListTile`を描き、`Skeletonized`で、文字が打たれる
+/// ように左から右へ伸びて現れる棒に変える作りへ替えた。画像は、`Icon`で寸法だけ合わせる。
+class _EmojiSkeletonRow extends StatelessWidget {
   const _EmojiSkeletonRow();
 
   @override
-  State<_EmojiSkeletonRow> createState() => _EmojiSkeletonRowState();
-}
-
-class _EmojiSkeletonRowState extends State<_EmojiSkeletonRow>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1400),
-  );
-  bool _started = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-    _controller.repeat();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.onSurface;
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) {
-        Widget block(double width, double height, double start, double radius) {
-          final p = ((_controller.value - start) / 0.5).clamp(0.0, 1.0);
-          // 幅に応じたコマ数で区切り、1文字ずつ増えるように見せる。
-          final steps = math.max(4, (width / 9).round());
-          final w = p >= 1 ? width : width * ((p * steps).floor() / steps);
-          return SizedBox(
-            width: width,
-            height: height,
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Container(
-                width: w,
-                height: height,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.09),
-                  borderRadius: BorderRadius.circular(radius),
-                ),
-              ),
-            ),
-          );
-        }
-
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
+    return SizedBox(
+      height: 56,
+      child: Skeletonized(
+        color: Theme.of(context).colorScheme.onSurface,
+        child: const ListTile(
+          leading: Icon(Icons.image_outlined, size: 32),
+          title: Text(':emoji_name:'),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              block(32, 32, 0, 8),
-              const SizedBox(width: 16),
-              block(140, 16, 0.12, 6),
-              const Spacer(),
-              block(24, 24, 0.24, 12),
-              const SizedBox(width: 16),
-              block(24, 24, 0.3, 12),
+              IconButton(
+                tooltip: '',
+                icon: Icon(Icons.edit_outlined),
+                onPressed: null,
+              ),
+              IconButton(
+                tooltip: '',
+                icon: Icon(Icons.delete_outline),
+                onPressed: null,
+              ),
             ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }

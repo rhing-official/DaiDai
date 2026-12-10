@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/slide_drilldown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -87,7 +88,7 @@ class _EnmusubiPageState extends ConsumerState<EnmusubiPage> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 480),
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: withTopInset(context, const EdgeInsets.all(16)),
           children: [
             GekigaSectionHeader(strings.enmusubiInviteLinkTitle),
             const SizedBox(height: 4),

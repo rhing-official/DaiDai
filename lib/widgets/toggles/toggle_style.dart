@@ -6,6 +6,26 @@ import '../../providers/app_ui_style_provider.dart';
 import '../../theme/block/block_theme.dart';
 import '../../theme/gekiga/gekiga_colors.dart';
 
+/// 2色のコントラスト比（WCAG）。[a]・[b]は不透明な色。
+double toggleContrast(Color a, Color b) {
+  final la = a.computeLuminance();
+  final lb = b.computeLuminance();
+  final hi = la > lb ? la : lb;
+  final lo = la > lb ? lb : la;
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/// [bg]の上で最も読める、白か黒。
+Color toggleReadableOn(Color bg) =>
+    toggleContrast(Colors.white, bg) >= toggleContrast(Colors.black, bg)
+    ? Colors.white
+    : Colors.black;
+
+/// [preferred]が[bg]の上で3:1以上で読めればそれを、読めなければ白か黒を返す。
+/// アクセントカラーのように、明るさが決まらない色を、線や印に使う時に通す。
+Color toggleLegibleOn(Color bg, Color preferred) =>
+    toggleContrast(preferred, bg) >= 3 ? preferred : toggleReadableOn(bg);
+
 /// トグル類（スイッチ・チェックボックス・ラジオ）の色。UIスタイル毎に決める
 /// （2026-11-05）。文字にアクセントカラーは使わず、アクセントは塗りにだけ使う。
 class ToggleColors {
@@ -17,6 +37,7 @@ class ToggleColors {
     required this.border,
     required this.borderWidth,
     required this.check,
+    this.checkOnFill,
     this.recessed = false,
   });
 
@@ -33,6 +54,9 @@ class ToggleColors {
   /// オンのつまみ・面の上に描くチェックの色。
   final Color check;
 
+  /// オンの面（チェックボックスの塗り）の上に描くチェックの色。nullなら`onThumb`。
+  final Color? checkOnFill;
+
   /// 溝とつまみを、へこませて描くか（紙肌）。
   final bool recessed;
 
@@ -44,10 +68,9 @@ class ToggleColors {
     final style = ref.watch(appUiStyleProvider);
     final scheme = Theme.of(context).colorScheme;
     final accent = scheme.primary;
-    final onAccent =
-        ThemeData.estimateBrightnessForColor(accent) == Brightness.dark
-        ? Colors.white
-        : Colors.black;
+    // オンのつまみ（丸）は、設定の「アクセント上」のフォントカラー（`onPrimary`）と同じにする
+    // （2026-12-10、ユーザー指示）。劇画は白黒固定でアクセントを使わない。
+    final onAccent = scheme.onPrimary;
     switch (style) {
       case AppUiStyle.gekiga:
         // 黒いタイル（選択行など）の上では白黒を反転する。
@@ -72,14 +95,24 @@ class ToggleColors {
           check: GekigaColors.panel,
         );
       case AppUiStyle.glass:
+        // 半透明の面は、背景の面に重ねた色で、読みやすさを決める。
+        final surface = scheme.surface;
+        final onFillSolid = Color.alphaBlend(
+          accent.withValues(alpha: 0.8),
+          surface,
+        );
+        final thumbOn = scheme.onPrimary;
         return ToggleColors(
-          onFill: accent.withValues(alpha: 0.6),
+          // つまみはアクセント上の色で固定のため、トラックの透け具合を下げ、つまみとの比を保つ。
+          onFill: accent.withValues(alpha: 0.8),
           offFill: scheme.onSurface.withValues(alpha: 0.14),
-          onThumb: Colors.white.withValues(alpha: 0.95),
-          offThumb: Colors.white.withValues(alpha: 0.8),
+          onThumb: thumbOn,
+          // 白だと、明るい背景でオフの溝に溶ける。背景の文字色で、溝と見分ける。
+          offThumb: scheme.onSurface.withValues(alpha: 0.6),
           border: scheme.onSurface.withValues(alpha: 0.28),
           borderWidth: 1,
-          check: accent,
+          check: toggleLegibleOn(thumbOn, accent),
+          checkOnFill: toggleReadableOn(onFillSolid),
         );
       case AppUiStyle.chalk:
       case AppUiStyle.block:
@@ -88,14 +121,16 @@ class ToggleColors {
         // 背景の淡い色と見分けがつくようにする。チェックはつまみ（黒/明るい線）の上に
         // 描くので反対色にする。チェックボックスのチェックは`onThumb`（面の上）を使う。
         final isDark = scheme.brightness == Brightness.dark;
+        final thumbOn = scheme.onPrimary;
         return ToggleColors(
           onFill: accent,
           offFill: isDark ? const Color(0xFF2A2A2A) : Colors.white,
-          onThumb: line,
+          onThumb: thumbOn,
           offThumb: line,
           border: line,
           borderWidth: BlockTheme.borderWidth,
-          check: isDark ? const Color(0xFF121212) : Colors.white,
+          check: toggleLegibleOn(thumbOn, accent),
+          checkOnFill: toggleReadableOn(accent),
         );
       case AppUiStyle.kinari:
         // へこんだトラックに、へこんだ紙色のつまみ。
@@ -104,17 +139,23 @@ class ToggleColors {
         final dark = scheme.surface.computeLuminance() < 0.4;
         final paper = dark
             ? Color.lerp(scheme.onSurface, scheme.surface, 0.1)!
-            : Color.lerp(scheme.surface, Colors.white, 0.45)!;
+            : Color.lerp(scheme.surface, Colors.white, 0.7)!;
+        // 妥協（2026-12-10）: 明るい背景では、オフのつまみと溝の比を3:1にできない。理想は
+        // 他のスタイルと同じ3:1だが、紙肌は「紙色のへこみ」が見た目の核で、3:1にすると溝が
+        // 濃い茶色になり世界観が崩れる。そのため溝を少し濃く、つまみを白寄りにして約1.5:1に
+        // 留め、差は内側の影と枠で補う。利用者には、オフの溝が従来よりやや濃く見える。
+        final thumbOn = scheme.onPrimary;
         return ToggleColors(
           onFill: accent,
           offFill: dark
               ? Color.lerp(scheme.surface, Colors.black, 0.45)!
-              : Color.lerp(scheme.surface, Colors.black, 0.1)!,
-          onThumb: paper,
+              : Color.lerp(scheme.surface, Colors.black, 0.16)!,
+          onThumb: thumbOn,
           offThumb: paper,
           border: scheme.onSurface.withValues(alpha: dark ? 0.55 : 0.3),
           borderWidth: 1,
-          check: accent,
+          check: toggleLegibleOn(thumbOn, accent),
+          checkOnFill: toggleReadableOn(accent),
           recessed: true,
         );
       case AppUiStyle.flat:
@@ -125,7 +166,8 @@ class ToggleColors {
           offThumb: scheme.onSurface.withValues(alpha: 0.55),
           border: scheme.onSurface.withValues(alpha: 0.35),
           borderWidth: 1.5,
-          check: accent,
+          check: toggleLegibleOn(onAccent, accent),
+          checkOnFill: onAccent,
         );
     }
   }

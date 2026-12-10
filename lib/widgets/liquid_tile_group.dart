@@ -40,6 +40,7 @@ class LiquidTileGroup extends ConsumerStatefulWidget {
     this.suppressMotion = false,
     this.itemIds,
     this.ringOutlineOnly = false,
+    this.chipRing = false,
     super.key,
   });
 
@@ -47,6 +48,10 @@ class LiquidTileGroup extends ConsumerStatefulWidget {
   /// 枠（[RingOutline]）だけを重ねて滑らせる（2026-12-05）。項目が、自前の箱を持つ並び（談論の
   /// カードの一覧）用。項目の見た目は、選ばれていない版のまま、枠だけが選択を表す。
   final bool ringOutlineOnly;
+
+  /// 囲みの時、選択中の印を、メニューチップの丸と同じ作りにする（2026-12-10）。塗りだけの
+  /// 丸い印で、塗りの上に重ねる細い線の枠は出さない。一対／広場の切り替え用。
+  final bool chipRing;
 
   /// trueの間は、選択の動き（水・滑り・囲みの枠の移動）を出さず、すぐ切り替える（2026-12-02）。
   /// 並べ替えで、選択中の項目の位置が変わっただけの時に使う。
@@ -406,18 +411,38 @@ extension on _LiquidTileGroupState {
       glass: false,
       ringSelectedIndex: ringNeedsOnPrimary(style) ? selected : null,
       ringOnColor: RingOnPrimary.colorFor(style),
-      child: RingListBlock(withBackground: false, child: widget.child),
+      child: RingListBlock(
+        withBackground: false,
+        innerPadding: widget.chipRing
+            ? const EdgeInsets.all(kRingChipPad)
+            : EdgeInsets.zero,
+        child: widget.child,
+      ),
     );
     Widget rectLayer(Widget Function() shape) =>
         _ringRectLayer(selected, shape);
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Positioned.fill(child: ringBlockBackground(context, style)),
-        rectLayer(() => RingFill(style: style, radius: widget.ringRadius)),
+        Positioned.fill(
+          child: ringBlockBackground(
+            context,
+            style,
+            radius: widget.chipRing ? kRingChipBlockRadius : 16,
+          ),
+        ),
+        rectLayer(
+          () => RingFill(
+            style: style,
+            radius: widget.chipRing ? kRingChipRadius : widget.ringRadius,
+            chipBorder: widget.chipRing,
+          ),
+        ),
         body,
         // 選択中の項目を囲む枠。選択が移ると、枠が次の項目へ、少し遅れて滑る。
-        rectLayer(() => RingOutline(style: style, radius: widget.ringRadius)),
+        // チップと同じ作りの時は、塗りだけで表し、細い枠は重ねない。
+        if (!widget.chipRing)
+          rectLayer(() => RingOutline(style: style, radius: widget.ringRadius)),
       ],
     );
   }

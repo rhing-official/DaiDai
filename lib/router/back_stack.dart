@@ -5,6 +5,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../widgets/interactive_swipe_back.dart';
+
 /// 戻る・進む履歴を保持するタブ単位のスコープ（2026-10-06追加）。履歴は
 /// タブ毎に独立しており、あるタブの「戻る」が別のタブの状態を戻すことは
 /// ない（タブの切り替え自体は履歴に記録しない）。
@@ -111,9 +113,10 @@ class BackStackController extends ChangeNotifier {
     BackScope? scope,
     VoidCallback? onForward,
     bool layer = false,
+    bool skipOnSwipe = false,
   }) {
     final id = _nextId++;
-    _stack.add(_Entry(id, scope, onBack, onForward, layer));
+    _stack.add(_Entry(id, scope, onBack, onForward, layer, skipOnSwipe));
     _log('add id=$id scope=${scope?.name} depth=${_stack.length}');
     return id;
   }
@@ -348,6 +351,11 @@ class BackStackController extends ChangeNotifier {
     for (var i = _stack.length - 1; i >= 0; i--) {
       final entry = _stack[i];
       if (entry.scope != null && entry.scope != activeScope) continue;
+      // 右スワイプで画面を戻す間は、スワイプでは閉じない層（ぺったんドック）を飛ばす。
+      if (entry.skipOnSwipe &&
+          InteractiveSwipeBackController.swipeCommitRecent) {
+        continue;
+      }
       if (entry.layer) return i;
       if (lastAny < 0) lastAny = i;
     }
@@ -356,9 +364,19 @@ class BackStackController extends ChangeNotifier {
 }
 
 class _Entry {
-  _Entry(this.id, this.scope, this.onBack, this.onForward, this.layer);
+  _Entry(
+    this.id,
+    this.scope,
+    this.onBack,
+    this.onForward,
+    this.layer,
+    this.skipOnSwipe,
+  );
 
   final bool layer;
+
+  /// 右スワイプで画面を戻す間は、閉じる対象にしない（ぺったんドック用、2026-12-10）。
+  final bool skipOnSwipe;
   final int id;
   final BackScope? scope;
   final VoidCallback onBack;
@@ -547,8 +565,13 @@ class BackEntry extends ConsumerStatefulWidget {
     this.scope,
     this.onForward,
     this.layer = false,
+    this.skipOnSwipe = false,
     super.key,
   });
+
+  /// trueなら、右スワイプで画面を戻す時は、この層を閉じずに画面を戻す（2026-12-10）。システムの
+  /// 戻る・ブラウザの戻るでは、従来どおりこの層を先に閉じる。
+  final bool skipOnSwipe;
 
   /// メッセージ画面の上に重なる層（カレンダー・ノート・アルバム・通話）か。
   /// `BackStackController.closeTopLayer`が閉じる対象になる。
@@ -597,6 +620,7 @@ class _BackEntryState extends ConsumerState<BackEntry> {
                 ? null
                 : () => widget.onForward!(),
             layer: widget.layer,
+            skipOnSwipe: widget.skipOnSwipe,
           );
         }
       });

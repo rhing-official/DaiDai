@@ -3,7 +3,18 @@ import 'package:daidai/utils/animation_preference.dart';
 import 'package:daidai/utils/app_animation_binding.dart';
 import 'package:daidai/widgets/always_animated_image.dart';
 import 'package:daidai/widgets/preserved_motion.dart';
+import 'package:daidai/features/settings/settings_tab.dart';
+import 'package:daidai/l10n/app_locale.dart';
+import 'package:daidai/l10n/strings.dart';
+import 'package:daidai/models/app_ui_style.dart';
+import 'package:daidai/providers/accent_color_provider.dart';
+import 'package:daidai/providers/animation_preference_provider.dart';
+import 'package:daidai/providers/app_ui_style_provider.dart';
+import 'package:daidai/providers/repository_providers.dart';
+import 'package:daidai/widgets/toggles/app_switch.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -180,5 +191,105 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  test('トグルの表示は、触る前は端末の設定を映し、触った後はその値に従う', () {
+    for (final d in [true, false]) {
+      expect(
+        animationEnabledFor(AnimationPreference.system, deviceDisables: d),
+        !d,
+      );
+      expect(
+        animationEnabledFor(AnimationPreference.on, deviceDisables: d),
+        isTrue,
+      );
+      expect(
+        animationEnabledFor(AnimationPreference.off, deviceDisables: d),
+        isFalse,
+      );
+    }
+  });
+
+  group('設定のトグル', () {
+    Future<ProviderContainer> pump(
+      WidgetTester tester,
+      AppUiStyle style, {
+      required bool deviceDisables,
+    }) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures(disableAnimations: deviceDisables);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      addTearDown(() => activeAnimationPreference = AnimationPreference.system);
+      final container = ProviderContainer(
+        overrides: [
+          initialAppUiStyleProvider.overrideWithValue(style),
+          initialAccentColorProvider.overrideWithValue(const Color(0xFF3D2EE0)),
+          authStateProvider.overrideWith((ref) => const Stream.empty()),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: AnimationPreferenceFolder(
+                  strings: Strings.of(AppLocale.japanese),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      return container;
+    }
+
+    bool shown(WidgetTester tester) =>
+        tester.widget<AppSwitch>(find.byType(AppSwitch)).value;
+
+    for (final style in AppUiStyle.values) {
+      testWidgets('触る前は端末に従い、触ったら端末の設定が変わっても従わない（$style）', (tester) async {
+        final container = await pump(tester, style, deviceDisables: true);
+        // 触る前: 端末が減らす設定なので、オフに見える。保存は無い。
+        expect(shown(tester), isFalse);
+        expect(
+          container.read(animationPreferenceProvider),
+          AnimationPreference.system,
+        );
+        // 触る: オンが保存される。
+        await tester.tap(find.byType(AppSwitch));
+        await tester.pumpAndSettle();
+        expect(
+          container.read(animationPreferenceProvider),
+          AnimationPreference.on,
+        );
+        expect(shown(tester), isTrue);
+        // 端末の設定が変わっても、触った値のまま。
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            FakeAccessibilityFeatures(disableAnimations: false);
+        await tester.pump();
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            FakeAccessibilityFeatures(disableAnimations: true);
+        await tester.pump();
+        expect(shown(tester), isTrue);
+        // もう一度触ると、オフ。
+        await tester.tap(find.byType(AppSwitch));
+        await tester.pumpAndSettle();
+        expect(
+          container.read(animationPreferenceProvider),
+          AnimationPreference.off,
+        );
+        expect(shown(tester), isFalse);
+      });
+    }
+
+    testWidgets('端末が減らさない設定なら、触る前はオンに見える', (tester) async {
+      await pump(tester, AppUiStyle.flat, deviceDisables: false);
+      expect(shown(tester), isTrue);
+    });
   });
 }

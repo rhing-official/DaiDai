@@ -114,10 +114,8 @@ class _AppSwitchState extends ConsumerState<AppSwitch>
             Align(
               alignment: Alignment.centerLeft,
               child: SizedBox(
-                width: (_inset + travel * t + thumbWidth / 2 + 2).clamp(
-                  0.0,
-                  _trackWidth,
-                ),
+                // t=0で0、t=1でトラック全幅。つまみの動きに付いて伸びる。
+                width: _trackWidth * t,
                 child: on,
               ),
             ),
@@ -148,25 +146,18 @@ class _AppSwitchState extends ConsumerState<AppSwitch>
         final v = _position.value;
         final t = v.clamp(0.0, 1.0);
         final travel = _trackWidth - _inset * 2 - thumbWidth;
-        return Container(
+        final radius = BorderRadius.circular(_trackHeight / 2);
+        // 塗りと溝の影は、枠の外縁まで広げ、枠をその上に描く。枠の内側だけに塗ると、
+        // 枠との境に縫い目の隙間が出る（劇画の太い枠で目立つ）。
+        return SizedBox(
           width: _trackWidth,
           height: _trackHeight,
-          decoration: BoxDecoration(
-            // 塗りは、選択の動きに合わせて、下の[_fillLayers]で描く。
-            borderRadius: BorderRadius.circular(_trackHeight / 2),
-            border: Border.all(
-              color: _focused
-                  ? scheme.onSurface
-                  : Color.lerp(colors.border, colors.onFill, t)!,
-              width: _focused ? 2 : colors.borderWidth,
-            ),
-          ),
           child: Stack(
             clipBehavior: Clip.none,
             children: [
               Positioned.fill(
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(_trackHeight / 2),
+                  borderRadius: radius,
                   child: _fillLayers(motion, colors, t, travel, thumbWidth),
                 ),
               ),
@@ -176,48 +167,77 @@ class _AppSwitchState extends ConsumerState<AppSwitch>
                   child: IgnorePointer(
                     child: DecoratedBox(
                       decoration: KinariInsetBoxDecoration(
-                        borderRadius: BorderRadius.circular(_trackHeight / 2),
+                        borderRadius: radius,
                       ),
                     ),
                   ),
                 ),
-              if (motion == SelectionMotion.ring)
-                Positioned(
-                  left: _inset - colors.borderWidth + travel * v - 3,
-                  top: (_trackHeight - 22) / 2 - colors.borderWidth - 3,
-                  width: thumbWidth + 6,
-                  height: 28,
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: colors.check.withValues(alpha: t),
-                          width: 1.6,
-                        ),
-                      ),
+              Positioned.fill(
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: radius,
+                    border: Border.all(
+                      color: _focused
+                          ? scheme.onSurface
+                          : Color.lerp(colors.border, colors.onFill, t)!,
+                      width: _focused ? 2 : colors.borderWidth,
                     ),
                   ),
-                ),
-              AnimatedPositioned(
-                duration: const Duration(milliseconds: 120),
-                curve: Curves.easeOut,
-                left: _inset - colors.borderWidth + travel * v,
-                top: (_trackHeight - 22) / 2 - colors.borderWidth,
-                width: thumbWidth,
-                height: 22,
-                child: DecoratedBox(
-                  decoration: colors.recessed
-                      ? KinariInsetBoxDecoration(
-                          color: Color.lerp(colors.offThumb, colors.onThumb, t),
-                          borderRadius: BorderRadius.circular(11),
-                        )
-                      : BoxDecoration(
-                          color: Color.lerp(colors.offThumb, colors.onThumb, t),
-                          borderRadius: BorderRadius.circular(11),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      if (motion == SelectionMotion.ring)
+                        Positioned(
+                          left: _inset - colors.borderWidth + travel * v - 3,
+                          top: (_trackHeight - 22) / 2 - colors.borderWidth - 3,
+                          width: thumbWidth + 6,
+                          height: 28,
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: colors.check.withValues(alpha: t),
+                                  width: 1.6,
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
-                  child: CustomPaint(
-                    painter: _CheckPainter(progress: t, color: colors.check),
+                      AnimatedPositioned(
+                        duration: const Duration(milliseconds: 120),
+                        curve: Curves.easeOut,
+                        left: _inset - colors.borderWidth + travel * v,
+                        top: (_trackHeight - 22) / 2 - colors.borderWidth,
+                        width: thumbWidth,
+                        height: 22,
+                        child: DecoratedBox(
+                          decoration: colors.recessed
+                              ? KinariInsetBoxDecoration(
+                                  color: Color.lerp(
+                                    colors.offThumb,
+                                    colors.onThumb,
+                                    t,
+                                  ),
+                                  borderRadius: BorderRadius.circular(11),
+                                )
+                              : BoxDecoration(
+                                  color: Color.lerp(
+                                    colors.offThumb,
+                                    colors.onThumb,
+                                    t,
+                                  ),
+                                  borderRadius: BorderRadius.circular(11),
+                                ),
+                          child: CustomPaint(
+                            painter: _CheckPainter(
+                              progress: t,
+                              color: colors.check,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),

@@ -1,4 +1,6 @@
 import 'package:daidai/features/settings/settings_accordion_section.dart';
+import 'package:daidai/models/app_ui_style.dart';
+import 'package:daidai/providers/app_ui_style_provider.dart';
 import 'package:daidai/providers/settings_expansion_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,7 +9,9 @@ import 'package:flutter_test/flutter_test.dart';
 // 設定の折りたたみの開閉は、別のカテゴリへ移って戻っても保たれる（2026-11-06）。
 void main() {
   testWidgets('開いた折りたたみは、作り直しても開いたまま', (tester) async {
-    final container = ProviderContainer();
+    final container = ProviderContainer(
+      overrides: [initialAppUiStyleProvider.overrideWithValue(AppUiStyle.flat)],
+    );
     addTearDown(container.dispose);
     Widget host({required bool show}) => UncontrolledProviderScope(
       container: container,

@@ -11,6 +11,7 @@ import 'package:daidai/models/profile_card.dart';
 import 'package:daidai/models/profile_material.dart';
 import 'package:daidai/models/sound_preset.dart';
 import 'package:daidai/providers/app_locale_provider.dart';
+import 'package:daidai/providers/home_shell_providers.dart';
 import 'package:daidai/providers/app_ui_style_provider.dart';
 import 'package:daidai/providers/repository_providers.dart';
 import 'package:daidai/repositories/user_repository.dart';
@@ -868,7 +869,7 @@ void main() {
     expect(find.text('github.com'), findsNothing);
   });
 
-  testWidgets('狭い画面のドリルダウン中に左スワイプで次のカテゴリへ切り替え、右スワイプで一覧へ戻る（回帰テスト）', (
+  testWidgets('狭い画面のドリルダウン中に左スワイプで指追従で右隣のタブへの移動を中継し、右スワイプで一覧へ戻る（回帰テスト）', (
     tester,
   ) async {
     const user = AppUser(userId: 'u1', rhingSeed: 'taro');
@@ -885,15 +886,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(cardSlotHeroes(), findsWidgets);
 
-    // 左スワイプで次のカテゴリ（縁結び）へ。
+    // 左スワイプは、次のカテゴリではなく、指追従で右隣のタブへ中継する（2026-12-10）。
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(InteractiveSwipeBackTransition)),
+    );
+    final deltas = <double>[];
+    double? endVelocity;
+    container.read(homeTabDragControllerProvider)
+      ..onDelta = deltas.add
+      ..onEnd = (v) => endVelocity = v;
     await tester.fling(
       find.byType(InteractiveSwipeBackTransition),
       const Offset(-300, 0),
       1000,
     );
     await tester.pumpAndSettle();
-    expect(cardSlotHeroes(), findsNothing);
-    expect(find.text('招待リンク'), findsOneWidget);
+    expect(deltas.fold<double>(0, (a, b) => a + b), lessThan(-100));
+    expect(endVelocity, isNotNull);
+    expect(cardSlotHeroes(), findsWidgets);
 
     // 右スワイプすると、隣接カテゴリではなく常にカテゴリ一覧へ戻る。
     await tester.fling(

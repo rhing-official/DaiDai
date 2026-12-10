@@ -320,8 +320,8 @@ const guideTopics = <GuideTopic>[
         '"Premium" is a paid plan that bundles extras such as hiding read receipts and exclusive fonts. Hiding read receipts only takes effect while someone in the conversation has Premium.',
       ),
       GuideText(
-        '購入の方法は準備中です。限定のフォントは、極みでない間は標準のフォントで表示されます。',
-        'How to subscribe is coming soon. Until you have Premium, exclusive fonts are shown in the standard font.',
+        '購入は、設定のアカウントから行えます。限定のフォントは、極みでない間は標準のフォントで表示されます。',
+        'You can subscribe from Settings, under Account. Until you have Premium, exclusive fonts are shown in the standard font.',
       ),
     ],
   ),

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -218,8 +219,12 @@ class _GekigaJointedList extends MultiChildRenderObjectWidget {
     required this.horizontal,
     required this.water,
     required this.reveal,
+    required this.uniform,
     required super.children,
   });
+
+  /// 縦積みの時、全ての箱を、一番大きい箱の幅と高さに揃えるか（[GekigaJointedTileList.uniform]）。
+  final bool uniform;
 
   /// 選択色を水で移す時の、水の計算（無ければ、従来どおり即時に切り替える）。
   final LiquidSim? water;
@@ -240,6 +245,7 @@ class _GekigaJointedList extends MultiChildRenderObjectWidget {
       horizontal: horizontal,
       water: water,
       reveal: reveal,
+      uniform: uniform,
     );
   }
 
@@ -254,7 +260,8 @@ class _GekigaJointedList extends MultiChildRenderObjectWidget {
       ..selectedFlags = selectedFlags
       ..horizontal = horizontal
       ..water = water
-      ..reveal = reveal;
+      ..reveal = reveal
+      ..uniform = uniform;
   }
 }
 
@@ -268,8 +275,13 @@ class GekigaJointedTileList extends StatelessWidget {
     required this.children,
     this.axis = Axis.vertical,
     this.horizontal = NavChipAlignment.start,
+    this.uniform = false,
     super.key,
   });
+
+  /// 縦積みの時、全ての箱を、一番大きい箱の幅と高さに揃える（2026-12-10、設定・身だしなみの
+  /// 項目一覧用）。揃えた後の全体の幅は、一番大きい箱の幅になる。
+  final bool uniform;
 
   /// 縦積みの時、各箱を一覧の左端・中央・右端のどこへ揃えるか（2026-11-02、
   /// 項目一覧の右揃え用に追加、2026-11-23に中央揃えへ対応）。`start`以外を
@@ -300,6 +312,7 @@ class GekigaJointedTileList extends StatelessWidget {
       seeds: seeds,
       selectedFlags: selectedFlags,
       horizontal: horizontal,
+      uniform: uniform,
       children: children,
     );
   }
@@ -316,8 +329,10 @@ class _JointedRevealHost extends StatefulWidget {
     required this.selectedFlags,
     required this.horizontal,
     required this.children,
+    this.uniform = false,
   });
 
+  final bool uniform;
   final Axis axis;
   final List<int> seeds;
   final List<bool> selectedFlags;
@@ -348,11 +363,16 @@ class _JointedRevealHostState extends State<_JointedRevealHost> {
       horizontal: widget.horizontal,
       water: LiquidTileGroup.simOf(context),
       reveal: groupReveal ?? _ownReveal,
+      uniform: widget.uniform,
       children: [
         for (var i = 0; i < widget.children.length; i++)
           DrawIndexScope(
             // 子のキーを引き継ぐ（並べ替えで、子の状態が位置に引きずられない為）。
-            key: widget.children[i].key,
+            // GlobalKeyは引き継がない。子が同じ鍵を持つので、親子で同じ鍵が重なり、
+            // 「Multiple widgets used the same GlobalKey」で落ちる。子の鍵だけで状態は保てる。
+            key: widget.children[i].key is GlobalKey
+                ? null
+                : widget.children[i].key,
             progress: _progress,
             index: i,
             child: widget.children[i],
@@ -410,7 +430,9 @@ class _RenderGekigaJointedList extends RenderBox
     required NavChipAlignment horizontal,
     LiquidSim? water,
     TileReveal? reveal,
-  }) : _water = water,
+    bool uniform = false,
+  }) : _uniform = uniform,
+       _water = water,
        _reveal = reveal,
        _axis = axis,
        _seeds = seeds,
@@ -438,6 +460,13 @@ class _RenderGekigaJointedList extends RenderBox
   set axis(Axis value) {
     if (_axis == value) return;
     _axis = value;
+    markNeedsLayout();
+  }
+
+  bool _uniform;
+  set uniform(bool value) {
+    if (_uniform == value) return;
+    _uniform = value;
     markNeedsLayout();
   }
 
@@ -532,6 +561,29 @@ class _RenderGekigaJointedList extends RenderBox
       final childCross = vertical ? childSize.width : childSize.height;
       if (childCross > cross) cross = childCross;
       child = childParentData.nextSibling;
+    }
+    if (_uniform && vertical && firstChild != null) {
+      // 全ての箱を、一番大きい箱の幅と高さに揃えて、並べ直す。
+      var maxW = 0.0;
+      var maxH = 0.0;
+      for (final c in _collectChildren()) {
+        maxW = math.max(maxW, c.size.width);
+        maxH = math.max(maxH, c.size.height);
+      }
+      var y = 0.0;
+      var c = firstChild;
+      while (c != null) {
+        c.layout(
+          BoxConstraints.tightFor(width: maxW, height: maxH),
+          parentUsesSize: true,
+        );
+        final data = c.parentData! as _JointedParentData;
+        data.offset = Offset(0, y);
+        y += maxH + _gap;
+        c = data.nextSibling;
+      }
+      cross = maxW;
+      main = y - _gap;
     }
     final stretch = vertical && _horizontal != NavChipAlignment.start;
     if (stretch && constraints.maxWidth.isFinite) {

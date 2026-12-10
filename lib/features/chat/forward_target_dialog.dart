@@ -15,7 +15,6 @@ import 'room_list_pane.dart' show orderedByIds;
 import '../../utils/media_cache.dart';
 import '../../utils/dialog_size.dart';
 import '../../widgets/kinari_surface.dart';
-import '../../providers/contact_alias_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -40,7 +39,7 @@ import '../../widgets/gekiga/gekiga_text_field.dart';
 import '../../widgets/glass/glass_avatar.dart';
 import '../../widgets/sticker_image.dart';
 import '../../widgets/delayed_spinner.dart';
-import 'talks_tab.dart' show BlockTalkTileWrap, dmSearchLabel;
+import 'talks_tab.dart' show BlockTalkTileWrap, watchDmListLabel;
 import '../../widgets/clearable_text_field.dart';
 
 /// この幅以上の画面では、右に転送内容のプレビューを置く2ペインにする。
@@ -626,12 +625,7 @@ class _ForwardTargetDialogState extends ConsumerState<_ForwardTargetDialog> {
           dmList.add((
             kind: ForwardTargetKind.dm,
             id: dm.dmId,
-            name: dmSearchLabel(
-              other,
-              dm,
-              widget.currentUserId,
-              aliases: ref.watch(myContactAliasesProvider).value,
-            ),
+            name: watchDmListLabel(ref, dm, widget.currentUserId),
             avatar: () => _avatar(
               isGlass,
               colorScheme,

@@ -16,6 +16,7 @@ import '../../utils/page_reload/page_reload.dart';
 import 'account_restore_screen.dart';
 import 'restore_original_account.dart';
 import '../guide/first_run_tutorial_screen.dart';
+import '../../utils/kiwami.dart';
 import '../setup/initial_setup_screen.dart';
 import 'account_suspended_screen.dart';
 import 'passcode_lock_gate.dart';
@@ -228,6 +229,8 @@ class _AuthenticatedUserGateState
           // 使い方ガイドの前に、見た目を試しながら決める初期設定を出す（2026-10-31追加）。
           if (!_setupDone) {
             return InitialSetupScreen(
+              userId: appUser.userId,
+              initialKiwami: isKiwami(appUser),
               onCompleted: () => setState(() => _setupDone = true),
             );
           }

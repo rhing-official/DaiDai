@@ -351,6 +351,7 @@ class AppRadioListTile<T> extends ConsumerWidget {
     this.dense,
     this.controlAffinity = ListTileControlAffinity.platform,
     this.enabled = true,
+    this.markInTitle = false,
   });
 
   final T value;
@@ -363,6 +364,10 @@ class AppRadioListTile<T> extends ConsumerWidget {
   /// 互換の為に残している引数。ラジオは全てのUIスタイルで左端に置く（2026-11-05）。
   final ListTileControlAffinity controlAffinity;
   final bool enabled;
+
+  /// ラジオを左の縦の中央ではなく、名前と同じ行に置く（2026-12-10）。名前の下にデモが付く項目は、
+  /// ラジオが項目の中央に来て、名前だけが上に浮いて見えた。デモは、行の下の左端から始まる。
+  final bool markInTitle;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -386,8 +391,8 @@ class AppRadioListTile<T> extends ConsumerWidget {
         contentPadding: contentPadding,
         selected: gekiga && selected,
         enabled: active,
-        leading: control,
-        title: title,
+        leading: markInTitle ? null : control,
+        title: markInTitle ? radioTitleRow(control, title!) : title,
         subtitle: subtitle,
         trailing: secondary,
         onTap: active
@@ -400,3 +405,13 @@ class AppRadioListTile<T> extends ConsumerWidget {
     );
   }
 }
+
+/// ラジオと名前を、同じ行に並べる（2026-12-10）。行の高さはラジオ（34）で、名前は縦の中央。
+Widget radioTitleRow(Widget mark, Widget title) => Row(
+  mainAxisSize: MainAxisSize.min,
+  children: [
+    mark,
+    const SizedBox(width: 10),
+    Flexible(child: title),
+  ],
+);

@@ -93,12 +93,18 @@ class ScribblePen {
         ),
       );
       remaining -= length;
-      // 折り返しの端で、次の行へ上がる。
+      // 折り返しの端で、次の行へ上がる。一コマで全高にせず、進んだ分だけ連続して伸ばす。
       if (remaining > 0 && r < rows - 1) {
+        final grow = math.min(remaining, gap);
         path.addRect(
-          Rect.fromLTRB(end - pen / 2, y - gap, end + pen / 2, y + jitter),
+          Rect.fromLTRB(
+            end - pen / 2,
+            y + jitter - grow,
+            end + pen / 2,
+            y + jitter,
+          ),
         );
-        remaining -= gap;
+        remaining -= grow;
       }
     }
     return path;

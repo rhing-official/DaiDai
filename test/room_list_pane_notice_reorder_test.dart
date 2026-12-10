@@ -47,7 +47,9 @@ void main() {
                   unreadCount: 0,
                 ),
               ],
-              boards: const [(boardId: 'b1', name: '談論1', isPrivate: false)],
+              boards: const [
+                (boardId: 'b1', name: '談論1', isPrivate: false, unreadCount: 0),
+              ],
               onReorderItems: (ids) async => reordered = ids,
             ),
           ),
@@ -91,7 +93,9 @@ void main() {
               ],
               selectedRoomId: 'r1',
               onSelectRoom: (_) {},
-              boards: const [(boardId: 'b1', name: 'B', isPrivate: false)],
+              boards: const [
+                (boardId: 'b1', name: 'B', isPrivate: false, unreadCount: 3),
+              ],
               onReorderItems: (ids) async {},
             ),
           ),
@@ -116,5 +120,34 @@ void main() {
     // 選択中の項目の文字の色は、最初のフレームから変わらない（濃い色から白への動きが出ない）。
     await tester.pump(const Duration(milliseconds: 16));
     expect(colorOf(), before);
+  });
+
+  testWidgets('談論にも、未読の件数を出す', (tester) async {
+    tester.view.physicalSize = const Size(900, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          initialAppLocaleProvider.overrideWithValue(AppLocale.japanese),
+          initialAppUiStyleProvider.overrideWithValue(AppUiStyle.flat),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: RoomListPane(
+              conversationName: 'g',
+              rooms: const [(roomId: 'r1', name: '寄合1', unreadCount: 0)],
+              selectedRoomId: 'r1',
+              onSelectRoom: (_) {},
+              boards: const [
+                (boardId: 'b1', name: '談論1', isPrivate: false, unreadCount: 7),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('7'), findsOneWidget);
   });
 }

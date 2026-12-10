@@ -1,5 +1,7 @@
 import 'package:daidai/features/guide/tutorial/practice_repositories.dart';
 import 'package:daidai/models/calendar_system.dart';
+import 'package:daidai/widgets/selection_motion_demo.dart';
+import 'package:daidai/widgets/slide_transition_demo.dart';
 import 'package:daidai/models/calendar_week_start.dart';
 import 'package:daidai/providers/calendar_system_provider.dart';
 import 'package:daidai/providers/calendar_week_start_provider.dart';
@@ -34,11 +36,13 @@ import 'package:daidai/providers/talks_list_layout_style_provider.dart';
 import 'package:daidai/providers/selection_motion_provider.dart';
 import 'package:daidai/widgets/ring_list_scope.dart';
 import 'package:daidai/providers/theme_mode_provider.dart';
+import 'package:daidai/providers/home_shell_providers.dart';
 import 'package:daidai/models/residence.dart';
 import 'package:daidai/providers/repository_providers.dart';
 import 'package:daidai/repositories/residence_repository.dart';
 import 'package:daidai/widgets/interactive_swipe_back.dart';
 import 'package:daidai/widgets/slide_drilldown.dart';
+import 'package:daidai/widgets/uniform_block_column.dart';
 import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter/gestures.dart';
@@ -213,6 +217,11 @@ Future<void> _pumpSettingsTabNarrow(WidgetTester tester) async {
 }
 
 void main() {
+  // 選択の動きの実演は、常に動き続けるので、`pumpAndSettle`が終わらない。止めておく。
+  setUpAll(() {
+    SelectionMotionDemo.autoplay = false;
+    SlideTransitionDemo.autoplay = false;
+  });
   testWidgets('囲み: 一覧の項目は、文字の外（横いっぱい）を何回押しても選べる', (tester) async {
     await _pumpSettingsTab(
       tester,
@@ -429,7 +438,7 @@ void main() {
     expect(find.text('言語'), findsOneWidget);
   });
 
-  testWidgets('狭い画面のドリルダウン中に左スワイプで次のカテゴリへ切り替え、右スワイプで一覧へ戻る（回帰テスト）', (
+  testWidgets('狭い画面のドリルダウン中に左スワイプで指追従で右隣のタブへの移動を中継し、右スワイプで一覧へ戻る（回帰テスト）', (
     tester,
   ) async {
     await _pumpSettingsTabNarrow(tester);
@@ -441,29 +450,27 @@ void main() {
     await tester.pumpAndSettle();
     // 画面遷移をUIの直下へ移した（2026-11-06）為、狭い画面の最初の表示に
     // アクセントカラーは入らない。アプリケーションページの目印には「UI」を使う。
-    expect(find.text('デザイン'), findsOneWidget);
+    expect(find.text('スタイル'), findsOneWidget);
 
-    // 左スワイプで次のカテゴリ（語らい）へ。
+    // 左スワイプは、次のカテゴリではなく、指追従で右隣のタブへ中継する（2026-12-10）。
+    // この試験にはホームが無いので、依頼だけを確かめ、画面は動かない。
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(InteractiveSwipeBackTransition)),
+    );
+    final deltas = <double>[];
+    double? endVelocity;
+    container.read(homeTabDragControllerProvider)
+      ..onDelta = deltas.add
+      ..onEnd = (v) => endVelocity = v;
     await tester.fling(
       find.byType(InteractiveSwipeBackTransition),
       const Offset(-300, 0),
       1000,
     );
     await tester.pumpAndSettle();
-    expect(find.text('アクセントカラー'), findsNothing);
-    expect(find.text('ブロックしたユーザー'), findsOneWidget);
-
-    // 更に左スワイプで次のカテゴリ（通知）へ。
-    await tester.fling(
-      find.byType(InteractiveSwipeBackTransition),
-      const Offset(-300, 0),
-      1000,
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('ブロックしたユーザー'), findsNothing);
-    // 通知ページ（旧「準備中」の表示は、プッシュ通知・サウンドの設定が入って
-    // 無くなった）。
-    expect(find.text('プッシュ通知'), findsOneWidget);
+    expect(deltas.fold<double>(0, (a, b) => a + b), lessThan(-100));
+    expect(endVelocity, isNotNull);
+    expect(find.text('スタイル'), findsOneWidget);
 
     // 右スワイプすると、隣接カテゴリではなく常にカテゴリ一覧へ戻る。
     await tester.fling(
@@ -580,5 +587,88 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('residence-language')), findsNothing);
     expect(find.text('居住地'), findsOneWidget);
+  });
+
+  // 項目のブロックは、全てのデザイン・選択の動きで、一番大きい項目の幅と高さに揃う
+  // （2026-12-10）。囲みも、親の幅いっぱいに広げない。
+  for (final style in [
+    AppUiStyle.flat,
+    AppUiStyle.glass,
+    AppUiStyle.block,
+    AppUiStyle.chalk,
+    AppUiStyle.kinari,
+  ]) {
+    for (final motion in SelectionMotion.values) {
+      testWidgets('設定の項目は、全て同じ大きさ（$style・$motion）', (tester) async {
+        await _pumpSettingsTab(
+          tester,
+          uiStyle: style,
+          extraOverrides: [
+            initialSelectionMotionProvider.overrideWithValue(motion),
+          ],
+        );
+        final column = find.byType(UniformBlockColumn);
+        expect(column, findsOneWidget);
+        final kids = tester
+            .widgetList<Widget>(
+              find.descendant(of: column, matching: find.byType(ListTile)),
+            )
+            .toList();
+        expect(kids.length, greaterThan(2));
+        final sizes = {for (final t in kids) tester.getSize(find.byWidget(t))};
+        expect(sizes.length, 1, reason: '項目の大きさが揃っていない: $sizes');
+      });
+    }
+  }
+
+  testWidgets('横画面の設定の詳細は、カテゴリが違っても、ページの上余白が揃う', (tester) async {
+    await _pumpSettingsTab(tester);
+
+    double topOf(String key) {
+      final list = tester.widget<ListView>(
+        find.byKey(PageStorageKey<String>(key)),
+      );
+      return (list.padding! as EdgeInsets).top;
+    }
+
+    final account = topOf('settings-account');
+    await tester.tap(find.text('通知').first);
+    await tester.pumpAndSettle();
+    expect(topOf('settings-notifications'), account);
+  });
+
+  testWidgets('語らいは2列で、メッセージ画面の上の名前とメンバーが1列目の最下に出る', (tester) async {
+    await _pumpSettingsTab(tester);
+    await tester.tap(find.text('語らい').first);
+    await tester.pumpAndSettle();
+
+    Offset at(String text) => tester.getTopLeft(find.text(text).first);
+    final blocked = at('ブロックしたユーザー');
+    final nameLine = at('メッセージ画面の上に名前とメンバーを表示');
+    final advanced = at('詳細設定');
+    expect(nameLine.dx, blocked.dx, reason: '1列目に有る');
+    expect(nameLine.dy, greaterThan(blocked.dy));
+    expect(advanced.dx, greaterThan(blocked.dx), reason: '2列目に有る');
+  });
+
+  testWidgets('使い心地を3列に並べた時、2列目以降の先頭の見出しの上端が揃い、好みの入口とUIパックは1列目に収まる', (
+    tester,
+  ) async {
+    await _pumpSettingsTab(tester);
+    tester.view.physicalSize = const Size(2000, 900);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('使い心地').first);
+    await tester.pumpAndSettle();
+
+    double topOf(String text) => tester.getTopLeft(find.text(text).first).dy;
+    final tops = {topOf('アクセントカラー'), topOf('メニューチップ')};
+    expect(tops.length, 1, reason: '列の先頭の高さが揃っていない: $tops');
+
+    // 入口とUIパックは1列目（2列目の見出しより左）に収まる。
+    final pack = tester.getRect(find.text('UIパック').first);
+    final second = tester.getTopLeft(find.text('アクセントカラー').first).dx;
+    expect(pack.right, lessThan(second), reason: '1列目に収まっていない');
+    final first = tester.getTopLeft(find.text('背景').first).dy;
+    expect(first, greaterThan(pack.bottom), reason: '1列目の区画は入口の下');
   });
 }

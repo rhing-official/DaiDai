@@ -446,6 +446,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     return (hovered: null, popped: const {});
   }
 
+  /// [globalPosition]が、並んでいる全チップを囲む矩形の中に有るか。まだ描画されていないチップが
+  /// 有る時は、判定できないので`true`（従来どおり）。
+  bool _isOnChipStrip(Offset globalPosition, List<int> order) {
+    final rects = _chipGlobalRects();
+    Rect? union;
+    for (final i in order) {
+      final r = rects[i];
+      if (r == null) return true;
+      union = union == null ? r : union.expandToInclude(r);
+    }
+    return union == null || union.contains(globalPosition);
+  }
+
   /// 塗りの追従位置を更新する。タブの横ドラッグ中は引いた量、帯をなぞっている間は指の位置。
   void _syncSlidePos() {
     if (_drag != 0) {
@@ -470,10 +483,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     // なぞり遷移が一切効かなくなっていた（2026-10-10修正）。透明ルートを
     // 数えない`hasOpenOverlay`で判定する。
     if (ref.read(backStackControllerProvider).hasOpenOverlay) return;
-    _fingerPos = _fractionalChipPos(globalPosition, vertical);
-    _syncSlidePos();
     final order = _displayOrderNow();
-    final hit = _hitTestChips(globalPosition, vertical, order);
+    // 指がチップの列（全チップを囲む矩形）の外へ出たら、遷移の対象にしない。「滑り」の塗りは指の
+    // 位置だけで動くため、列の外でも指に追従して、遷移できたように見えていた。他の動きと同じく、
+    // チップの上（隙間を含む）に有る間だけ、追従・選択・飛び出しを行う（2026-12-10）。
+    final onStrip = _isOnChipStrip(globalPosition, order);
+    _fingerPos = onStrip ? _fractionalChipPos(globalPosition, vertical) : null;
+    _syncSlidePos();
+    final hit = onStrip
+        ? _hitTestChips(globalPosition, vertical, order)
+        : (hovered: null, popped: const <int>{});
     final selectionChanged =
         hit.hovered != null && hit.hovered != _selectedIndex;
     final poppedChanged = !setEquals(hit.popped, _poppedIndexes);

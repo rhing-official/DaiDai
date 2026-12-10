@@ -19,6 +19,9 @@ enum CallStatus {
   }
 }
 
+/// [Call.declineReason]の、相手が別の通話中だった時の値。
+const kDeclineReasonBusy = 'busy';
+
 /// 通話（1対1の一対内でのみ利用。音声・ビデオ両対応、[isVideo]で区別する）。
 class Call {
   const Call({
@@ -40,6 +43,7 @@ class Call {
     this.callerSeenAt,
     this.calleeSeenAt,
     this.answeredBy,
+    this.declineReason,
     this.roomId,
     this.urgent = false,
   });
@@ -88,6 +92,10 @@ class Call {
   /// 応答を始めた端末のセッションid（同じアカウントの別端末の着信を止めるため。未応答はnull）。
   final String? answeredBy;
 
+  /// 拒否の理由（2026-12-10）。着信側が別の通話中で受けられずに拒否した時は[kDeclineReasonBusy]。
+  /// 発信側が「相手は通話中です」と知らせるのに使う。理由の無い拒否はnull。
+  final String? declineReason;
+
   String otherRhingSeed(String currentUserId) {
     return currentUserId == callerId ? calleeRhingSeed : callerRhingSeed;
   }
@@ -122,6 +130,7 @@ class Call {
       callerSeenAt: json['callerSeenAt'] as Timestamp?,
       calleeSeenAt: json['calleeSeenAt'] as Timestamp?,
       answeredBy: json['answeredBy'] as String?,
+      declineReason: json['declineReason'] as String?,
       roomId: json['roomId'] as String?,
       urgent: json['urgent'] as bool? ?? false,
     );

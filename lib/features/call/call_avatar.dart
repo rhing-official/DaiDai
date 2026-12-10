@@ -91,10 +91,13 @@ String callParticipantDisplayName(
   required String rhingSeed,
   required String? conversationId,
 }) {
-  final user = ref.watch(watchedUserProvider(userId)).value;
+  final userAsync = ref.watch(watchedUserProvider(userId));
+  final alias = aliasOf(ref.watch(myContactAliasesProvider).value, userId);
+  // 相手の読み込み中は、Seedを出さず、呼び名の指定が有ればそれ、無ければ空欄にする（2026-12-10）。
+  if (!userAsync.hasValue && !userAsync.hasError) return alias ?? '';
   return resolveDisplayName(
-    alias: aliasOf(ref.watch(myContactAliasesProvider).value, userId),
-    nickname: user?.effectiveNicknameFor(conversationId)?.text,
+    alias: alias,
+    nickname: userAsync.value?.effectiveNicknameFor(conversationId)?.text,
     rhingSeed: rhingSeed,
   );
 }
@@ -118,13 +121,11 @@ class CallParticipantNameLabel extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(watchedUserProvider(userId)).value;
-    final nickname = user?.effectiveNicknameFor(conversationId)?.text;
-    // 自分が指定した呼び名があれば優先する（2026-11-06）。
-    final label = resolveDisplayName(
-      alias: aliasOf(ref.watch(myContactAliasesProvider).value, userId),
-      nickname: nickname,
+    final label = callParticipantDisplayName(
+      ref,
+      userId: userId,
       rhingSeed: rhingSeed,
+      conversationId: conversationId,
     );
     return Text(label, style: style);
   }

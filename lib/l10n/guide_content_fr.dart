@@ -99,7 +99,7 @@ const guideTranslationFr = GuideTranslation(
       summary: 'Un forfait payant qui débloque des fonctions supplémentaires',
       steps: [
         '« Premium » est un forfait payant qui regroupe des extras comme le masquage des accusés de lecture et des polices exclusives. Le masquage des accusés de lecture ne s’applique que tant qu’une personne de la conversation a Premium.',
-        'La façon de s’abonner arrive bientôt. Sans Premium, les polices exclusives s’affichent dans la police standard.',
+        'Vous pouvez vous abonner dans Réglages, sous Compte. Sans Premium, les polices exclusives s’affichent dans la police standard.',
       ],
     ),
   },

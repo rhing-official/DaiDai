@@ -8,6 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:daidai/features/chat/talks_tab.dart' show watchDmListLabel;
 import 'package:daidai/models/app_user.dart';
 import 'package:daidai/models/direct_message.dart';
+import 'package:daidai/models/profile_card.dart';
+import 'package:daidai/models/profile_material.dart';
 import 'package:daidai/providers/contact_alias_providers.dart';
 import 'package:daidai/providers/talk_name_cache_provider.dart';
 import 'package:daidai/providers/user_providers.dart';
@@ -52,17 +54,48 @@ void main() {
     expect(find.text('[]'), findsOneWidget);
   });
 
-  testWidgets('読み込み中は覚えた名前を出し、読み込めたら今の名前にして覚え直す', (tester) async {
+  testWidgets('読み込み中は覚えた名前を出し、読み込めたら今の呼び名にして覚え直す', (tester) async {
     final user = await pump(tester, remembered: {'me/me_you': 'まえの名前'});
     expect(find.text('[まえの名前]'), findsOneWidget);
 
-    // 呼び名の無い相手は、今までどおり`@`付きのRhing Seed。
+    user.add(
+      AppUser(
+        userId: 'you',
+        rhingSeed: 'youseed',
+        nicknames: const [Nickname(id: 'n', text: 'あたらしい名前')],
+        profileCards: const [
+          ProfileCard(id: 'c', name: 'カード', nicknameId: 'n'),
+        ],
+        activeProfileCardId: 'c',
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('[あたらしい名前]'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('talkNameCache'), '{"me/me_you":"あたらしい名前"}');
+  });
+
+  testWidgets('呼び名が本当に無い相手だけ、Seedを出し、Seedは覚えない', (tester) async {
+    final user = await pump(tester);
     user.add(const AppUser(userId: 'you', rhingSeed: 'youseed'));
     await tester.pump();
     await tester.pump();
     expect(find.text('[@youseed]'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('talkNameCache'), '{"me/me_you":"@youseed"}');
-    expect(await loadInitialTalkNameCache(), {'me/me_you': '@youseed'});
+    expect(prefs.getString('talkNameCache'), isNull);
+  });
+
+  testWidgets('取得に失敗した時は、覚えた名前を出す。Seedは覚えていても使わない', (tester) async {
+    final user = await pump(tester, remembered: {'me/me_you': 'まえの名前'});
+    user.addError('失敗');
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('[まえの名前]'), findsOneWidget);
+  });
+
+  testWidgets('以前の版が覚えたSeedは、読み込み中に出さない', (tester) async {
+    await pump(tester, remembered: {'me/me_you': '@youseed'});
+    expect(find.text('[]'), findsOneWidget);
   });
 }

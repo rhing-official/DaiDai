@@ -259,7 +259,11 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
     [
       ...widget.rooms,
       for (final b in widget.boards)
-        (roomId: '$_boardPrefix${b.boardId}', name: b.name, unreadCount: 0),
+        (
+          roomId: '$_boardPrefix${b.boardId}',
+          name: b.name,
+          unreadCount: b.unreadCount,
+        ),
       for (final n in widget.notices)
         (
           roomId: '$_noticePrefix${n.noticeId}',

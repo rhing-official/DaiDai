@@ -1,4 +1,3 @@
-import '../../providers/contact_alias_providers.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -19,11 +18,10 @@ import '../../providers/chat_navigation_providers.dart';
 import '../../providers/chat_room_message_cache.dart';
 import '../../providers/conversation_prefs_providers.dart';
 import '../../providers/repository_providers.dart';
-import '../../providers/user_providers.dart';
 import '../../utils/open_conversation.dart';
 import 'talks_search.dart';
 import 'talks_search_field.dart';
-import 'talks_tab.dart' show DirectMessageTile, GroupTile, dmSearchLabel;
+import 'talks_tab.dart' show DirectMessageTile, GroupTile, watchDmListLabel;
 
 /// モバイル（スマホ・タブレット）＋アイコン＋寄合一覧レイアウト
 /// （`TalksListLayoutStyle.iconSplit`）専用の語らい検索フルページ
@@ -202,21 +200,8 @@ class _TalksSearchScreenState extends ConsumerState<TalksSearchScreen> {
                       groups: groups,
                       blockedIds: blockedIds,
                       currentUserId: widget.currentUser.userId,
-                      dmLabelResolver: (dm) {
-                        final otherUser = ref
-                            .watch(
-                              watchedUserProvider(
-                                dm.otherUserId(widget.currentUser.userId),
-                              ),
-                            )
-                            .value;
-                        return dmSearchLabel(
-                          otherUser,
-                          dm,
-                          widget.currentUser.userId,
-                          aliases: ref.watch(myContactAliasesProvider).value,
-                        );
-                      },
+                      dmLabelResolver: (dm) =>
+                          watchDmListLabel(ref, dm, widget.currentUser.userId),
                       messageMatches: _messageMatches,
                     );
 

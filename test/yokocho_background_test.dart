@@ -31,5 +31,7 @@ void main() {
   test('アクセントカラーは、透明度を捨てたRRGGBBで、横丁へ渡す', () {
     expect(yokochoAccentHex(const Color(0xCCF08567)), 'f08567');
     expect(yokochoAccentHex(const Color(0xFF2563EB)), '2563eb');
+    expect(yokochoOnAccentHex(null), isNull);
+    expect(yokochoOnAccentHex(const Color(0xFFEFEFF1)), 'efeff1');
   });
 }

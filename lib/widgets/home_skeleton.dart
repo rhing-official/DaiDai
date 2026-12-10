@@ -1,10 +1,44 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../features/guide/tutorial/practice_home.dart';
+import '../providers/app_ui_style_provider.dart';
+import '../theme/backdrop_base.dart';
+import 'skeletonized.dart';
+
+/// 本物の語らい一覧のホームを、透明で描き、文字・画像を type reveal の棒に変えた骨組み
+/// （2026-12-10）。[HomeSkeleton]と、設定の適用中の覆い（`ApplySkeleton`）が使う。
+/// 棒を拾えるまでの間は、[fallback]を出す。
+class HomeShapedSkeleton extends ConsumerWidget {
+  const HomeShapedSkeleton({this.fallback, super.key});
+
+  final Widget? fallback;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Material(
+      type: MaterialType.transparency,
+      child: Skeletonized(
+        color: Theme.of(context).colorScheme.onSurface,
+        fallback: fallback,
+        // UIスタイルが変わる間、同じ木のまま作り替えると、一覧の項目のGlobalKeyが古い木と
+        // 新しい木で重なる。スタイルごとに作り直し、キーを重ねない。
+        child: PracticeHome(
+          key: ValueKey(ref.watch(appUiStyleProvider)),
+          focus: PracticeFocus.talksList,
+          topPadding: 0,
+        ),
+      ),
+    );
+  }
+}
 
 /// ホーム画面の形をした読み込み中のスケルトン（2026-11-12）。アカウントの追加・切り替えの
 /// 直後に、住人データを読み込む間、読み込みが進んでいることが分かるように出す。
-/// 色は文字色の薄い塗りで、UIスタイル・ライト/ダークに依らず使える。ゆっくり明滅する。
+/// 2026-12-10に、手描きの点滅から、本物の語らい一覧から作る type reveal の骨組みへ替えた。
+/// 独自に描く丸いアバターなどは、棒にならない（[Skeletonized]の限界）。
 class HomeSkeleton extends StatefulWidget {
   const HomeSkeleton({super.key, this.delay = Duration.zero});
 
@@ -16,21 +50,13 @@ class HomeSkeleton extends StatefulWidget {
   State<HomeSkeleton> createState() => _HomeSkeletonState();
 }
 
-class _HomeSkeletonState extends State<HomeSkeleton>
-    with SingleTickerProviderStateMixin {
-  // 待ち時間の内に閉じる時も有るので、`initState`で作る。使う時に初めて作ると、
-  // `dispose`の中で作ることになり、例外が出る。
-  late final AnimationController _controller;
+class _HomeSkeletonState extends State<HomeSkeleton> {
   Timer? _timer;
   late bool _visible = widget.delay == Duration.zero;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1100),
-    )..repeat(reverse: true);
     if (!_visible) {
       _timer = Timer(widget.delay, () {
         if (mounted) setState(() => _visible = true);
@@ -41,75 +67,15 @@ class _HomeSkeletonState extends State<HomeSkeleton>
   @override
   void dispose() {
     _timer?.cancel();
-    _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!_visible) return const Scaffold(body: SizedBox.expand());
-    final base = Theme.of(context).colorScheme.onSurface;
+    // 待ち時間の間と、棒を拾うまでの間は、背景だけ。
     return Scaffold(
-      body: SafeArea(
-        child: AnimatedBuilder(
-          animation: _controller,
-          builder: (context, _) {
-            final color = base.withValues(
-              alpha: 0.06 + 0.07 * _controller.value,
-            );
-            Widget block(double w, double h, {double radius = 8}) => Container(
-              width: w,
-              height: h,
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: BorderRadius.circular(radius),
-              ),
-            );
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  block(120, 22),
-                  const SizedBox(height: 20),
-                  Expanded(
-                    child: ListView.separated(
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: 8,
-                      separatorBuilder: (_, _) => const SizedBox(height: 18),
-                      itemBuilder: (_, i) => Row(
-                        children: [
-                          block(48, 48, radius: 24),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                block(110 + (i % 3) * 30, 14),
-                                const SizedBox(height: 8),
-                                block(200 + (i % 2) * 40, 12),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      for (var i = 0; i < 3; i++) ...[
-                        if (i > 0) const SizedBox(width: 12),
-                        block(72, 40, radius: 20),
-                      ],
-                    ],
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
+      backgroundColor: Theme.of(context).opaqueScaffoldBackground,
+      body: _visible ? const HomeShapedSkeleton() : const SizedBox.expand(),
     );
   }
 }

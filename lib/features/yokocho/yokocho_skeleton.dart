@@ -83,7 +83,7 @@ class _YokochoSkeletonState extends State<YokochoSkeleton>
                     0.0,
                     1.0,
                   );
-                  return _TypedBlock(
+                  return TypedSkeletonBlock(
                     width: width,
                     height: height,
                     radius: radius,
@@ -92,51 +92,98 @@ class _YokochoSkeletonState extends State<YokochoSkeleton>
                   );
                 }
 
-                Widget card() => Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      AspectRatio(
-                        aspectRatio: 1,
-                        child: LayoutBuilder(
-                          builder: (context, c) =>
-                              bar(c.maxWidth, c.maxWidth, radius: 12),
+                // 寸法は、横丁のサイトの読み込み枠（HomePageの`daidai-yokocho/loading.tsx`と
+                // `components/Skeleton.tsx`）を測って合わせた（2026-12-10）。ウェブページの中身は
+                // アプリ側から描けず、本物からの自動生成には出来ない為、手描きのまま。
+                // サイトの寸法が変わったら、ここも手で直す。
+                return LayoutBuilder(
+                  builder: (context, c) {
+                    final w = c.maxWidth;
+                    // サイトの`px-6`と、列数（sm:2・lg:3）、列の間`gap-6`。
+                    const px = 24.0;
+                    const gap = 24.0;
+                    final cols = w >= 1024 ? 3 : (w >= 640 ? 2 : 1);
+                    final inner = math.min(w, 1152.0) - px * 2;
+                    final cardW = (inner - gap * (cols - 1)) / cols;
+                    // 見出しの枠の高さ（md:min-h-56、lg:min-h-64）。
+                    final titleBox = w >= 1024
+                        ? 256.0
+                        : (w >= 768 ? 224.0 : 68.0);
+
+                    Widget card() => SizedBox(
+                      width: cardW,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          bar(cardW, cardW * 3 / 4, radius: 0),
+                          const SizedBox(height: 12),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 24),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                bar(48, 14, radius: 7),
+                                const SizedBox(height: 8),
+                                bar((cardW - 48) * 0.75, 16, radius: 8),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                            child: Row(
+                              children: [
+                                bar(20, 20, radius: 10),
+                                const SizedBox(width: 8),
+                                bar(64, 12, radius: 6),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+
+                    return SingleChildScrollView(
+                      physics: const NeverScrollableScrollPhysics(),
+                      child: Center(
+                        child: SizedBox(
+                          width: math.min(w, 1152.0),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: px),
+                            child: Column(
+                              children: [
+                                SizedBox(
+                                  height: titleBox,
+                                  child: Center(child: bar(180, 36, radius: 8)),
+                                ),
+                                Center(
+                                  child: bar(
+                                    math.min(inner, 672.0),
+                                    48,
+                                    radius: 24,
+                                  ),
+                                ),
+                                const SizedBox(height: 40),
+                                for (var r = 0; r < 3; r++) ...[
+                                  if (r > 0) const SizedBox(height: gap),
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      for (var i = 0; i < cols; i++) ...[
+                                        if (i > 0) const SizedBox(width: gap),
+                                        card(),
+                                      ],
+                                    ],
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      bar(110, 14),
-                      const SizedBox(height: 6),
-                      bar(70, 12),
-                    ],
-                  ),
-                );
-
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 12, 0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [bar(120, 24), bar(150, 48, radius: 24)],
-                      ),
-                      const SizedBox(height: 20),
-                      LayoutBuilder(
-                        builder: (context, c) =>
-                            bar(c.maxWidth - 4, 44, radius: 22),
-                      ),
-                      const SizedBox(height: 20),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [card(), const SizedBox(width: 12), card()],
-                      ),
-                      const SizedBox(height: 20),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [card(), const SizedBox(width: 12), card()],
-                      ),
-                    ],
-                  ),
+                    );
+                  },
                 );
               },
             ),
@@ -148,8 +195,8 @@ class _YokochoSkeletonState extends State<YokochoSkeleton>
 }
 
 /// 左から右へ、1コマずつ伸びて現れる塗り。打っている最中は、末尾に細い線を出す。
-class _TypedBlock extends StatelessWidget {
-  const _TypedBlock({
+class TypedSkeletonBlock extends StatelessWidget {
+  const TypedSkeletonBlock({
     required this.width,
     required this.height,
     required this.radius,

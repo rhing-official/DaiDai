@@ -146,3 +146,24 @@ class ConversationPrefs {
     };
   }
 }
+
+/// 談論のカード1枚の未読返信の鍵（`unreadByRoom`のキー、2026-12-10）。`board:`＋談論のid＋`:`＋カードのid。
+String boardCardUnreadKey(String boardId, String cardId) =>
+    'board:$boardId:$cardId';
+
+/// 談論[boardId]の、カードごとの未読返信の件数（カードのid→件数）。
+Map<String, int> boardCardUnreadOf(
+  Map<String, int> unreadByRoom,
+  String boardId,
+) {
+  final prefix = 'board:$boardId:';
+  return {
+    for (final e in unreadByRoom.entries)
+      if (e.key.startsWith(prefix) && e.value > 0)
+        e.key.substring(prefix.length): e.value,
+  };
+}
+
+/// 談論[boardId]の未読返信の合計。寄合一覧の談論の項目に出す。
+int boardUnreadTotal(Map<String, int> unreadByRoom, String boardId) =>
+    boardCardUnreadOf(unreadByRoom, boardId).values.fold(0, (a, b) => a + b);

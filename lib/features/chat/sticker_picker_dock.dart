@@ -10,13 +10,18 @@ import 'sticker_picker_content.dart';
 /// 中身を組む最小の高さ（検索欄・レール・バーが収まる高さ）。
 const _kContentMinHeight = 240.0;
 
-/// ぺったんドックの段階（閉／半分／拡大）。
-enum StickerDockStage { closed, half, expanded }
+/// ぺったんドックの段階（閉／半分）。
+///
+/// 拡大の段は、2026-12-10に廃止した。理想は、拡大しても入力欄が見えて、打った文字を確かめられる
+/// こと。だが、ドックは画面の85%を占めて入力欄を覆い、入力欄をドックの上へ出し続けるには、本体の
+/// 平行移動と入力欄の高さを連動させる作りが要り、直近の修正と衝突する為、見送った。代わりに、
+/// ドックは半分の高さの1段だけにして、中をスクロールで見せる。見える絵文字・ぺったんの数は減る。
+enum StickerDockStage { closed, half }
 
 /// モバイルのぺったん一覧（2026-10-29、Discord型）。モーダルのボトムシートでは
 /// なく、語らい画面の本体（`Column`）の末尾＝入力欄の下に置く画面内のパネル。
-/// 開いたままでもメッセージ一覧のスクロールと入力が出来る。上端のハンドルを
-/// 縦にドラッグすると高さが追従し、離すと最寄りの段（閉／半分／拡大）に
+/// 開いたままでもメッセージ一覧のスクロールと入力が出来る。一覧を先頭から
+/// 下へ引くと高さが追従し、離すと最寄りの段（閉／半分）に
 /// スナップする。[StickerPickerContent]は閉じるたびに破棄せず、閉じている間は
 /// 何も描かない。
 class StickerPickerDock extends ConsumerWidget {
@@ -45,7 +50,7 @@ class StickerPickerDock extends ConsumerWidget {
   final double bottomInset;
   final void Function(StickerDockStage stage) onStageChanged;
 
-  /// バー・一覧の縦ドラッグ。高さの追従とスナップは親が行う。
+  /// 一覧の縦ドラッグ。高さの追従とスナップは親が行う。
   final void Function(double dy) onDragUpdate;
   final void Function(double velocity) onDragEnd;
   final void Function(Sticker sticker) onStickerSelected;
@@ -62,35 +67,17 @@ class StickerPickerDock extends ConsumerWidget {
   static double halfHeight(double screenHeight) =>
       (screenHeight * 0.4).clamp(260.0, 420.0);
 
-  /// 拡大の高さ（画面高の約85%）。上にヘッダーが見える程度。
-  static double expandedHeight(double screenHeight) => screenHeight * 0.85;
-
   /// 縦ドラッグ後の高さ[height]と指を離した時の速度[velocity]（下向きが正、
-  /// px/s）から、スナップ先の段を決める。
+  /// px/s）から、スナップ先の段を決める。半分より上へは広げない。
   static StickerDockStage snap({
     required double height,
     required double velocity,
     required double screenHeight,
   }) {
     final half = halfHeight(screenHeight);
-    final expanded = expandedHeight(screenHeight);
-    if (velocity < -700) {
-      return height < half ? StickerDockStage.half : StickerDockStage.expanded;
-    }
-    if (velocity > 700) {
-      return height > half ? StickerDockStage.half : StickerDockStage.closed;
-    }
-    final targets = {
-      StickerDockStage.closed: 0.0,
-      StickerDockStage.half: half,
-      StickerDockStage.expanded: expanded,
-    };
-    return targets.entries
-        .reduce(
-          (a, b) =>
-              (a.value - height).abs() <= (b.value - height).abs() ? a : b,
-        )
-        .key;
+    if (velocity > 700) return StickerDockStage.closed;
+    if (velocity < -700) return StickerDockStage.half;
+    return height < half / 2 ? StickerDockStage.closed : StickerDockStage.half;
   }
 
   @override
@@ -99,7 +86,6 @@ class StickerPickerDock extends ConsumerWidget {
     if (stage == StickerDockStage.closed && height <= 0.5) {
       return const SizedBox.shrink();
     }
-    final colorScheme = Theme.of(context).colorScheme;
 
     return SizedBox(
       height: height,
@@ -115,30 +101,9 @@ class StickerPickerDock extends ConsumerWidget {
           maxHeight: math.max(height, _kContentMinHeight),
           child: Column(
             children: [
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onVerticalDragUpdate: (details) =>
-                    onDragUpdate(details.delta.dy),
-                onVerticalDragEnd: (details) =>
-                    onDragEnd(details.primaryVelocity ?? 0),
-                child: SizedBox(
-                  // つまみは小さいまま、縦ドラッグを受ける当たり判定だけ広げる。
-                  height: 44,
-                  width: double.infinity,
-                  child: Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: colorScheme.onSurfaceVariant.withValues(
-                          alpha: 0.5,
-                        ),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+              // つまみ（ドラッグボタン）は、2026-12-10にユーザー指示で削除した。閉じるには、一覧を
+              // 先頭から下へ引く、メッセージ画面をタップする、ぺったんボタンを押す。上の角丸の分として4だけ空ける。
+              const SizedBox(height: 4),
               Expanded(
                 child: Padding(
                   padding: EdgeInsets.only(bottom: bottomInset),
@@ -150,10 +115,7 @@ class StickerPickerDock extends ConsumerWidget {
                     onStickerSelected: onStickerSelected,
                     customEmojis: customEmojis,
                     onEmojiSelected: onEmojiSelected,
-                    // 半分の間は一覧のスクロールを止め、一覧の縦ドラッグでも
-                    // バーと同じく展開・縮小する。拡大中は普通にスクロールし、
-                    // 先頭からさらに下へ引くと、指に追従して縮む。
-                    scrollLocked: stage == StickerDockStage.half,
+                    // 一覧は普通にスクロールする。先頭からさらに下へ引くと、指に追従して縮み、閉じる。
                     onGridVerticalDragUpdate: onDragUpdate,
                     onGridVerticalDragEnd: onDragEnd,
                   ),

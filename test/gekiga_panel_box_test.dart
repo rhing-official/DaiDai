@@ -179,4 +179,35 @@ void main() {
     await tester.tap(find.text('2件目'));
     expect(tappedIndex, 1);
   });
+
+  testWidgets('uniformなら、全ての箱が一番大きい箱の幅と高さに揃う（2026-12-10）', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: GekigaJointedTileList(
+              uniform: true,
+              seeds: const [1, 2, 3],
+              selectedFlags: const [false, true, false],
+              children: [
+                for (final t in ['あ', 'とても長い項目の名前', 'いろは'])
+                  GekigaTileContent(
+                    key: ValueKey(t),
+                    leading: const Icon(Icons.forum_outlined),
+                    title: Text(t),
+                    onTap: () {},
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final sizes = {
+      for (final w in tester.widgetList(find.byType(GekigaTileContent)))
+        tester.getSize(find.byWidget(w)),
+    };
+    expect(sizes.length, 1, reason: '$sizes');
+  });
 }

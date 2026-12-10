@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/strings.dart';
+import 'talks_tab.dart' show watchDmListLabel;
 import '../../l10n/vocabulary.dart';
 import '../../models/standard_emoji.dart';
 import '../../models/album.dart';
@@ -703,7 +704,12 @@ class _DmChatPaneState extends ConsumerState<DmChatPane> {
                 dm.boardOrder,
                 (b) => b.boardId,
               ))
-                (boardId: b.boardId, name: b.name, isPrivate: b.isPrivate),
+                (
+                  boardId: b.boardId,
+                  name: b.name,
+                  isPrivate: b.isPrivate,
+                  unreadCount: boardUnreadTotal(unreadByRoom, b.boardId),
+                ),
             ],
             selectedBoardId: activeBoardId,
             itemOrder: dm.itemOrder,
@@ -1357,7 +1363,11 @@ class _ReadReceiptsProposalBanner extends ConsumerWidget {
     final strings = ref.watch(appStringsProvider);
     final isProposedByMe = dm.readReceiptsProposalBy == currentUserId;
     final turningOn = !dm.readReceiptsEnabled;
-    final otherLabel = '@${dm.otherRhingSeed(currentUserId)}';
+    // 一覧と同じ決め方（呼び名優先、2026-12-10）。空なら、最後の手段としてSeed。
+    final listed = watchDmListLabel(ref, dm, currentUserId);
+    final otherLabel = listed.isEmpty
+        ? '@${dm.otherRhingSeed(currentUserId)}'
+        : listed;
 
     return ProposalBannerLayout(
       message: Text(
@@ -2914,7 +2924,12 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
                 group.boardOrder,
                 (b) => b.boardId,
               ))
-                (boardId: b.boardId, name: b.name, isPrivate: b.isPrivate),
+                (
+                  boardId: b.boardId,
+                  name: b.name,
+                  isPrivate: b.isPrivate,
+                  unreadCount: boardUnreadTotal(unreadByRoom, b.boardId),
+                ),
             ],
             selectedBoardId: activeBoardId,
             itemOrder: group.itemOrder,

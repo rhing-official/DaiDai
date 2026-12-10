@@ -50,10 +50,16 @@ class RingListBlock extends ConsumerWidget {
     required this.child,
     this.withBackground = true,
     this.fitContent = false,
+    this.blockRadius = 16,
+    this.innerPadding = EdgeInsets.zero,
     super.key,
   });
 
   final Widget child;
+
+  /// 大きなブロックの角丸と、中身の周りの余白。メニューチップの帯と同じ丸薬にする時に使う。
+  final double blockRadius;
+  final EdgeInsets innerPadding;
 
   /// 大きなブロックの背景を、ここで描くか。`false`なら、呼び出し側が描く（枠だけ重ねる）。
   final bool withBackground;
@@ -101,7 +107,9 @@ class RingListBlock extends ConsumerWidget {
                   style: style,
                   child: RingHitExtender(child: child),
                 )
-              : RingHitExtender(child: child),
+              : RingHitExtender(
+                  child: Padding(padding: innerPadding, child: child),
+                ),
         ),
       ),
     );
@@ -109,7 +117,9 @@ class RingListBlock extends ConsumerWidget {
     final block = Stack(
       clipBehavior: Clip.none,
       children: [
-        Positioned.fill(child: ringBlockBackground(context, style)),
+        Positioned.fill(
+          child: ringBlockBackground(context, style, radius: blockRadius),
+        ),
         body,
       ],
     );
@@ -123,7 +133,11 @@ class RingListBlock extends ConsumerWidget {
 }
 
 /// 大きなブロックの背景（スタイルごと）。劇画は、並びが自分で描くので、ここでは描かない。
-Widget ringBlockBackground(BuildContext context, AppUiStyle style) {
+Widget ringBlockBackground(
+  BuildContext context,
+  AppUiStyle style, {
+  double radius = 16,
+}) {
   final theme = Theme.of(context);
   final scheme = theme.colorScheme;
   final brightness = theme.brightness;
@@ -131,14 +145,14 @@ Widget ringBlockBackground(BuildContext context, AppUiStyle style) {
     case AppUiStyle.glass:
       return GlassSurface(
         variant: GlassVariant.chrome,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(radius),
         child: const SizedBox.expand(),
       );
     case AppUiStyle.block:
       return DecoratedBox(
         decoration: BoxDecoration(
           color: brightness == Brightness.light ? Colors.white : scheme.surface,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(radius == 16 ? 12 : radius),
           border: Border.all(
             color: BlockTheme.lineColor(brightness),
             width: BlockTheme.borderWidth,
@@ -150,14 +164,16 @@ Widget ringBlockBackground(BuildContext context, AppUiStyle style) {
       // メニューチップの帯と同じ: 塗らず、チョークの線の枠だけ。
       return DecoratedBox(
         decoration: ChalkBoxDecoration(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(radius),
           lineColor: scheme.onSurface,
           lineWidth: 2.4,
         ),
       );
     case AppUiStyle.kinari:
       // メニューチップの帯と同じ: へこんだ面。
-      return CustomPaint(painter: KinariInsetBlockPainter(scheme.surface, 16));
+      return CustomPaint(
+        painter: KinariInsetBlockPainter(scheme.surface, radius),
+      );
     case AppUiStyle.gekiga:
       // 劇画: 一覧全体を、1つの大きな箱（黒い塗りに、白い外枠・黒い中枠）で包む。
       return CustomPaint(painter: const _GekigaBlockPainter(inverted: false));
@@ -168,7 +184,7 @@ Widget ringBlockBackground(BuildContext context, AppUiStyle style) {
         decoration: BoxDecoration(
           // 塗りは背景と同じ色（灰色にしない、2026-11-27）。範囲は線で見える。
           color: scheme.surface,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(radius),
           border: Border.all(color: scheme.primary),
         ),
       );
@@ -315,11 +331,26 @@ class KinariRingFill extends StatelessWidget {
 /// 囲みで、選択中の項目の背面を塗り潰す面（2026-11-27）。フラット・版画はアクセントカラー、ガラスは
 /// 選択色（背景にアクセントを45%で重ねた不透明な色）、チョークはチョークで塗った質感、紙肌は
 /// へこんだ面。劇画は、箱の並びが自分で塗るので、ここでは描かない。
+/// 一対／広場の切り替えの選択中の印の角丸。丸薬の形（メニューチップの丸に合わせる）。
+const double kRingChipRadius = 24;
+
+/// 切り替えの大きなブロックの角丸と、中身の周りの余白。メニューチップの帯（28・6）と同じ。
+const double kRingChipBlockRadius = 28;
+const double kRingChipPad = 6;
+
 class RingFill extends StatelessWidget {
-  const RingFill({required this.style, this.radius = 12, super.key});
+  const RingFill({
+    required this.style,
+    this.radius = 12,
+    this.chipBorder = false,
+    super.key,
+  });
 
   final AppUiStyle style;
   final double radius;
+
+  /// メニューチップの丸と同じく、ガラスは、アクセントカラーの縁を付ける。
+  final bool chipBorder;
 
   @override
   Widget build(BuildContext context) {
@@ -345,6 +376,9 @@ class RingFill extends StatelessWidget {
                 Theme.of(context).opaqueScaffoldBackground,
               ),
           borderRadius: r,
+          border: chipBorder
+              ? Border.all(color: scheme.primary, width: 1.6)
+              : null,
         ),
       ),
       AppUiStyle.flat || AppUiStyle.block => DecoratedBox(

@@ -1,4 +1,5 @@
 import 'utils/notification_target.dart';
+import 'widgets/screen_edge_inset.dart';
 import 'widgets/android_nav_bar_inset.dart';
 import 'widgets/account_switch_overlay.dart';
 import 'dart:async' show Timer, unawaited;
@@ -237,6 +238,10 @@ Future<void> _launchApp({required bool firstLaunch}) async {
   final initialAppTextSize = await loadInitialAppTextSize();
   final initialIconSplitLayout = await loadInitialIconSplitLayout();
   final initialCategoryListVertical = await loadInitialCategoryListVertical();
+  final initialCategoryListHorizontal =
+      await loadInitialCategoryListHorizontal();
+  final initialCategoryListVerticalWide =
+      await loadInitialCategoryListVerticalWide();
   final initialRoomListSwipeAction = await loadInitialRoomListSwipeAction();
   final initialNavChipLayout = await loadInitialNavChipLayout();
   final initialMessageTimeFormat = await loadInitialMessageTimeFormat();
@@ -354,6 +359,12 @@ Future<void> _launchApp({required bool firstLaunch}) async {
         ),
         initialCategoryListVerticalProvider.overrideWithValue(
           initialCategoryListVertical,
+        ),
+        initialCategoryListHorizontalProvider.overrideWithValue(
+          initialCategoryListHorizontal,
+        ),
+        initialCategoryListVerticalWideProvider.overrideWithValue(
+          initialCategoryListVerticalWide,
         ),
         initialRoomListSwipeActionProvider.overrideWithValue(
           initialRoomListSwipeAction,
@@ -643,107 +654,116 @@ class DaiDaiApp extends ConsumerWidget {
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(
               MediaQuery.textScalerOf(context).scale(1) *
-                  ref.watch(appTextSizeProvider).scale,
+                  ref.watch(animatedTextScaleProvider),
             ),
           ),
-          child: AlwaysAnimations(
-            child: PipHost(
-              child: Stack(
-                children: [
-                  // 意匠の背景画像の層。意匠の有無で子の数が変わると、Stackは子を位置で
-                  // 対応付ける為、下の本体の木（設定画面の「今のカテゴリ」等の状態）が作り直されて
-                  // 設定>アカウントへ戻ってしまう。常に同じ位置に1つの層を置き、中身だけ替える。
-                  Positioned.fill(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        if (packImage != null)
-                          Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              ColoredBox(
-                                color: Theme.of(context).colorScheme.surface,
-                              ),
-                              IgnorePointer(
-                                child: Image(
-                                  image: packImage,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, _, _) =>
-                                      const SizedBox.shrink(),
-                                ),
-                              ),
-                            ],
-                          )
-                        else if (uiStyle == AppUiStyle.chalk)
-                          // チョーク: 黒板に残った粉は、画面の中身の下に敷く。上に重ねると、白いアイコンや
-                          // 文字が粉で灰色になる（2026-11-27）。画面の塗りは透明にしてある。
-                          Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              ColoredBox(
-                                color: Theme.of(context).colorScheme.surface,
-                              ),
-                              ChalkBoardDust(
-                                color: ChalkTheme.inkFor(
-                                  custom.enabled
-                                      ? custom.color
-                                      : ChalkColors.board,
-                                ),
-                              ),
-                            ],
-                          )
-                        else
-                          // 画面の塗りを透明にした分の、本来の背景色（テーマの画面の塗り）を敷く。
-                          // 粒子を切った後も敷いたままにする。切った瞬間に下地が消えると、画面の塗りが
-                          // 不透明へ戻るまでの間（テーマの切り替えの補間）、背景の色が変わって見える。
-                          ColoredBox(
-                            color: Theme.of(context).backdropFloorColor,
-                          ),
-                        if (particles) const BackgroundParticles(),
-                      ],
-                    ),
-                  ),
-                  // 背景の層より上は、Androidの3ボタンナビゲーションの下に入り込ませない
-                  // （2026-12-07）。背景は端まで描く。
-                  Positioned.fill(
-                    child: AndroidNavBarInset(
+          // 粒子の色を、標準のプリセット・登録色・今のアクセントカラーから決めて、全画面へ渡す
+          // （2026-12-10）。
+          child: ParticleColors(
+            palette: ref.watch(particlePaletteProvider),
+            link: ref.watch(accentColorProvider),
+            child: AlwaysAnimations(
+              child: PipHost(
+                child: Stack(
+                  children: [
+                    // 意匠の背景画像の層。意匠の有無で子の数が変わると、Stackは子を位置で
+                    // 対応付ける為、下の本体の木（設定画面の「今のカテゴリ」等の状態）が作り直されて
+                    // 設定>アカウントへ戻ってしまう。常に同じ位置に1つの層を置き、中身だけ替える。
+                    Positioned.fill(
                       child: Stack(
+                        fit: StackFit.expand,
                         children: [
-                          Positioned.fill(
-                            child: MouseBackForwardListener(
-                              child: CallOverlayFocusGuard(
-                                child: child ?? const SizedBox.shrink(),
-                              ),
+                          if (packImage != null)
+                            Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                ColoredBox(
+                                  color: Theme.of(context).colorScheme.surface,
+                                ),
+                                IgnorePointer(
+                                  child: Image(
+                                    image: packImage,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) =>
+                                        const SizedBox.shrink(),
+                                  ),
+                                ),
+                              ],
+                            )
+                          else if (uiStyle == AppUiStyle.chalk)
+                            // チョーク: 黒板に残った粉は、画面の中身の下に敷く。上に重ねると、白いアイコンや
+                            // 文字が粉で灰色になる（2026-11-27）。画面の塗りは透明にしてある。
+                            Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                ColoredBox(
+                                  color: Theme.of(context).colorScheme.surface,
+                                ),
+                                ChalkBoardDust(
+                                  color: ChalkTheme.inkFor(
+                                    custom.enabled
+                                        ? custom.color
+                                        : ChalkColors.board,
+                                  ),
+                                ),
+                              ],
+                            )
+                          else
+                            // 画面の塗りを透明にした分の、本来の背景色（テーマの画面の塗り）を敷く。
+                            // 粒子を切った後も敷いたままにする。切った瞬間に下地が消えると、画面の塗りが
+                            // 不透明へ戻るまでの間（テーマの切り替えの補間）、背景の色が変わって見える。
+                            ColoredBox(
+                              color: Theme.of(context).backdropFloorColor,
                             ),
-                          ),
-                          const PinnedCallOverlay(),
-                          // PC・Webの通話画面は、今の画面の上に重ねる（2026-10-23）。
-                          const CallOverlay(),
-                          // 一対の着信（PC・Web）はバナーで知らせる（2026-10-23）。
-                          const IncomingCallBannerOverlay(),
-                          // 着信の全画面インテントで開かれた時、セッションの開始を待たずに全画面で出す
-                          // （2026-11-18）。
-                          const RingLaunchOverlay(),
-                          // 別アカウントへの切り替え中のスケルトン（2026-11-25）。
-                          const AccountSwitchOverlay(),
-                          // ロック画面の上の通話・着信の安全（終了後の認証・通話中の操作制限、2026-11-18）。
-                          const LockScreenCallGuard(),
-                          // 通話が終わったら、その語らいの寄合へ飛ぶ（2026-11-26）。
-                          const CallEndJump(),
-                          // 広場の通話開始バナーは全ルート・ボタン・ミニ表示より最前面に出す。
-                          const GroupCallBannerOverlay(),
-                          // 通話の切り替えの確認は、通話画面とバナーより前に出す（2026-12-07）。
-                          const CallSwitchPromptOverlay(),
-                          // 操作を促すガイドの案内の層（2026-10-17追加）。実行中だけ全ルートの
-                          // 前面に出る。
-                          const TutorialOverlay(),
-                          const BackDebugOverlay(),
-                          const PerfProbeOverlay(),
+                          if (particles) const BackgroundParticles(),
                         ],
                       ),
                     ),
-                  ),
-                ],
+                    // 背景の層より上は、Androidの3ボタンナビゲーションの下に入り込ませない
+                    // （2026-12-07）。背景は端まで描く。
+                    Positioned.fill(
+                      child: AndroidNavBarInset(
+                        child: Stack(
+                          children: [
+                            Positioned.fill(
+                              child: MouseBackForwardListener(
+                                child: CallOverlayFocusGuard(
+                                  // 画面の左右に、アプリ共通の余白を空ける（2026-12-10）。
+                                  child: ScreenEdgeInset(
+                                    child: child ?? const SizedBox.shrink(),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const PinnedCallOverlay(),
+                            // PC・Webの通話画面は、今の画面の上に重ねる（2026-10-23）。
+                            const CallOverlay(),
+                            // 一対の着信（PC・Web）はバナーで知らせる（2026-10-23）。
+                            const IncomingCallBannerOverlay(),
+                            // 着信の全画面インテントで開かれた時、セッションの開始を待たずに全画面で出す
+                            // （2026-11-18）。
+                            const RingLaunchOverlay(),
+                            // 別アカウントへの切り替え中のスケルトン（2026-11-25）。
+                            const AccountSwitchOverlay(),
+                            // ロック画面の上の通話・着信の安全（終了後の認証・通話中の操作制限、2026-11-18）。
+                            const LockScreenCallGuard(),
+                            // 通話が終わったら、その語らいの寄合へ飛ぶ（2026-11-26）。
+                            const CallEndJump(),
+                            // 広場の通話開始バナーは全ルート・ボタン・ミニ表示より最前面に出す。
+                            const GroupCallBannerOverlay(),
+                            // 通話の切り替えの確認は、通話画面とバナーより前に出す（2026-12-07）。
+                            const CallSwitchPromptOverlay(),
+                            // 操作を促すガイドの案内の層（2026-10-17追加）。実行中だけ全ルートの
+                            // 前面に出る。
+                            const TutorialOverlay(),
+                            const BackDebugOverlay(),
+                            const PerfProbeOverlay(),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

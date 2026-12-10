@@ -21,7 +21,7 @@ import '../../widgets/glass/glass_avatar.dart';
 import '../../widgets/glass/glass_surface.dart';
 import '../../widgets/focal_circle_avatar.dart';
 import 'talks_tab.dart'
-    show BlockTalkTileWrap, ConversationSubtitle, dmSearchLabel;
+    show BlockTalkTileWrap, ConversationSubtitle, watchDmListLabel;
 
 /// メッセージ内容検索でヒットした1件（2026-09-12追加）。[isDm]がtrueなら
 /// [dm]、falseなら[group]のどちらか一方だけが設定される。
@@ -782,7 +782,7 @@ class MessageSearchHitTile extends ConsumerWidget {
               .value
         : null;
     final conversationLabel = hit.isDm
-        ? dmSearchLabel(otherUser, hit.dm!, currentUser.userId)
+        ? watchDmListLabel(ref, hit.dm!, currentUser.userId)
         : hit.group!.name;
     final iconUrl = hit.isDm
         ? otherUser?.effectiveIconFor(hit.dm!.dmId)?.url

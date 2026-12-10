@@ -69,7 +69,12 @@ final Strings _stringsFr = Strings._(
   settingsNavChipsAlignCenter: "Au centre",
   settingsNavChipsAlignEnd: "À droite",
   settingsNavChipsAlignTop: "En haut",
-  settingsCategoryListVerticalTitle: 'Position des listes Réglages et Profil',
+  settingsCategoryListVerticalTitle:
+      'Position verticale des listes Réglages et Profil',
+  settingsCategoryListHorizontalTitle:
+      'Position horizontale des listes Réglages et Profil',
+  settingsCategoryListVerticalWideTitle:
+      'Position verticale des listes Réglages et Profil',
   settingsCategoryListVerticalTop: 'Haut',
   settingsCategoryListVerticalCenter: 'Centre',
   settingsCategoryListVerticalBottom: 'Bas',
@@ -134,7 +139,7 @@ final Strings _stringsFr = Strings._(
   settingsTimeFormat: 'Affichage de l’heure',
   settingsTimeFormat24h: '24 heures',
   settingsTimeFormat12h: '12 heures',
-  settingsSubUI: 'Design',
+  settingsSubUI: 'Style',
   settingsUIDescription: 'Choisissez l’apparence de toute l’application.',
   settingsUiStyleFlatLabel: 'Flat',
   settingsUiStyleGekigaLabel: 'Gekiga',
@@ -166,25 +171,25 @@ final Strings _stringsFr = Strings._(
   settingsSlideTransitionDraw: 'Dessin',
   settingsAnimationTitle: 'Animations',
   settingsAnimationDescription:
-      "Choisissez si les icônes pivotent, si les éléments s’agrandissent et rétrécissent, etc.\nLe mouvement de la sélection et les transitions d’écran suivent leurs propres réglages.",
-  settingsAnimationSystem: 'Comme l’appareil',
-  settingsAnimationOn: 'Activées',
-  settingsAnimationOff: 'Désactivées',
+      "Choisissez si les icônes pivotent, si les éléments s’agrandissent et rétrécissent, etc.\nPar défaut, ce réglage suit celui de l’appareil. Une fois modifié, il suit votre choix.\nLe mouvement de la sélection et les transitions d’écran suivent leurs propres réglages.",
+  settingsAnimationToggle: 'Utiliser les animations',
   chatAttachmentExpired:
       'Cette pièce jointe a été supprimée, sa durée de conservation étant écoulée',
   settingsTextSizeTitle: 'Taille du texte',
   settingsTextSizeSubtitle:
       'Modifie la taille du texte dans toute l’application. La largeur et les icônes de la liste d’icônes et de salons suivent. Enregistré sur cet appareil uniquement.',
+  settingsTextSizeExtraSmall: 'Très petite',
   settingsTextSizeSmall: 'Petite',
   settingsTextSizeMedium: 'Moyenne',
   settingsTextSizeLarge: 'Grande',
+  settingsTextSizeExtraLarge: 'Très grande',
   settingsIconSplitAdjustTitle: 'Ajuster les largeurs',
   settingsIconSplitAdjustButton: 'Ajuster les largeurs',
   settingsIconSplitAdjustNote:
       'Appuyez sur le bloc ci-dessous, puis faites glisser les lignes de séparation pour changer la largeur (double appui pour réinitialiser, appui simple pour terminer). Enregistré sur cet appareil uniquement.',
   settingsBackgroundParticlesTitle: 'Particules en arrière-plan',
   settingsBackgroundParticlesSubtitle:
-      'Affiche des particules et des lignes en arrière-plan. Les lignes s’étirent vers votre pointeur ou votre doigt. Enregistré sur cet appareil uniquement.',
+      'Affiche des particules et des lignes en arrière-plan. Les lignes s’étirent vers votre pointeur ou votre doigt. Enregistré dans votre compte et appliqué aussi sur vos autres appareils.',
   settingsSlidePickTitle: 'Appuyer et glisser pour choisir',
   settingsSlidePickSubtitle:
       'Appuyez sur une pastille du menu ou un bouton des discussions, faites glisser le doigt, puis relâchez sur votre choix. Désactivez pour toucher une fois à la fois.',
@@ -246,9 +251,9 @@ final Strings _stringsFr = Strings._(
   fontDesignKiwamiExclusiveNotice: 'Premium uniquement',
   kiwamiOnlyTitle: 'Fonction réservée à Premium',
   kiwamiOnlyFontBody:
-      'Cette police est disponible avec le forfait payant Premium. La façon de s’abonner arrive bientôt.',
+      'Cette police est disponible avec le forfait payant Premium.',
   kiwamiOnlyReadReceiptsBody:
-      'Masquer les accusés de lecture est disponible avec le forfait payant Premium. La façon de s’abonner arrive bientôt.',
+      'Masquer les accusés de lecture est disponible avec le forfait payant Premium.',
   kiwamiOnlyClose: 'Fermer',
   kiwamiUnavailableOnStore:
       "Cette fonction n'est pas disponible dans cette application.",
@@ -437,6 +442,10 @@ final Strings _stringsFr = Strings._(
   settingsSendKeySilentCtrlEnterToSend:
       'Ctrl+Maj+Entrée pour envoyer sans notifier le destinataire',
   settingsAdvancedSectionTitle: 'Réglages avancés',
+  settingsGroupLook: 'Apparence',
+  settingsGroupMotion: 'Mouvement',
+  settingsGroupOperation: 'Commandes',
+  settingsGroupLanguageTime: 'Langue et heure',
   settingsStickerSendModeTitle: 'Méthode d’envoi des stickers',
   settingsStickerSendModeLine: 'Toucher deux fois pour envoyer',
   settingsStickerSendModeLineSubtitle:
@@ -701,38 +710,6 @@ final Strings _stringsFr = Strings._(
   forwardSending: 'Transfert en cours…',
   forwardDone: 'Transféré',
   forwardFailed: 'Transfert impossible',
-  setupBack: 'Retour',
-  setupNext: 'Suivant',
-  setupDone: 'Terminer',
-  setupSkip: 'Plus tard',
-  setupProgress: (c, t) => '$c / $t',
-  setupPresetTitle: 'Partir d’une suggestion',
-  setupPresetDescription:
-      'Choisissez celle qui vous plaît : tout est réglé d’un coup. Vous pourrez affiner chaque réglage ensuite.',
-  setupPresetStandardName: 'Standard',
-  setupPresetStandardDescription: 'Un aspect verre dépoli, dans un lilas doux.',
-  setupPresetCrispName: 'Net',
-  setupPresetCrispDescription: 'Plat, lisible et simple, en bleu.',
-  setupPresetPlayfulName: 'Ludique',
-  setupPresetPlayfulDescription:
-      'Un Gekiga dessiné à la main, en noir et blanc, plein de caractère.',
-  setupAppearanceTitle: 'Aspect général',
-  setupAppearanceDescription:
-      'L’écran derrière change aussitôt. Vous pourrez le modifier à tout moment dans les réglages.',
-  setupAccentTitle: 'Couleur',
-  setupAccentDescription:
-      'Choisissez la couleur des boutons et des accents. En Gekiga, c’est la couleur du fond.',
-  setupFontTitle: 'Police de caractères',
-  setupFontDescription:
-      'Choisissez la police utilisée dans toute l’application.',
-  setupMessageTitle: 'Aspect des messages',
-  setupMessageDescription:
-      'Choisissez la disposition des bulles et l’affichage de l’heure.',
-  setupTalksListTitle: 'Aspect de la liste des conversations',
-  setupTalksListDescription:
-      'Choisissez la façon dont vos conversations sont listées.',
-  setupSendKeyTitle: 'Envoi des messages',
-  setupSendKeyDescription: 'Choisissez l’action de la touche Entrée.',
   pdfPageCount: (count) => count == 1 ? '1 page' : '$count pages',
   pdfDownloadAction: 'Télécharger pour l’ouvrir',
   cancel: 'Annuler',

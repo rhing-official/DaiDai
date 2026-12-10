@@ -153,12 +153,19 @@ Future<AppearanceColors> loadInitialAppearanceColors() async {
   }
 }
 
-/// 一覧の先頭に並ぶ標準の色。全外観の標準の色を、重複なく並べる。
+/// フォントカラーの標準の色に足す、白（2026-12-10、ユーザー指示）。
+const kTextColorWhite = Color(0xFFFFFFFF);
+
+/// 一覧の先頭に並ぶ標準の色。全外観の標準の色を、重複なく並べる。フォントカラーは、
+/// 最後に白を足す。
 List<Color> standardColorsOf(AppearanceColorKind kind) {
   final result = <Color>[];
   for (final s in AppearanceSlot.values) {
     final c = s.defaultFor(kind);
     if (!result.contains(c)) result.add(c);
+  }
+  if (kind == AppearanceColorKind.text && !result.contains(kTextColorWhite)) {
+    result.add(kTextColorWhite);
   }
   return result;
 }
@@ -258,6 +265,20 @@ class AppearanceColorsNotifier extends Notifier<AppearanceColors> {
     slot,
     kind,
     (k) => k.copyWith(applied: () => _normalize(kind, color)),
+  );
+
+  /// 適用中の色を、そのまま置き換える。[color]が`null`なら、標準の色へ戻す。
+  /// 「好みから設定を作る」の適用と、控えからの復元が使う。
+  Future<void> setApplied(
+    AppearanceSlot slot,
+    AppearanceColorKind kind,
+    Color? color,
+  ) => _update(
+    slot,
+    kind,
+    (k) => k.copyWith(
+      applied: () => color == null ? null : _normalize(kind, color),
+    ),
   );
 
   /// 色をプリセットへ登録する。既に一覧にある・上限に達している時は何もせず`false`。

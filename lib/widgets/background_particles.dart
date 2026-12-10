@@ -1,12 +1,13 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 /// 背景の粒子と線（2026-12-02）。ホームページ（横丁）の背景（`ParticlesBackground.tsx`）と
 /// 同じ見た目: 近い粒子どうしを線でつなぎ、ポインターの近くでは、粒子からポインターへ線が伸びる。
-/// 点はロゴの4色、線は淡い緑灰（ライト・ダーク共通）。アプリ全体の背景の最下層に敷く（`main.dart`）ので、
+/// 点は標準のプリセット・登録色・今のアクセントカラー、線は今のアクセントカラー（2026-12-10。以前はロゴの4色と淡い緑灰）。アプリ全体の背景の最下層に敷く（`main.dart`）ので、
 /// 触れる操作は通す（ポインターは、全体の経路から読む）。
 class BackgroundParticles extends StatefulWidget {
   const BackgroundParticles({super.key});
@@ -15,15 +16,53 @@ class BackgroundParticles extends StatefulWidget {
   State<BackgroundParticles> createState() => _BackgroundParticlesState();
 }
 
+/// 粒子の色（2026-12-10）。点の色の一覧と、線の色。アプリ全体の上（`main.dart`）で、
+/// 標準のプリセット・そのアカウントの登録色・今のアクセントカラーから決めて渡す。
+/// 無い時（テスト等）は、従来のロゴの4色と淡い緑灰。
+class ParticleColors extends InheritedWidget {
+  const ParticleColors({
+    required this.palette,
+    required this.link,
+    required super.child,
+    super.key,
+  });
+
+  final List<Color> palette;
+  final Color link;
+
+  static const fallbackPalette = [
+    Color(0xFF2ECC71),
+    Color(0xFFE74C3C),
+    Color(0xFFEE7800),
+    Color(0xFF7DB29A),
+  ];
+  static const fallbackLink = Color(0xFF9FB8AD);
+
+  static ({List<Color> palette, Color link}) of(BuildContext context) {
+    final w = context.dependOnInheritedWidgetOfExactType<ParticleColors>();
+    return (
+      palette: w?.palette ?? fallbackPalette,
+      link: w?.link ?? fallbackLink,
+    );
+  }
+
+  @override
+  bool updateShouldNotify(ParticleColors old) =>
+      old.link != link || !listEquals(old.palette, palette);
+}
+
 class _Particle {
-  _Particle(this.x, this.y, this.vx, this.vy, this.radius, this.colorIndex);
+  _Particle(this.x, this.y, this.vx, this.vy, this.radius, this.colorSeed);
 
   double x;
   double y;
   double vx;
   double vy;
   final double radius;
-  final int colorIndex;
+
+  /// 0以上1未満。色の一覧の何番目に当たるかは、描く時に決める（一覧の数が変わっても、
+  /// 粒子を作り直さず、割り当てが保たれる）。
+  final double colorSeed;
 }
 
 class ParticleField extends ChangeNotifier {
@@ -77,7 +116,7 @@ class ParticleField extends ChangeNotifier {
       math.cos(angle) * speed,
       math.sin(angle) * speed,
       1.5 + _random.nextDouble() * 1.5,
-      _random.nextInt(4),
+      _random.nextDouble(),
     );
   }
 
@@ -126,11 +165,18 @@ class BackgroundParticlesOverlay extends StatelessWidget {
           : Offset.zero;
     }
 
+    final colors = ParticleColors.of(context);
     return IgnorePointer(
       child: RepaintBoundary(
         child: CustomPaint(
           size: Size.infinite,
-          painter: _ParticlePainter(particleField, dark, originOf: originOf),
+          painter: _ParticlePainter(
+            particleField,
+            dark,
+            colors.palette,
+            colors.link,
+            originOf: originOf,
+          ),
         ),
       ),
     );
@@ -184,6 +230,7 @@ class _BackgroundParticlesState extends State<BackgroundParticles>
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final colors = ParticleColors.of(context);
     return IgnorePointer(
       child: RepaintBoundary(
         child: LayoutBuilder(
@@ -191,7 +238,12 @@ class _BackgroundParticlesState extends State<BackgroundParticles>
             _sim.resize(constraints.biggest);
             return CustomPaint(
               size: Size.infinite,
-              painter: _ParticlePainter(_sim, dark),
+              painter: _ParticlePainter(
+                _sim,
+                dark,
+                colors.palette,
+                colors.link,
+              ),
             );
           },
         ),
@@ -201,18 +253,20 @@ class _BackgroundParticlesState extends State<BackgroundParticles>
 }
 
 class _ParticlePainter extends CustomPainter {
-  _ParticlePainter(this.sim, this.dark, {this.originOf}) : super(repaint: sim);
+  _ParticlePainter(
+    this.sim,
+    this.dark,
+    this.palette,
+    this.linkColor, {
+    this.originOf,
+  }) : super(repaint: sim);
 
   final ParticleField sim;
   final bool dark;
+  final List<Color> palette;
+  final Color linkColor;
   final Offset Function()? originOf;
 
-  static const _logoColors = [
-    Color(0xFF2ECC71),
-    Color(0xFFE74C3C),
-    Color(0xFFEE7800),
-    Color(0xFF7DB29A),
-  ];
   static const _linkDistance = 150.0;
   static const _grabDistance = 180.0;
 
@@ -222,8 +276,8 @@ class _ParticlePainter extends CustomPainter {
     final origin = originOf?.call() ?? Offset.zero;
     canvas.translate(-origin.dx, -origin.dy);
     final ps = sim.particles;
-    // 点はロゴの4色、線は淡い緑灰（ライト・ダーク共通、2026-12-02）。ライトは白い背景で見えるよう、濃さを上げる。
-    const linkColor = Color(0xFF9FB8AD);
+    // 点は色の一覧から、線は今のアクセントカラー（2026-12-10。以前はロゴの4色と淡い緑灰）。ライトは白い背景で
+    // 見えるよう、濃さを上げる。登録色は利用者が自由に選べるので、見えにくい色でも補正しない（装飾の為）。
     final linkAlpha = dark ? 0.28 : 0.6;
     final grabAlpha = dark ? 0.6 : 0.85;
     final dotAlpha = dark ? 0.55 : 0.75;
@@ -258,12 +312,20 @@ class _ParticlePainter extends CustomPainter {
     }
     final dot = Paint();
     for (final p in ps) {
-      dot.color = _logoColors[p.colorIndex].withValues(alpha: dotAlpha);
+      final color =
+          palette[(p.colorSeed * palette.length).floor().clamp(
+            0,
+            palette.length - 1,
+          )];
+      dot.color = color.withValues(alpha: dotAlpha);
       canvas.drawCircle(Offset(p.x, p.y), p.radius, dot);
     }
   }
 
   @override
   bool shouldRepaint(covariant _ParticlePainter old) =>
-      old.dark != dark || old.originOf != originOf;
+      old.dark != dark ||
+      old.originOf != originOf ||
+      old.linkColor != linkColor ||
+      !listEquals(old.palette, palette);
 }

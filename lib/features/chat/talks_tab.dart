@@ -1025,7 +1025,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
   /// 畳む時に隠す幅（アイコン列＋区切り線＋寄合一覧、今の幅設定に応じる）。
   double _iconSplitCollapseWidthNow() {
     final widths = iconSplitWidths(
-      scale: ref.read(appTextSizeProvider).scale,
+      scale: ref.read(animatedTextScaleProvider),
       screenWidth: MediaQuery.sizeOf(context).width,
       layout: ref.read(iconSplitLayoutProvider),
       showPeek: true,
@@ -1355,7 +1355,13 @@ class _TalksTabState extends ConsumerState<TalksTab>
   void _openFriendRequest(FriendRequest request, {required bool split}) {
     final strings = ref.read(appStringsProvider);
     final currentUserId = widget.currentUser.userId;
-    final titleText = '@${request.otherRhingSeed(currentUserId)}';
+    // 呼び名が分かれば呼び名、分からなければ最後の手段としてSeed（2026-12-10）。
+    final otherUserId = request.fromUserId == currentUserId
+        ? request.toUserId
+        : request.fromUserId;
+    final titleText =
+        aliasOf(ref.read(myContactAliasesProvider).value, otherUserId) ??
+        '@${request.otherRhingSeed(currentUserId)}';
     final incoming = request.toUserId == currentUserId;
     // 狭い画面で、保留中の画面（下で`push`する[screen]）の`Route`。承認後に一対の画面を
     // 開いたあと、これを取り除く（一覧を経由せずに入れ替える）。
@@ -1393,33 +1399,10 @@ class _TalksTabState extends ConsumerState<TalksTab>
     );
     if (split) {
       // 承認前はdirectMessagesドキュメント自体が存在せず実データの寄合は持てない
-      // （firestore.rulesで承認後の作成のみ許可）ため、承認後に必ず出来る「メイン」
-      // 1件だけの寄合一覧を模したプレースホルダーを、他の（承認済みの）語らいと同じ
-      // 3カラム構成で見せる（選択・追加は出来ない、2026-08-12追加）。
+      // （firestore.rulesで承認後の作成のみ許可）。寄合一覧の列は出さず、寄合機能がオフの
+      // 一対と同じ、メッセージ画面だけを見せる（2026-12-10、ユーザー指示）。
       _selectedPendingRequestId = request.requestId;
-      _selectPendingScreen(
-        Row(
-          children: [
-            SizedBox(
-              width: 220,
-              child: RoomListPane(
-                conversationName: titleText,
-                rooms: [
-                  (
-                    roomId: 'pending-main',
-                    name: strings.roomDefaultName,
-                    unreadCount: 0,
-                  ),
-                ],
-                selectedRoomId: 'pending-main',
-                onSelectRoom: (_) {},
-              ),
-            ),
-            const VerticalDivider(width: 1),
-            Expanded(child: screen),
-          ],
-        ),
-      );
+      _selectPendingScreen(screen);
     } else {
       // 承認待ち画面は常にメッセージが空（吹き出しが無い＝全面が余白）で、通常の
       // 語らいのように吹き出し上の右スワイプで戻る仕組みが機能する余地が無い。通常の
@@ -2170,6 +2153,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
                                       child: LiquidTileGroup(
                                         itemCount: 2,
                                         slidePosition: _categorySlidePos,
+                                        chipRing: true,
                                         selectedIndex:
                                             _category == _TalksCategory.dm
                                             ? 0
@@ -2372,7 +2356,9 @@ class _TalksTabState extends ConsumerState<TalksTab>
                   final computerListWidth =
                       (ref.watch(iconSplitLayoutProvider).computerListWidth ??
                               math.max(
-                                sidebarWidthFor(ref.watch(appTextSizeProvider)),
+                                sidebarWidthForScale(
+                                  ref.watch(animatedTextScaleProvider),
+                                ),
                                 minListWidth,
                               ))
                           .clamp(
@@ -2390,7 +2376,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
                   if (_searchWide) {
                     // 寄合一覧の幅（ドラッグ中を含む）が変わったら検索ボックスも追従させる。
                     ref.watch(iconSplitDragProvider);
-                    ref.watch(appTextSizeProvider);
+                    ref.watch(animatedTextScaleProvider);
                   }
 
                   // 語らい一覧を畳んでメッセージ画面を全画面表示にするアニメーション
@@ -2674,7 +2660,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
     final list =
         drag?.list ??
         iconSplitWidths(
-          scale: ref.read(appTextSizeProvider).scale,
+          scale: ref.read(animatedTextScaleProvider),
           screenWidth: media.size.width,
           layout: ref.read(iconSplitLayoutProvider),
           showPeek: true,
@@ -2714,7 +2700,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
     List<GroupJoinRequest> pendingGroupRequests,
     Set<String> blockedIds,
   ) {
-    final splitScale = ref.watch(appTextSizeProvider).scale;
+    final splitScale = ref.watch(animatedTextScaleProvider);
     final splitLayout = ref.watch(iconSplitLayoutProvider);
     final screenWidth = MediaQuery.sizeOf(context).width;
     final splitWidths = iconSplitWidths(
@@ -3053,7 +3039,9 @@ class _TalksTabState extends ConsumerState<TalksTab>
       ),
     );
 
-    final tabs = ref.watch(gekigaBoxedListProvider)
+    // 囲みの時の、大きなブロックの幅。2つの箱の幅に合わせる（列いっぱいに広げない）。
+    final ringMerged = ref.watch(navBandMergedProvider);
+    final tabsGroup = ref.watch(gekigaBoxedListProvider)
         ? LiquidTileGroup(
             itemCount: 2,
             slidePosition: _categorySlidePos,
@@ -3088,11 +3076,14 @@ class _TalksTabState extends ConsumerState<TalksTab>
         : LiquidTileGroup(
             itemCount: 2,
             slidePosition: _categorySlidePos,
+            chipRing: true,
             selectedIndex: _category == _TalksCategory.dm ? 0 : 1,
             // 2つの箱は左端を揃え、広いほうに合わせて全体を中央に置く。文字は箱の中で左に寄せる
-            // （2026-12-07、ユーザー指示）。
+            // （2026-12-07、ユーザー指示）。囲みの時は、大きなブロックを箱の幅に合わせる為、ここでは
+            // 幅を広げず、下で、グループごと中央に置く。
             child: Center(
               heightFactor: 1,
+              widthFactor: ringMerged ? 1 : null,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -3104,6 +3095,10 @@ class _TalksTabState extends ConsumerState<TalksTab>
               ),
             ),
           );
+
+    final tabs = ringMerged && !ref.watch(gekigaBoxedListProvider)
+        ? Center(heightFactor: 1, child: tabsGroup)
+        : tabsGroup;
 
     Widget buildCategoryTiles(_TalksCategory category) {
       final tiles = <Widget>[];
@@ -3173,7 +3168,19 @@ class _TalksTabState extends ConsumerState<TalksTab>
           key: PageStorageKey<String>('talksIconRailList-${category.name}'),
           // 上下端で跳ね返らないようにする（2026-11-23追加）。
           physics: const ClampingScrollPhysics(),
-          padding: EdgeInsets.zero,
+          // 列が下限まで伸びてチップの下へ潜る時は、最後のアイコンがチップの上まで上がって
+          // 止まるよう、末尾にチップの帯の高さを足す（2026-12-10、[iconRailExtendsToBottom]）。
+          padding: EdgeInsets.only(
+            bottom:
+                iconRailExtendsToBottom(
+                  context,
+                  style: TalksListLayoutStyle.iconSplit,
+                  mirrored: ref.watch(iconSplitMirroredProvider),
+                  chipAlignment: ref.watch(navChipLayoutProvider).alignment,
+                )
+                ? kNavChipSize + kNavChipMargin * 2
+                : 0,
+          ),
           children: tiles,
         ),
       );
@@ -3232,13 +3239,18 @@ class _TalksTabState extends ConsumerState<TalksTab>
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
+            // 画面の端との余白は、アプリ共通の外周（[ScreenEdgeInset]、12）が持つ。
+            // ここでは足さない（2026-12-10、ユーザー指示）。
+            padding: const EdgeInsets.fromLTRB(0, 8, 0, 4),
             child: _iconRailSearchOpen
                 ? _buildSearchField(strings)
                 : SingleChildScrollView(
                     scrollDirection: Axis.vertical,
                     physics: const ClampingScrollPhysics(),
-                    child: tabs,
+                    // 余白を空けて幅が足りない時は、ブロックを縮めて収める。
+                    child: ringMerged
+                        ? FittedBox(fit: BoxFit.scaleDown, child: tabs)
+                        : tabs,
                   ),
           ),
           // 検索・並べ替え・＋（2026-09-12追加、以前はこのレイアウトには
@@ -3291,23 +3303,11 @@ class _TalksTabState extends ConsumerState<TalksTab>
                           groups: groups,
                           blockedIds: blockedIds,
                           currentUserId: widget.currentUser.userId,
-                          dmLabelResolver: (dm) {
-                            final otherUser = ref
-                                .watch(
-                                  watchedUserProvider(
-                                    dm.otherUserId(widget.currentUser.userId),
-                                  ),
-                                )
-                                .value;
-                            return dmSearchLabel(
-                              otherUser,
-                              dm,
-                              widget.currentUser.userId,
-                              aliases: ref
-                                  .watch(myContactAliasesProvider)
-                                  .value,
-                            );
-                          },
+                          dmLabelResolver: (dm) => watchDmListLabel(
+                            ref,
+                            dm,
+                            widget.currentUser.userId,
+                          ),
                           messageMatches: _messageMatches,
                         ),
                         dmSectionLabel: vocab.dm,
@@ -3823,7 +3823,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
           final roomListWidth =
               drag?.list ??
               iconSplitWidths(
-                scale: ref.read(appTextSizeProvider).scale,
+                scale: ref.read(animatedTextScaleProvider),
                 screenWidth: media.size.width,
                 layout: ref.read(iconSplitLayoutProvider),
                 showPeek: true,
@@ -3947,19 +3947,8 @@ class _TalksTabState extends ConsumerState<TalksTab>
       groups: groups,
       blockedIds: blockedIds,
       currentUserId: widget.currentUser.userId,
-      dmLabelResolver: (dm) {
-        final otherUser = ref
-            .watch(
-              watchedUserProvider(dm.otherUserId(widget.currentUser.userId)),
-            )
-            .value;
-        return dmSearchLabel(
-          otherUser,
-          dm,
-          widget.currentUser.userId,
-          aliases: ref.watch(myContactAliasesProvider).value,
-        );
-      },
+      dmLabelResolver: (dm) =>
+          watchDmListLabel(ref, dm, widget.currentUser.userId),
       messageMatches: _messageMatches,
     );
 
@@ -4345,6 +4334,19 @@ class CategoryTab extends ConsumerWidget {
               ? colorScheme.primary.withValues(alpha: 0.45)
               : Colors.transparent,
           child: InkWell(onTap: onTap, child: content),
+        ),
+      );
+    }
+
+    // 囲みの時は、箱も線も持たない。選択の印は、並びが塗りだけの丸で描く。
+    if (RingListScope.styleOf(context) != null) {
+      return Material(
+        color: Colors.transparent,
+        shape: const StadiumBorder(),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const StadiumBorder(),
+          child: content,
         ),
       );
     }
@@ -4793,30 +4795,34 @@ String dmSearchLabel(
   );
 }
 
-/// 一覧に出す一対の相手の名前（2026-12-08）。相手と呼び名の読み込みが済むまでは、端末に覚えた
-/// 前回の名前を出し、無ければ空欄にする。読み込み中に[dmSearchLabel]を使うと、先にRhing Seedが出る。
+/// 一対の相手の名前（2026-12-08、2026-12-10に全ての場面へ広げた）。語らい一覧・検索・転送先で使う。
+/// 優先順は、自分が付けた呼び名、相手のカードの呼び名、端末に覚えた名前。**`@Rhing Seed`は、相手の
+/// 文書が確定し、呼び名が本当に無い時だけ出す。**読み込み中・取得の失敗では、Seedへ落とさず、
+/// 覚えた名前、無ければ空欄にする（相手の文書が無く、何も分からない時だけ、最後の手段としてSeed）。
+/// 端末に覚えるのは呼び名だけで、Seedは覚えない。
 String watchDmListLabel(WidgetRef ref, DirectMessage dm, String currentUserId) {
   final otherUserId = dm.otherUserId(currentUserId);
   final user = ref.watch(watchedUserProvider(otherUserId));
   final aliases = ref.watch(myContactAliasesProvider);
   final cache = ref.watch(talkNameCacheProvider);
-  // 失敗した時は、待っても届かないので、従来の表示にする。
-  final settled =
-      (user.hasValue || user.hasError) &&
-      (aliases.hasValue || aliases.hasError);
-  if (!settled) {
-    return aliasOf(aliases.value, otherUserId) ??
-        cache.read(currentUserId, dm.dmId) ??
-        '';
+  final seed = '@${dm.otherRhingSeed(currentUserId)}';
+  // 以前の版が覚えてしまったSeedは、使わない。
+  final cachedRaw = cache.read(currentUserId, dm.dmId);
+  final cached = (cachedRaw == null || cachedRaw == seed) ? null : cachedRaw;
+  final alias = aliasOf(aliases.value, otherUserId);
+  if (alias != null) return alias;
+  final nickname = user.value?.effectiveNicknameFor(dm.dmId)?.text.trim();
+  if (nickname != null && nickname.isNotEmpty) {
+    cache.remember(currentUserId, dm.dmId, nickname);
+    return nickname;
   }
-  final label = dmSearchLabel(
-    user.value,
-    dm,
-    currentUserId,
-    aliases: aliases.value,
-  );
-  if (!user.hasError) cache.remember(currentUserId, dm.dmId, label);
-  return label;
+  // 呼び名が無い。相手の文書と呼び名の表が確定した時だけ、本当に無いとみなしてSeedを出す。
+  final confirmedNone = user.hasValue && user.value != null && aliases.hasValue;
+  if (confirmedNone) return seed;
+  // 読み込み中・取得の失敗。覚えた名前、無ければ、読み込み中は空欄。失敗が続く時は、何も出せないので
+  // 最後の手段としてSeed。
+  final failed = user.hasError || user.hasValue;
+  return cached ?? (failed ? seed : '');
 }
 
 /// 語らい一覧の最新メッセージプレビュー文字列。テキスト/通話サマリーは
@@ -7184,7 +7190,7 @@ class _DmDetailWithRoomsState extends ConsumerState<_DmDetailWithRooms> {
 
   @override
   Widget build(BuildContext context) {
-    final splitScale = ref.watch(appTextSizeProvider).scale;
+    final splitScale = ref.watch(animatedTextScaleProvider);
     final splitLayout = ref.watch(iconSplitLayoutProvider);
     final splitScreenWidth = MediaQuery.sizeOf(context).width;
     final splitWidths = iconSplitWidths(
@@ -7495,7 +7501,15 @@ class _DmDetailWithRoomsState extends ConsumerState<_DmDetailWithRooms> {
                     dm.boardOrder,
                     (b) => b.boardId,
                   ))
-                    (boardId: b.boardId, name: b.name, isPrivate: b.isPrivate),
+                    (
+                      boardId: b.boardId,
+                      name: b.name,
+                      isPrivate: b.isPrivate,
+                      unreadCount: boardUnreadTotal(
+                        prefsById[dm.dmId]?.unreadByRoom ?? const {},
+                        b.boardId,
+                      ),
+                    ),
                 ],
                 selectedBoardId: activeBoardId,
                 onSelectBoard: widget.roomListOnly
@@ -7851,7 +7865,7 @@ class _GroupDetailWithRoomsState extends ConsumerState<_GroupDetailWithRooms> {
 
   @override
   Widget build(BuildContext context) {
-    final splitScale = ref.watch(appTextSizeProvider).scale;
+    final splitScale = ref.watch(animatedTextScaleProvider);
     final splitLayout = ref.watch(iconSplitLayoutProvider);
     final splitScreenWidth = MediaQuery.sizeOf(context).width;
     final splitWidths = iconSplitWidths(
@@ -8183,6 +8197,10 @@ class _GroupDetailWithRoomsState extends ConsumerState<_GroupDetailWithRooms> {
                         boardId: b.boardId,
                         name: b.name,
                         isPrivate: b.isPrivate,
+                        unreadCount: boardUnreadTotal(
+                          prefsById[group.groupId]?.unreadByRoom ?? const {},
+                          b.boardId,
+                        ),
                       ),
                   ],
                   selectedBoardId: activeBoardId,

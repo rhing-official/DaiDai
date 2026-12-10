@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../models/app_ui_style.dart';
+import '../../providers/app_ui_style_provider.dart';
 import '../../providers/settings_expansion_provider.dart';
+import '../../widgets/gekiga/gekiga_section_header.dart';
 
 /// 設定タブの1カテゴリ内に置く「詳細設定」等の折りたたみブロック。
 /// 見出しをタップすると[AnimatedSize]で中身をスライド開閉する
@@ -61,15 +64,16 @@ class _SettingsAccordionSectionState
         InkWell(
           onTap: _toggle,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+            // 劇画は、箱が左端から始まるので、見出しも左端に寄せる（`_SectionHeader`と同じ）。
+            padding: EdgeInsets.fromLTRB(
+              ref.watch(appUiStyleProvider) == AppUiStyle.gekiga ? 0 : 16,
+              16,
+              16,
+              4,
+            ),
             child: Row(
               children: [
-                Expanded(
-                  child: Text(
-                    widget.title,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ),
+                Expanded(child: GekigaSectionHeader(widget.title)),
                 AnimatedRotation(
                   turns: _expanded ? 0.5 : 0,
                   duration: const Duration(milliseconds: 200),

@@ -14,14 +14,44 @@ import 'interactive_swipe_back.dart';
 /// 指追従して戻る」動きになる（[InteractiveSwipeBackTransition]をラップ）。
 /// 従来の`AnimatedSwitcher`＋`SwipeBackDetector`（離散的なフェード/拡大の
 /// 入れ替え）を置き換える（2026-09-12追加）。
+/// [SlideDrilldownStack]の上端から、中身の縦スクロールが始まるまでの余白（2026-12-10）。
+/// 余白を外側の`Padding`で取ると、スクロールする中身が余白の手前で切られ、上端の滲みも余白の下から
+/// 始まる。余白を中身のスクロールの先頭の余白（`padding.top`）として取れば、滲みを画面の上端近くから
+/// 掛けられる。縦スクロールの根は、[withTopInset]で`padding`にこの値を足す。
+class TopScrollInset extends InheritedWidget {
+  const TopScrollInset({required this.inset, required super.child, super.key});
+
+  final double inset;
+
+  static double of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<TopScrollInset>()?.inset ?? 0;
+
+  @override
+  bool updateShouldNotify(TopScrollInset oldWidget) => inset != oldWidget.inset;
+}
+
+/// 縦画面の詳細の、上端から先頭の項目までの余白（2026-12-10）。上端の滲み（[kDrilldownEdgeFadeTop]）より
+/// 下から項目が始まるようにする。滲みの中に入ると、先頭の項目が薄く見える。
+const double kDrilldownTopInset = 64;
+
+/// [padding]の上に、[TopScrollInset]の分を足す。
+EdgeInsets withTopInset(BuildContext context, EdgeInsets padding) =>
+    padding.copyWith(top: padding.top + TopScrollInset.of(context));
+
+/// 縦画面で詳細を重ねている間の、上下端の滲みの長さ（2026-12-10）。下端は、メニューチップの帯が近いので短く、
+/// 上端は長くする。
+const double kDrilldownEdgeFadeTop = 48;
+const double kDrilldownEdgeFadeBottom = 12;
+
 class SlideDrilldown extends StatefulWidget {
   const SlideDrilldown({
     required this.master,
     required this.detail,
     required this.detailKey,
     this.onBack,
-    this.onNext,
+    this.swipeToNextTab = false,
     this.consumeBack,
+    this.topInset = 0,
     super.key,
   });
 
@@ -29,11 +59,15 @@ class SlideDrilldown extends StatefulWidget {
   final Widget? detail;
   final Object? detailKey;
 
+  /// 上端の余白。中身の縦スクロールの先頭に足し（[TopScrollInset]）、滲みは余白の上から掛ける。
+  /// [master]は自分で余白を取る（呼び出し側）。
+  final double topInset;
+
   /// nullなら右スワイプの「戻る」自体を付けず、スライドイン入場だけを行う
   /// （2026-10-07追加。ノートのように、[detail]側が自前で
   /// `InteractiveSwipeBackTransition`（`enabled`切替付き）を持つ場合に使う）。
   final VoidCallback? onBack;
-  final VoidCallback? onNext;
+  final bool swipeToNextTab;
 
   /// 右スワイプで戻る確定の直前に呼ばれ、内側の階層を1つ閉じたら`true`を返す
   /// （外側へは戻らない、2026-10-15、設定のライセンス一覧の項目用）。
@@ -58,36 +92,41 @@ class _SlideDrilldownState extends State<SlideDrilldown> {
         _settled &&
         _settledKey == widget.detailKey &&
         layered;
-    return VerticalEdgeFade(
-      enabled: layered && detail != null,
-      child: ClipRect(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            // 詳細を重ねている間は、裏の画面にフォーカス・キー入力を渡さない
-            // （裏がフォーカスを持ったままだと、Escが前面のペインに届かない）。
-            Offstage(
-              offstage: hideMaster,
-              child: ExcludeFocus(
-                excluding: detail != null,
-                child: widget.master,
-              ),
-            ),
-            if (detail != null)
-              Positioned.fill(
-                child: _SlideInDetail(
-                  key: ValueKey(widget.detailKey),
-                  onBack: widget.onBack,
-                  onNext: widget.onNext,
-                  consumeBack: widget.consumeBack,
-                  onSettledChanged: (v) => setState(() {
-                    _settled = v;
-                    _settledKey = widget.detailKey;
-                  }),
-                  child: detail,
+    return TopScrollInset(
+      inset: widget.topInset,
+      child: VerticalEdgeFade(
+        top: kDrilldownEdgeFadeTop,
+        bottom: kDrilldownEdgeFadeBottom,
+        enabled: layered && detail != null,
+        child: ClipRect(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // 詳細を重ねている間は、裏の画面にフォーカス・キー入力を渡さない
+              // （裏がフォーカスを持ったままだと、Escが前面のペインに届かない）。
+              Offstage(
+                offstage: hideMaster,
+                child: ExcludeFocus(
+                  excluding: detail != null,
+                  child: widget.master,
                 ),
               ),
-          ],
+              if (detail != null)
+                Positioned.fill(
+                  child: _SlideInDetail(
+                    key: ValueKey(widget.detailKey),
+                    onBack: widget.onBack,
+                    swipeToNextTab: widget.swipeToNextTab,
+                    consumeBack: widget.consumeBack,
+                    onSettledChanged: (v) => setState(() {
+                      _settled = v;
+                      _settledKey = widget.detailKey;
+                    }),
+                    child: detail,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -98,14 +137,14 @@ class _SlideInDetail extends StatefulWidget {
   const _SlideInDetail({
     super.key,
     this.onBack,
-    this.onNext,
+    this.swipeToNextTab = false,
     this.consumeBack,
     required this.onSettledChanged,
     required this.child,
   });
 
   final VoidCallback? onBack;
-  final VoidCallback? onNext;
+  final bool swipeToNextTab;
   final bool Function()? consumeBack;
   final ValueChanged<bool> onSettledChanged;
   final Widget child;
@@ -146,7 +185,7 @@ class _SlideInDetailState extends State<_SlideInDetail>
       _controller,
       InteractiveSwipeBackTransition(
         onBack: onBack,
-        onNext: widget.onNext,
+        swipeToNextTab: widget.swipeToNextTab,
         consumeBack: widget.consumeBack,
         // masterへのヒットテスト透過・見た目上の欠けを防ぐため、detail全体を
         // 不透明な背景で裏打ちする（2026-09-12追加）。`ColoredBox`だと
@@ -226,15 +265,20 @@ class DrilldownLayer {
     required this.key,
     required this.child,
     required this.onBack,
-    this.onNext,
+    this.swipeToNextTab = false,
     this.consumeBack,
+    this.insetAware = false,
   });
+
+  /// 中身が[TopScrollInset]を、縦スクロールの先頭の余白（[withTopInset]）として自分で取るか。
+  /// falseなら、[SlideDrilldownStack.topInset]の分を、外側の余白として取る（2026-12-10）。
+  final bool insetAware;
 
   /// 階層の同一性。同じキーの間は入場スライドを再生し直さず、Stateも保つ。
   final Object key;
   final Widget child;
   final VoidCallback onBack;
-  final VoidCallback? onNext;
+  final bool swipeToNextTab;
   final bool Function()? consumeBack;
 }
 
@@ -251,11 +295,15 @@ class SlideDrilldownStack extends StatefulWidget {
   const SlideDrilldownStack({
     required this.base,
     required this.layers,
+    this.topInset = 0,
     super.key,
   });
 
   final Widget base;
   final List<DrilldownLayer> layers;
+
+  /// 上端の余白。中身の縦スクロールの先頭に足し（[TopScrollInset]）、滲みは余白の上から掛ける。
+  final double topInset;
 
   @override
   State<SlideDrilldownStack> createState() => _SlideDrilldownStackState();
@@ -274,43 +322,48 @@ class _SlideDrilldownStackState extends State<SlideDrilldownStack> {
     final topKey = layers.isEmpty ? null : layers.last.key;
     final hideBelow =
         layered && _topSettled && topKey != null && _topSettledKey == topKey;
-    return VerticalEdgeFade(
-      enabled: layered && layers.isNotEmpty,
-      child: ClipRect(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            // 階層を重ねている間は、裏の画面にフォーカス・キー入力を渡さない
-            // （[SlideDrilldown]と同じ理由）。
-            Offstage(
-              offstage: hideBelow,
-              child: ExcludeFocus(
-                excluding: layers.isNotEmpty,
-                child: widget.base,
+    return TopScrollInset(
+      inset: widget.topInset,
+      child: VerticalEdgeFade(
+        top: kDrilldownEdgeFadeTop,
+        bottom: kDrilldownEdgeFadeBottom,
+        enabled: layered && layers.isNotEmpty,
+        child: ClipRect(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // 階層を重ねている間は、裏の画面にフォーカス・キー入力を渡さない
+              // （[SlideDrilldown]と同じ理由）。
+              Offstage(
+                offstage: hideBelow,
+                child: ExcludeFocus(
+                  excluding: layers.isNotEmpty,
+                  child: widget.base,
+                ),
               ),
-            ),
-            for (var i = 0; i < layers.length; i++)
-              Positioned.fill(
-                key: ValueKey(layers[i].key),
-                child: Offstage(
-                  offstage: hideBelow && i != layers.length - 1,
-                  child: ExcludeFocus(
-                    excluding: i != layers.length - 1,
-                    child: _StackLayer(
-                      isTop: i == layers.length - 1,
-                      layer: layers[i],
-                      onSettledChanged: (v) {
-                        if (i != layers.length - 1) return;
-                        setState(() {
-                          _topSettled = v;
-                          _topSettledKey = layers[i].key;
-                        });
-                      },
+              for (var i = 0; i < layers.length; i++)
+                Positioned.fill(
+                  key: ValueKey(layers[i].key),
+                  child: Offstage(
+                    offstage: hideBelow && i != layers.length - 1,
+                    child: ExcludeFocus(
+                      excluding: i != layers.length - 1,
+                      child: _StackLayer(
+                        isTop: i == layers.length - 1,
+                        layer: layers[i],
+                        onSettledChanged: (v) {
+                          if (i != layers.length - 1) return;
+                          setState(() {
+                            _topSettled = v;
+                            _topSettledKey = layers[i].key;
+                          });
+                        },
+                      ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -362,7 +415,7 @@ class _StackLayerState extends State<_StackLayer>
       InteractiveSwipeBackTransition(
         enabled: widget.isTop,
         onBack: layer.onBack,
-        onNext: layer.onNext,
+        swipeToNextTab: layer.swipeToNextTab,
         consumeBack: layer.consumeBack,
         // 直下の階層へのヒットテスト透過・見た目上の欠けを防ぐため、不透明な
         // `Material`で裏打ちする（[_SlideInDetail]と同じ）。
@@ -371,10 +424,27 @@ class _StackLayerState extends State<_StackLayer>
           child: _SettleTracker(
             animation: _controller,
             onChanged: _onSettled,
-            child: layer.child,
+            child: layer.insetAware
+                ? layer.child
+                : _TopInsetPadding(child: layer.child),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// [TopScrollInset]を自分で取らない階層の、上の余白。中の部品には、余白を渡さない（二重に取らない為）。
+class _TopInsetPadding extends StatelessWidget {
+  const _TopInsetPadding({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(top: TopScrollInset.of(context)),
+      child: TopScrollInset(inset: 0, child: child),
     );
   }
 }

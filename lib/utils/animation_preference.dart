@@ -20,3 +20,14 @@ enum AnimationPreference {
 /// 今の設定。`AppAnimationBinding`は`ref`を持たない為、`animationPreferenceProvider`が
 /// 起動時の読み込み・変更・同期のたびに更新する。
 AnimationPreference activeAnimationPreference = AnimationPreference.system;
+
+/// 設定のトグルに映す、今のアニメーションの有無。触る前（端末に合わせる）は端末の設定を映し、
+/// 触った後は、選んだ値に従う。
+bool animationEnabledFor(
+  AnimationPreference preference, {
+  required bool deviceDisables,
+}) => switch (preference) {
+  AnimationPreference.system => !deviceDisables,
+  AnimationPreference.on => true,
+  AnimationPreference.off => false,
+};

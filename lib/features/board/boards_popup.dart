@@ -1,9 +1,14 @@
 import '../../widgets/preserved_motion.dart';
 import '../../utils/attachment_upload.dart';
 import '../../utils/auto_dismiss_banner.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 import '../../providers/chat_name_line_enabled_provider.dart';
 import '../../providers/board_memory.dart';
+import '../../models/conversation_prefs.dart';
+import '../../providers/conversation_prefs_providers.dart';
+import '../../widgets/pane_visibility.dart';
+import '../../widgets/unread_badge.dart';
 import '../../utils/system_overlay.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -1135,11 +1140,46 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
     }
   }
 
+  bool _unreadResetPending = false;
+
+  /// 開いているカードの未読の返信を、見ている間はすぐ既読にする（2026-12-10）。裏に隠れているだけの
+  /// 画面は、既読にしない。
+  void _resetCardUnreadWhileViewing(String cardId, int count) {
+    if (count <= 0 || _unreadResetPending || !PaneVisibility.of(context)) {
+      return;
+    }
+    _unreadResetPending = true;
+    Future.microtask(() async {
+      try {
+        await ref
+            .read(conversationPrefsRepositoryProvider)
+            .setLastRead(
+              userId: widget.currentUser.userId,
+              conversationId: widget.board.parentId,
+              roomId: boardCardUnreadKey(widget.board.boardId, cardId),
+            );
+      } catch (_) {
+        // 失敗しても、次の未読数の変化・再構築で、もう一度試す。
+      } finally {
+        _unreadResetPending = false;
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(boardStringsProvider);
     final board = widget.board;
     ref.watch(boardPanelOpenProvider(board.boardId));
+    // カードごとの未読の返信（看板のカードの件数、2026-12-10）。
+    final cardUnread = boardCardUnreadOf(
+      ref
+              .watch(conversationPrefsProvider(widget.currentUser.userId))
+              .value?[board.parentId]
+              ?.unreadByRoom ??
+          const {},
+      board.boardId,
+    );
     // 別の項目へ移る時の収納は、外から指示される為、購読して、再構築する。
     final leaving = ref.watch(boardLeavingProvider(board.boardId));
     return StreamBuilder<List<BoardCard>>(
@@ -1166,104 +1206,116 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
             }
           });
         }
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 720;
-            // 横画面は、何も選んでいない時、進行中の先頭のカードを自動で選ぶ（2026-12-07）。
-            // 縦画面は、利用者が選んだカードだけを開く。自動の選択は、画面の記憶へ書かない。
-            final autoOpened = wide && manualOpened == null && snapshot.hasData
-                ? cards.where((c) => c.cardId == _autoCardId).firstOrNull ??
-                      pickInitialBoardCard(board, cards)
-                : null;
-            if (wide && manualOpened == null) _autoCardId = autoOpened?.cardId;
-            final opened = manualOpened ?? autoOpened;
-            final wideNotifier = ref.read(
-              boardPaneWideProvider(board.boardId).notifier,
-            );
-            WidgetsBinding.instance.addPostFrameCallback(
-              (_) => wideNotifier.set(wide),
-            );
-            final cardView = opened == null
-                ? null
-                : BoardCardView(
-                    board: board,
-                    card: opened,
-                    isDm: widget.isDm,
-                    currentUser: widget.currentUser,
-                    canManage: widget.canManage,
-                    panelOpen: wide ? _panelOpen : _narrowShowPanel,
-                    leaving: leaving,
-                    leavingMemberIds: ref.watch(
-                      boardNextMembersProvider(board.boardId),
+        return _CardUnreadScope(
+          unread: cardUnread,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final wide = constraints.maxWidth >= 720;
+              // 横画面は、何も選んでいない時、進行中の先頭のカードを自動で選ぶ（2026-12-07）。
+              // 縦画面は、利用者が選んだカードだけを開く。自動の選択は、画面の記憶へ書かない。
+              final autoOpened =
+                  wide && manualOpened == null && snapshot.hasData
+                  ? cards.where((c) => c.cardId == _autoCardId).firstOrNull ??
+                        pickInitialBoardCard(board, cards)
+                  : null;
+              if (wide && manualOpened == null)
+                _autoCardId = autoOpened?.cardId;
+              final opened = manualOpened ?? autoOpened;
+              // 開いているカードの返信は、届いた分をすぐ既読にする（お触れ・寄合と同じ）。
+              if (opened != null) {
+                _resetCardUnreadWhileViewing(
+                  opened.cardId,
+                  cardUnread[opened.cardId] ?? 0,
+                );
+              }
+              final wideNotifier = ref.read(
+                boardPaneWideProvider(board.boardId).notifier,
+              );
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => wideNotifier.set(wide),
+              );
+              final cardView = opened == null
+                  ? null
+                  : BoardCardView(
+                      board: board,
+                      card: opened,
+                      isDm: widget.isDm,
+                      currentUser: widget.currentUser,
+                      canManage: widget.canManage,
+                      panelOpen: wide ? _panelOpen : _narrowShowPanel,
+                      leaving: leaving,
+                      leavingMemberIds: ref.watch(
+                        boardNextMembersProvider(board.boardId),
+                      ),
+                      onTogglePanel: () => setState(() {
+                        if (wide) {
+                          _panelOpen = !_panelOpen;
+                        } else {
+                          _narrowShowPanel = !_narrowShowPanel;
+                        }
+                      }),
+                    );
+              final openedColumn = opened == null
+                  ? null
+                  : board.columns
+                            .where((c) => c.id == opened.columnId)
+                            .firstOrNull ??
+                        board.columns.firstOrNull;
+              // 看板。談論を開くと、まずこれを出す（2026-12-06）。状態ごとの区画に、カードを縦に並べる。
+              final panel = BoardStatusPanel(
+                board: board,
+                cards: cards,
+                selectedCardId: opened?.cardId,
+                openedColumnId: openedColumn?.id,
+                canManage: widget.canManage,
+                s: s,
+                onOpenCard: (c) => setState(() {
+                  _cardId = c.cardId;
+                  _narrowShowPanel = false;
+                }),
+                onAddCard: (columnId) => _addCard(columnId, cards),
+                onMove: (card, columnId, index) =>
+                    _moveCard(card, columnId, index, cards),
+                onAddColumn: widget.canManage ? _addColumn : null,
+                menuButton: widget.canManage ? _buildMenuButton() : null,
+                onColumnAction: _columnAction,
+                // 狭い画面で、カードを開いている時は、メッセージ画面へ戻るボタンを持つ。
+                onClose: !wide && opened != null
+                    ? () => setState(() => _narrowShowPanel = false)
+                    : null,
+              );
+              // 狭い画面は、看板を全幅で出す。カードを開いている時は、メッセージ画面と切り替える。
+              if (!wide) {
+                return opened == null || _narrowShowPanel ? panel : cardView!;
+              }
+              // 広い画面は、左に看板、右にメッセージ画面を並べる。カードを開くまで、右は空。看板は、
+              // 左へ滑って収納・展開する（2026-12-02）。区切りの線は、看板と一緒に動く。
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _SlidingPanel(
+                    open: !leaving && (opened == null || _panelOpen),
+                    width: kBoardStatusPanelWidth + kPaneDividerWidth,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(width: kBoardStatusPanelWidth, child: panel),
+                        // 他の区切り（寄合一覧など）と同じ部品。
+                        const PaneDividerBox(),
+                      ],
                     ),
-                    onTogglePanel: () => setState(() {
-                      if (wide) {
-                        _panelOpen = !_panelOpen;
-                      } else {
-                        _narrowShowPanel = !_narrowShowPanel;
-                      }
-                    }),
-                  );
-            final openedColumn = opened == null
-                ? null
-                : board.columns
-                          .where((c) => c.id == opened.columnId)
-                          .firstOrNull ??
-                      board.columns.firstOrNull;
-            // 看板。談論を開くと、まずこれを出す（2026-12-06）。状態ごとの区画に、カードを縦に並べる。
-            final panel = BoardStatusPanel(
-              board: board,
-              cards: cards,
-              selectedCardId: opened?.cardId,
-              openedColumnId: openedColumn?.id,
-              canManage: widget.canManage,
-              s: s,
-              onOpenCard: (c) => setState(() {
-                _cardId = c.cardId;
-                _narrowShowPanel = false;
-              }),
-              onAddCard: (columnId) => _addCard(columnId, cards),
-              onMove: (card, columnId, index) =>
-                  _moveCard(card, columnId, index, cards),
-              onAddColumn: widget.canManage ? _addColumn : null,
-              menuButton: widget.canManage ? _buildMenuButton() : null,
-              onColumnAction: _columnAction,
-              // 狭い画面で、カードを開いている時は、メッセージ画面へ戻るボタンを持つ。
-              onClose: !wide && opened != null
-                  ? () => setState(() => _narrowShowPanel = false)
-                  : null,
-            );
-            // 狭い画面は、看板を全幅で出す。カードを開いている時は、メッセージ画面と切り替える。
-            if (!wide) {
-              return opened == null || _narrowShowPanel ? panel : cardView!;
-            }
-            // 広い画面は、左に看板、右にメッセージ画面を並べる。カードを開くまで、右は空。看板は、
-            // 左へ滑って収納・展開する（2026-12-02）。区切りの線は、看板と一緒に動く。
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _SlidingPanel(
-                  open: !leaving && (opened == null || _panelOpen),
-                  width: kBoardStatusPanelWidth + kPaneDividerWidth,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SizedBox(width: kBoardStatusPanelWidth, child: panel),
-                      // 他の区切り（寄合一覧など）と同じ部品。
-                      const PaneDividerBox(),
-                    ],
                   ),
-                ),
-                // 返信のスワイプで動くメッセージ（アイコン含む）が、左の看板へはみ出さない
-                // よう、メッセージ画面の枠で切る（寄合のペインと同じ、2026-12-02）。
-                Expanded(
-                  child: cardView == null
-                      ? const SizedBox.shrink()
-                      : ClipRect(child: cardView),
-                ),
-              ],
-            );
-          },
+                  // 返信のスワイプで動くメッセージ（アイコン含む）が、左の看板へはみ出さない
+                  // よう、メッセージ画面の枠で切る（寄合のペインと同じ、2026-12-02）。
+                  Expanded(
+                    child: cardView == null
+                        ? const SizedBox.shrink()
+                        : ClipRect(child: cardView),
+                  ),
+                ],
+              );
+            },
+          ),
         );
       },
     );
@@ -1324,6 +1376,23 @@ class _DraggableCard extends StatelessWidget {
   }
 }
 
+/// 看板のカードごとの未読の返信の件数（カードのid→件数）を、カードのタイルへ渡す。
+class _CardUnreadScope extends InheritedWidget {
+  const _CardUnreadScope({required this.unread, required super.child});
+
+  final Map<String, int> unread;
+
+  static int of(BuildContext context, String cardId) =>
+      context
+          .dependOnInheritedWidgetOfExactType<_CardUnreadScope>()
+          ?.unread[cardId] ??
+      0;
+
+  @override
+  bool updateShouldNotify(_CardUnreadScope oldWidget) =>
+      !mapEquals(unread, oldWidget.unread);
+}
+
 class _CardTile extends ConsumerWidget {
   const _CardTile({
     required this.card,
@@ -1345,6 +1414,7 @@ class _CardTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final uiStyle = ref.watch(appUiStyleProvider);
+    final unread = _CardUnreadScope.of(context, card.cardId);
     final brightness = Theme.of(context).brightness;
     final scheme = Theme.of(context).colorScheme;
     final accent = scheme.primary;
@@ -1370,7 +1440,22 @@ class _CardTile extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(card.title, maxLines: 3, overflow: TextOverflow.ellipsis),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      card.title,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (unread > 0) ...[
+                    const SizedBox(width: 6),
+                    UnreadBadge(count: unread, onAccent: selected),
+                  ],
+                ],
+              ),
               if (card.replyCount > 0) ...[
                 const SizedBox(height: 6),
                 Row(

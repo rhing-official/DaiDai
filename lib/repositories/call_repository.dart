@@ -41,6 +41,10 @@ abstract class CallRepository {
   Future<bool> setAnswer(String callId, Map<String, dynamic> answer);
   Future<void> updateStatus(String callId, CallStatus status);
 
+  /// 別の通話中で着信を受けられない時に、発信側へ通話中だと伝えて拒否する（2026-12-10）。
+  /// `declined`に理由[kDeclineReasonBusy]を添える。古い端末は、普通の拒否として扱う。
+  Future<void> declineBusy(String callId);
+
   /// 応答する端末を1台に決める。まだ誰も応答していなければ[sessionId]を記録してtrue、
   /// 既に別の端末が応答していればfalseを返す（同時応答の競合を避ける）。
   Future<bool> claimAnswer(String callId, String sessionId);
@@ -273,6 +277,13 @@ class FirestoreCallRepository implements CallRepository {
     }
     return _calls.doc(callId).update(data);
   }
+
+  @override
+  Future<void> declineBusy(String callId) => _calls.doc(callId).update({
+    'status': CallStatus.declined.name,
+    'declineReason': kDeclineReasonBusy,
+    'endedAt': FieldValue.serverTimestamp(),
+  });
 
   @override
   Future<void> addCandidate({

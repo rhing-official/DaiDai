@@ -118,7 +118,7 @@ class _AppCheckboxState extends ConsumerState<AppCheckbox>
             child: CustomPaint(
               painter: _CheckPainter(
                 progress: Curves.easeOut.transform(t),
-                color: colors.onThumb,
+                color: colors.checkOnFill ?? colors.onThumb,
               ),
             ),
           ),

@@ -64,9 +64,11 @@ bool suppressPageLiquify = false;
 /// の`openRoomFullscreen`参照）。
 Widget buildSlideInFromRightTransition(
   Animation<double> animation,
-  Widget child,
-) {
-  final style = activeSlideTransitionStyle;
+  Widget child, {
+  SlideTransitionStyle? style,
+}) {
+  // [style]は、設定の値に従わず、種類を固定して見せる実演用（2026-12-10）。
+  style ??= activeSlideTransitionStyle;
   final curved = CurvedAnimation(parent: animation, curve: popSlideCurve);
   // 描き: 枠も中身も丸ごと、ペンで描き出す（2026-11-28）。
   if (style.usesDraw) {
@@ -107,6 +109,7 @@ Widget buildSlideInFromRightTransition(
         enabled: style == SlideTransitionStyle.suck && !suppressPageLiquify,
         child: child!,
       ),
+      style: style,
     ),
   );
   // 吸い込み: 右下の角から広がる／右下の角へ縮む（2026-11-04、初版）。
@@ -151,9 +154,13 @@ const slideBlurMaxSigma = 10.0;
 /// 遷移中の滲むエフェクト。[amount]は0（くっきり）〜1（最大のぼかし）。
 /// 0の間は`enabled: false`にするだけで、木の形（ウィジェットの種類）を変えない。
 /// 有無で形が変わると子の画面が再マウントされる為、常にこのウィジェットを挟む。
-Widget buildTransitionBlur(double amount, Widget child) {
+Widget buildTransitionBlur(
+  double amount,
+  Widget child, {
+  SlideTransitionStyle? style,
+}) {
   // ぼかしを使わない種類では常に無効（ウィジェット自体は挟み続ける）。
-  final sigma = activeSlideTransitionStyle.usesBlur
+  final sigma = (style ?? activeSlideTransitionStyle).usesBlur
       ? (amount.clamp(0.0, 1.0)) * slideBlurMaxSigma
       : 0.0;
   return ImageFiltered(

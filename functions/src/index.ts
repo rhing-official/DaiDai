@@ -6361,8 +6361,11 @@ async function incrementUnreadCounts(params: {
   conversationId: string;
   roomId: string;
   message: FirebaseFirestore.DocumentData;
+  /** `unreadByRoom`へ書く鍵。省略なら`roomId`。談論のカードは、`board:<談論>:<カード>`で数える（2026-12-10） */
+  unreadKey?: string;
 }): Promise<void> {
   const { isDm, conversationId, roomId, message } = params;
+  const unreadKey = params.unreadKey ?? roomId;
   // bot追加・削除のお知らせ（システムメッセージ）は未読にしない（2026-11-09）。
   if (message.contentType === "botAdded" || message.contentType === "botRemoved") {
     return;
@@ -6411,7 +6414,7 @@ async function incrementUnreadCounts(params: {
       ref,
       {
         unreadCount: FieldValue.increment(1),
-        unreadByRoom: { [roomId]: FieldValue.increment(1) },
+        unreadByRoom: { [unreadKey]: FieldValue.increment(1) },
       },
       { merge: true },
     );
@@ -6880,7 +6883,7 @@ export const onDmNoticePostCreated = onDocumentCreated(
 /**
  * 談論のカードへの返信の通知（2026-12-04）。談論は寄合の一種ではないが、お触れと同じく、
  * `roomId`に`board:`＋談論のidを渡して、通知・ミュートの仕組みを使う。宛先は、談論の
- * `memberIds`（内談論は個別、広場の談論は広場の全員）。未読の加算は、まだしない。
+ * `memberIds`（内談論は個別、広場の談論は広場の全員）。未読は、カードごとに`unreadByRoom["board:<談論>:<カード>"]`へ加算する（2026-12-10）。
  * 返信のドキュメントは`Message`と同じ形（`senderId`・`contentType`・`content`）。
  */
 export const onBoardReplyCreated = onDocumentCreated(
@@ -6891,16 +6894,27 @@ export const onBoardReplyCreated = onDocumentCreated(
   async (event) => {
     const message = event.data?.data();
     if (!message) return;
-    const { groupId, boardId, replyId } = event.params;
+    const { groupId, boardId, cardId, replyId } = event.params;
     const boardDoc = await db.doc(`groups/${groupId}/boards/${boardId}`).get();
-    await sendMessageNotification({
-      isDm: false,
-      conversationId: groupId,
-      roomId: `${BOARD_ROOM_PREFIX}${boardId}`,
-      messageId: replyId,
-      message,
-      noticeName: (boardDoc.data()?.name as string | undefined) ?? "",
-    });
+    await Promise.all([
+      sendMessageNotification({
+        isDm: false,
+        conversationId: groupId,
+        roomId: `${BOARD_ROOM_PREFIX}${boardId}`,
+        messageId: replyId,
+        message,
+        noticeName: (boardDoc.data()?.name as string | undefined) ?? "",
+      }),
+      // 看板のカードごとの未読の返信（`unreadByRoom["board:<談論>:<カード>"]`、2026-12-10）。
+      // 寄合一覧の談論の件数は、クライアントがカードの合計を出す。
+      incrementUnreadCounts({
+        isDm: false,
+        conversationId: groupId,
+        roomId: `${BOARD_ROOM_PREFIX}${boardId}`,
+        unreadKey: `${BOARD_ROOM_PREFIX}${boardId}:${cardId}`,
+        message,
+      }),
+    ]);
   },
 );
 
@@ -6913,16 +6927,25 @@ export const onDmBoardReplyCreated = onDocumentCreated(
   async (event) => {
     const message = event.data?.data();
     if (!message) return;
-    const { dmId, boardId, replyId } = event.params;
+    const { dmId, boardId, cardId, replyId } = event.params;
     const boardDoc = await db.doc(`directMessages/${dmId}/boards/${boardId}`).get();
-    await sendMessageNotification({
-      isDm: true,
-      conversationId: dmId,
-      roomId: `${BOARD_ROOM_PREFIX}${boardId}`,
-      messageId: replyId,
-      message,
-      noticeName: (boardDoc.data()?.name as string | undefined) ?? "",
-    });
+    await Promise.all([
+      sendMessageNotification({
+        isDm: true,
+        conversationId: dmId,
+        roomId: `${BOARD_ROOM_PREFIX}${boardId}`,
+        messageId: replyId,
+        message,
+        noticeName: (boardDoc.data()?.name as string | undefined) ?? "",
+      }),
+      incrementUnreadCounts({
+        isDm: true,
+        conversationId: dmId,
+        roomId: `${BOARD_ROOM_PREFIX}${boardId}`,
+        unreadKey: `${BOARD_ROOM_PREFIX}${boardId}:${cardId}`,
+        message,
+      }),
+    ]);
   },
 );
 
