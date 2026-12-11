@@ -113,4 +113,10 @@ void main() {
       ),
     );
   });
+
+  test('ページ内のスクロールバーを描かない', () {
+    final css = yokochoInjectedCss();
+    expect(css, contains('*{scrollbar-width:none}'));
+    expect(css, contains('*::-webkit-scrollbar{display:none}'));
+  });
 }

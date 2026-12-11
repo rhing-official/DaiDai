@@ -23,6 +23,7 @@ import '../../utils/yokocho.dart';
 import '../../widgets/nav_chip.dart';
 import '../../widgets/vertical_edge_fade.dart';
 import 'yokocho_iframe.dart';
+import 'yokocho_loading_swipe.dart';
 import 'yokocho_tab_drag_relay.dart';
 import 'yokocho_skeleton.dart';
 
@@ -298,6 +299,10 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       // 上限・下限を超えてスクロールさせない（iOSのバウンスを止める、2026-12-05）。
       ..setOverScrollMode(WebViewOverScrollMode.never)
+      // スクロールバーは描かない（2026-12-11、ユーザー指示）。AndroidのWebViewは、スクロール中、端末の細い
+      // バーを重ねて描く。ページ内のCSSでは消せない為、WebViewの設定で止める。
+      ..setVerticalScrollBarEnabled(false)
+      ..setHorizontalScrollBarEnabled(false)
       // トップページでの横スワイプを、タブの移動として受け取る（差し込みの`DaidaiTab.postMessage`）。
       ..addJavaScriptChannel(
         'DaidaiTab',
@@ -573,6 +578,9 @@ nav:has(>#account-chips-slot) span[aria-hidden].block{width:1px!important;height
 nav:has(>#account-chips-slot) a,nav:has(>#account-chips-slot) button{border-radius:9999px!important}
 .recede-hide.fixed{top:.75rem!important;right:.75rem!important;left:auto!important}
 button[role="switch"][data-daidai-kind]>span[aria-hidden]{transition:transform .22s cubic-bezier(.215,.61,.355,1)!important}
+/* ページ内の要素のスクロールバーも描かない（2026-12-11、ユーザー指示）。 */
+*{scrollbar-width:none}
+*::-webkit-scrollbar{display:none}
 /* 一括カート追加のボタンは、件数が確定するまで見せない（2026-12-11、ユーザー報告）。サイトは、ログイン中の未確定の間は
    見えない枠にするが、実機では、その判定が効かず、購入済みかをサーバーへ聞く間、仮の件数のボタンが見えた。確定すると消える。
    未確定の印`aria-busy="true"`の間は隠す。場所は、そのまま残る。 */
@@ -1028,6 +1036,13 @@ $_transitionJs
                         ),
                       ),
                     ),
+                    // 読み込み中は、ページの中の差し込みが無い。横に引いた指を、隣のタブへの追従へ渡す。
+                    if (_activated && !_loaded && !_failed)
+                      Positioned.fill(
+                        child: YokochoLoadingSwipeLayer(
+                          controller: ref.read(homeTabDragControllerProvider),
+                        ),
+                      ),
                   ],
                 ),
               ),
