@@ -76,12 +76,6 @@ Future<ProviderContainer> _pumpQuiz(
       initialAppThemeModeProvider.overrideWithValue(ThemeMode.system),
       initialAppUiStyleProvider.overrideWithValue(AppUiStyle.flat),
       initialFontDesignProvider.overrideWithValue(FontDesign.hannariMincho),
-      initialRingtoneSoundProvider.overrideWithValue(null),
-      // 通知ページ（音設定）が参照する、端末に保存されたカスタム音源・通知音。
-      initialRingtoneCustomSoundProvider.overrideWithValue(null),
-      initialNotificationSoundProvider.overrideWithValue(null),
-      initialNotificationCustomSoundProvider.overrideWithValue(null),
-      residenceRepositoryProvider.overrideWithValue(_FakeResidenceRepository()),
       initialSlideTransitionStyleProvider.overrideWithValue(
         SlideTransitionStyle.slideBlur,
       ),
