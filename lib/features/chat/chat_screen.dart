@@ -6540,11 +6540,14 @@ class _MessageRow extends ConsumerWidget {
                               ),
                               child: Row(
                                 children: [
-                                  _SenderAvatar(
+                                  // 各デザインの作りで描く（2026-12-11、ユーザー指示）。以前は
+                                  // 劇画の枠だけで、版画・ガラス・紙肌・チョークは既定の円だった。
+                                  // メッセージ画面の送信者アイコンと同じ`MemberAvatar`を使う。
+                                  MemberAvatar(
                                     userId: reader.userId,
                                     rhingSeed: null,
                                     conversationId: conversationId,
-                                    listFrame: true,
+                                    size: 48,
                                   ),
                                   const SizedBox(width: 12),
                                   Expanded(
@@ -12384,8 +12387,8 @@ class MemberAvatar extends ConsumerWidget {
   });
 
   final String userId;
-  final String rhingSeed;
-  final String conversationId;
+  final String? rhingSeed;
+  final String? conversationId;
   final double size;
 
   @override
