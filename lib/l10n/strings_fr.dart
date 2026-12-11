@@ -269,7 +269,7 @@ final Strings _stringsFr = Strings._(
   groupRoomReadReceiptsLabel: 'Accusés de lecture',
   workshopMoveLater: 'Déplacer après',
   kiwamiPurchase: 'Obtenir Premium',
-  kiwamiSectionTitle: 'Premium',
+  kiwamiSectionTitle: 'Abonnement',
   kiwamiManage: "Gérer l'abonnement (résilier, changer de carte)",
   kiwamiManageFailed:
       "Aucun abonnement trouvé. Si vous n'avez pas acheté Premium ou s'il a été accordé par l'équipe, il ne peut pas être géré ici.",

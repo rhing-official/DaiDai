@@ -503,11 +503,11 @@ class _Panel extends ConsumerWidget {
                               const SizedBox(width: 24),
                               Expanded(
                                 flex: 6,
-                                child: SingleChildScrollView(
-                                  child: inResult
-                                      ? _resultBody(context)
-                                      : _questionBody(ref),
-                                ),
+                                child: inResult
+                                    ? _fitResult(context)
+                                    : SingleChildScrollView(
+                                        child: _questionBody(ref),
+                                      ),
                               ),
                             ],
                           )
@@ -519,11 +519,11 @@ class _Panel extends ConsumerWidget {
                                 ...intro,
                                 Flexible(
                                   fit: FlexFit.loose,
-                                  child: SingleChildScrollView(
-                                    child: inResult
-                                        ? _resultBody(context)
-                                        : _questionBody(ref),
-                                  ),
+                                  child: inResult
+                                      ? _fitResult(context)
+                                      : SingleChildScrollView(
+                                          child: _questionBody(ref),
+                                        ),
                                 ),
                               ],
                             ),
@@ -560,9 +560,9 @@ class _Panel extends ConsumerWidget {
               ),
               Flexible(
                 fit: FlexFit.loose,
-                child: SingleChildScrollView(
-                  child: inResult ? _resultBody(context) : _questionBody(ref),
-                ),
+                child: inResult
+                    ? _fitResult(context)
+                    : SingleChildScrollView(child: _questionBody(ref)),
               ),
             ],
             Padding(
@@ -594,6 +594,16 @@ class _Panel extends ConsumerWidget {
         child: FilledButton(onPressed: onKeep, child: Text(strings.keep)),
       ),
     ],
+  );
+
+  /// 結果の画面は、スクロールさせず、全ての項目が見えるように、高さが足りない時は縮めて収める
+  /// （2026-12-11、ユーザー指示）。幅は、枠の幅に固定するので、文は枠の幅で折り返す。
+  Widget _fitResult(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.topLeft,
+      child: SizedBox(width: box.maxWidth, child: _resultBody(context)),
+    ),
   );
 
   Widget _resultBody(BuildContext context) {

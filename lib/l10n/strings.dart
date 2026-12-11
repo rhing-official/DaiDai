@@ -3422,7 +3422,7 @@ class Strings {
     groupRoomReadReceiptsLabel: '既読',
     workshopMoveLater: '後ろへ動かす',
     kiwamiPurchase: '極みを購入する',
-    kiwamiSectionTitle: '極み',
+    kiwamiSectionTitle: 'サブスク',
     kiwamiManage: '契約の管理（解約・カードの変更）',
     kiwamiManageFailed: '契約が見つかりませんでした。購入していない場合や、運営が付与した場合は、ここからは管理出来ません。',
     kiwamiManageUnavailable: '契約の管理を開けませんでした。しばらくしてからもう一度お試しください。',
@@ -4952,7 +4952,7 @@ class Strings {
     groupRoomReadReceiptsLabel: 'Read receipts',
     workshopMoveLater: 'Move later',
     kiwamiPurchase: 'Get Premium',
-    kiwamiSectionTitle: 'Premium',
+    kiwamiSectionTitle: 'Subscription',
     kiwamiManage: 'Manage subscription (cancel, change card)',
     kiwamiManageFailed:
         'No subscription was found. If you have not purchased it or it was granted by the operator, it cannot be managed here.',

@@ -64,6 +64,8 @@ const practiceAvatarPalette = <Color>[
 ];
 
 class _PracticeHomeState extends ConsumerState<PracticeHome> {
+  // 外側（本物）のリポジトリ。入れ子の差し替えより前の、アプリ全体の値。
+  late final _realUserRepository = ref.read(userRepositoryProvider);
   late final _dmRepository = PracticeDirectMessageRepository(
     greeting: practiceGreeting.of(ref.read(appLocaleProvider)),
   );
@@ -116,8 +118,14 @@ class _PracticeHomeState extends ConsumerState<PracticeHome> {
         ),
         // リポジトリを読む「アプリ全体の」プロバイダーは、入れ子の差し替えが届かず
         // 本物のリポジトリを読んでしまうため、練習用の画面の中で作り直す。
+        // 練習用の住人（自分・相手）だけ、練習用のリポジトリから読む。それ以外のuid（本物の
+        // 自分など）は、外側の本物のリポジトリから読む。全てを練習用へ差し替えると、本物のuidの
+        // 極みの判定が、練習用の住人（極みでない）を読み、アプリ全体の書体が標準へ戻り、質問も
+        // 「極みでない」と判定する（2026-12-11、不具合報告）。
         watchedUserProvider.overrideWith(
-          (ref, id) => ref.watch(userRepositoryProvider).watchUser(id),
+          (ref, id) => (id == practiceSelfId || id == practiceFriendId)
+              ? ref.watch(userRepositoryProvider).watchUser(id)
+              : _realUserRepository.watchUser(id),
         ),
         watchedDmProvider.overrideWith(
           (ref, id) =>

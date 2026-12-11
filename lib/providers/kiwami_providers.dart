@@ -17,13 +17,27 @@ final isKiwamiProvider = Provider.family<bool, String>((ref, userId) {
   final async = ref.watch(watchedUserProvider(userId));
   final user = async.value;
   if (user == null) {
-    _logKiwamiChange(userId, _lastKiwami[userId] ?? false, 'null保持', async);
+    _logKiwamiChange(
+      userId,
+      _lastKiwami[userId] ?? false,
+      'null保持',
+      async,
+      ref,
+    );
     return _lastKiwami[userId] ?? false;
   }
   final result = isKiwami(user);
-  if (_lastKiwami[userId] == true && !result) {
-    _logKiwamiChange(userId, result, 'data', async);
-  }
+  _logKiwamiChange(
+    userId,
+    result,
+    user.userId == userId ? 'data' : 'data別人(${user.userId})',
+    async,
+    ref,
+  );
+  // 練習用の画面は、どのuidにも練習用の住人（極みでない）を返す。別人の値は、直前の判定として
+  // 覚えない。覚えると、本物のuidの判定が「極みでない」で上書きされ、アプリ全体の書体が
+  // 標準へ戻る（2026-12-11、不具合報告）。
+  if (user.userId != userId) return result;
   _lastKiwami[userId] = result;
   return result;
 });
@@ -35,6 +49,7 @@ void _logKiwamiChange(
   bool result,
   String reason,
   AsyncValue<Object?> async,
+  Ref ref,
 ) {
   if (!kDebugMode) return;
   final state = async.isLoading
@@ -44,7 +59,8 @@ void _logKiwamiChange(
   final plan = user is AppUser ? user.subscriptionPlan.name : 'なし';
   debugPrint(
     '[KIWAMI] ${DateTime.now().toIso8601String()} uid=$userId '
-    'result=$result reason=$reason state=$state plan=$plan',
+    'result=$result reason=$reason state=$state plan=$plan '
+    'container=${identityHashCode(ref.container)}',
   );
 }
 

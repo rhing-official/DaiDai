@@ -34,6 +34,18 @@ const double kLiquidGravity = 1400; // ピクセル/秒²。画面の下向き�
 /// 水が流れる量（水槽1つ分＝柱の数を、この秒数で移す）。
 const double _kFillSeconds = 0.55;
 
+/// 抜く勢いの、水位に対する倍率（2026-12-11）。流量は、水位の平方根に比例させる
+/// （トリチェリの法則）。始めは勢いよく、水が減るほど細くなり、最後は糸のように切れる。
+/// 倍率2なら、満水から空になるまでの時間は、従来の一定の流量と同じ`_kFillSeconds`に
+/// なる（`dV/dt = -2r√V`を解くと、`√V = 1 - r·t`）。ただし、2では水が入る速さが、広がる
+/// 速さを上回り、入口に水が盛り上がって、容器の高さを超えた（2026-12-11、測定）。1.5に
+/// 下げ、空になるまでの時間は、約0.7秒に延びた。
+const double _kFlowPeak = 1.5;
+
+/// 水が少なくなっても、これ以下には細らせない（流量の下限、勢いに対する割合）。水位の
+/// 平方根は0に近づくと止まって見え、空になる判定に届かない為。
+const double _kFlowFloor = 0.12;
+
 /// 元の項目から次の項目へ注ぐ、放物線の水の流れ。元の項目の水を抜き、次の項目へ入れる
 /// （量が保たれる）。
 class LiquidStream {
@@ -322,15 +334,19 @@ class LiquidSim extends ChangeNotifier {
       final target = tank(st.to);
       st.started = true;
       if (st.dryAt == null) {
-        // 途中の項目は、少し遅く抜く（水が溜まって見える）。
-        final want = rate * dt * (st.upstream == null ? 1.0 : 0.75);
+        // 途中の項目は、少し遅く抜く（水が溜まって見える）。勢いは、元の項目の水位に応じる。
+        final scale = st.upstream == null ? 1.0 : 0.75;
+        final peak = rate * dt * _kFlowPeak * scale;
+        final head = math.max(math.sqrt(source.level), _kFlowFloor);
+        final want = peak * head;
         final removed = source.water.remove(
           st.drainX,
           want,
           spread: st.drainSpread,
         );
         if (removed > 0) st.hadWater = true;
-        st.flowNow += ((removed / want) - st.flowNow) * 0.3;
+        // 太さは、最大の勢いに対する割合（始めが約1、水が減ると細くなる）。
+        st.flowNow += ((removed / peak) - st.flowNow) * 0.3;
         if (removed > 0) st.inFlight.add((st.t + st.headTime, removed));
         // 水を抜き切ったら、元の側が離れる。
         if (st.hadWater && st.upstreamDone && source.water.total < 0.05) {
@@ -389,6 +405,8 @@ class LiquidSim extends ChangeNotifier {
     for (final entry in tanks.entries) {
       final i = entry.key;
       final water = entry.value.water;
+      final box = visible(i);
+      if (box != null) water.fitWidth(box.width);
       final busy = streams.any((s) => s.from == i || s.to == i);
       if (!busy) {
         if (i == selected) {
