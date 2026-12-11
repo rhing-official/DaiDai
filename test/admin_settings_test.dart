@@ -32,6 +32,8 @@ import 'package:daidai/providers/sticker_send_mode_provider.dart';
 import 'package:daidai/providers/talks_list_layout_style_provider.dart';
 import 'package:daidai/providers/theme_mode_provider.dart';
 import 'package:flutter/material.dart';
+import 'package:daidai/widgets/selection_motion_demo.dart';
+import 'package:daidai/widgets/slide_transition_demo.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -94,6 +96,11 @@ Future<void> _pumpApplicationSettings(WidgetTester tester, double width) async {
 }
 
 void main() {
+  // 画面遷移・選択の動きの実演は、常に動き続けて、終わらないタイマーが残る。止めておく。
+  setUpAll(() {
+    SelectionMotionDemo.autoplay = false;
+    SlideTransitionDemo.autoplay = false;
+  });
   testWidgets('パスコードロック以外のアプリケーション設定を表示する', (tester) async {
     await _pumpApplicationSettings(tester, 1000);
 

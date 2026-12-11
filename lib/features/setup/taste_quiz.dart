@@ -66,7 +66,7 @@ enum TasteFeel {
   final AppUiStyle style;
 }
 
-enum TasteBrightness { bright, dark, system }
+enum TasteBrightness { bright, dark }
 
 enum TasteDepth { deep, soft }
 
@@ -192,10 +192,7 @@ List<TasteStep> tasteStepsFor(TasteAnswers a, TasteContext ctx) {
       ..add(TasteStep.layout)
       ..add(TasteStep.topics);
   }
-  if (ctx.kiwami &&
-      tasteStyleUsesTextColor(style) &&
-      (a.brightness == TasteBrightness.bright ||
-          a.brightness == TasteBrightness.dark)) {
+  if (ctx.kiwami && tasteStyleUsesTextColor(style) && a.brightness != null) {
     steps.add(TasteStep.tint);
   }
   return steps;
@@ -378,7 +375,6 @@ TastePlan resolveTaste(TasteAnswers a, TasteContext ctx) {
     plan.themeMode = switch (brightness) {
       TasteBrightness.bright => ThemeMode.light,
       TasteBrightness.dark => ThemeMode.dark,
-      TasteBrightness.system => ThemeMode.system,
     };
     reason(TasteStep.brightness, TasteChoice.brightness);
     plan.disableCustomBackground = true;
@@ -442,8 +438,7 @@ TastePlan resolveTaste(TasteAnswers a, TasteContext ctx) {
     reason(TasteStep.tint, TasteChoice.tint);
   }
 
-  // フォントカラー。書く区分は、結果で決まった明暗の分だけ。端末に合わせる時は、ライトと、
-  // 今のダークの種類の両方。
+  // フォントカラー。書く区分は、結果で決まった明暗の分だけ。
   if (steps.contains(TasteStep.textColor) &&
       (a.textColor != null || tint) &&
       tasteStyleUsesTextColor(style)) {
@@ -451,8 +446,8 @@ TastePlan resolveTaste(TasteAnswers a, TasteContext ctx) {
     final mode = plan.themeMode ?? ctx.currentThemeMode;
     final slots = switch (mode) {
       ThemeMode.light => [AppearanceSlot.light],
-      ThemeMode.dark => [_variantSlot(variant)],
-      ThemeMode.system => [AppearanceSlot.light, _variantSlot(variant)],
+      // 保存値が古い`system`でも、今のダークの種類へ書く。
+      ThemeMode.dark || ThemeMode.system => [_variantSlot(variant)],
     };
     // 色味を足した時は、標準の文字色を、その背景に対して確かめていない。おまかせでも、
     // 背景に合わせた色にする。

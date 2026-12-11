@@ -128,13 +128,6 @@ void main() {
       );
       expect(
         tasteStepsFor(
-          _answers({TasteChoice.brightness: TasteBrightness.system.index}),
-          _ctx(kiwami: true),
-        ),
-        isNot(contains(TasteStep.tint)),
-      );
-      expect(
-        tasteStepsFor(
           _answers({...brightAnswer, TasteChoice.feel: TasteFeel.chalk.index}),
           _ctx(kiwami: true),
         ),
@@ -277,20 +270,6 @@ void main() {
       );
       expect(plan.chipAlignment!.name, 'start');
       expect(plan.talksList!.name, 'standard');
-    });
-
-    test('端末に合わせる時は、ライトと今のダークの両方へ文字の色を書く', () {
-      final plan = resolveTaste(
-        _answers({
-          TasteChoice.brightness: TasteBrightness.system.index,
-          TasteChoice.textColor: TasteTextColor.crisp.index,
-        }),
-        _ctx(),
-      );
-      expect(plan.textColors.keys, {
-        AppearanceSlot.light,
-        AppearanceSlot.standard,
-      });
     });
   });
 
