@@ -222,6 +222,14 @@ abstract class UserRepository {
   /// `getKiwamiSubscriptionStatus`経由、2026-10-18追加）。
   Future<KiwamiSubscriptionStatus> getKiwamiSubscriptionStatus(String userId);
 
+  /// 自分の極みの契約状態（Cloud Functions `getMyKiwamiSubscriptionStatus`経由、
+  /// 2026-12-11追加）。設定>アカウントの「契約の管理」のポップアップが使う。
+  Future<KiwamiSubscriptionStatus> getMyKiwamiSubscriptionStatus();
+
+  /// 自分の極みを、期間の終わりで解約する（Cloud Functions `cancelMyKiwamiSubscription`経由、
+  /// 2026-12-11追加）。更新後の契約状態を返す。期間満了までは極みのまま。
+  Future<KiwamiSubscriptionStatus> cancelMyKiwamiSubscription();
+
   /// 複数のアカウントをまとめて停止/解除する（管理者のみ、Cloud Functions
   /// `suspendUserAccounts`経由、2026-10-10追加）。1回100件まで。自分自身・
   /// 便り・不在・削除申請中、停止時は他の管理者が対象外になり、対象外にした分は
@@ -752,6 +760,26 @@ class FirestoreUserRepository implements UserRepository {
     final result = await _functions
         .httpsCallable('getKiwamiSubscriptionStatus')
         .call({'targetUserId': userId});
+    return KiwamiSubscriptionStatus.fromJson(
+      Map<String, dynamic>.from(result.data as Map),
+    );
+  }
+
+  @override
+  Future<KiwamiSubscriptionStatus> getMyKiwamiSubscriptionStatus() async {
+    final result = await _functions
+        .httpsCallable('getMyKiwamiSubscriptionStatus')
+        .call();
+    return KiwamiSubscriptionStatus.fromJson(
+      Map<String, dynamic>.from(result.data as Map),
+    );
+  }
+
+  @override
+  Future<KiwamiSubscriptionStatus> cancelMyKiwamiSubscription() async {
+    final result = await _functions
+        .httpsCallable('cancelMyKiwamiSubscription')
+        .call();
     return KiwamiSubscriptionStatus.fromJson(
       Map<String, dynamic>.from(result.data as Map),
     );

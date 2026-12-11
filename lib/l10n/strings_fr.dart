@@ -271,6 +271,29 @@ final Strings _stringsFr = Strings._(
   kiwamiPurchase: 'Obtenir Premium',
   kiwamiSectionTitle: 'Abonnement',
   kiwamiManage: "Gérer l'abonnement (résilier, changer de carte)",
+  kiwamiManageTitle: "Gérer l'abonnement",
+  kiwamiManageExplain:
+      "Vous pouvez résilier ici. Le changement de carte et l'annulation d'une résiliation se font sur le service de paiement Stripe. Appuyez sur le bouton ci-dessous pour l'ouvrir dans un nouvel onglet.",
+  kiwamiManageOpenButton: 'Ouvrir la page de gestion',
+  kiwamiCancelButton: "Résilier l'abonnement",
+  kiwamiCancelConfirmTitle: "Résilier l'abonnement ?",
+  kiwamiCancelConfirmBody:
+      "Vous pouvez continuer à l'utiliser jusqu'à la fin de la période payée. Il ne sera pas renouvelé ensuite.",
+  kiwamiCancelConfirmAction: "Résilier l'abonnement",
+  kiwamiCancelDone: 'Abonnement résilié',
+  kiwamiCancelFailed: 'Impossible de résilier. Veuillez réessayer plus tard.',
+  kiwamiStatusChecking: "Vérification de l'abonnement",
+  kiwamiStatusUnavailable: "Impossible d'obtenir l'état de l'abonnement",
+  kiwamiStatusNone:
+      "Aucun abonnement Stripe n'a été trouvé. Il ne peut pas être géré ici.",
+  kiwamiStatusGranted:
+      "Abonné. Il a été accordé par l'équipe et non acheté, il ne peut donc pas être géré ici.",
+  kiwamiStatusActive: (date) => 'Abonné. Prochain renouvellement le $date.',
+  kiwamiStatusCancelScheduled: (date) =>
+      "Résilié. Vous pouvez continuer à l'utiliser jusqu'au $date.",
+  kiwamiStatusPastDue:
+      'Abonné, mais le paiement est en retard. Vérifiez votre carte.',
+  kiwamiStatusEnded: "L'abonnement est terminé.",
   kiwamiManageFailed:
       "Aucun abonnement trouvé. Si vous n'avez pas acheté Premium ou s'il a été accordé par l'équipe, il ne peut pas être géré ici.",
   kiwamiManageUnavailable:

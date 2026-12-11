@@ -1,8 +1,12 @@
 /// 極みの契約状態（運営向け、2026-10-18追加）。Stripeから取得した値で、
 /// 住人データの`subscriptionPlan`（クライアントが読む判定用）とは別。
 enum KiwamiSubscriptionState {
-  /// Stripeの契約なし（手動付与・無料）。
+  /// Stripeの契約なし。購入の記録はあるが、Stripeの契約ではない場合（Google Playなど）と、
+  /// 無料の住人。
   none,
+
+  /// 管理者が付与した極み。購入の記録が無く、住人データだけが極みになっている。
+  granted,
 
   /// 継続中。
   active,

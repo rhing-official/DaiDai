@@ -236,6 +236,23 @@ class Strings {
     required this.kiwamiPurchase,
     required this.kiwamiSectionTitle,
     required this.kiwamiManage,
+    required this.kiwamiManageTitle,
+    required this.kiwamiManageExplain,
+    required this.kiwamiManageOpenButton,
+    required this.kiwamiCancelButton,
+    required this.kiwamiCancelConfirmTitle,
+    required this.kiwamiCancelConfirmBody,
+    required this.kiwamiCancelConfirmAction,
+    required this.kiwamiCancelDone,
+    required this.kiwamiCancelFailed,
+    required this.kiwamiStatusChecking,
+    required this.kiwamiStatusUnavailable,
+    required this.kiwamiStatusNone,
+    required this.kiwamiStatusGranted,
+    required this.kiwamiStatusActive,
+    required this.kiwamiStatusCancelScheduled,
+    required this.kiwamiStatusPastDue,
+    required this.kiwamiStatusEnded,
     required this.kiwamiManageFailed,
     required this.kiwamiManageUnavailable,
     required this.fontDesignShowMoreTemplate,
@@ -1663,6 +1680,28 @@ class Strings {
   final String kiwamiPurchase;
   final String kiwamiSectionTitle;
   final String kiwamiManage;
+  /// 契約の管理の確認ポップアップ（2026-12-11）。決済サービスの管理画面へ移る前に出す。
+  final String kiwamiManageTitle;
+  final String kiwamiManageExplain;
+  final String kiwamiManageOpenButton;
+
+  /// 契約の管理のポップアップの、アプリ内の解約（2026-12-11）。
+  final String kiwamiCancelButton;
+  final String kiwamiCancelConfirmTitle;
+  final String kiwamiCancelConfirmBody;
+  final String kiwamiCancelConfirmAction;
+  final String kiwamiCancelDone;
+  final String kiwamiCancelFailed;
+
+  /// 契約の管理のポップアップの、自分の契約状態の表示（2026-12-11）。日付は「年/月/日」。
+  final String kiwamiStatusChecking;
+  final String kiwamiStatusUnavailable;
+  final String kiwamiStatusNone;
+  final String kiwamiStatusGranted;
+  final String Function(String date) kiwamiStatusActive;
+  final String Function(String date) kiwamiStatusCancelScheduled;
+  final String kiwamiStatusPastDue;
+  final String kiwamiStatusEnded;
   final String kiwamiManageFailed;
   final String kiwamiManageUnavailable;
   final String Function(int remaining) fontDesignShowMoreTemplate;
@@ -3424,6 +3463,24 @@ class Strings {
     kiwamiPurchase: '極みを購入する',
     kiwamiSectionTitle: 'サブスク',
     kiwamiManage: '契約の管理（解約・カードの変更）',
+    kiwamiManageTitle: '契約の管理',
+    kiwamiManageExplain:
+        '解約は、ここで行えます。カードの変更と、解約の取り消しは、決済サービスStripeの管理画面で行います。下のボタンを押すと、別のタブで開きます。',
+    kiwamiManageOpenButton: '管理画面を開く',
+    kiwamiCancelButton: '解約する',
+    kiwamiCancelConfirmTitle: '解約しますか？',
+    kiwamiCancelConfirmBody: '支払い済みの期間の終わりまでは、今のまま使えます。その後は、更新されません。',
+    kiwamiCancelConfirmAction: '解約する',
+    kiwamiCancelDone: '解約しました',
+    kiwamiCancelFailed: '解約できませんでした。時間をおいて、もう一度お試しください。',
+    kiwamiStatusChecking: '契約の状態を確認しています',
+    kiwamiStatusUnavailable: '契約の状態を取得できませんでした',
+    kiwamiStatusNone: 'Stripeの契約は見つかりません。ここからは管理できません。',
+    kiwamiStatusGranted: '契約中です。購入ではなく、運営が付与したので、ここからは管理できません。',
+    kiwamiStatusActive: (date) => '契約中です。次回の更新は$dateです。',
+    kiwamiStatusCancelScheduled: (date) => '解約済みです。$dateまでは、今のまま使えます。',
+    kiwamiStatusPastDue: '契約中ですが、支払いが遅れています。カードを確認してください。',
+    kiwamiStatusEnded: '契約は終了しています。',
     kiwamiManageFailed: '契約が見つかりませんでした。購入していない場合や、運営が付与した場合は、ここからは管理出来ません。',
     kiwamiManageUnavailable: '契約の管理を開けませんでした。しばらくしてからもう一度お試しください。',
     fontDesignShowMoreTemplate: (remaining) => 'もっと見る（あと$remaining件）',
@@ -4954,6 +5011,29 @@ class Strings {
     kiwamiPurchase: 'Get Premium',
     kiwamiSectionTitle: 'Subscription',
     kiwamiManage: 'Manage subscription (cancel, change card)',
+    kiwamiManageTitle: 'Manage subscription',
+    kiwamiManageExplain:
+        'You can cancel here. Changing your card and undoing a cancellation are done on the payment service Stripe. Press the button below to open it in a new tab.',
+    kiwamiManageOpenButton: 'Open the management page',
+    kiwamiCancelButton: 'Cancel subscription',
+    kiwamiCancelConfirmTitle: 'Cancel your subscription?',
+    kiwamiCancelConfirmBody:
+        'You can keep using it until the end of the period you have paid for. It will not renew after that.',
+    kiwamiCancelConfirmAction: 'Cancel subscription',
+    kiwamiCancelDone: 'Subscription cancelled',
+    kiwamiCancelFailed: 'Could not cancel. Please try again later.',
+    kiwamiStatusChecking: 'Checking your subscription',
+    kiwamiStatusUnavailable: 'Could not get your subscription status',
+    kiwamiStatusNone:
+        'No Stripe subscription was found. It cannot be managed here.',
+    kiwamiStatusGranted:
+        'Subscribed. It was granted by the operator, not purchased, so it cannot be managed here.',
+    kiwamiStatusActive: (date) => 'Subscribed. Your next renewal is on $date.',
+    kiwamiStatusCancelScheduled: (date) =>
+        'Cancelled. You can keep using it until $date.',
+    kiwamiStatusPastDue:
+        'Subscribed, but your payment is overdue. Please check your card.',
+    kiwamiStatusEnded: 'Your subscription has ended.',
     kiwamiManageFailed:
         'No subscription was found. If you have not purchased it or it was granted by the operator, it cannot be managed here.',
     kiwamiManageUnavailable:

@@ -29,7 +29,6 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/material.dart';
 import 'urgent_call_access_tile.dart';
 import 'package:flutter/services.dart';
-import '../../services/app_functions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import '../../providers/holiday_settings_provider.dart';
@@ -167,6 +166,7 @@ import '../chat/join_group_screen.dart';
 import '../../utils/community_group.dart';
 import '../chat/group_member_list_screen.dart';
 import '../chat/talks_tab.dart' show isTalksSplitLayout, kIconSplitHandleWidth;
+import 'kiwami_manage_popup.dart';
 import 'owned_sticker_packs_popup.dart';
 import 'ai_integration_dialog.dart';
 import 'passkey_management_dialog.dart';
@@ -2833,31 +2833,34 @@ class _KiwamiRow extends ConsumerWidget {
           }
           return;
         }
-        final Uri uri;
         if (kiwami) {
-          try {
-            uri = await ref
-                .read(userRepositoryProvider)
-                .createKiwamiPortalUrl();
-          } catch (error) {
-            // 契約が無い（手動付与など）時だけ「見つからない」と案内し、
-            // それ以外（Stripe側の設定・鍵の不備等）は別の文言にする。
-            final notFound =
-                error is AppFunctionsException && error.code == 'not-found';
-            if (overlay != null) {
-              showAutoDismissBannerIn(
-                overlay,
-                message: notFound
-                    ? strings.kiwamiManageFailed
-                    : strings.kiwamiManageUnavailable,
-              );
-            }
-            return;
-          }
-        } else {
-          uri = kiwamiPurchaseUri(currentUser.userId);
+          // 決済サービスの管理画面へ移る前に、確認のポップアップを挟む（2026-12-11、
+          // ユーザー指示）。形は、所持ぺったんの管理と同じ。
+          final isGlass = ref.read(appUiStyleProvider) == AppUiStyle.glass;
+          final content = ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400, maxHeight: 640),
+            child: const KiwamiManagePopup(),
+          );
+          await showAppDialog<void>(
+            context: context,
+            builder: (_) => isGlass
+                ? Dialog(
+                    backgroundColor: Colors.transparent,
+                    elevation: 0,
+                    child: GlassSurface(
+                      variant: GlassVariant.floating,
+                      borderRadius: BorderRadius.circular(24),
+                      child: content,
+                    ),
+                  )
+                : Dialog(child: content),
+          );
+          return;
         }
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
+        await launchUrl(
+          kiwamiPurchaseUri(currentUser.userId),
+          mode: LaunchMode.externalApplication,
+        );
       },
     );
   }

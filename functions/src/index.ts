@@ -4462,11 +4462,56 @@ export const setKiwamiPlan = onCall(
 );
 
 /**
+ * [userId]の極みの契約状態をStripeから取得する（処理本体、2026-12-11にFirebase固有の部分と
+ * 分けた）。取得のみで何も変更しない。
+ * state: granted（管理者が付与した極み）/ none（Stripeの契約なし＝Google Play・無料）/ active（継続中）/
+ * cancelScheduled（期間満了で終了予定）/ pastDue（支払い遅延）/ ended（終了済み）。
+ */
+async function loadKiwamiSubscriptionStatus(userId: string) {
+  const doc = await db.collection("kiwamiSubscriptions").doc(userId).get();
+  const subscriptionId = doc.data()?.subscriptionId;
+  const channel = typeof doc.data()?.channel === "string" ? doc.data()?.channel : null;
+  if (typeof subscriptionId !== "string") {
+    // 購入の記録が無いのに極みなら、管理者が付与した契約。記録が有るのにStripeの契約が無い
+    // （Google Playなど）場合と、無料の住人は、noneのまま。Stripeの契約が終わった後の付与は、
+    // 下のendedの分岐で判定する。
+    let state = "none";
+    if (!doc.exists) {
+      const user = await db.collection("users").doc(userId).get();
+      if (user.data()?.subscriptionPlan === "kiwami") state = "granted";
+    }
+    return { state, periodEnd: null, channel, monthlyAmount: null };
+  }
+  const subscription = await getStripeClient().subscriptions.retrieve(subscriptionId);
+  const itemPeriodEnd = subscription.items.data[0]?.current_period_end ?? null;
+  const cancelScheduled =
+    subscription.cancel_at_period_end || subscription.cancel_at !== null;
+  let state: string;
+  if (subscription.status === "canceled" || subscription.status === "incomplete_expired") {
+    // Stripeの契約が終わると、Webhookが住人を無料へ戻す。終了済みなのに極みのままなら、
+    // 契約が終わった後で、管理者が付与し直した契約（過去の購入の記録だけが残っている）。
+    const user = await db.collection("users").doc(userId).get();
+    state = user.data()?.subscriptionPlan === "kiwami" ? "granted" : "ended";
+  } else if (subscription.status === "past_due" || subscription.status === "unpaid") {
+    state = "pastDue";
+  } else if (cancelScheduled) {
+    state = "cancelScheduled";
+  } else {
+    state = "active";
+  }
+  const endSeconds = subscription.cancel_at ?? itemPeriodEnd;
+  return {
+    state,
+    periodEnd: endSeconds === null ? null : new Date(endSeconds * 1000).toISOString(),
+    channel,
+    monthlyAmount: subscription.items.data[0]?.price.unit_amount ?? null,
+  };
+}
+
+/**
  * 住人の極みの契約状態をStripeから取得して返す（管理者のみ、2026-10-18追加）。
  * ポータルでキャンセルしても期間満了までは`subscriptionPlan`が`kiwami`のままなので、
- * 運営が「継続中」と「解約予定」を見分けるために使う。取得のみで何も変更しない。
- * state: none（Stripeの契約なし＝手動付与・無料）/ active（継続中）/
- * cancelScheduled（期間満了で終了予定）/ pastDue（支払い遅延）/ ended（終了済み）。
+ * 運営が「継続中」と「解約予定」を見分けるために使う。
  */
 export const getKiwamiSubscriptionStatus = onCall(
   { region: "asia-northeast1", secrets: [stripeSecretKey] },
@@ -4478,33 +4523,63 @@ export const getKiwamiSubscriptionStatus = onCall(
     if (typeof targetUserId !== "string" || !targetUserId) {
       throw new HttpsError("invalid-argument", "targetUserIdが必要です");
     }
-    const doc = await db.collection("kiwamiSubscriptions").doc(targetUserId).get();
-    const subscriptionId = doc.data()?.subscriptionId;
-    const channel = typeof doc.data()?.channel === "string" ? doc.data()?.channel : null;
-    if (typeof subscriptionId !== "string") {
-      return { state: "none", periodEnd: null, channel, monthlyAmount: null };
+    return loadKiwamiSubscriptionStatus(targetUserId);
+  },
+);
+
+/**
+ * 自分の極みの契約状態を返す（2026-12-11追加）。設定>アカウントの「契約の管理」の
+ * ポップアップに、契約中か、解約済みか、いつまで使えるかを出すために使う。呼び出した本人の
+ * 分だけを返し、取得のみで何も変更しない。
+ */
+export const getMyKiwamiSubscriptionStatus = onCall(
+  { region: "asia-northeast1", secrets: [stripeSecretKey] },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError("unauthenticated", "ログインが必要です");
     }
-    const subscription = await getStripeClient().subscriptions.retrieve(subscriptionId);
-    const itemPeriodEnd = subscription.items.data[0]?.current_period_end ?? null;
-    const cancelScheduled =
-      subscription.cancel_at_period_end || subscription.cancel_at !== null;
-    let state: string;
-    if (subscription.status === "canceled" || subscription.status === "incomplete_expired") {
-      state = "ended";
-    } else if (subscription.status === "past_due" || subscription.status === "unpaid") {
-      state = "pastDue";
-    } else if (cancelScheduled) {
-      state = "cancelScheduled";
-    } else {
-      state = "active";
+    return loadKiwamiSubscriptionStatus(uid);
+  },
+);
+
+/**
+ * [userId]の極みを、期間の終わりで解約する（処理本体、2026-12-11追加）。Stripeに
+ * `cancel_at_period_end`を伝えるだけで、期間満了までは`subscriptionPlan`は`kiwami`のまま。
+ * 解約の取り消しは、Stripeのカスタマーポータルで行う。
+ * 戻り値は`loadKiwamiSubscriptionStatus`と同じ形で、画面が直ちに表示を更新できる。
+ */
+async function cancelKiwamiSubscriptionAtPeriodEnd(userId: string) {
+  const doc = await db.collection("kiwamiSubscriptions").doc(userId).get();
+  const subscriptionId = doc.data()?.subscriptionId;
+  if (typeof subscriptionId !== "string") {
+    throw new HttpsError("not-found", "契約が見つかりません");
+  }
+  const stripe = getStripeClient();
+  const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+  if (subscription.status === "canceled" || subscription.status === "incomplete_expired") {
+    throw new HttpsError("failed-precondition", "契約は既に終了しています");
+  }
+  const cancelScheduled =
+    subscription.cancel_at_period_end || subscription.cancel_at !== null;
+  if (!cancelScheduled) {
+    await stripe.subscriptions.update(subscriptionId, { cancel_at_period_end: true });
+  }
+  return loadKiwamiSubscriptionStatus(userId);
+}
+
+/**
+ * 自分の極みを、期間の終わりで解約する（2026-12-11追加）。設定>アカウントの
+ * 「契約の管理」のポップアップの「解約する」から呼ぶ。呼び出した本人の契約だけが対象。
+ */
+export const cancelMyKiwamiSubscription = onCall(
+  { region: "asia-northeast1", secrets: [stripeSecretKey] },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError("unauthenticated", "ログインが必要です");
     }
-    const endSeconds = subscription.cancel_at ?? itemPeriodEnd;
-    return {
-      state,
-      periodEnd: endSeconds === null ? null : new Date(endSeconds * 1000).toISOString(),
-      channel,
-      monthlyAmount: subscription.items.data[0]?.price.unit_amount ?? null,
-    };
+    return cancelKiwamiSubscriptionAtPeriodEnd(uid);
   },
 );
 

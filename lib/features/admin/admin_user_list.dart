@@ -686,7 +686,8 @@ class _UserDetailDialogState extends ConsumerState<_UserDetailDialog> {
     final end = status.periodEnd;
     final date = end == null ? '' : '${end.year}/${end.month}/${end.day}';
     return switch (status.state) {
-      KiwamiSubscriptionState.none => '手動付与（Stripeの契約なし）',
+      KiwamiSubscriptionState.granted => '管理者が付与（Stripeの契約なし）',
+      KiwamiSubscriptionState.none => 'Stripeの契約なし',
       KiwamiSubscriptionState.active => '継続中（次回更新 $date）',
       KiwamiSubscriptionState.cancelScheduled => '解約済み（$dateまで極み、以降は無料）',
       KiwamiSubscriptionState.pastDue => '支払い遅延',
