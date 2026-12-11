@@ -11,6 +11,7 @@ import {
   dropLoginWall,
   inviteLinkUsable,
   hashString,
+  stripOgTags,
 } from './worker.js';
 
 test('pixivのURL解析', () => {
@@ -105,4 +106,20 @@ test('招待リンクの有効性: 無効・期限・回数', () => {
 test('版識別子は内容が同じなら同じ、違えば変わる', () => {
   assert.equal(hashString('a|b'), hashString('a|b'));
   assert.notEqual(hashString('a|b'), hashString('a|c'));
+});
+
+test('既定のOGPタグを取り除き、他のタグは残す', () => {
+  const html = [
+    '<head>',
+    '  <meta name="description" content="d">',
+    '  <meta property="og:title" content="既定">',
+    '  <meta property="og:image" content="https://x/ogp.png">',
+    '  <meta name="twitter:card" content="summary_large_image">',
+    '  <title>DaiDai</title>',
+    '</head>',
+  ].join('\n');
+  const out = stripOgTags(html);
+  assert.ok(!/og:|twitter:/.test(out));
+  assert.ok(out.includes('<meta name="description" content="d">'));
+  assert.ok(out.includes('<title>DaiDai</title>'));
 });

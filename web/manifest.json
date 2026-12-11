@@ -5,7 +5,7 @@
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "整う、守る、私に馴染む。プライバシーファーストのメッセージアプリ。",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "share_target": {

@@ -138,11 +138,19 @@ async function linkPreview(request, url, env) {
   ].filter(Boolean).join('\n    ');
 
   // 置換文字列に`$`が含まれると特殊パターン（`$&`・`$\``等）として展開され、ページが壊れる為、関数で渡す（2026-11-21、Strixの指摘）
+  // index.htmlには、トップ用の既定のOGPタグが有る。残したまま足すと、先に書かれた既定のタグが読まれ、
+  // 招待リンクのプレビューが既定になる為、先に取り除く（2026-12-11）。
+  html = stripOgTags(html);
   html = html.replace('</head>', () => `    ${ogTags}\n  </head>`);
   return new Response(html, {
     status: 200,
     headers: { 'Content-Type': 'text/html; charset=utf-8' },
   });
+}
+
+// `og:*`と`twitter:*`のメタタグを取り除く。差し込む前の、既定のタグの掃除用。
+export function stripOgTags(html) {
+  return html.replace(/<meta\s+(?:property|name)=["'](?:og|twitter):[^"']*["'][^>]*>[ \t]*\r?\n?/gi, '');
 }
 
 function json(body, status = 200, extra = {}) {
