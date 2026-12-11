@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
+import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -22,6 +23,7 @@ import '../../utils/yokocho.dart';
 import '../../widgets/nav_chip.dart';
 import '../../widgets/vertical_edge_fade.dart';
 import 'yokocho_iframe.dart';
+import 'yokocho_tab_drag_relay.dart';
 import 'yokocho_skeleton.dart';
 
 /// 横丁に写す、アプリの背景色（2026-11-29）。チョークと、背景画像を持つ意匠は、画面の塗り
@@ -109,6 +111,18 @@ class YokochoTab extends ConsumerWidget {
     return _YokochoWebViewTab(currentUser: currentUser);
   }
 }
+
+/// 横丁へ差し込むCSS（テストから文面を確かめる用）。
+@visibleForTesting
+String yokochoInjectedCss() => _YokochoWebViewTabState._injectedCss;
+
+/// 横丁へ差し込む横スワイプのJS（テストから文面を確かめる用）。
+@visibleForTesting
+String yokochoSwipeScript() => _YokochoWebViewTabState._swipeScript();
+
+/// 横丁へ差し込む画面遷移のJS（テストから文面を確かめる用）。
+@visibleForTesting
+String yokochoTransitionScript() => _YokochoWebViewTabState._transitionJs;
 
 /// Web版（狭い画面だけ、[yokochoTabAvailable]）の横丁タブ。横丁をiframeで開く。横丁とは
 /// ドメインが違い、中へCSS・JSを差し込めない為、背景色の同期・左上の「daidai横丁」・
@@ -266,9 +280,20 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
   /// アプリを開いてから、裏で横丁を読み込み始めるまでの待ち。起動の処理と競わせない為。
   static const _preloadDelay = Duration(seconds: 2);
 
+  late final YokochoTabDragRelay _tabDragRelay;
+
   @override
   void initState() {
     super.initState();
+    _tabDragRelay = YokochoTabDragRelay(
+      controller: ref.read(homeTabDragControllerProvider),
+      router: GestureBinding.instance.pointerRouter,
+      isTop: () async {
+        final url = await _controller.currentUrl();
+        final uri = url == null ? null : Uri.tryParse(url);
+        return uri != null && isYokochoTopUri(uri);
+      },
+    );
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       // 上限・下限を超えてスクロールさせない（iOSのバウンスを止める、2026-12-05）。
@@ -277,6 +302,11 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
       ..addJavaScriptChannel(
         'DaidaiTab',
         onMessageReceived: (message) async {
+          // 隣のタブへ向けて横に引き始めた。指の動きは、Flutterの画面座標で拾い、タブを追従させる。
+          if (message.message == 'tabdrag') {
+            if (mounted) _tabDragRelay.start();
+            return;
+          }
           final delta = switch (message.message) {
             'prev' => -1,
             'next' => 1,
@@ -324,6 +354,7 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
   @override
   void dispose() {
     _preloadTimer?.cancel();
+    _tabDragRelay.dispose();
     super.dispose();
   }
 
@@ -417,9 +448,67 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
     clearTimeout(timer);
     timer=setTimeout(function(){animate(d);},80);
   }
+  // ぺったん／意匠の切り替え（2026-12-11、ユーザー指示）。スイッチと検索欄の行は動かさず、その後ろ
+  // （説明の行と、2つの一覧）だけを、横に滑らせる。意匠へは右から、ぺったんへは左から。
+  // 設定の「画面遷移」には従わず、常にスライドにする（ユーザーの選択）。`clipPath`は使わず、
+  // `transform`だけで動かす（描きの塗り広げで白くなった2026-12-06の不具合を繰り返さない為）。
+  //
+  // 動きは、待たずに、`navigate`の処理中に始める。ページ移動用の`schedule`のように80ms待つと、その間に
+  // サイトのReactが新しい内容（一括カート追加のボタンを含む説明の行）を、滑らない位置に描き、一瞬見えた
+  // （2026-12-11の報告）。また、切り替えの`history.replaceState`でアプリが差し込みを入れ直し、
+  // `__daidaiTransOff`が待機中の動きを消していた。待機を持たなければ、入れ直しでも消えない。
+  // 印は`window`に持ち、入れ直しを跨いで、同じ要素を二重に動かさない。
+  function animateKind(d){
+    var sw=document.querySelector('button[role="switch"]');
+    var box=sw&&sw.closest(".container");
+    if(!box)return;
+    var row=sw;
+    while(row&&row.parentElement!==box)row=row.parentElement;
+    if(!row||!row.animate)return;
+    var done=window.__daidaiKindDone||(window.__daidaiKindDone=new WeakSet());
+    var x=d==="back"?"-100%":"100%";
+    // 外へ出した分で、ページの幅（`innerWidth`）が広がると、右上のバーが、右の外へずれる。`html`の
+    // `overflow-x:hidden`では止まらない為、動かす要素の入れ物を、横にだけ切り取る（2026-12-11）。
+    var prevX=box.style.overflowX;
+    var started=0;
+    var run=function(){
+      var list=[];
+      for(var n=row.nextElementSibling;n;n=n.nextElementSibling){
+        if(!done.has(n)&&n.animate)list.push(n);
+      }
+      if(!list.length)return;
+      if(!started)box.style.overflowX="clip";
+      list.forEach(function(el){
+        done.add(el);
+        started++;
+        var a=el.animate([{transform:"translateX("+x+")"},{transform:"none"}],{duration:220,easing:EASE_OUT,fill:"none"});
+        var fin=function(){
+          done.delete(el);
+          if(--started<=0){started=0;box.style.overflowX=prevX;}
+        };
+        a.onfinish=fin;a.oncancel=fin;
+      });
+    };
+    // サイトの描画の前に、今ある要素へ付ける。描画の後（マイクロタスク）にも、新しく作られた要素
+    // （意匠を初めて開いた時の一覧）へ付ける。どちらも、画面に描かれる前に済む。
+    run();
+    queueMicrotask(run);
+  }
+  function kindOf(url){
+    try{return new URL(url,location.href).searchParams.get("kind")==="design"?"design":"petan";}catch(_){return null;}
+  }
   function onNavigate(e){
-    // 同じページの置き換え（ぺったん／意匠の切り替えなど、URLの書き換えだけ）は、ページ移動ではない。
-    if(e.navigationType==="replace")return;
+    // 同じページの置き換え（URLの書き換えだけ）は、ページ移動ではない。ただし、ぺったん／意匠の切り替え
+    // （`kind`が変わる置き換え）だけは、一覧を滑らせる。それ以外の置き換えは、動かさない。
+    if(e.navigationType==="replace"){
+      // スワイプ中の切り替え（指に付けて動かす）では、切り替えの動きを重ねない。
+      if(window.__daidaiKindSkip)return;
+      if(e.destination&&e.destination.sameDocument){
+        var from=kindOf(location.href),to=kindOf(e.destination.url);
+        if(from&&to&&from!==to)animateKind(to==="design"?"forward":"back");
+      }
+      return;
+    }
     var d="forward";
     if(e.navigationType==="traverse"&&e.destination&&window.navigation&&navigation.currentEntry){
       d=e.destination.index<navigation.currentEntry.index?"back":"forward";
@@ -483,12 +572,247 @@ nav:has(>#account-chips-slot){flex-direction:row!important;background:color-mix(
 nav:has(>#account-chips-slot) span[aria-hidden].block{width:1px!important;height:1.5rem!important}
 nav:has(>#account-chips-slot) a,nav:has(>#account-chips-slot) button{border-radius:9999px!important}
 .recede-hide.fixed{top:.75rem!important;right:.75rem!important;left:auto!important}
+button[role="switch"][data-daidai-kind]>span[aria-hidden]{transition:transform .22s cubic-bezier(.215,.61,.355,1)!important}
+/* 一括カート追加のボタンは、件数が確定するまで見せない（2026-12-11、ユーザー報告）。サイトは、ログイン中の未確定の間は
+   見えない枠にするが、実機では、その判定が効かず、購入済みかをサーバーへ聞く間、仮の件数のボタンが見えた。確定すると消える。
+   未確定の印`aria-busy="true"`の間は隠す。場所は、そのまま残る。 */
+[role="status"] button[aria-busy="true"]{visibility:hidden!important}
+button[role="switch"][data-daidai-kind="petan"]>span[aria-hidden]{transform:translateX(0%)!important}
+button[role="switch"][data-daidai-kind="design"]>span[aria-hidden]{transform:translateX(100%)!important}
+button[role="switch"][data-daidai-kind="petan"]>span:nth-child(2),button[role="switch"][data-daidai-kind="design"]>span:nth-child(3){color:var(--color-on-primary)!important}
+button[role="switch"][data-daidai-kind="petan"]>span:nth-child(3),button[role="switch"][data-daidai-kind="design"]>span:nth-child(2){color:var(--color-on-surface-subtle)!important}
 #daidai-app-home{position:absolute;top:.75rem;left:1rem;height:48px;display:flex;align-items:center;z-index:50;font-family:var(--font-sans),sans-serif;font-size:1.25rem;font-weight:500;letter-spacing:.15em;color:var(--color-on-surface);text-decoration:none;-webkit-tap-highlight-color:transparent}
 ''';
+
+  /// 横スワイプの差し込み（2026-12-11、ユーザー指示）。トップページ（一覧）では、指に付いて動く。
+  ///
+  /// - ぺったん／意匠の切り替えが出来る向き: 2枚のページが、隙間なく並んで、指に付く。出ていく側は、
+  ///   引き始めに複製した静止した写し（影の覆い）、入る側は、引き始めに実際に切り替えた実物。サイトは
+  ///   両方の種類を同時に描かない為、この作りにした。写しは、画像・動きが止まる。初めて意匠を開く時は、
+  ///   読み込みが終わるまで、枠だけが見える。足りずに離すと、状態を元へ戻す（切り替えを2回行う）。
+  /// - 隣のタブへ移る向き（ぺったんで右、意匠で左）: JSは`tabdrag`の合図だけを送る。指の動きは、
+  ///   ビューが動くと座標がずれる為、Dart側が画面座標で拾い、`HomeScreen`へ渡す（[YokochoTabDragRelay]）。
+  /// - トップ以外のページ: 離した時に、戻る・進む。
+  ///
+  /// 本文の写しを`window.__daidaiSwipeVer`に持ち、同じなら入れ直さない。切り替えの`history.replaceState`で
+  /// アプリが差し込みを入れ直し、引いている最中の見張りを外してしまう為。
+  static const _swipeJs = r'''
+(function(){
+  var V="__VER__";
+  if(window.__daidaiSwipeVer===V)return;
+  if(window.__daidaiSwipeOff)window.__daidaiSwipeOff();
+  window.__daidaiSwipeVer=V;
+  var EASE="cubic-bezier(0.215,0.61,0.355,1)";
+  var sx=0,sy=0,st=0,ok=false,locked=false,mode=null,g=null,pts=[];
+  function tab(m){if(window.DaidaiTab)DaidaiTab.postMessage(m);}
+  function hscroll(el){
+    while(el&&el!==document.body){
+      var cs=getComputedStyle(el);
+      if((cs.overflowX==="auto"||cs.overflowX==="scroll")&&el.scrollWidth>el.clientWidth+1)return true;
+      el=el.parentElement;
+    }
+    return false;
+  }
+  // トップページ（一覧）を開いている間は、タブの移動・切り替えにする。それ以外のページは、戻る・進む。
+  // 道筋だけでは、トップの一覧と決められない（実機で、詳細の内容が出ている間に、道筋が一覧へ戻って
+  // いた）。画面に、一覧の検索欄が有り、何も入力していない時だけ、トップとする。
+  function topNow(){
+    var q=document.querySelector('input[aria-label="検索"]');
+    return location.pathname.replace(/\/+$/,"")==="/daidai-yokocho"&&!!q&&q.value===""&&Array.from(new URLSearchParams(location.search).keys()).every(function(k){return __TOPKEYS__.indexOf(k)>=0;});
+  }
+  function parts(sw){
+    var box=sw.closest(".container");
+    if(!box)return null;
+    var row=sw;
+    while(row&&row.parentElement!==box)row=row.parentElement;
+    return row?{box:box,row:row}:null;
+  }
+  // 実物の、スイッチの行より後ろの要素（影の覆いは含まない）。隠れているものも含める。
+  function sibs(p){
+    var l=[];
+    for(var n=p.row.nextElementSibling;n;n=n.nextElementSibling){
+      if(n.id!=="daidai-kind-ghost")l.push(n);
+    }
+    return l;
+  }
+  // 今の内容（隠れていないもの）。切り替えの直後は、サイトの描画が済む前後で、隠れ方が変わる。
+  function lives(p){return sibs(p).filter(function(n){return !n.hidden;});}
+  function begin(dx,sw,p){
+    var olds=lives(p);
+    if(!olds.length)return false;
+    var box=p.box;
+    var posSet=getComputedStyle(box).position==="static";
+    if(posSet)box.style.position="relative";
+    var cs=getComputedStyle(box),first=olds[0];
+    var ghost=document.createElement("div");
+    ghost.id="daidai-kind-ghost";
+    ghost.setAttribute("aria-hidden","true");
+    ghost.style.cssText="position:absolute;pointer-events:none;will-change:transform;left:"+cs.paddingLeft+";right:"+cs.paddingRight+";top:"+(first.offsetTop-(parseFloat(getComputedStyle(first).marginTop)||0))+"px";
+    olds.forEach(function(n){ghost.appendChild(n.cloneNode(true));});
+    box.appendChild(ghost);
+    // 画面の幅は、動かす前に測って持つ。要素を画面の外へ出すと、ページの幅が広がり、`innerWidth`が
+    // 変わって、動かす量が増え続ける。
+    // 動かす間、入れ物を横にだけ切り取る。外へ出した分で、ページの幅が広がると、右上のバーが、右の外へ
+    // ずれる（`html`の`overflow-x:hidden`では止まらない、2026-12-11の報告）。
+    var oldKind=sw.getAttribute("aria-checked")==="true"?"design":"petan";
+    g={sw:sw,p:p,box:box,ghost:ghost,posSet:posSet,sign:dx>0?1:-1,prevX:box.style.overflowX,x:0,w:window.innerWidth,settling:false,mo:null,oldKind:oldKind,newKind:oldKind==="design"?"petan":"design",shown:oldKind};
+    box.style.overflowX="clip";
+    // スイッチの見た目は、サイトの状態とは別に、今、表示している側へ合わせる。サイトの状態は、この後の
+    // 切り替えで、すぐ新しい側になる為、引き始めに、今の側のまま固定する（差し込みのCSSの属性）。
+    showKind(oldKind);
+    // 切り替えの動き（`animateKind`）は、この切り替えでは動かさない。
+    window.__daidaiKindSkip=true;
+    try{sw.click();}finally{window.__daidaiKindSkip=false;}
+    // 描画の後に増えた要素・隠れ方の変化にも、位置を合わせ続ける。
+    g.mo=new MutationObserver(function(){if(g&&!g.settling)place(g.x);});
+    g.mo.observe(box,{childList:true,subtree:true,attributes:true,attributeFilter:["hidden"]});
+    place(0);
+    return true;
+  }
+  // スイッチの見た目を、`k`（petan|design）の側にする。属性だけを書き、サイトの状態は変えない。
+  var kindTimer=null;
+  function showKind(k){
+    if(!g||g.shown===k&&g.sw.getAttribute("data-daidai-kind")===k)return;
+    clearTimeout(kindTimer);
+    g.shown=k;
+    g.sw.setAttribute("data-daidai-kind",k);
+  }
+  function place(x){
+    var w=g.w;
+    g.x=x;
+    // 表示している面積が大きい側を、スイッチのオンにする。半分を越えた時に切り替わり、戻せば戻る。
+    showKind(Math.abs(x)>w/2?g.newKind:g.oldKind);
+    g.ghost.style.transform="translateX("+x+"px)";
+    // 隠れた要素には、動きを残さない（後で現れた時に、ずれて見えない様に）。
+    sibs(g.p).forEach(function(n){n.style.transform=n.hidden?"":"translateX("+(x-g.sign*w)+"px)";});
+  }
+  function finish(){
+    var d=g;
+    if(!d)return;
+    if(d.mo)d.mo.disconnect();
+    d.ghost.remove();
+    d.box.style.position=d.posSet?"":d.box.style.position;
+    d.box.style.overflowX=d.prevX;
+    // サイトのつまみのバネが落ち着くまで、見た目の固定を残してから、外す。
+    var sw=d.sw;
+    clearTimeout(kindTimer);
+    kindTimer=setTimeout(function(){sw.removeAttribute("data-daidai-kind");},450);
+    g=null;
+  }
+  function settle(v){
+    var d=g,w=d.w,x=d.x;
+    var commit=Math.abs(x)>=w*0.35||(Math.abs(v)>600&&v*d.sign>0);
+    d.settling=true;
+    showKind(commit?d.newKind:d.oldKind);
+    var els=lives(d.p);
+    var gx=commit?d.sign*w:0,nx=commit?0:-d.sign*w;
+    var dur=Math.max(120,Math.min(260,Math.abs(gx-x)/w*320));
+    var opt={duration:dur,easing:EASE,fill:"forwards"};
+    var anims=[d.ghost.animate([{transform:"translateX("+x+"px)"},{transform:"translateX("+gx+"px)"}],opt)];
+    els.forEach(function(n){anims.push(n.animate([{transform:"translateX("+(x-d.sign*w)+"px)"},{transform:"translateX("+nx+"px)"}],opt));});
+    var done=false;
+    var fin=function(){
+      if(done)return;
+      done=true;
+      anims.forEach(function(a){try{a.cancel();}catch(_){}});
+      sibs(d.p).forEach(function(n){n.style.transform="";});
+      // 足りなかった時は、状態を元へ戻す。写しを消すのと同じ処理の中で行い、見た目が途切れない。
+      if(!commit){
+        window.__daidaiKindSkip=true;
+        try{d.sw.click();}finally{window.__daidaiKindSkip=false;}
+      }
+      finish();
+    };
+    anims[0].onfinish=fin;
+    setTimeout(fin,dur+150);
+  }
+  function velocity(){
+    var b=pts[pts.length-1],i=pts.length-1;
+    while(i>0&&b[0]-pts[i-1][0]<=100)i--;
+    var a=pts[i],dt=b[0]-a[0];
+    return dt>0?(b[1]-a[1])/dt*1000:0;
+  }
+  function ts(e){
+    if(g||e.touches.length!==1){ok=false;return;}
+    var t=e.touches[0];
+    sx=t.clientX;sy=t.clientY;st=Date.now();locked=false;mode=null;pts=[[st,sx]];
+    var w=window.innerWidth;
+    ok=sx>24&&sx<w-24&&!hscroll(e.target)&&!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+  }
+  function tm(e){
+    if(!ok||e.touches.length!==1)return;
+    var t=e.touches[0];
+    var dx=t.clientX-sx,dy=t.clientY-sy;
+    pts.push([Date.now(),t.clientX]);
+    if(pts.length>8)pts.shift();
+    if(!locked){
+      if(Math.abs(dx)<10&&Math.abs(dy)<10)return;
+      locked=true;
+      if(Math.abs(dy)>Math.abs(dx)*0.5)return;
+      if(topNow()){
+        var sw=document.querySelector('button[role="switch"]');
+        var p=sw&&parts(sw);
+        var design=!!sw&&sw.getAttribute("aria-checked")==="true";
+        if(p&&((dx>0&&design)||(dx<0&&!design))){
+          if(begin(dx,sw,p))mode="kind";
+        }else{
+          mode="tab";
+          tab("tabdrag");
+        }
+      }else{
+        mode="page";
+      }
+    }
+    if(mode==="kind"&&g){
+      if(e.cancelable)e.preventDefault();
+      var w=g.w;
+      place(g.sign>0?Math.max(0,Math.min(dx,w)):Math.min(0,Math.max(dx,-w)));
+    }else if(mode==="tab"){
+      if(e.cancelable)e.preventDefault();
+    }
+  }
+  function te(e){
+    var m=mode;
+    ok=false;locked=false;mode=null;
+    if(m==="kind"&&g){settle(velocity());return;}
+    if(m!=="page")return;
+    var t=e.changedTouches[0];
+    var dx=t.clientX-sx,dy=t.clientY-sy,dt=Date.now()-st;
+    if(Math.abs(dx)<80||Math.abs(dy)>Math.abs(dx)*0.5||dt>600)return;
+    if(dx>0)history.back();else history.forward();
+  }
+  function tc(){
+    var m=mode;
+    ok=false;locked=false;mode=null;
+    if(m==="kind"&&g)settle(0);
+  }
+  document.addEventListener("touchstart",ts,{passive:true});
+  document.addEventListener("touchmove",tm,{passive:false});
+  document.addEventListener("touchend",te,{passive:true});
+  document.addEventListener("touchcancel",tc,{passive:true});
+  window.__daidaiSwipeOff=function(){
+    if(g){var d=g;d.settling=true;sibs(d.p).forEach(function(n){n.style.transform="";});finish();}
+    clearTimeout(kindTimer);
+    var sw0=document.querySelector('button[role="switch"]');
+    if(sw0)sw0.removeAttribute("data-daidai-kind");
+    document.removeEventListener("touchstart",ts);
+    document.removeEventListener("touchmove",tm);
+    document.removeEventListener("touchend",te);
+    document.removeEventListener("touchcancel",tc);
+  };
+})();
+''';
+
+  static String _swipeScript() {
+    final keys = yokochoTopQueryKeysJs();
+    final body = _swipeJs.replaceAll('__TOPKEYS__', keys);
+    return body.replaceAll('__VER__', '${body.hashCode}');
+  }
 
   /// 背景をアプリの設定に合わせ、[_injectedCss]を差し込む。何度呼んでも同じ結果になる。
   /// 読み込みの始め・終わり・ページの移動のたびに呼ぶ（ページが作り直されても、差し込みが残るように）。
   String _injectionScript() {
+    final swipeScript = _swipeScript();
     final hex = _backgroundHex();
     final accentHex = yokochoAccentHex(ref.read(accentColorProvider));
     final onAccentHex = yokochoOnAccentHex(_appliedOnAccent(ref, watch: false));
@@ -564,59 +888,7 @@ nav:has(>#account-chips-slot) a,nav:has(>#account-chips-slot) button{border-radi
     document.body.appendChild(a);
   }
 })();
-(function(){
-  if(window.__daidaiSwipeOff)window.__daidaiSwipeOff();
-  var sx=0,sy=0,st=0,ok=false;
-  function hscroll(el){
-    while(el&&el!==document.body){
-      var cs=getComputedStyle(el);
-      if((cs.overflowX==="auto"||cs.overflowX==="scroll")&&el.scrollWidth>el.clientWidth+1)return true;
-      el=el.parentElement;
-    }
-    return false;
-  }
-  function ts(e){
-    if(e.touches.length!==1){ok=false;return;}
-    var t=e.touches[0];
-    sx=t.clientX;sy=t.clientY;st=Date.now();
-    var w=window.innerWidth;
-    ok=sx>24&&sx<w-24&&!hscroll(e.target)&&!/^(INPUT|TEXTAREA|SELECT)\$/.test(e.target.tagName);
-  }
-  function te(e){
-    if(!ok)return;
-    ok=false;
-    var t=e.changedTouches[0];
-    var dx=t.clientX-sx,dy=t.clientY-sy,dt=Date.now()-st;
-    if(Math.abs(dx)<80||Math.abs(dy)>Math.abs(dx)*0.5||dt>600)return;
-    // トップページ（一覧）を開いている間は、タブの移動にする。右へ引けば前のタブ、左へ引けば、
-    // 進めるときは進み、進めなければ次のタブ。それ以外のページは、戻る・進む。
-    // 道筋だけでは、トップの一覧と決められない（実機で、詳細の内容が出ている間に、道筋が一覧へ戻って
-    // いた）。画面に、一覧の検索欄が有り、何も入力していない時だけ、トップとする。
-    var q=document.querySelector('input[aria-label="検索"]');
-    var top=location.pathname.replace(/\\/+\$/,"")==="/daidai-yokocho"&&!!q&&q.value===""&&Array.from(new URLSearchParams(location.search).keys()).every(function(k){return ${yokochoTopQueryKeysJs()}.indexOf(k)>=0;});
-    var tab=function(d){if(window.DaidaiTab)DaidaiTab.postMessage(d);};
-    if(top){
-      // ぺったん／意匠のスイッチが有れば、横へ引いて切り替える。切り替えられない端（ぺったんで右、
-      // 意匠で左）では、隣のタブへ移る。切り替えは、スイッチのボタンを押して、サイトの処理に任せる。
-      var sw=document.querySelector('button[role="switch"]');
-      var design=!!sw&&sw.getAttribute("aria-checked")==="true";
-      if(dx>0){
-        if(sw&&design)sw.click();else tab("prev");
-      }else{
-        if(sw&&!design)sw.click();else tab("next");
-      }
-    }else{
-      if(dx>0)history.back();else history.forward();
-    }
-  }
-  document.addEventListener("touchstart",ts,{passive:true});
-  document.addEventListener("touchend",te,{passive:true});
-  window.__daidaiSwipeOff=function(){
-    document.removeEventListener("touchstart",ts);
-    document.removeEventListener("touchend",te);
-  };
-})();
-
+$swipeScript
 window.__daidaiTransCfg=${jsonEncode({'style': transition.name, 'ms': transition.usesDraw ? 420 : 220})};
 $_transitionJs
 ''';
