@@ -203,6 +203,14 @@ class _FakeUserRepository implements UserRepository {
   ) async => const KiwamiSubscriptionStatus(KiwamiSubscriptionState.none);
 
   @override
+  Future<KiwamiSubscriptionStatus> getMyKiwamiSubscriptionStatus() async =>
+      const KiwamiSubscriptionStatus(KiwamiSubscriptionState.none);
+
+  @override
+  Future<KiwamiSubscriptionStatus> cancelMyKiwamiSubscription() async =>
+      const KiwamiSubscriptionStatus(KiwamiSubscriptionState.none);
+
+  @override
   Future<Uri> createKiwamiPortalUrl() async => Uri.parse('https://example.com');
 
   @override
