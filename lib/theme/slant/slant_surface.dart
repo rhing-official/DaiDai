@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../kinari/kinari_theme.dart';
+import '../../widgets/kinari_surface.dart' show KinariInsetBoxDecoration;
+import '../style_shape_theme.dart';
+import '../style_shapes.dart';
 import 'slant_theme.dart';
 
 /// 斜陽の、丸い箱の置き換え口（2026-12-12）。
@@ -59,6 +62,33 @@ Decoration appBoxDecoration(
     gradient: gradient,
     backgroundBlendMode: backgroundBlendMode,
   );
+  final kind = isSlantTheme(context) ? null : StyleShapeScope.of(context);
+  if (kind != null && backgroundBlendMode == null) {
+    final r = shape == BoxShape.circle
+        ? 0.0
+        : (borderRadius == null ? null : uniformRadiusOf(borderRadius));
+    final side = border is Border && border.isUniform
+        ? border.top
+        : BorderSide.none;
+    final plainBorder =
+        border == null || (border is Border && border.isUniform);
+    if (plainBorder &&
+        r != null &&
+        (shape == BoxShape.circle || borderRadius != null)) {
+      return ShapeDecoration(
+        color: color,
+        image: image,
+        gradient: gradient,
+        shadows: boxShadow,
+        shape: PolygonBorder(
+          kind,
+          circle: shape == BoxShape.circle,
+          radius: r,
+          side: side,
+        ),
+      );
+    }
+  }
   if (!isSlantTheme(context)) return plain;
   if (borderRadius == null && shape != BoxShape.circle) return plain;
   if (border != null && !(border is Border && border.isUniform)) return plain;
@@ -228,6 +258,15 @@ Widget appClipRRect(
   Widget? child,
 }) {
   if (!isSlantTheme(context)) {
+    final kind = StyleShapeScope.of(context);
+    final r = kind == null ? null : uniformRadiusOf(borderRadius);
+    if (kind != null && r != null) {
+      return ClipPath(
+        clipper: PolygonClipper(kind, radius: r),
+        clipBehavior: clipBehavior,
+        child: child,
+      );
+    }
     return ClipRRect(
       borderRadius: borderRadius,
       clipBehavior: clipBehavior,
@@ -287,12 +326,23 @@ OutlinedBorder appShape(
   BuildContext context,
   double radius, {
   BorderSide side = BorderSide.none,
-}) => isSlantTheme(context)
-    ? SlantAwareBorder(BorderRadius.circular(radius), side: side, edge: true)
-    : RoundedRectangleBorder(
-        side: side,
-        borderRadius: BorderRadius.circular(radius),
-      );
+}) {
+  if (isSlantTheme(context)) {
+    return SlantAwareBorder(
+      BorderRadius.circular(radius),
+      side: side,
+      edge: true,
+    );
+  }
+  final kind = StyleShapeScope.of(context);
+  if (kind != null) {
+    return PolygonBorder(kind, radius: radius, side: side);
+  }
+  return RoundedRectangleBorder(
+    side: side,
+    borderRadius: BorderRadius.circular(radius),
+  );
+}
 
 /// 角丸が変数や式で渡される`RoundedRectangleBorder(borderRadius: …)`の代わり。[appShape]と同じ。
 /// 4隅の半径が違う角丸（上だけ丸いシートなど）は、斜陽でも、角丸のまま。
@@ -300,9 +350,17 @@ OutlinedBorder appRoundShape(
   BuildContext context,
   BorderRadiusGeometry radius, {
   BorderSide side = BorderSide.none,
-}) => isSlantTheme(context)
-    ? SlantAwareBorder(radius, side: side, edge: true)
-    : RoundedRectangleBorder(side: side, borderRadius: radius);
+}) {
+  if (isSlantTheme(context)) {
+    return SlantAwareBorder(radius, side: side, edge: true);
+  }
+  final kind = StyleShapeScope.of(context);
+  final r = kind == null ? null : uniformRadiusOf(radius);
+  if (kind != null && r != null) {
+    return PolygonBorder(kind, radius: r, side: side);
+  }
+  return RoundedRectangleBorder(side: side, borderRadius: radius);
+}
 
 /// 影（`elevation`）。紙肌と斜陽は、影を使わない（斜陽は2026-08-29からの「影を使わない」方針、
 /// 紙肌は、へこみだけを使う）為、0にする。他のスタイルは[normal]のまま。
@@ -319,29 +377,50 @@ int appElevationInt(BuildContext context, int normal) =>
 ShapeBorder? appInkShape(
   BuildContext context, [
   BorderRadiusGeometry borderRadius = BorderRadius.zero,
-]) => isSlantTheme(context) ? SlantAwareBorder(borderRadius) : null;
+]) {
+  if (isSlantTheme(context)) return SlantAwareBorder(borderRadius);
+  final kind = StyleShapeScope.of(context);
+  final r = kind == null ? null : uniformRadiusOf(borderRadius);
+  return kind != null && r != null ? PolygonBorder(kind, radius: r) : null;
+}
 
 /// 円の`shape`（`CircleBorder`）の代わり。斜陽では、平行四辺形。
 OutlinedBorder appCircle(
   BuildContext context, {
   BorderSide side = BorderSide.none,
-}) => isSlantTheme(context)
-    ? SlantAwareBorder(BorderRadius.zero, side: side, edge: true)
-    : CircleBorder(side: side);
+}) {
+  if (isSlantTheme(context)) {
+    return SlantAwareBorder(BorderRadius.zero, side: side, edge: true);
+  }
+  final kind = StyleShapeScope.of(context);
+  if (kind != null) return PolygonBorder(kind, circle: true, side: side);
+  return CircleBorder(side: side);
+}
 
 /// `ClipOval`の代わり。斜陽では、平行四辺形で切り抜く。
 Widget appClipOval(
   BuildContext context, {
   Clip clipBehavior = Clip.antiAlias,
   Widget? child,
-}) => isSlantTheme(context)
-    ? appClipRRect(
-        context,
-        borderRadius: BorderRadius.zero,
-        clipBehavior: clipBehavior,
-        child: child,
-      )
-    : ClipOval(clipBehavior: clipBehavior, child: child);
+}) {
+  if (isSlantTheme(context)) {
+    return appClipRRect(
+      context,
+      borderRadius: BorderRadius.zero,
+      clipBehavior: clipBehavior,
+      child: child,
+    );
+  }
+  final kind = StyleShapeScope.of(context);
+  if (kind != null) {
+    return ClipPath(
+      clipper: PolygonClipper(kind, circle: true),
+      clipBehavior: clipBehavior,
+      child: child,
+    );
+  }
+  return ClipOval(clipBehavior: clipBehavior, child: child);
+}
 
 /// `CircleAvatar`の代わり。斜陽では、平行四辺形のアバター。
 Widget appCircleAvatar(
@@ -412,31 +491,58 @@ InputBorder appOutlineInputBorder(
   BorderSide borderSide = const BorderSide(),
   BorderRadius borderRadius = const BorderRadius.all(Radius.circular(4)),
   double gapPadding = 4,
-}) => isSlantTheme(context)
-    // 斜陽は、入力欄の枠も、他の箱と同じ白い縁にする。画面が渡したアクセントカラーなどの色は、
-    // 使わない。太さだけ引き継ぐ（フォーカス時の2px）。2026-12-12、ユーザー指示。設定の色欄・
-    // プロフィール・カレンダー等が、各自でアクセントの枠を渡していた。
-    ? SlantInputBorder(
-        borderSide: borderSide.style == BorderStyle.none
-            ? borderSide
-            : borderSide.copyWith(
-                color: SlantColors.edge,
-                width: borderSide.width < 1.5 ? 1.5 : borderSide.width,
-              ),
-      )
-    : OutlineInputBorder(
-        borderSide: borderSide,
-        borderRadius: borderRadius,
-        gapPadding: gapPadding,
-      );
+}) =>
+    _styleInputBorder(context, borderSide, borderRadius) ??
+    (isSlantTheme(context)
+        // 斜陽は、入力欄の枠も、他の箱と同じ白い縁にする。画面が渡したアクセントカラーなどの色は、
+        // 使わない。太さだけ引き継ぐ（フォーカス時の2px）。2026-12-12、ユーザー指示。設定の色欄・
+        // プロフィール・カレンダー等が、各自でアクセントの枠を渡していた。
+        ? SlantInputBorder(
+            borderSide: borderSide.style == BorderStyle.none
+                ? borderSide
+                : borderSide.copyWith(
+                    color: SlantColors.edge,
+                    width: borderSide.width < 1.5 ? 1.5 : borderSide.width,
+                  ),
+          )
+        : OutlineInputBorder(
+            borderSide: borderSide,
+            borderRadius: borderRadius,
+            gapPadding: gapPadding,
+          ));
+
+/// 劇画・版画・チョーク・紙肌の入力欄の枠（多角形）。形の範囲の外なら`null`。
+InputBorder? _styleInputBorder(
+  BuildContext context,
+  BorderSide borderSide,
+  BorderRadius borderRadius,
+) {
+  if (isSlantTheme(context)) return null;
+  final kind = StyleShapeScope.of(context);
+  if (kind == null) return null;
+  return PolygonInputBorder(
+    kind,
+    borderSide: borderSide,
+    radius: borderRadius.topLeft.x,
+  );
+}
 
 /// 丸薬形（`StadiumBorder`）の`shape`。斜陽なら、平行四辺形。
 OutlinedBorder appStadium(
   BuildContext context, {
   BorderSide side = BorderSide.none,
-}) => isSlantTheme(context)
-    ? SlantAwareBorder(BorderRadius.circular(9999), side: side, edge: true)
-    : StadiumBorder(side: side);
+}) {
+  if (isSlantTheme(context)) {
+    return SlantAwareBorder(
+      BorderRadius.circular(9999),
+      side: side,
+      edge: true,
+    );
+  }
+  final kind = StyleShapeScope.of(context);
+  if (kind != null) return PolygonBorder(kind, radius: 9999, side: side);
+  return StadiumBorder(side: side);
+}
 
 /// 寸法を見て、円は円（角丸）のまま、それ以外は平行四辺形（[SlantBorder]）になる[ShapeBorder]。
 /// 斜陽の`shape`・波紋の端に使う。[radius]は、円かどうかの判断にだけ使う。
@@ -523,4 +629,67 @@ class SlantBannerFrame extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 子孫の箱を、斜陽の形にしない（2026-12-12、ユーザー指示）。プロフィールカードとドラッグボタンは、
+/// 独特の形の対象外。子の`Theme`から[SlantThemeMarker]を外すので、`isSlantTheme`が偽になり、
+/// 共有の入口（[appBoxDecoration]・[appClipRRect]・[appShape]・[appCircle]など）が、元の丸角を返す。
+///
+/// 色・文字・縁の規則は、斜陽のテーマのまま。変えるのは、形の判定だけ。ただし、この子孫で、
+/// `Theme`から作る部品（`Card`・`Dialog`・ボタンなど）の形は、斜陽のテーマの上書きのまま。
+/// 対象の部品は、形を入口を通して作っているので、影響しない。
+class ShapeOptOut extends StatelessWidget {
+  const ShapeOptOut({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    // 他のスタイルの形（[StyleShapeScope]）も止める。
+    final scoped = StyleShapeScope(kind: null, child: child);
+    if (theme.extension<SlantThemeMarker>() == null) return scoped;
+    return Theme(
+      data: theme.copyWith(
+        extensions: theme.extensions.values.where(
+          (e) => e is! SlantThemeMarker,
+        ),
+      ),
+      child: scoped,
+    );
+  }
+}
+
+/// 紙肌の、へこんだ`Decoration`。多角形の形（[StyleShapeScope]が紙肌）の時は、多角形のへこみ。
+/// それ以外は、`KinariInsetBoxDecoration`（角丸・円）。
+Decoration appKinariInset(
+  BuildContext context, {
+  Color? color,
+  BoxBorder? border,
+  BorderRadiusGeometry? borderRadius,
+  BoxShape shape = BoxShape.rectangle,
+}) {
+  final kind = StyleShapeScope.of(context);
+  final r = shape == BoxShape.circle
+      ? 0.0
+      : (borderRadius == null ? 0.0 : uniformRadiusOf(borderRadius));
+  if (kind == StyleShapeKind.kinari && r != null) {
+    return KinariPolygonInsetDecoration(
+      color: color,
+      shape: PolygonBorder(
+        kind!,
+        circle: shape == BoxShape.circle,
+        radius: r,
+        side: border is Border && border.isUniform
+            ? border.top
+            : BorderSide.none,
+      ),
+    );
+  }
+  return KinariInsetBoxDecoration(
+    color: color,
+    border: border,
+    borderRadius: borderRadius,
+    shape: shape,
+  );
 }

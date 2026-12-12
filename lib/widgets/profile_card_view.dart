@@ -122,13 +122,17 @@ class ProfileCardView extends StatelessWidget {
   Widget build(BuildContext context) {
     // [width]×[height]は表示サイズ。中身は基準サイズで描いて縮小する。
     // 角丸は縮小後の大きさで効くよう外側で切り抜く。
-    return appClipRRect(
-      context,
-      borderRadius: borderRadius,
-      child: SizedBox(
-        width: width,
-        height: height,
-        child: FittedBox(fit: BoxFit.contain, child: _buildBody(context)),
+    return ShapeOptOut(
+      child: Builder(
+        builder: (context) => appClipRRect(
+          context,
+          borderRadius: borderRadius,
+          child: SizedBox(
+            width: width,
+            height: height,
+            child: FittedBox(fit: BoxFit.contain, child: _buildBody(context)),
+          ),
+        ),
       ),
     );
   }

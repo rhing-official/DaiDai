@@ -18,6 +18,7 @@ import '../../models/nav_chip_layout.dart';
 import '../../providers/nav_chip_band_provider.dart';
 import '../../providers/nav_chip_layout_provider.dart';
 import '../../providers/home_shell_providers.dart';
+import '../../providers/tab_switch_transition_provider.dart';
 import '../../providers/slide_pick_enabled_provider.dart';
 import '../../providers/icon_split_mirrored_provider.dart';
 import '../../providers/talks_list_layout_style_provider.dart';
@@ -109,14 +110,43 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final width = MediaQuery.sizeOf(context).width;
     final order = _displayOrderNow();
     final pos = order.indexOf(_selectedIndex);
-    final next = (_drag + dx / width).clamp(
+    final useTransition = ref.read(tabSwitchUsesTransitionProvider);
+    final next = ((useTransition ? _dragVirtual : _drag) + dx / width).clamp(
       -(order.length - 1 - pos).toDouble(),
       pos.toDouble(),
     );
+    // 画面遷移の動きを使う時は、指に追従して横にずらさない。量だけを数え、離した時に決める
+    // （理想は追従を残すことだが、追従は2枚を横に並べる作り、画面遷移の動きは重ねて出す作りで、
+    // 両立できない。2026-12-12）。
+    if (useTransition) {
+      _dragVirtual = next;
+      return;
+    }
     setState(() => _drag = next);
   }
 
+  /// 画面遷移の動きを使う時の、横ドラッグの量（描かずに数える）。
+  double _dragVirtual = 0;
+
   void _onDragEnd(double velocity) {
+    if (ref.read(tabSwitchUsesTransitionProvider)) {
+      final dragged = _dragVirtual;
+      _dragVirtual = 0;
+      if (dragged == 0) return;
+      final order = _displayOrderNow();
+      final pos = order.indexOf(_selectedIndex);
+      final towards = dragged < 0 ? -1.0 : 1.0;
+      var steps =
+          dragged.abs().floor() +
+          (dragged.abs() - dragged.abs().floor() > 0.35 ? 1 : 0);
+      if (velocity * towards > 600 && steps == 0) steps = 1;
+      final targetPos = (pos - towards.toInt() * steps).clamp(
+        0,
+        order.length - 1,
+      );
+      if (targetPos != pos) setState(() => _switchTab(order[targetPos]));
+      return;
+    }
     if (_drag == 0) return;
     final order = _displayOrderNow();
     final pos = order.indexOf(_selectedIndex);
@@ -164,7 +194,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     setState(() {
       _isDragging = true;
       _poppedIndexes = {index};
-      if (index != _selectedIndex) _setSelectedIndex(index);
+      if (index != _selectedIndex) _switchTab(index);
     });
   }
 
@@ -337,7 +367,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final hit = _hitTestChips(position, vertical, order);
     final hovered = hit.hovered;
     if (hovered != null && hovered != _selectedIndex) {
-      setState(() => _setSelectedIndex(hovered));
+      setState(() => _switchTab(hovered));
     }
   }
 
@@ -499,8 +529,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     if (!selectionChanged && !poppedChanged) return;
     setState(() {
       _poppedIndexes = hit.popped;
-      if (selectionChanged)
-        _setSelectedIndex(hit.hovered!.clamp(0, tabCount - 1));
+      if (selectionChanged) _switchTab(hit.hovered!.clamp(0, tabCount - 1));
     });
   }
 
@@ -515,6 +544,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     _slideFrom = null;
     _slide.stop();
     _syncBackScope();
+    ref.read(homeSelectedTabProvider.notifier).set(index);
+  }
+
+  /// メニューチップの操作（タップ・なぞり・横スワイプの確定）によるタブの切り替え（2026-12-12）。
+  /// 設定>画面遷移の「メニューチップの切り替えにも使う」がオンなら、ダイアログと同じ現れ方
+  /// （`_appear`）で見せる。オフなら、従来どおり即座に替える。`setState`の中から呼ぶこと。
+  void _switchTab(int index) {
+    if (index == _selectedIndex) return;
+    if (!ref.read(tabSwitchUsesTransitionProvider)) {
+      _setSelectedIndex(index);
+      return;
+    }
+    _slideFrom = _selectedIndex;
+    _selectedIndex = index;
+    _appear = true;
+    _slide.forward(from: 0);
+    _syncBackScope();
+    // 外部の購読（通話のミニ表示など）へ伝える。`homeSelectedTabProvider`の購読側は、値が既に
+    // `_selectedIndex`と同じなので、何もしない。
     ref.read(homeSelectedTabProvider.notifier).set(index);
   }
 
@@ -654,7 +702,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           popped: _isDragging && _poppedIndexes.contains(i),
           slideActive: _isDragging,
           vertical: isWide,
-          onTap: () => setState(() => _setSelectedIndex(i)),
+          onTap: () => setState(() => _switchTab(i)),
           liquid: true,
         ),
     ];

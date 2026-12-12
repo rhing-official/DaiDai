@@ -30,6 +30,10 @@ enum SelectionMotion {
   /// 選択色が斜めの縁を持つ面で満ちる（2026-12-12追加、参考動画から。`impact_motion.dart`）。
   impact,
 
+  /// チップを1つずつ分けて、選択色は即時に切り替わり、選択中は、水色とピンクの欠片が、止まらずに
+  /// 明滅し続ける（2026-12-12追加、参考動画から。`flicker_motion.dart`）。
+  flicker,
+
   /// チップを1つずつ分けて、選択色は即時に切り替わる。
   none;
 
@@ -107,6 +111,11 @@ final selectionSlideMotionProvider = Provider<bool>(
 /// 選択が変わった瞬間に、項目が蹴られて戻るか（衝撃の時だけ）。
 final selectionImpactMotionProvider = Provider<bool>(
   (ref) => ref.watch(selectionMotionProvider) == SelectionMotion.impact,
+);
+
+/// 選択中が、止まらずに明滅するか（揺らぎの時だけ）。
+final selectionFlickerProvider = Provider<bool>(
+  (ref) => ref.watch(selectionMotionProvider) == SelectionMotion.flicker,
 );
 
 /// メニューチップの選択色を、チップの外の層（水・ペン・滑る塗り）で描くか（液体・描き・滑り）。

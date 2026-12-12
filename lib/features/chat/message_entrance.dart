@@ -130,6 +130,8 @@ Widget entranceFrame({
       progress: (style.usesSweep ? sweepSlideCurve : drawSlideCurve).transform(
         t,
       ),
+      // 行は全幅。吹き出しの範囲だけに掛ける（2026-12-12、ユーザー報告）。
+      fitContent: true,
       child: child,
     );
   }

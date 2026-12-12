@@ -5,13 +5,14 @@ import 'package:daidai/providers/accent_color_provider.dart';
 import 'package:daidai/providers/app_locale_provider.dart';
 import 'package:daidai/providers/app_ui_style_provider.dart';
 import 'package:daidai/providers/selection_motion_provider.dart';
+import 'package:daidai/widgets/ring_list_scope.dart';
 import 'package:daidai/widgets/unread_badge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // 回帰テスト（2026-12-08）: アクセントカラーで塗られた選択中の行だけ、未読件数の配色を
-// 入れ替える。「囲み」は行を塗らないので、入れ替えない。
+// 入れ替える。「囲み」も選択中の項目を塗るので入れ替える（2026-12-12に修正）。
 void main() {
   for (final style in AppUiStyle.values) {
     for (final motion in [SelectionMotion.none, SelectionMotion.ring]) {
@@ -50,7 +51,11 @@ void main() {
             .where((b) => b.count == count)
             .first
             .onAccent;
-        expect(onAccent(3), motion != SelectionMotion.ring);
+        // 囲みは、選択中の項目をアクセントで塗る（ガラスだけは塗りが半透明で、配色を変えない）。
+        expect(
+          onAccent(3),
+          motion != SelectionMotion.ring || ringNeedsOnPrimary(style),
+        );
         expect(onAccent(5), isFalse);
         expect(tester.takeException(), isNull);
       });

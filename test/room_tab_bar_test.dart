@@ -4,6 +4,7 @@ import 'package:daidai/models/app_ui_style.dart';
 import 'package:daidai/providers/app_locale_provider.dart';
 import 'package:daidai/providers/accent_color_provider.dart';
 import 'package:daidai/providers/app_ui_style_provider.dart';
+import 'package:daidai/providers/gekiga_background_color_provider.dart';
 import 'package:daidai/providers/selection_motion_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,6 +31,9 @@ void main() {
         initialAccentColorsByStyleProvider.overrideWithValue(const {}),
         initialAppUiStyleProvider.overrideWithValue(style),
         initialSelectionMotionProvider.overrideWithValue(motion),
+        initialGekigaBackgroundColorProvider.overrideWithValue(
+          const Color(0xFFC1272D),
+        ),
       ],
       child: MaterialApp(
         home: Scaffold(

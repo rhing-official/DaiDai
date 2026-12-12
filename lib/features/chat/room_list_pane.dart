@@ -538,7 +538,9 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
         );
       }
 
-      final Widget? tagIcon = leadingFor();
+      // 記号の色は、載る面ごとに決める。アクセントで塗った選択中の行では、塗りの反対色
+      // （`onPrimary`）にする（2026-12-12、ユーザー指示。以前は`onSurface`固定で、塗りの上でも
+      // 変わらなかった）。ガラスは塗りが半透明なので`onSurface`のまま。
 
       if (gekigaBoxed) {
         // 外枠は呼び出し側（下の`GekigaJointedTileList`）が寄合一覧全体を
@@ -572,12 +574,21 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
       if (ringStyle != null) {
         final ringTile = ListTile(
           shape: appShape(context, 12),
-          leading: tagIcon,
+          // 塗られた選択中の項目の中なら、`RingOnPrimary`の色。外なら通常の色。
+          leading: Builder(
+            builder: (c) => leadingFor(color: RingOnPrimary.activeColor(c))!,
+          ),
           title: _roomNameText(room.name),
-          trailing: trailingOf(
-            room,
-            Theme.of(tileContext).colorScheme.onSurface,
-            onAccent: false,
+          // 囲みの選択中の項目は、`RingFill`で塗られる。塗られた項目の中では、件数の配色も入れ替える。
+          trailing: Builder(
+            builder: (c) =>
+                trailingOf(
+                  room,
+                  RingOnPrimary.activeColor(c) ??
+                      Theme.of(tileContext).colorScheme.onSurface,
+                  onAccent: RingOnPrimary.isActive(c),
+                ) ??
+                const SizedBox.shrink(),
           ),
           onTap: () => selectItem(room),
         );
@@ -605,7 +616,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
               child: ListTile(
                 iconColor: colorScheme.onSurfaceVariant,
                 textColor: colorScheme.onSurfaceVariant,
-                leading: tagIcon,
+                leading: leadingFor(color: colorScheme.onSurface),
                 title: _roomNameText(room.name),
                 trailing: trailingOf(
                   room,
@@ -635,7 +646,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
               child: ListTile(
                 iconColor: fg,
                 textColor: fg,
-                leading: tagIcon,
+                leading: leadingFor(color: fg),
                 title: _roomNameText(room.name),
                 trailing: trailingOf(room, fg, onAccent: isSelected),
                 onTap: () => selectItem(room),
@@ -655,7 +666,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
             child: ListTile(
               iconColor: fg,
               textColor: fg,
-              leading: tagIcon,
+              leading: leadingFor(color: fg),
               title: _roomNameText(room.name),
               trailing: trailingOf(room, fg, onAccent: isSelected),
               onTap: () => selectItem(room),
@@ -683,7 +694,9 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
             shape: appShape(context, 12),
             selected: isSelected,
             selectedColor: colorScheme.onPrimary,
-            leading: tagIcon,
+            leading: leadingFor(
+              color: isSelected ? colorScheme.onPrimary : colorScheme.onSurface,
+            ),
             title: _roomNameText(room.name),
             trailing: trailingOf(
               room,

@@ -24,73 +24,77 @@ class GroupProfileCardView extends StatelessWidget {
     final background = card.backgroundImageUrl;
     final hasBackground = background != null;
     const padding = 20.0;
-    return Material(
-      clipBehavior: Clip.antiAlias,
-      shape: appRoundShape(context, BorderRadius.circular(16)),
-      color: colorScheme.surfaceContainerHighest,
-      child: SizedBox(
-        width: size.width,
-        height: size.height,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (hasBackground)
-              FocalImage(url: background, focal: card.backgroundFocal),
-            if (hasBackground)
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, Colors.black54],
-                  ),
-                ),
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                padding,
-                padding,
-                padding,
-                padding * 1.8,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  FocalCircleAvatar(
-                    radius: 32,
-                    url: card.iconUrl,
-                    focal: card.iconFocal,
-                    foregroundColor: colorScheme.onSurfaceVariant,
-                    fallback: const Icon(Icons.groups_outlined),
-                  ),
-                  const SizedBox(height: padding * 0.6),
-                  Text(
-                    card.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: hasBackground ? Colors.white : null,
-                    ),
-                  ),
-                  if (card.description.isNotEmpty)
-                    Text(
-                      card.description,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: hasBackground
-                            ? Colors.white70
-                            : colorScheme.onSurfaceVariant,
+    return ShapeOptOut(
+      child: Builder(
+        builder: (context) => Material(
+          clipBehavior: Clip.antiAlias,
+          shape: appRoundShape(context, BorderRadius.circular(16)),
+          color: colorScheme.surfaceContainerHighest,
+          child: SizedBox(
+            width: size.width,
+            height: size.height,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (hasBackground)
+                  FocalImage(url: background, focal: card.backgroundFocal),
+                if (hasBackground)
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.transparent, Colors.black54],
                       ),
                     ),
-                ],
-              ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    padding,
+                    padding,
+                    padding,
+                    padding * 1.8,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      FocalCircleAvatar(
+                        radius: 32,
+                        url: card.iconUrl,
+                        focal: card.iconFocal,
+                        foregroundColor: colorScheme.onSurfaceVariant,
+                        fallback: const Icon(Icons.groups_outlined),
+                      ),
+                      const SizedBox(height: padding * 0.6),
+                      Text(
+                        card.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: hasBackground ? Colors.white : null,
+                        ),
+                      ),
+                      if (card.description.isNotEmpty)
+                        Text(
+                          card.description,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: hasBackground
+                                ? Colors.white70
+                                : colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

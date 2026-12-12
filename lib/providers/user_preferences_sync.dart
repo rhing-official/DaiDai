@@ -28,6 +28,7 @@ import 'chat_layout_style_provider.dart';
 import 'custom_appearance_provider.dart';
 import 'custom_background_colors_provider.dart';
 import 'selection_motion_provider.dart';
+import 'tab_switch_transition_provider.dart';
 import 'slide_pick_enabled_provider.dart';
 import 'slide_transition_style_provider.dart';
 import 'conversation_sort_order_provider.dart';
@@ -196,6 +197,11 @@ void applyRemoteUserPreferences(WidgetRef ref, AppUserPreferences preferences) {
     ref
         .read(slidePickEnabledProvider.notifier)
         .syncFromRemote(preferences.slidePickEnabled!);
+  }
+  if (preferences.tabSwitchUsesTransition != null) {
+    ref
+        .read(tabSwitchUsesTransitionProvider.notifier)
+        .syncFromRemote(preferences.tabSwitchUsesTransition!);
   }
   if (preferences.customAppearanceEnabled != null ||
       preferences.customAppearanceColor != null) {

@@ -286,31 +286,57 @@ class _RenderScribbleLayerReveal extends RenderProxyBox {
   }
 }
 
-/// 配置だけをする層（余白・中央寄せ・制約・透明度など）をたどって、見える箱を探し、
-/// [self]の座標での範囲を返す。見つからなければ[self]の全体。
-/// 「描き」と「掃き」が、ダイアログの箱の範囲だけに動きを掛ける為に使う。
+/// 層の中を、全ての子へたどって、見える箱を探し、[self]の座標での範囲を返す。見つからなければ
+/// [self]の全体。「描き」と「走り」が、ダイアログ・ポップアップ・新着メッセージの、箱の範囲だけに
+/// 動きを掛ける為に使う。
+///
+/// 箱は、装飾・影の面・切り抜き・自前の描画・スクロールの面。各経路で、最初に見つかった箱で止め、
+/// 見つかった全ての箱の外接の矩形を返す。以前は、子が1つの層だけをたどっていたので、
+/// `Stack`（全面の幕と箱を並べる作り）や`LayoutBuilder`の手前で止まり、画面全体の範囲になっていた
+/// （2026-12-12、ユーザー報告）。
+///
+/// 全面（層の9割以上）の箱は、他に箱が有る時だけ捨てる。全面の幕と、箱を並べた作りの為。箱が全面の1つ
+/// だけなら（全画面のビューア）、全面のまま。毎フレーム呼ばれるので、たどる数に上限を置く。
 Rect visibleContentRect(RenderProxyBox self) {
-  RenderBox? node = self.child;
-  while (node != null) {
-    if (node is RenderDecoratedBox ||
-        node is RenderPhysicalModel ||
-        node is RenderPhysicalShape ||
-        node is RenderClipRRect ||
-        node is RenderClipPath ||
-        node is RenderClipRect ||
-        node is RenderClipOval ||
-        node is RenderCustomPaint) {
-      break;
+  final whole = Offset.zero & self.size;
+  final found = <Rect>[];
+  var budget = 400;
+  void walk(RenderObject node) {
+    if (budget-- <= 0) return;
+    if (node is RenderOffstage && node.offstage) return;
+    if (node is RenderOpacity && node.opacity == 0) return;
+    if (node is RenderBox && _isContentBox(node)) {
+      if (node.hasSize) {
+        found.add(node.localToGlobal(Offset.zero, ancestor: self) & node.size);
+      }
+      return;
     }
-    RenderBox? next;
-    if (node is RenderProxyBox) {
-      next = node.child;
-    } else if (node is RenderShiftedBox) {
-      next = node.child;
-    }
-    if (next == null) break;
-    node = next;
+    node.visitChildren(walk);
   }
-  if (node == null || !node.hasSize) return Offset.zero & self.size;
-  return node.localToGlobal(Offset.zero, ancestor: self) & node.size;
+
+  self.visitChildren(walk);
+  if (found.isEmpty) return whole;
+  final wholeArea = whole.width * whole.height;
+  final smaller = [
+    for (final r in found)
+      if (r.width * r.height < wholeArea * 0.9) r,
+  ];
+  final used = smaller.isEmpty ? found : smaller;
+  var rect = used.first;
+  for (final r in used.skip(1)) {
+    rect = rect.expandToInclude(r);
+  }
+  final clipped = rect.intersect(whole);
+  return clipped.isEmpty ? whole : clipped;
 }
+
+bool _isContentBox(RenderBox node) =>
+    node is RenderDecoratedBox ||
+    node is RenderPhysicalModel ||
+    node is RenderPhysicalShape ||
+    node is RenderClipRRect ||
+    node is RenderClipPath ||
+    node is RenderClipRect ||
+    node is RenderClipOval ||
+    node is RenderCustomPaint ||
+    node is RenderViewportBase;

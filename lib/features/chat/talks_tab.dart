@@ -4931,7 +4931,11 @@ class DirectMessageTile extends ConsumerWidget {
     // 見えなくなる）。他のスタイルは従来どおり。
     final gekigaAwareIconColor = isGekiga
         ? (selected ? GekigaColors.panel : GekigaColors.onPanel)
-        : colorScheme.onSurfaceVariant;
+        // 選択中の行は、ガラス以外ではアクセントで塗られる為、塗りの反対色にする
+        // （2026-12-12、ユーザー指示）。ガラスは塗りが半透明で、別の分岐が描く。
+        : (selected && !isGlass
+              ? colorScheme.onPrimary
+              : colorScheme.onSurfaceVariant);
     final request = pendingRequest;
     final previewLabel = request != null
         ? (request.toUserId == currentUser.userId
@@ -5169,7 +5173,11 @@ class GroupTile extends ConsumerWidget {
     // 見えなくなる）。他のスタイルは従来どおり。
     final gekigaAwareIconColor = isGekiga
         ? (selected ? GekigaColors.panel : GekigaColors.onPanel)
-        : colorScheme.onSurfaceVariant;
+        // 選択中の行は、ガラス以外ではアクセントで塗られる為、塗りの反対色にする
+        // （2026-12-12、ユーザー指示）。ガラスは塗りが半透明で、別の分岐が描く。
+        : (selected && !isGlass
+              ? colorScheme.onPrimary
+              : colorScheme.onSurfaceVariant);
     final previewLabel = conversationPreviewLabel(
       ref.watch(appStringsProvider),
       ref.watch(vocabularyProvider),
@@ -5407,7 +5415,10 @@ class _DirectMessageIconTile extends ConsumerWidget {
               gekigaInverted: selected,
               url: iconUrl,
               focal: iconFocal,
-              foregroundColor: colorScheme.onSurfaceVariant,
+              // 選択中でガラス以外は、アクセントの塗りの上なので、塗りの反対色にする。
+              foregroundColor: selected && !isGlass
+                  ? colorScheme.onPrimary
+                  : colorScheme.onSurfaceVariant,
               fallback: const Icon(Icons.person),
             ),
       label: label,
@@ -5479,7 +5490,9 @@ class _GroupIconTile extends ConsumerWidget {
               gekigaInverted: selected,
               url: iconUrl,
               focal: group.profileCard?.iconFocal,
-              foregroundColor: colorScheme.onSurfaceVariant,
+              foregroundColor: selected && !isGlass
+                  ? colorScheme.onPrimary
+                  : colorScheme.onSurfaceVariant,
               fallback: const Icon(Icons.groups),
             ),
       label: group.name,
@@ -5538,7 +5551,9 @@ class _ConversationIconTile extends ConsumerWidget {
       AppUiStyle.chalk ||
       AppUiStyle.kinari ||
       AppUiStyle.flat ||
-      AppUiStyle.slant =>
+      AppUiStyle.slant ||
+      // 版画も、選択中はアクセントで塗る（`isBlockTheme`の枝）ので、塗りの反対色にする。
+      AppUiStyle.block =>
         selected ? colorScheme.onPrimary : colorScheme.onSurface,
       _ => colorScheme.onSurface,
     };
@@ -5927,8 +5942,15 @@ class _ConversationTrailing extends ConsumerWidget {
     final isGlass = uiStyle == AppUiStyle.glass;
     // 劇画は、行の文字と同じ色（選択中は白地に黒、他は黒地に白）。副題の文字と同じ薄さ。
     final gekigaFg = selected ? GekigaColors.panel : GekigaColors.onPanel;
+    // アクセントで塗られた行（囲みの塗りも含む。ガラスは半透明なので除く）の上では、標・ピン・
+    // 通知オフを塗りの反対色（`onPrimary`）にする（2026-12-12、ユーザー指示）。
+    final scheme = Theme.of(context).colorScheme;
+    final filled = (onAccent && !isGlass) || RingOnPrimary.isActive(context);
+    final plainColor = filled ? scheme.onPrimary : scheme.onSurface;
     final indicatorColor = isGekiga
         ? gekigaFg.withValues(alpha: 0.75)
+        : filled
+        ? scheme.onPrimary
         : resolveTertiaryTextColor(context, isGlass: isGlass);
 
     final callMarkId = conversationId;
@@ -5938,9 +5960,7 @@ class _ConversationTrailing extends ConsumerWidget {
             conversationId: callMarkId,
             badge: true,
             size: 14,
-            color: isGekiga
-                ? gekigaFg
-                : Theme.of(context).colorScheme.onSurface,
+            color: isGekiga ? gekigaFg : plainColor,
           );
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -5957,17 +5977,20 @@ class _ConversationTrailing extends ConsumerWidget {
           Icon(
             Icons.push_pin,
             size: 18,
-            color: isGekiga
-                ? gekigaFg
-                : Theme.of(context).colorScheme.onSurface,
+            color: isGekiga ? gekigaFg : plainColor,
           ),
         ],
         if (showAttention) ...[
           if (pinned || muted) const SizedBox(width: 6),
-          UnreadBadge.attention(onAccent: onAccent),
+          UnreadBadge.attention(
+            onAccent: onAccent || RingOnPrimary.isActive(context),
+          ),
         ] else if (unreadCount > 0) ...[
           if (pinned || muted) const SizedBox(width: 6),
-          UnreadBadge(count: unreadCount, onAccent: onAccent),
+          UnreadBadge(
+            count: unreadCount,
+            onAccent: onAccent || RingOnPrimary.isActive(context),
+          ),
         ],
       ],
     );

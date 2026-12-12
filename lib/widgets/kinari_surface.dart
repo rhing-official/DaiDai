@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/style_shapes.dart';
+
 import '../theme/kinari/kinari_theme.dart';
 import '../theme/slant/slant_theme.dart';
 import 'kinari_nav_bar.dart' show paintKinariInset, paintKinariInsetShadows;
@@ -34,13 +36,30 @@ class KinariInset extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => CustomPaint(
-    painter: _InsetPainter(color, radius, depth, well, stretchX),
+    painter: _InsetPainter(
+      color,
+      radius,
+      depth,
+      well,
+      stretchX,
+      // 形の範囲の中（紙肌）では、角を落とした多角形のへこみにする（2026-12-12）。
+      polygon: StyleShapeScope.of(context) == StyleShapeKind.kinari,
+    ),
     child: Padding(padding: padding, child: child),
   );
 }
 
 class _InsetPainter extends CustomPainter {
-  _InsetPainter(this.base, this.radius, this.depth, this.well, this.stretchX);
+  _InsetPainter(
+    this.base,
+    this.radius,
+    this.depth,
+    this.well,
+    this.stretchX, {
+    this.polygon = false,
+  });
+
+  final bool polygon;
 
   final bool stretchX;
 
@@ -51,6 +70,21 @@ class _InsetPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (polygon) {
+      _paintPolygon(canvas, Offset.zero & size, base, radius, depth, 1);
+      final w = well;
+      if (w != null) {
+        _paintPolygon(
+          canvas,
+          (Offset.zero & size).deflate(3),
+          w,
+          (radius - 3).clamp(0, 100).toDouble(),
+          depth,
+          0.3,
+        );
+      }
+      return;
+    }
     final outer = RRect.fromRectAndRadius(
       Offset.zero & size,
       Radius.circular(radius),
@@ -88,7 +122,35 @@ class _InsetPainter extends CustomPainter {
       old.radius != radius ||
       old.depth != depth ||
       old.well != well ||
-      old.stretchX != stretchX;
+      old.stretchX != stretchX ||
+      old.polygon != polygon;
+}
+
+/// 角を落とした多角形のへこみ。面を塗り、多角形で切り抜いて、内側の影を重ねる。
+void _paintPolygon(
+  Canvas canvas,
+  Rect rect,
+  Color color,
+  double radius,
+  double depth,
+  double light,
+) {
+  final path = PolygonBorder(
+    StyleShapeKind.kinari,
+    radius: radius,
+  ).getOuterPath(rect);
+  canvas.drawPath(path, Paint()..color = color);
+  canvas.save();
+  canvas.clipPath(path);
+  paintKinariInsetShadows(
+    canvas,
+    RRect.fromRectAndRadius(rect, Radius.zero),
+    const Offset(1.5, 2),
+    depth: depth,
+    light: light,
+    dark: color.computeLuminance() < 0.2,
+  );
+  canvas.restore();
 }
 
 /// 一覧の行の箱。選択中は、アクセントカラーの、へこんだ面。選ばれていない行は、へこんだ面。

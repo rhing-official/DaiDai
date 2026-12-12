@@ -1,6 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../providers/gekiga_background_color_provider.dart';
+import '../theme/gekiga/gekiga_colors.dart';
+import '../theme/gekiga/gekiga_theme.dart';
 
 import '../models/slide_transition_style.dart';
 import '../theme/motion.dart';
@@ -114,11 +119,23 @@ class _SlideTransitionDemoState extends State<SlideTransitionDemo>
                         key: ValueKey(_controller.isAnimating),
                         child: buildSlideInFromRightTransition(
                           _controller,
-                          _MockScreen(
-                            color: scheme.primaryContainer,
-                            line: scheme.onPrimaryContainer,
-                            frame: scheme.outline,
-                          ),
+                          // 劇画は、アクセントを持たず、種から導いた青緑になってしまう。実際の画面と同じく、
+                          // 設定の背景色で塗り、線は白にする（2026-12-12、ユーザー指示）。
+                          isGekigaTheme(context)
+                              ? Consumer(
+                                  builder: (context, ref, _) => _MockScreen(
+                                    color: ref.watch(
+                                      gekigaBackgroundColorProvider,
+                                    ),
+                                    line: GekigaColors.onPanel,
+                                    frame: scheme.outline,
+                                  ),
+                                )
+                              : _MockScreen(
+                                  color: scheme.primaryContainer,
+                                  line: scheme.onPrimaryContainer,
+                                  frame: scheme.outline,
+                                ),
                           style: widget.style,
                         ),
                       ),

@@ -74,7 +74,11 @@ class CallParticipantAvatar extends ConsumerWidget {
       backgroundColor: Theme.of(context).colorScheme.primary,
       child: Text(
         initial,
-        style: TextStyle(fontSize: resolvedFontSize, color: Colors.white),
+        // アクセントで塗った丸の上なので、「アクセント上」の文字色に従う（2026-12-12）。
+        style: TextStyle(
+          fontSize: resolvedFontSize,
+          color: Theme.of(context).colorScheme.onPrimary,
+        ),
       ),
     );
   }

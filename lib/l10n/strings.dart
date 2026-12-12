@@ -175,9 +175,12 @@ class Strings {
     required this.settingsBackgroundParticlesSubtitle,
     required this.settingsSlidePickTitle,
     required this.settingsSlidePickSubtitle,
+    required this.settingsTabSwitchTransitionTitle,
+    required this.settingsTabSwitchTransitionSubtitle,
     required this.settingsWaterMotionTitle,
     required this.settingsMotionLiquid,
     required this.settingsMotionImpact,
+    required this.settingsMotionFlicker,
     required this.settingsMotionNone,
     required this.settingsMotionRing,
     required this.settingsMotionDraw,
@@ -1620,9 +1623,12 @@ class Strings {
   final String settingsBackgroundParticlesSubtitle;
   final String settingsSlidePickTitle;
   final String settingsSlidePickSubtitle;
+  final String settingsTabSwitchTransitionTitle;
+  final String settingsTabSwitchTransitionSubtitle;
   final String settingsWaterMotionTitle;
   final String settingsMotionLiquid;
   final String settingsMotionImpact;
+  final String settingsMotionFlicker;
   final String settingsMotionNone;
   final String settingsMotionRing;
   final String settingsMotionDraw;
@@ -3376,7 +3382,7 @@ class Strings {
     settingsSlideTransitionSuck: '吸い込み',
     settingsSlideTransitionPop: 'ポップ',
     settingsSlideTransitionDraw: '描き',
-    settingsSlideTransitionSweep: '掃き',
+    settingsSlideTransitionSweep: '走り',
     settingsAnimationTitle: 'アニメーション',
     settingsAnimationDescription:
         'アイコンの回転や伸び縮みなどの動きを、使うかどうかを選びます。\n初期設定では、端末の設定に合わせます。一度切り替えると、以後はこの設定に従います。\n選択の動きと画面遷移は、それぞれの設定に従います。',
@@ -3403,9 +3409,13 @@ class Strings {
     settingsSlidePickTitle: '押したまま滑らせて選ぶ',
     settingsSlidePickSubtitle:
         'メニューチップや語らいのボタンを押したまま指を滑らせ、離した所を選びます。\nオフにすると、1回ずつタップして操作します。',
+    settingsTabSwitchTransitionTitle: 'メニューチップの切り替えにも使う',
+    settingsTabSwitchTransitionSubtitle:
+        'オンにすると、メニューチップのタップや、なぞり・横スワイプによる切り替えも、上で選んだ動きで見せます。',
     settingsWaterMotionTitle: '選択の動き',
     settingsMotionLiquid: '液体',
     settingsMotionImpact: '衝撃',
+    settingsMotionFlicker: '揺らぎ',
     settingsMotionNone: '無し',
     settingsMotionRing: '囲み',
     settingsMotionDraw: '描き',
@@ -4921,7 +4931,7 @@ class Strings {
     settingsSlideTransitionSuck: 'Suck in',
     settingsSlideTransitionPop: 'Pop',
     settingsSlideTransitionDraw: 'Draw',
-    settingsSlideTransitionSweep: 'Sweep',
+    settingsSlideTransitionSweep: 'Dash',
     settingsAnimationTitle: 'Animation',
     settingsAnimationDescription:
         'Choose whether icons turn, items grow and shrink, and so on.\nBy default, this follows your device setting. Once you switch it, it follows your choice from then on.\nSelection movement and screen transitions follow their own settings.',
@@ -4949,9 +4959,13 @@ class Strings {
     settingsSlidePickTitle: 'Press and slide to choose',
     settingsSlidePickSubtitle:
         'Press a menu chip or a talks button and slide your finger, then lift it over your choice. Turn this off to tap once at a time.',
+    settingsTabSwitchTransitionTitle: 'Use for menu chip switching too',
+    settingsTabSwitchTransitionSubtitle:
+        'When on, switching with the menu chips, by tapping, sliding or swiping, also uses the motion chosen above.',
     settingsWaterMotionTitle: 'Selection motion',
     settingsMotionLiquid: 'Liquid',
     settingsMotionImpact: 'Impact',
+    settingsMotionFlicker: 'Flicker',
     settingsMotionNone: 'None',
     settingsMotionRing: 'Circle',
     settingsMotionDraw: 'Draw',

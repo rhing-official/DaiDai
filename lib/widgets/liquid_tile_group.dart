@@ -12,6 +12,7 @@ import '../providers/app_ui_style_provider.dart';
 import '../providers/selection_motion_provider.dart';
 import '../theme/block/block_theme.dart' show findBlockFitBox;
 import '../theme/gekiga/gekiga_colors.dart';
+import 'flicker_motion.dart';
 import 'impact_motion.dart';
 import 'liquid_paint.dart';
 import 'liquid_sim.dart';
@@ -659,14 +660,18 @@ class _LiquidTileState extends State<LiquidTile> {
         // 囲みで塗り潰される項目は、ビルダーを、文字色を切り替える層（[RingOnPrimary]）の内側で呼ぶ。
         // 外で呼ぶと、ビルダーが、この`context`の`Theme`から文字色を決める部品（一対・広場の
         // トグルなど）に、塗りの反対色が届かず、白い塗りに白い文字になる（2026-11-27修正）。
-        child: scope.ringSelectedIndex == widget.index
-            ? RingOnPrimary(
-                color: scope.ringOnColor,
-                child: Builder(
-                  builder: (inner) => widget.builder(inner, selected),
-                ),
-              )
-            : widget.builder(context, selected),
+        // 揺らぎの時は、選択中の行の縁に、欠片が明滅し続ける。
+        child: FlickerRowOverlay(
+          selected: selected,
+          child: scope.ringSelectedIndex == widget.index
+              ? RingOnPrimary(
+                  color: scope.ringOnColor,
+                  child: Builder(
+                    builder: (inner) => widget.builder(inner, selected),
+                  ),
+                )
+              : widget.builder(context, selected),
+        ),
       );
     }
     final mode = _mode ?? _modeOf(sim, scope.selectedIndex == widget.index);

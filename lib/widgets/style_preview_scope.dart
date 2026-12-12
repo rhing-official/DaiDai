@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/app_ui_style.dart';
 import '../providers/app_ui_style_provider.dart';
 import '../theme/slant/slant_theme.dart';
+import '../theme/style_shapes.dart';
 
 class _FixedStyleNotifier extends AppUiStyleNotifier {
   _FixedStyleNotifier(this._style);
@@ -34,7 +35,9 @@ class StylePreviewScope extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (style == AppUiStyle.slant || !isSlantTheme(context)) return child;
+    // 今のスタイルが形を持つ時（劇画など）も、見本は、そのスタイル自身の形で描く（2026-12-12）。
+    final shaped = StyleShapeScope(kind: styleShapeKindOf(style), child: child);
+    if (style == AppUiStyle.slant || !isSlantTheme(context)) return shaped;
     final theme = Theme.of(context);
     return ProviderScope(
       overrides: [
@@ -47,7 +50,7 @@ class StylePreviewScope extends StatelessWidget {
               if (e is! SlantThemeMarker) e,
           ],
         ),
-        child: child,
+        child: shaped,
       ),
     );
   }

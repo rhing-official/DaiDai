@@ -25,6 +25,7 @@ class AppUserPreferences {
     this.bgmTab,
     this.iconSplitMirrored,
     this.slidePickEnabled,
+    this.tabSwitchUsesTransition,
     this.selectionWaterMotion,
     this.selectionMotion,
     this.animationPreference,
@@ -99,6 +100,9 @@ class AppUserPreferences {
 
   /// 押したまま指を滑らせて選ぶ操作を使うか（2026-11-05追加、null=標準のオン）。
   final bool? slidePickEnabled;
+
+  /// メニューチップの切り替えにも画面遷移の動きを使うか（2026-12-12）。
+  final bool? tabSwitchUsesTransition;
 
   /// 選択色を水で移すか（2026-11-26追加、null=端末の既定）。
   final bool? selectionWaterMotion;
@@ -216,6 +220,7 @@ class AppUserPreferences {
       bgmTab: (json['bgmTab'] as num?)?.toInt(),
       iconSplitMirrored: json['iconSplitMirrored'] as bool?,
       slidePickEnabled: json['slidePickEnabled'] as bool?,
+      tabSwitchUsesTransition: json['tabSwitchUsesTransition'] as bool?,
       selectionWaterMotion: json['selectionWaterMotion'] as bool?,
       selectionMotion: json['selectionMotion'] as String?,
       animationPreference: json['animationPreference'] as String?,
@@ -286,6 +291,8 @@ class AppUserPreferences {
       if (bgmTab != null) 'bgmTab': bgmTab,
       if (iconSplitMirrored != null) 'iconSplitMirrored': iconSplitMirrored,
       if (slidePickEnabled != null) 'slidePickEnabled': slidePickEnabled,
+      if (tabSwitchUsesTransition != null)
+        'tabSwitchUsesTransition': tabSwitchUsesTransition,
       if (selectionWaterMotion != null)
         'selectionWaterMotion': selectionWaterMotion,
       if (selectionMotion != null) 'selectionMotion': selectionMotion,

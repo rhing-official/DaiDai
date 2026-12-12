@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../theme/style_shapes.dart';
+
 import 'pressable_scale.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -16,6 +18,8 @@ import '../providers/theme_pack_provider.dart';
 import '../theme/chalk/chalk_paint.dart';
 import 'chalk_nav_bar.dart';
 import 'kinari_nav_bar.dart';
+import 'flicker_motion.dart';
+import 'impact_motion.dart';
 import 'liquid_chip_highlight.dart';
 
 /// ナビチップの直径と、チップ同士・画面端との間隔（ホーム画面
@@ -98,8 +102,15 @@ class NavChip extends ConsumerWidget {
   /// 水が流れ込むように、選択中のチップへ塗りを移す。
   final bool liquid;
 
+  // メニューチップは、スタイルごとに形を変えない（2026-12-12、ユーザー指示）。劇画・版画・
+  // チョーク・紙肌の多角形の範囲を、ここで止める。斜陽の形は、斜陽自身の判定で描く。
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) => StyleShapeScope(
+    kind: null,
+    child: Builder(builder: (context) => _buildInner(context, ref)),
+  );
+
+  Widget _buildInner(BuildContext context, WidgetRef ref) {
     // 塗りを層に任せる時（`liquid`）は、選択の見た目（色・文字色）をここでは出さない。
     final sel = selected && !(liquid && ref.watch(navFillOverlayProvider));
     final colorScheme = Theme.of(context).colorScheme;
@@ -439,12 +450,27 @@ class NavChip extends ConsumerWidget {
         // 押した時に少し沈み、離すと弾んで戻る（2026-11-05）。
         child: PressableScale(
           pressedOverride: slideActive ? popped : null,
-          child: chip,
+          // 揺らぎ: 選択中のチップの縁に、水色とピンクの欠片が明滅し続ける。
+          // 衝撃: 選ばれたチップだけが、揺れる（2026-12-12）。
+          child: _maybeImpactShake(
+            ref.watch(selectionImpactMotionProvider),
+            selected,
+            FlickerOverlay(
+              selected: selected,
+              shape: uiStyle == AppUiStyle.gekiga
+                  ? appRoundShape(context, BorderRadius.zero)
+                  : appCircle(context),
+              child: chip,
+            ),
+          ),
         ),
       ),
     );
   }
 }
+
+Widget _maybeImpactShake(bool enabled, bool selected, Widget child) =>
+    enabled ? ImpactShake(selected: selected, child: child) : child;
 
 /// [NavChip]を並べたナビ（広い画面は左端に縦並び、狭い画面は下端に横並び）と
 /// 内容領域を重ねる共通シェル。チップの帯の上でのなぞり操作で、指が乗った

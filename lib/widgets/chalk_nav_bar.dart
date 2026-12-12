@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+
+import '../theme/style_shapes.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/app_ui_style.dart';
@@ -37,8 +39,15 @@ class ChalkNavBar extends ConsumerWidget {
   final int? selectedIndex;
   final bool vertical;
 
+  // メニューチップは、スタイルごとに形を変えない（2026-12-12、ユーザー指示）。劇画・版画・
+  // チョーク・紙肌の多角形の範囲を、ここで止める。斜陽の形は、斜陽自身の判定で描く。
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) => StyleShapeScope(
+    kind: null,
+    child: Builder(builder: (context) => _buildInner(context, ref)),
+  );
+
+  Widget _buildInner(BuildContext context, WidgetRef ref) {
     final target = (selectedIndex ?? -1).toDouble();
     return PreservedTweenAnimationBuilder<double>(
       tween: Tween(end: target),

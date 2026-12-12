@@ -9,6 +9,9 @@ import 'package:flutter_test/flutter_test.dart';
 /// `appClipRRect`・`appShape`・`appRoundShape`・`appInkShape`・`appStadium`・
 /// `appOutlineInputBorder`）を通す。ここに無い丸い箱を足すと、このテストが落ちる。
 ///
+/// 同じ入口は、劇画・版画・チョーク・紙肌の多角形（`StyleShapeScope`、2026-12-12）も通る。
+/// このテストが通れば、4つのスタイルでも、直接書いた丸い箱は残らない。
+///
 /// 検査しない場所: `lib/theme/`（各スタイルが、自分のテーマの中で丸い箱を作る）、
 /// `lib/widgets/glass/`（ガラスの描画の部品）。
 void main() {

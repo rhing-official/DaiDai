@@ -1,3 +1,4 @@
+import '../slant/slant_surface.dart' show appKinariInset;
 import '../appearance_roles.dart';
 import '../../widgets/kinari_surface.dart';
 import '../slant/slant_theme.dart';
@@ -52,7 +53,9 @@ Decoration framedCardDecoration(
 }) {
   final theme = Theme.of(context);
   if (isKinariTheme(context)) {
-    return KinariInsetBoxDecoration(
+    // 形の範囲の中では、角を落とした多角形のへこみ（2026-12-12）。
+    return appKinariInset(
+      context,
       color: color,
       border: Border.all(
         color: theme.colorScheme.onSurface.withValues(alpha: 0.25),
@@ -591,7 +594,17 @@ class BlockFieldFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kinari = isKinariTheme(context);
-    if (!isBlockTheme(context) && !kinari) return child;
+    if (!isBlockTheme(context) && !kinari) {
+      // 斜陽: 箱は入力欄自身の斜めの白い枠。浮かぶラベルは枠の上辺に食い込むので、版画・紙肌と
+      // 同じく、箱の上に離して置く（2026-12-12、ユーザー指示）。
+      final label = this.label;
+      if (label == null || !isSlantTheme(context)) return child;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [BlockFieldLabel(label), child],
+      );
+    }
     final theme = Theme.of(context);
     // 紙肌: へこんだ面（影は内側）。ラベルは箱の上。
     final Widget box = kinari
@@ -639,23 +652,34 @@ class BlockFieldFrame extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 2, bottom: 6),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: theme.colorScheme.onSurface,
-            ),
-          ),
-        ),
-        box,
-      ],
+      children: [BlockFieldLabel(label), box],
     );
   }
 }
+
+/// 入力欄の箱の上に、離して置くラベル（版画・紙肌・斜陽で共通）。
+class BlockFieldLabel extends StatelessWidget {
+  const BlockFieldLabel(this.label, {super.key});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 2, bottom: 6),
+    child: Text(
+      label,
+      style: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.bold,
+        color: Theme.of(context).colorScheme.onSurface,
+      ),
+    ),
+  );
+}
+
+/// 入力欄のラベルを、枠の上に浮かべず、箱の上に離して置くスタイルか。
+bool labelAboveBox(BuildContext context) =>
+    isBlockTheme(context) || isKinariTheme(context) || isSlantTheme(context);
 
 /// 版画の箱を、中の文字の幅に合わせて左寄せにする（劇画の箱と同じ内容幅）。
 /// 親の最大幅が上限で、長い題名はそこで折り返す。[horizontal]で左・中央・

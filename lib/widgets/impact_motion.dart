@@ -5,12 +5,13 @@ import 'package:flutter/material.dart';
 /// 選択の動き「衝撃」（2026-12-12追加、`SelectionMotion.impact`）。参考動画（ゲームのメニュー）を、
 /// 30コマ毎秒で測った値から作った。
 ///
-/// - 選択が変わった最初のコマで、項目が一斉に蹴られ、約0.1秒で、指数的に戻る。戻る時の行き過ぎは無い。
-/// - 新しく選ばれた項目は、右へ蹴られて、少し右にずれた位置で止まる。外れた項目は、左へ蹴られて、元の位置へ戻る。
-///   選択の近くの項目は、反対向きに、距離に反比例した大きさで蹴られる。
+/// - 選択が変わった最初のコマで、新しく選ばれた項目だけが右へ蹴られ、約0.1秒で、指数的に戻る。戻る時の
+///   行き過ぎは無い。少し右にずれた位置で止まる。外れた項目と近くの項目は、動かさない。
 /// - 選択色は、選ばれる時、斜めの縁を持つ面が、左から右へ約0.11秒で満ちる。外れる時は、上から下へ約0.07秒で消える。
 ///
 /// 理想と違う点（2026-12-12、ユーザーの承認を得て実装、`文書/日記.md`にも記載）:
+/// 0. 参考動画では、外れた項目と選択の近くの項目も蹴られる。だが、列全体が振動して見える為、
+///    ユーザー指示で、選択した項目だけを蹴るようにした。
 /// ①参考動画の「次の行へ渡る細い欠片」は出さない。欠片は、前の行と次の行の間を、行の外側の領域を
 /// またいで動く。一覧の行は、それぞれ独立した部品で、行の外へ描けないので、満ちる面だけで表した。
 /// ②満ち始めの「右端が約6%突き出して戻る」動きは出さない。満ちる面は、項目の矩形で切り取られ、
@@ -19,25 +20,20 @@ import 'package:flutter/material.dart';
 /// アプリの項目の幅は一定ではないため、比率で合わせると、狭い項目でほとんど動かなくなる。
 
 /// 蹴りが、減衰し切る長さ。時定数[kImpactTau]の5倍ほど。
-const Duration kImpactKickDuration = Duration(milliseconds: 220);
+const Duration kImpactKickDuration = Duration(milliseconds: 450);
 
-/// 蹴りの時定数（秒）。動画では、1コマ毎に約0.25〜0.3倍へ減った。
-const double kImpactTau = 0.04;
+/// 揺れの振幅が減る時定数（秒）。動画では、1コマ毎に約0.25〜0.3倍へ減ったが、往復を数回見せる為、
+/// 長くした（2026-12-12、ユーザー指示。揺れが小さいとの指摘）。
+const double kImpactTau = 0.09;
+
+/// 揺れの往復の周波数（Hz）。減衰する間に、2〜3回、行き過ぎて戻る。
+const double kImpactFrequency = 9;
 
 /// 選ばれた項目が、蹴りの後に残る、右へのずれ。
 const double kImpactRestShift = 3;
 
 /// 新しく選ばれた項目が、最初のコマで蹴られる量。
-const Offset kImpactSelectedKick = Offset(10, -3);
-
-/// 外れた項目が、最初のコマで蹴られる量。
-const Offset kImpactDeselectedKick = Offset(-12, 0);
-
-/// 選択の近くの項目が、反対向きに蹴られる量。距離で割る。
-const double kImpactNeighbourKick = 7;
-
-/// 蹴りが届く、選択からの距離の上限。
-const int kImpactNeighbourReach = 3;
+const Offset kImpactSelectedKick = Offset(18, -5);
 
 const Duration kImpactFillIn = Duration(milliseconds: 110);
 const Duration kImpactFillOut = Duration(milliseconds: 70);
@@ -57,21 +53,23 @@ class ImpactBus extends ChangeNotifier {
 }
 
 /// 位置[index]の項目が、選択の変化[prev]→[next]で、最初のコマに蹴られる量。
+/// 蹴られるのは、新しく選ばれた項目だけ。
 @visibleForTesting
-Offset impactKickFor(int index, int? prev, int? next) {
-  if (index == next) return kImpactSelectedKick;
-  if (index == prev) return kImpactDeselectedKick;
-  final anchor = next ?? prev;
-  if (anchor == null) return Offset.zero;
-  final dist = (index - anchor).abs();
-  if (dist == 0 || dist > kImpactNeighbourReach) return Offset.zero;
-  final dir = next != null ? -1.0 : 1.0;
-  return Offset(dir * kImpactNeighbourKick / dist, 0);
-}
+Offset impactKickFor(int index, int? prev, int? next) =>
+    index == next ? kImpactSelectedKick : Offset.zero;
 
-/// 蹴りの減衰。[seconds]は、蹴られてからの経過。1から0へ、指数的に落ちる。
+/// 蹴りの振幅の包絡線。[seconds]は、蹴られてからの経過。1から0へ、指数的に落ちる。
 @visibleForTesting
 double impactDecay(double seconds) => math.exp(-seconds / kImpactTau);
+
+/// 蹴られてから[seconds]後の位置。始点[start]から、減衰しながら[rest]の周りを往復して、止まる。
+/// 参考動画は行き過ぎが無いが、揺れが小さいとのユーザー指示で、数回揺れるようにした（2026-12-12）。
+@visibleForTesting
+Offset impactOffsetAt(double seconds, Offset start, Offset rest) {
+  final wave =
+      impactDecay(seconds) * math.cos(2 * math.pi * kImpactFrequency * seconds);
+  return rest + (start - rest) * wave;
+}
 
 /// 並びの中の1項目。選択が変わると、蹴られて戻り、選択色が面で満ちる。
 class ImpactTile extends StatefulWidget {
@@ -164,8 +162,7 @@ class _ImpactTileState extends State<ImpactTile> with TickerProviderStateMixin {
     final rest = Offset(widget.selected ? kImpactRestShift : 0, 0);
     if (_kick.isCompleted) return rest;
     final seconds = _kick.value * kImpactKickDuration.inMilliseconds / 1000;
-    final d = impactDecay(seconds);
-    return rest + (_start - rest) * d;
+    return impactOffsetAt(seconds, _start, rest);
   }
 
   @override
@@ -232,4 +229,55 @@ class _FillClipper extends CustomClipper<Path> {
   @override
   bool shouldReclip(covariant _FillClipper old) =>
       old.p != p || old.filling != filling;
+}
+
+/// 選ばれた時に、1回、揺れる部品（メニューチップ用、2026-12-12）。[selected]が偽から真に変わった時だけ
+/// 揺れる。外れる時と、選択が変わらない再構築では動かない。戻る位置は元の位置。
+class ImpactShake extends StatefulWidget {
+  const ImpactShake({required this.selected, required this.child, super.key});
+
+  final bool selected;
+  final Widget child;
+
+  @override
+  State<ImpactShake> createState() => _ImpactShakeState();
+}
+
+class _ImpactShakeState extends State<ImpactShake>
+    with SingleTickerProviderStateMixin {
+  // 選択の動きの設定に従う動きなので、`preserve`を指定する（CLAUDE.md、アニメーションの扱いの表）。
+  late final AnimationController _kick = AnimationController(
+    vsync: this,
+    duration: kImpactKickDuration,
+    value: 1,
+    animationBehavior: AnimationBehavior.preserve,
+  );
+
+  @override
+  void didUpdateWidget(covariant ImpactShake old) {
+    super.didUpdateWidget(old);
+    if (widget.selected && !old.selected) _kick.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _kick.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _kick,
+      child: widget.child,
+      builder: (context, child) {
+        if (_kick.isCompleted) return child!;
+        final seconds = _kick.value * kImpactKickDuration.inMilliseconds / 1000;
+        return Transform.translate(
+          offset: impactOffsetAt(seconds, kImpactSelectedKick, Offset.zero),
+          child: child,
+        );
+      },
+    );
+  }
 }

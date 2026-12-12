@@ -2,6 +2,7 @@ import '../../widgets/style_preview_scope.dart';
 import '../../widgets/preserved_motion.dart';
 import '../../providers/animation_preference_provider.dart';
 import '../../providers/success_banner_enabled_provider.dart';
+import '../../utils/bubble_colors.dart';
 import '../../utils/media_cache.dart';
 import '../../utils/dialog_size.dart';
 import '../billing/play_billing.dart';
@@ -95,6 +96,7 @@ import '../../widgets/uniform_block_column.dart';
 import '../../providers/background_particles_provider.dart';
 import '../../providers/public_plaza_browse_provider.dart';
 import '../../providers/slide_pick_enabled_provider.dart';
+import '../../providers/tab_switch_transition_provider.dart';
 import '../../providers/slide_transition_style_provider.dart';
 import '../../providers/talks_list_layout_style_provider.dart';
 import '../../providers/draft_sync_enabled_provider.dart';
@@ -4710,7 +4712,7 @@ class _AppearanceColorEditorState
                         LengthLimitingTextInputFormatter(_maxLength),
                       ],
                       decoration: InputDecoration(
-                        labelText: (_insetFieldTheme(context) || label.isEmpty)
+                        labelText: (labelAboveBox(context) || label.isEmpty)
                             ? null
                             : label,
                         prefixText: '#',
@@ -4821,7 +4823,7 @@ class _AppearanceColorEditorState
 /// 版画では入力欄の上にラベルが出て箱が下がる。見本の丸を箱と横に揃えるための、ラベルぶんの高さ
 /// （`BlockFieldFrame`のラベル: 文字12px＋下の余白6px。文字の拡大率に追従）。
 double _blockLabelOffset(BuildContext context) {
-  if (!_insetFieldTheme(context)) return 0;
+  if (!labelAboveBox(context)) return 0;
   return MediaQuery.textScalerOf(context).scale(12) * 1.3 + 6;
 }
 
@@ -4894,7 +4896,12 @@ class PresetColorSwatch extends StatelessWidget {
           ),
         ),
         child: selected
-            ? const Icon(Icons.check, color: Colors.white, size: 18)
+            // 候補の色の上なので、明るい色でも読めるよう、対比で白か黒を選ぶ（2026-12-12）。
+            ? Icon(
+                Icons.check,
+                color: readableTextColorOn(color, Colors.white),
+                size: 18,
+              )
             : null,
       ),
     );
@@ -5574,7 +5581,53 @@ class SlideTransitionFolder extends ConsumerWidget {
           child: GekigaSectionHeader(strings.settingsSlideTransitionTitle),
         ),
         control,
+        _TabSwitchTransitionSwitch(strings: strings),
       ],
+    );
+  }
+}
+
+/// メニューチップの切り替えにも、画面遷移の動きを使うかのオン/オフ（2026-12-12、標準オフ）。
+/// 作りは`_SlidePickSwitch`と同じ。
+class _TabSwitchTransitionSwitch extends ConsumerWidget {
+  const _TabSwitchTransitionSwitch({required this.strings});
+
+  final Strings strings;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final enabled = ref.watch(tabSwitchUsesTransitionProvider);
+    final isGekiga = ref.watch(appUiStyleProvider) == AppUiStyle.gekiga;
+    void setEnabled(bool value) =>
+        ref.read(tabSwitchUsesTransitionProvider.notifier).setEnabled(value);
+
+    if (isGekiga) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: GekigaJointedTileList(
+          seeds: const [2],
+          selectedFlags: const [false],
+          children: [
+            GekigaTileContent(
+              selected: false,
+              title: Text(strings.settingsTabSwitchTransitionTitle),
+              subtitle: Text(strings.settingsTabSwitchTransitionSubtitle),
+              trailing: AppSwitch(
+                value: enabled,
+                onChanged: setEnabled,
+                onDarkSurface: true,
+              ),
+              onTap: () => setEnabled(!enabled),
+            ),
+          ],
+        ),
+      );
+    }
+    return AppSwitchListTile(
+      value: enabled,
+      title: Text(strings.settingsTabSwitchTransitionTitle),
+      subtitle: Text(strings.settingsTabSwitchTransitionSubtitle),
+      onChanged: setEnabled,
     );
   }
 }
@@ -8120,6 +8173,7 @@ class _SelectionMotionChoice extends ConsumerWidget {
       (SelectionMotion.slide, strings.settingsMotionSlide),
       (SelectionMotion.ring, strings.settingsMotionRing),
       (SelectionMotion.impact, strings.settingsMotionImpact),
+      (SelectionMotion.flicker, strings.settingsMotionFlicker),
       (SelectionMotion.none, strings.settingsMotionNone),
     ];
     final control = isGekiga

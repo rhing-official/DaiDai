@@ -8,7 +8,8 @@ import '../../models/app_ui_style.dart';
 import '../../providers/app_ui_style_provider.dart';
 import '../../theme/gekiga/gekiga_colors.dart';
 import '../gekiga/settings_tile.dart';
-import '../kinari_surface.dart';
+import '../flicker_motion.dart';
+import '../../theme/style_shapes.dart';
 import 'toggle_style.dart';
 import '../../theme/slant/slant_theme.dart';
 
@@ -269,58 +270,67 @@ class _AppRadioMarkState extends ConsumerState<AppRadioMark>
     _colors = colors;
     return Opacity(
       opacity: widget.enabled ? 1 : 0.4,
-      child: SizedBox(
-        width: 34,
-        height: 34,
-        child: AnimatedBuilder(
-          animation: Listenable.merge([_dot, _ring, _pulse]),
-          builder: (context, _) {
-            final v = _dot.value;
-            final t = _ring.value.clamp(0.0, 1.0);
-            final pulse = _pulse.value;
-            return Stack(
-              alignment: Alignment.center,
-              children: [
-                // 広がって消える輪。
-                if (pulse > 0 && pulse < 1)
-                  Container(
-                    width: 22 + 12 * pulse,
-                    height: 22 + 12 * pulse,
-                    decoration: appBoxDecoration(
-                      context,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: colors.onFill.withValues(
-                          alpha: 0.7 * (1 - pulse),
-                        ),
-                        width: 3 * (1 - pulse) + 0.5,
-                      ),
-                    ),
-                  ),
-                // 外枠: 選ぶと色が変わり、ふくらんで戻る。
-                Transform.scale(
-                  scale: 1 + 0.22 * math.sin(math.pi * t),
-                  child: Container(
-                    width: 22,
-                    height: 22,
-                    alignment: Alignment.center,
-                    decoration: _ringDecoration(context, colors, t),
-                    child: Container(
-                      width: 12 * v.clamp(0.0, 1.6),
-                      height: 12 * v.clamp(0.0, 1.6),
+      // 独特の形（劇画・版画・チョーク・紙肌、2026-12-12）。
+      child: StyleShapeScope(
+        kind: styleShapeKindOf(ref.watch(appUiStyleProvider)),
+        child: SizedBox(
+          width: 34,
+          height: 34,
+          child: AnimatedBuilder(
+            animation: Listenable.merge([_dot, _ring, _pulse]),
+            builder: (context, _) {
+              final v = _dot.value;
+              final t = _ring.value.clamp(0.0, 1.0);
+              final pulse = _pulse.value;
+              return Stack(
+                alignment: Alignment.center,
+                children: [
+                  // 広がって消える輪。
+                  if (pulse > 0 && pulse < 1)
+                    Container(
+                      width: 22 + 12 * pulse,
+                      height: 22 + 12 * pulse,
                       decoration: appBoxDecoration(
                         context,
                         shape: BoxShape.circle,
-                        color: colors.onFill.withValues(
-                          alpha: v.clamp(0.0, 1.0),
+                        border: Border.all(
+                          color: colors.onFill.withValues(
+                            alpha: 0.7 * (1 - pulse),
+                          ),
+                          width: 3 * (1 - pulse) + 0.5,
+                        ),
+                      ),
+                    ),
+                  // 外枠: 選ぶと色が変わり、ふくらんで戻る。
+                  Transform.scale(
+                    scale: 1 + 0.22 * math.sin(math.pi * t),
+                    // 揺らぎ: 選ばれた間、丸の縁に欠片が明滅する。
+                    child: FlickerOverlay(
+                      selected: widget.selected,
+                      shape: appCircle(context),
+                      child: Container(
+                        width: 22,
+                        height: 22,
+                        alignment: Alignment.center,
+                        decoration: _ringDecoration(context, colors, t),
+                        child: Container(
+                          width: 12 * v.clamp(0.0, 1.6),
+                          height: 12 * v.clamp(0.0, 1.6),
+                          decoration: appBoxDecoration(
+                            context,
+                            shape: BoxShape.circle,
+                            color: colors.onFill.withValues(
+                              alpha: v.clamp(0.0, 1.0),
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              ],
-            );
-          },
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -338,7 +348,8 @@ Decoration _ringDecoration(
     width: colors.borderWidth + 0.8 * t,
   );
   return colors.recessed
-      ? KinariInsetBoxDecoration(
+      ? appKinariInset(
+          context,
           shape: BoxShape.circle,
           color: color,
           border: border,

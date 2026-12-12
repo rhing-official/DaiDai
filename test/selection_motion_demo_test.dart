@@ -2,6 +2,7 @@ import 'package:daidai/models/app_ui_style.dart';
 import 'package:daidai/providers/accent_color_provider.dart';
 import 'package:daidai/theme/app_theme.dart';
 import 'package:daidai/providers/app_ui_style_provider.dart';
+import 'package:daidai/providers/gekiga_background_color_provider.dart';
 import 'package:daidai/providers/selection_motion_provider.dart';
 import 'package:daidai/widgets/selection_motion_demo.dart';
 import 'package:flutter/material.dart';
@@ -22,6 +23,9 @@ void main() {
           ProviderScope(
             overrides: [
               initialAppUiStyleProvider.overrideWithValue(style),
+              initialGekigaBackgroundColorProvider.overrideWithValue(
+                const Color(0xFFC1272D),
+              ),
               initialAccentColorProvider.overrideWithValue(
                 const Color(0xFF3D2EE0),
               ),
@@ -68,6 +72,9 @@ Future<int> _selectedGlyph(
       overrides: [
         initialAppUiStyleProvider.overrideWithValue(style),
         initialAccentColorProvider.overrideWithValue(const Color(0xFF3D2EE0)),
+        initialGekigaBackgroundColorProvider.overrideWithValue(
+          const Color(0xFFC1272D),
+        ),
       ],
       child: MaterialApp(
         theme: AppTheme.light(

@@ -8,9 +8,10 @@ import '../../theme/motion.dart';
 import '../../models/app_ui_style.dart';
 import '../../providers/app_ui_style_provider.dart';
 import '../../providers/selection_motion_provider.dart';
+import '../flicker_motion.dart';
 import '../scribble_paint.dart';
 import '../gekiga/settings_tile.dart';
-import '../kinari_surface.dart';
+import '../../theme/style_shapes.dart';
 import 'toggle_style.dart';
 import '../../theme/slant/slant_theme.dart';
 
@@ -124,6 +125,7 @@ class _AppSwitchState extends ConsumerState<AppSwitch>
         );
       case SelectionMotion.ring:
       case SelectionMotion.impact:
+      case SelectionMotion.flicker:
       case SelectionMotion.none:
         return t >= 0.5 ? on : off;
     }
@@ -161,7 +163,12 @@ class _AppSwitchState extends ConsumerState<AppSwitch>
                 child: appClipRRect(
                   context,
                   borderRadius: radius,
-                  child: _fillLayers(motion, colors, t, travel, thumbWidth),
+                  // 揺らぎ: オンの間、トラックの縁に欠片が明滅する。つまみは、この上に描く。
+                  child: FlickerOverlay(
+                    selected: t >= 0.5,
+                    shape: appStadium(context),
+                    child: _fillLayers(motion, colors, t, travel, thumbWidth),
+                  ),
                 ),
               ),
               // 紙肌: 塗りの上から、溝の内側の影を重ねる。
@@ -169,9 +176,7 @@ class _AppSwitchState extends ConsumerState<AppSwitch>
                 Positioned.fill(
                   child: IgnorePointer(
                     child: DecoratedBox(
-                      decoration: KinariInsetBoxDecoration(
-                        borderRadius: radius,
-                      ),
+                      decoration: appKinariInset(context, borderRadius: radius),
                     ),
                   ),
                 ),
@@ -218,7 +223,8 @@ class _AppSwitchState extends ConsumerState<AppSwitch>
                         height: 22,
                         child: DecoratedBox(
                           decoration: colors.recessed
-                              ? KinariInsetBoxDecoration(
+                              ? appKinariInset(
+                                  context,
                                   color: Color.lerp(
                                     colors.offThumb,
                                     colors.onThumb,
@@ -293,7 +299,14 @@ class _AppSwitchState extends ConsumerState<AppSwitch>
                   if (_dragDx < -4 && widget.value) _toggle();
                 }
               : null,
-          child: Opacity(opacity: _enabled ? 1 : 0.4, child: control),
+          child: Opacity(
+            opacity: _enabled ? 1 : 0.4,
+            // 独特の形（劇画・版画・チョーク・紙肌、2026-12-12）。
+            child: StyleShapeScope(
+              kind: styleShapeKindOf(ref.watch(appUiStyleProvider)),
+              child: control,
+            ),
+          ),
         ),
       ),
     );

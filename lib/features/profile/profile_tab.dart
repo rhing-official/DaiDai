@@ -3045,10 +3045,20 @@ class _DragHandleBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // ドラッグボタンは、斜陽の形の対象外（2026-12-12、ユーザー指示）。素の丸にする。
+    return const ShapeOptOut(child: _DragHandleBadgeBody());
+  }
+}
+
+class _DragHandleBadgeBody extends StatelessWidget {
+  const _DragHandleBadgeBody();
+
+  @override
+  Widget build(BuildContext context) {
     return Material(
       color: Colors.black54,
       shape: appCircle(context),
-      child: Padding(
+      child: const Padding(
         padding: EdgeInsets.all(4),
         child: Icon(Icons.drag_indicator, size: 18, color: Colors.white),
       ),

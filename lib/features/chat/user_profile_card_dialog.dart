@@ -372,13 +372,9 @@ class _UserProfileCardDialogState extends ConsumerState<UserProfileCardDialog> {
                       child: list,
                     ),
                   );
+                // 斜陽でも、カードの周りの一覧は、元の丸角（2026-12-12、ユーザー指示。
+                // プロフィールカードは、斜陽の形の対象外）。
                 case AppUiStyle.slant:
-                  return Material(
-                    color: theme.colorScheme.surface,
-                    clipBehavior: Clip.antiAlias,
-                    shape: const SlantBorder(),
-                    child: list,
-                  );
                 case AppUiStyle.flat:
                   return Material(
                     color: theme.colorScheme.surface,
@@ -548,186 +544,194 @@ class _UserProfileCardDialogState extends ConsumerState<UserProfileCardDialog> {
         .clamp(240.0, 480.0)
         .clamp(0.0, maxHeightBudget / 1.25);
 
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      shadowColor: Colors.transparent,
-      shape: appShape(context, 16),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: cardWidth,
-          maxHeight: screenSize.height * 0.9,
-        ),
-        // カード下の要素が長くなる場合でも画面外に切れず、その場で
-        // スクロール出来るようにする（ビューポート溢れの保険）。
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // カードの領域は、実際に渡った幅に対して常に4:5にし、四隅を角丸で
-              // 切る（2026-10-31）。固定の幅・高さを渡すと、実際の制約とずれた時に
-              // 中身が縮んで四隅が直角に見える。
-              appClipRRect(
-                context,
-                borderRadius: BorderRadius.circular(16),
-                child: AspectRatio(
-                  aspectRatio: 0.8,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      // SNSリンクはカード内の非タップ可能テキストとしては
-                      // 表示しない。カードの下にタップ可能な別要素
-                      // （SnsLinkList）として表示する（2026-09-24変更）。
-                      LayoutBuilder(
-                        builder: (context, box) => UserProfileCardView(
-                          user: user,
-                          conversationId: widget.conversationId,
-                          width: box.maxWidth,
-                          height: box.maxHeight,
-                          // URLはカード内にアイコン付きで出し、タップで開く（2026-10-31）。
-                          onOpenSnsLink: (link) => openSnsLink(link.url),
-                          copyRhingSeed: true,
-                        ),
-                      ),
-                      // 自分のカードには、他のユーザーの「一対へ」の飛行機の代わりに、
-                      // 身だしなみのアイコン（仕立てへジャンプ）を出す。
-                      if (_isSelf)
-                        Positioned(
-                          top: 12,
-                          right: 12,
-                          child: Material(
-                            color: Colors.black.withValues(alpha: 0.35),
-                            shape: appCircle(context),
-                            child: IconButton(
-                              icon: const Icon(
-                                Icons.face_outlined,
-                                color: Colors.white,
-                              ),
-                              iconSize: 30,
-                              onPressed: _jumpToWorkshop,
+    return ShapeOptOut(
+      child: Builder(
+        builder: (context) => Dialog(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          shadowColor: Colors.transparent,
+          shape: appShape(context, 16),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: cardWidth,
+              maxHeight: screenSize.height * 0.9,
+            ),
+            // カード下の要素が長くなる場合でも画面外に切れず、その場で
+            // スクロール出来るようにする（ビューポート溢れの保険）。
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // カードの領域は、実際に渡った幅に対して常に4:5にし、四隅を角丸で
+                  // 切る（2026-10-31）。固定の幅・高さを渡すと、実際の制約とずれた時に
+                  // 中身が縮んで四隅が直角に見える。
+                  appClipRRect(
+                    context,
+                    borderRadius: BorderRadius.circular(16),
+                    child: AspectRatio(
+                      aspectRatio: 0.8,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          // SNSリンクはカード内の非タップ可能テキストとしては
+                          // 表示しない。カードの下にタップ可能な別要素
+                          // （SnsLinkList）として表示する（2026-09-24変更）。
+                          LayoutBuilder(
+                            builder: (context, box) => UserProfileCardView(
+                              user: user,
+                              conversationId: widget.conversationId,
+                              width: box.maxWidth,
+                              height: box.maxHeight,
+                              // URLはカード内にアイコン付きで出し、タップで開く（2026-10-31）。
+                              onOpenSnsLink: (link) => openSnsLink(link.url),
+                              copyRhingSeed: true,
                             ),
                           ),
-                        ),
-                      if (!_isSelf)
-                        Positioned(
-                          top: 12,
-                          right: 12,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Material(
+                          // 自分のカードには、他のユーザーの「一対へ」の飛行機の代わりに、
+                          // 身だしなみのアイコン（仕立てへジャンプ）を出す。
+                          if (_isSelf)
+                            Positioned(
+                              top: 12,
+                              right: 12,
+                              child: Material(
                                 color: Colors.black.withValues(alpha: 0.35),
                                 shape: appCircle(context),
                                 child: IconButton(
-                                  tooltip: ref
-                                      .watch(appStringsProvider)
-                                      .contactAliasAction,
                                   icon: const Icon(
-                                    Icons.badge_outlined,
+                                    Icons.face_outlined,
                                     color: Colors.white,
                                   ),
                                   iconSize: 30,
-                                  onPressed: _editAlias,
+                                  onPressed: _jumpToWorkshop,
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              // 住人の通報（2026-11-22、Apple App Reviewのガイドライン1.2）。
-                              Material(
-                                color: Colors.black.withValues(alpha: 0.35),
-                                shape: appCircle(context),
-                                child: IconButton(
-                                  tooltip: strings.reportUserAction,
-                                  icon: const Icon(
-                                    Icons.flag_outlined,
-                                    color: Colors.white,
-                                  ),
-                                  iconSize: 30,
-                                  onPressed: () => showReportDialog(
-                                    context,
-                                    ReportUserTarget(user.userId),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              FutureBuilder<
-                                ({bool isFriend, FriendRequest? request})
-                              >(
-                                future: _statusFuture,
-                                builder: (context, snapshot) {
-                                  if (snapshot.data?.isFriend != true) {
-                                    return const SizedBox.shrink();
-                                  }
-                                  _prefetchDm();
-                                  return Material(
+                            ),
+                          if (!_isSelf)
+                            Positioned(
+                              top: 12,
+                              right: 12,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Material(
                                     color: Colors.black.withValues(alpha: 0.35),
                                     shape: appCircle(context),
-                                    child: Listener(
-                                      onPointerDown: (e) {
-                                        if (e.kind == PointerDeviceKind.mouse &&
-                                            e.buttons != kPrimaryMouseButton) {
-                                          return;
-                                        }
-                                        _jumpToDm();
-                                      },
-                                      onPointerMove: (e) {
-                                        if (_roomMenuOpen) {
-                                          _hoveredRoom.value = _roomAt(
-                                            e.position,
-                                          );
-                                        }
-                                      },
-                                      onPointerUp: (e) {
-                                        if (!_roomMenuOpen) return;
-                                        final room = _roomAt(e.position);
-                                        if (room != null) {
-                                          Navigator.of(context).pop(room);
-                                        }
-                                      },
-                                      child: IconButton(
-                                        key: _dmJumpKey,
-                                        icon: const Icon(
-                                          Icons.send_outlined,
-                                          color: Colors.white,
-                                        ),
-                                        iconSize: 30,
-                                        onPressed: () {},
+                                    child: IconButton(
+                                      tooltip: ref
+                                          .watch(appStringsProvider)
+                                          .contactAliasAction,
+                                      icon: const Icon(
+                                        Icons.badge_outlined,
+                                        color: Colors.white,
+                                      ),
+                                      iconSize: 30,
+                                      onPressed: _editAlias,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  // 住人の通報（2026-11-22、Apple App Reviewのガイドライン1.2）。
+                                  Material(
+                                    color: Colors.black.withValues(alpha: 0.35),
+                                    shape: appCircle(context),
+                                    child: IconButton(
+                                      tooltip: strings.reportUserAction,
+                                      icon: const Icon(
+                                        Icons.flag_outlined,
+                                        color: Colors.white,
+                                      ),
+                                      iconSize: 30,
+                                      onPressed: () => showReportDialog(
+                                        context,
+                                        ReportUserTarget(user.userId),
                                       ),
                                     ),
-                                  );
-                                },
-                              ),
-                              // 長の譲渡はメンバー一覧から開いた場合のみ表示する
-                              // （2026-07-29、一対へのジャンプボタンの右横に配置。
-                              // プライマリーカラーで目立たせる）。
-                              if (widget.canTransferOwnership) ...[
-                                const SizedBox(width: 8),
-                                _accentCircle(
-                                  context,
-                                  colorScheme,
-                                  child: IconButton(
-                                    icon: Icon(
-                                      Icons.workspace_premium_outlined,
-                                      color: colorScheme.onPrimary,
-                                    ),
-                                    iconSize: 30,
-                                    onPressed: widget.onTransferOwnership,
                                   ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                    ],
+                                  const SizedBox(width: 8),
+                                  FutureBuilder<
+                                    ({bool isFriend, FriendRequest? request})
+                                  >(
+                                    future: _statusFuture,
+                                    builder: (context, snapshot) {
+                                      if (snapshot.data?.isFriend != true) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      _prefetchDm();
+                                      return Material(
+                                        color: Colors.black.withValues(
+                                          alpha: 0.35,
+                                        ),
+                                        shape: appCircle(context),
+                                        child: Listener(
+                                          onPointerDown: (e) {
+                                            if (e.kind ==
+                                                    PointerDeviceKind.mouse &&
+                                                e.buttons !=
+                                                    kPrimaryMouseButton) {
+                                              return;
+                                            }
+                                            _jumpToDm();
+                                          },
+                                          onPointerMove: (e) {
+                                            if (_roomMenuOpen) {
+                                              _hoveredRoom.value = _roomAt(
+                                                e.position,
+                                              );
+                                            }
+                                          },
+                                          onPointerUp: (e) {
+                                            if (!_roomMenuOpen) return;
+                                            final room = _roomAt(e.position);
+                                            if (room != null) {
+                                              Navigator.of(context).pop(room);
+                                            }
+                                          },
+                                          child: IconButton(
+                                            key: _dmJumpKey,
+                                            icon: const Icon(
+                                              Icons.send_outlined,
+                                              color: Colors.white,
+                                            ),
+                                            iconSize: 30,
+                                            onPressed: () {},
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                  // 長の譲渡はメンバー一覧から開いた場合のみ表示する
+                                  // （2026-07-29、一対へのジャンプボタンの右横に配置。
+                                  // プライマリーカラーで目立たせる）。
+                                  if (widget.canTransferOwnership) ...[
+                                    const SizedBox(width: 8),
+                                    _accentCircle(
+                                      context,
+                                      colorScheme,
+                                      child: IconButton(
+                                        icon: Icon(
+                                          Icons.workspace_premium_outlined,
+                                          color: colorScheme.onPrimary,
+                                        ),
+                                        iconSize: 30,
+                                        onPressed: widget.onTransferOwnership,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
+                  if (hasBelow) ...[
+                    const SizedBox(height: 8),
+                    // 友達申請の入力欄は、周りに枠・パネルを付けず、カードの下に直接出す。
+                    _friendFooter(strings),
+                  ],
+                ],
               ),
-              if (hasBelow) ...[
-                const SizedBox(height: 8),
-                // 友達申請の入力欄は、周りに枠・パネルを付けず、カードの下に直接出す。
-                _friendFooter(strings),
-              ],
-            ],
+            ),
           ),
         ),
       ),

@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:daidai/models/app_ui_style.dart';
 import 'package:daidai/providers/app_ui_style_provider.dart';
+import 'package:daidai/providers/gekiga_background_color_provider.dart';
 import 'package:daidai/providers/selection_motion_provider.dart';
 import 'package:daidai/widgets/toggles/app_switch.dart';
 import 'package:daidai/widgets/toggles/toggle_style.dart';
@@ -26,6 +27,9 @@ Future<ui.Image> shot(
       overrides: [
         initialAppUiStyleProvider.overrideWithValue(style),
         initialSelectionMotionProvider.overrideWithValue(motion),
+        initialGekigaBackgroundColorProvider.overrideWithValue(
+          const Color(0xFFC1272D),
+        ),
       ],
       child: MaterialApp(
         theme: ThemeData(
@@ -87,7 +91,19 @@ void main() {
         final offFill = Color.alphaBlend(c.offFill, scaffold);
         // つまみに隠れない端（オンは右の端、オフは左の端）で、滑りの塗りの幅の誤りが出る。
         // 囲みは、つまみを囲む輪が右端の x=50 に掛かるので、そこは見ない。
-        for (final x in [3, 8, if (motion != SelectionMotion.ring) 50]) {
+        // 揺らぎは、オンの間、縁に水色とピンクの欠片が明滅する。端の色は、塗りと違って良い。
+        // 端を見るのは、欠片が無い他の動きだけ。オフは欠片が出ないので、全ての動きで見る。
+        // 劇画は、トグルの縁がギザギザの多角形（2026-12-12）。縁の凹みが x=3 と x=50 を
+        // 塗らないので、凹みの内側の x=8 から見る。
+        final jagged = style == AppUiStyle.gekiga;
+        final onEdges = motion == SelectionMotion.flicker
+            ? const <int>[]
+            : [
+                if (!jagged) 3,
+                8,
+                if (motion != SelectionMotion.ring && !jagged) 50,
+              ];
+        for (final x in onEdges) {
           final p = Color.alphaBlend(await pixel(tester, on, x, 15), scaffold);
           expect(
             dist(p, onFill),
@@ -95,7 +111,7 @@ void main() {
             reason: 'オン x=$x',
           );
         }
-        for (final x in [3, 43, 48]) {
+        for (final x in [if (!jagged) 3, 43, if (!jagged) 48]) {
           final p = Color.alphaBlend(await pixel(tester, off, x, 15), scaffold);
           expect(
             dist(p, offFill),

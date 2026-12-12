@@ -170,7 +170,7 @@ final Strings _stringsFr = Strings._(
   settingsSlideTransitionSuck: 'Aspiration',
   settingsSlideTransitionPop: 'Jaillissement',
   settingsSlideTransitionDraw: 'Dessin',
-  settingsSlideTransitionSweep: 'Balayage',
+  settingsSlideTransitionSweep: 'Course',
   settingsAnimationTitle: 'Animations',
   settingsAnimationDescription:
       "Choisissez si les icônes pivotent, si les éléments s’agrandissent et rétrécissent, etc.\nPar défaut, ce réglage suit celui de l’appareil. Une fois modifié, il suit votre choix.\nLe mouvement de la sélection et les transitions d’écran suivent leurs propres réglages.",
@@ -195,9 +195,14 @@ final Strings _stringsFr = Strings._(
   settingsSlidePickTitle: 'Appuyer et glisser pour choisir',
   settingsSlidePickSubtitle:
       'Appuyez sur une pastille du menu ou un bouton des discussions, faites glisser le doigt, puis relâchez sur votre choix. Désactivez pour toucher une fois à la fois.',
+  settingsTabSwitchTransitionTitle:
+      'Aussi pour le changement par les pastilles du menu',
+  settingsTabSwitchTransitionSubtitle:
+      'Activé, le changement par les pastilles du menu, au toucher, au glissement ou au balayage, utilise aussi le mouvement choisi ci-dessus.',
   settingsWaterMotionTitle: 'Mouvement de sélection',
   settingsMotionLiquid: 'Liquide',
   settingsMotionImpact: 'Choc',
+  settingsMotionFlicker: 'Scintillement',
   settingsMotionNone: 'Aucun',
   settingsMotionRing: 'Cercle',
   settingsMotionDraw: 'Dessin',
