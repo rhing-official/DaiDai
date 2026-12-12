@@ -38,9 +38,7 @@ import 'package:daidai/providers/selection_motion_provider.dart';
 import 'package:daidai/widgets/ring_list_scope.dart';
 import 'package:daidai/providers/theme_mode_provider.dart';
 import 'package:daidai/providers/home_shell_providers.dart';
-import 'package:daidai/models/residence.dart';
 import 'package:daidai/providers/repository_providers.dart';
-import 'package:daidai/repositories/residence_repository.dart';
 import 'package:daidai/widgets/interactive_swipe_back.dart';
 import 'package:daidai/widgets/slide_drilldown.dart';
 import 'package:daidai/widgets/uniform_block_column.dart';
@@ -49,7 +47,6 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
