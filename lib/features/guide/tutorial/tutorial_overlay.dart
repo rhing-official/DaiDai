@@ -9,6 +9,7 @@ import '../../../providers/app_locale_provider.dart';
 import '../../../router/back_stack.dart';
 import 'hand_drawn_circle.dart';
 import 'tutorial_controller.dart';
+import '../../../theme/slant/slant_theme.dart';
 
 /// 操作を促すガイドの案内の層（2026-10-17追加）。`main.dart`の`MaterialApp`の
 /// `builder`で、全ルートより前面に重ねる。ガイドを実行していない間は何も描かず、
@@ -381,7 +382,8 @@ class _Caption extends StatelessWidget {
       child: Container(
         width: width,
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           color: theme.colorScheme.surface,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: theme.colorScheme.outline),
@@ -481,7 +483,8 @@ class _DoneCard extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 360),
           margin: const EdgeInsets.all(24),
           padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
+          decoration: appBoxDecoration(
+            context,
             color: theme.colorScheme.surface,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: theme.colorScheme.outline),

@@ -1,3 +1,4 @@
+import '../theme/slant/slant_theme.dart';
 import 'preserved_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -166,7 +167,9 @@ Future<T?> showTwoChoiceDialog<T>({
           // 紙肌は、テーマの、へこんだ形（既読のポップアップと同じ）に従う。
           shape: uiStyle == AppUiStyle.kinari
               ? null
-              : RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              : uiStyle == AppUiStyle.slant
+              ? const SlantBorder()
+              : appShape(context, 20),
           child: isGlass
               ? GlassSurface(
                   variant: GlassVariant.floating,
@@ -213,6 +216,7 @@ class _TwoChoiceTile extends StatelessWidget {
     final neutral = isGekiga || isBlock;
     if (compact) {
       return InkWell(
+        customBorder: appInkShape(context, borderRadius),
         onTap: () => option.onTap(context),
         borderRadius: borderRadius,
         child: Padding(
@@ -251,6 +255,7 @@ class _TwoChoiceTile extends StatelessWidget {
       );
     }
     return InkWell(
+      customBorder: appInkShape(context, borderRadius),
       onTap: () => option.onTap(context),
       borderRadius: borderRadius,
       child: Padding(

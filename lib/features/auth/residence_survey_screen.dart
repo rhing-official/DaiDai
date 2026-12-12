@@ -15,6 +15,7 @@ import '../../widgets/app_dropdown.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/clearable_text_field.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 居住地アンケート画面（2026-10-16追加）。新規登録直後、及びまだ回答していない
 /// 住人（既存住人・daidai横丁で先にアカウントだけ作った人の初回ログイン後）に、
@@ -167,7 +168,7 @@ class _ResidenceSurveyScreenState extends ConsumerState<ResidenceSurveyScreen> {
                 child: InputDecorator(
                   decoration: InputDecoration(
                     labelText: strings.residenceSurveyPrefectureLabel,
-                    border: const OutlineInputBorder(),
+                    border: appOutlineInputBorder(context),
                     suffixIcon: const Icon(Icons.arrow_drop_down),
                   ),
                   child: Text(selectionLabel),
@@ -245,7 +246,7 @@ class _PrefecturePickerDialogState
             decoration: InputDecoration(
               hintText: strings.residenceSurveySearchHint,
               prefixIcon: const Icon(Icons.search),
-              border: const OutlineInputBorder(),
+              border: appOutlineInputBorder(context),
             ),
             onChanged: (value) => setState(() => _query = value),
           ),

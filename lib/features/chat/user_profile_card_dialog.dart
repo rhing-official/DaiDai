@@ -1,3 +1,4 @@
+import '../../theme/slant/slant_theme.dart';
 import '../../widgets/kinari_surface.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/gestures.dart'
@@ -349,7 +350,11 @@ class _UserProfileCardDialogState extends ConsumerState<UserProfileCardDialog> {
                   return GlassSurface(
                     variant: GlassVariant.floating,
                     borderRadius: radius,
-                    child: ClipRRect(borderRadius: radius, child: list),
+                    child: appClipRRect(
+                      context,
+                      borderRadius: radius,
+                      child: list,
+                    ),
                   );
                 case AppUiStyle.chalk:
                 case AppUiStyle.block:
@@ -367,12 +372,20 @@ class _UserProfileCardDialogState extends ConsumerState<UserProfileCardDialog> {
                       child: list,
                     ),
                   );
+                case AppUiStyle.slant:
+                  return Material(
+                    color: theme.colorScheme.surface,
+                    clipBehavior: Clip.antiAlias,
+                    shape: const SlantBorder(),
+                    child: list,
+                  );
                 case AppUiStyle.flat:
                   return Material(
                     color: theme.colorScheme.surface,
                     clipBehavior: Clip.antiAlias,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: radius,
+                    shape: appRoundShape(
+                      context,
+                      radius,
                       side: BorderSide(color: theme.colorScheme.outlineVariant),
                     ),
                     child: list,
@@ -539,7 +552,7 @@ class _UserProfileCardDialogState extends ConsumerState<UserProfileCardDialog> {
       backgroundColor: Colors.transparent,
       elevation: 0,
       shadowColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: appShape(context, 16),
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: cardWidth,
@@ -555,7 +568,8 @@ class _UserProfileCardDialogState extends ConsumerState<UserProfileCardDialog> {
               // カードの領域は、実際に渡った幅に対して常に4:5にし、四隅を角丸で
               // 切る（2026-10-31）。固定の幅・高さを渡すと、実際の制約とずれた時に
               // 中身が縮んで四隅が直角に見える。
-              ClipRRect(
+              appClipRRect(
+                context,
                 borderRadius: BorderRadius.circular(16),
                 child: AspectRatio(
                   aspectRatio: 0.8,
@@ -584,7 +598,7 @@ class _UserProfileCardDialogState extends ConsumerState<UserProfileCardDialog> {
                           right: 12,
                           child: Material(
                             color: Colors.black.withValues(alpha: 0.35),
-                            shape: const CircleBorder(),
+                            shape: appCircle(context),
                             child: IconButton(
                               icon: const Icon(
                                 Icons.face_outlined,
@@ -604,7 +618,7 @@ class _UserProfileCardDialogState extends ConsumerState<UserProfileCardDialog> {
                             children: [
                               Material(
                                 color: Colors.black.withValues(alpha: 0.35),
-                                shape: const CircleBorder(),
+                                shape: appCircle(context),
                                 child: IconButton(
                                   tooltip: ref
                                       .watch(appStringsProvider)
@@ -621,7 +635,7 @@ class _UserProfileCardDialogState extends ConsumerState<UserProfileCardDialog> {
                               // 住人の通報（2026-11-22、Apple App Reviewのガイドライン1.2）。
                               Material(
                                 color: Colors.black.withValues(alpha: 0.35),
-                                shape: const CircleBorder(),
+                                shape: appCircle(context),
                                 child: IconButton(
                                   tooltip: strings.reportUserAction,
                                   icon: const Icon(
@@ -647,7 +661,7 @@ class _UserProfileCardDialogState extends ConsumerState<UserProfileCardDialog> {
                                   _prefetchDm();
                                   return Material(
                                     color: Colors.black.withValues(alpha: 0.35),
-                                    shape: const CircleBorder(),
+                                    shape: appCircle(context),
                                     child: Listener(
                                       onPointerDown: (e) {
                                         if (e.kind == PointerDeviceKind.mouse &&
@@ -805,7 +819,7 @@ Widget _accentCircle(
   }
   return Material(
     color: colorScheme.primary,
-    shape: const CircleBorder(),
+    shape: appCircle(context),
     child: child,
   );
 }

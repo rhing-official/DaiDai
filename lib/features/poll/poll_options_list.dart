@@ -9,6 +9,7 @@ import '../../widgets/media_viewer_screen.dart';
 import '../../widgets/toggles/app_checkbox.dart';
 import '../../widgets/video_thumbnail.dart';
 import '../calendar/calendar_chip.dart';
+import '../../theme/slant/slant_theme.dart';
 
 typedef PollParticipantsData = ({
   List<String> participantIds,
@@ -99,7 +100,8 @@ class PollOptionsList extends StatelessWidget {
                                     canLoad: videoPlaybackSupported,
                                     size: 56,
                                   )
-                                : ClipRRect(
+                                : appClipRRect(
+                                    context,
                                     borderRadius: BorderRadius.circular(8),
                                     child: Image(
                                       image: cachedNetworkImage(
@@ -116,6 +118,10 @@ class PollOptionsList extends StatelessWidget {
                         child: Padding(
                           padding: const EdgeInsets.only(left: 8),
                           child: InkWell(
+                            customBorder: appInkShape(
+                              context,
+                              BorderRadius.circular(8),
+                            ),
                             borderRadius: BorderRadius.circular(8),
                             onTap: interactive ? () => onToggle(key) : null,
                             child: Row(

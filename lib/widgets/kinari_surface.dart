@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/kinari/kinari_theme.dart';
+import '../theme/slant/slant_theme.dart';
 import 'kinari_nav_bar.dart' show paintKinariInset, paintKinariInsetShadows;
 
 /// へこんだ面。[child]の背面に、へこみを描く（内側の影と明かり）。
@@ -241,12 +242,12 @@ class KinariInsetCircle extends StatelessWidget {
       painter: _InsetCirclePainter(color, lineColor),
       child: Material(
         color: Colors.transparent,
-        shape: const CircleBorder(),
+        shape: appCircle(context),
         clipBehavior: Clip.antiAlias,
         child: InkResponse(
           onTap: onTap,
           containedInkWell: true,
-          customBorder: const CircleBorder(),
+          customBorder: appCircle(context),
           child: Center(child: child),
         ),
       ),

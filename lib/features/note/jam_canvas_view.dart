@@ -20,6 +20,7 @@ import '../../widgets/honeycomb_color_picker.dart';
 import '../../widgets/copy_link_row.dart';
 import '../../widgets/clearable_text_field.dart';
 import '../../widgets/app_text_context_menu.dart';
+import '../../theme/slant/slant_theme.dart';
 
 enum _DrawTool { pen, eraser, select, sticky, text }
 
@@ -1202,7 +1203,8 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView>
                       child: Container(
                         width: 36,
                         height: 36,
-                        decoration: BoxDecoration(
+                        decoration: appBoxDecoration(
+                          context,
                           color: Color(c),
                           shape: BoxShape.circle,
                           border: Border.all(
@@ -1295,7 +1297,8 @@ class _JamCanvasViewState extends ConsumerState<JamCanvasView>
               child: Container(
                 width: 28,
                 height: 28,
-                decoration: BoxDecoration(
+                decoration: appBoxDecoration(
+                  context,
                   color: Color(
                     _tool == _DrawTool.sticky ? _stickyColor : _color,
                   ),

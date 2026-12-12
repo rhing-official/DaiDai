@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models/slide_transition_style.dart';
 import '../theme/motion.dart';
+import 'sweep_reveal.dart';
 import 'selection_motion_demo.dart';
 
 /// 画面遷移の実演（2026-12-10）。設定の「画面遷移」の各選択肢の横に置き、その種類で、
@@ -36,7 +37,9 @@ class _SlideTransitionDemoState extends State<SlideTransitionDemo>
   late final AnimationController _controller;
   bool _disposed = false;
 
-  Duration get _duration => widget.style.usesDraw
+  Duration get _duration => widget.style.usesSweep
+      ? sweepSlideDuration
+      : widget.style.usesDraw
       ? drawSlideDuration
       : popSlideDuration * 1.6; // 実物より少しゆっくり。短いと、動きが分からない。
 
@@ -87,8 +90,11 @@ class _SlideTransitionDemoState extends State<SlideTransitionDemo>
       child: IgnorePointer(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
+          // `widthFactor: 1`で、実演の幅に縮める。付けないと、親が決めた幅いっぱいに広がり、
+          // 劇画の箱（接合リスト）が横いっぱいになった（2026-12-12、ユーザー指摘）。
           child: Align(
             alignment: Alignment.centerLeft,
+            widthFactor: 1,
             child: SizedBox(
               width: SlideTransitionDemo.width,
               height: SlideTransitionDemo.height,

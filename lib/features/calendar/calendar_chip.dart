@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../widgets/style_choice_chip.dart';
 
 import '../../models/app_user.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 出欠回答・日程調整回答で共通して使う、独立したピル型のチップ
 /// （2026-09-04追加、2026-09-05に`calendar_event_detail_dialog.dart`から
@@ -77,7 +78,8 @@ class CalendarResponseGroup extends ConsumerWidget {
     final iconUrl = user.effectiveIconFor(conversationId)?.url;
     return StylePill(
       label: _displayName(ref, user),
-      leading: (fg) => CircleAvatar(
+      leading: (fg) => appCircleAvatar(
+        context,
         radius: 11,
         backgroundImage: iconUrl != null ? cachedNetworkImage(iconUrl) : null,
         child: iconUrl == null ? const Icon(Icons.person, size: 14) : null,

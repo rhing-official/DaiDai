@@ -1,3 +1,4 @@
+import '../../widgets/style_preview_scope.dart';
 import '../../widgets/preserved_motion.dart';
 import '../../providers/animation_preference_provider.dart';
 import '../../providers/success_banner_enabled_provider.dart';
@@ -178,6 +179,7 @@ import '../../widgets/toggles/app_switch.dart';
 import '../../widgets/toggles/app_radio.dart';
 import '../../widgets/delayed_spinner.dart';
 import '../../widgets/clearable_text_field.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 画面幅がこれ以上あれば、左にカテゴリ一覧（サイドバー）、右にそのカテゴリの
 /// 内容を1ページにまとめて表示するDiscord設定風の2ペイン表示にする。
@@ -1086,10 +1088,9 @@ class _FolderTile extends ConsumerWidget {
       child: blockFitWidth(
         horizontal: horizontal,
         ListTile(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            // ガラスと同じく、アクセントカラーの線で囲む（2026-11-27）。囲みの大きな箱の中は、
-            // 箱が線を描くので、項目は描かない。
+          shape: appShape(
+            context,
+            12,
             side: RingListScope.styleOf(context) == null
                 ? BorderSide(color: colorScheme.primary)
                 : BorderSide.none,
@@ -1297,7 +1298,8 @@ class _CopyableInfoRow extends ConsumerWidget {
           )
         : Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
+            decoration: appBoxDecoration(
+              context,
               border: Border.all(color: colorScheme.outlineVariant),
               borderRadius: BorderRadius.circular(8),
             ),
@@ -1395,7 +1397,11 @@ class _TasteQuizEntryState extends ConsumerState<_TasteQuizEntry> {
     Widget badge(IconData icon) => Container(
       width: 44,
       height: 44,
-      decoration: BoxDecoration(color: scheme.primary, shape: BoxShape.circle),
+      decoration: appBoxDecoration(
+        context,
+        color: scheme.primary,
+        shape: BoxShape.circle,
+      ),
       child: Icon(icon, color: scheme.onPrimary, size: 24),
     );
     return Padding(
@@ -1403,44 +1409,25 @@ class _TasteQuizEntryState extends ConsumerState<_TasteQuizEntry> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Card(
-            margin: EdgeInsets.zero,
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: _open,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 16,
-                ),
-                child: Row(
-                  children: [
-                    badge(Icons.auto_awesome),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            strings.entryTitle,
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.bold),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            strings.entrySubtitle,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    badge(Icons.arrow_forward),
-                  ],
-                ),
-              ),
+          // 設定の他の行と同じ箱（`SettingsTile`）で描く。素の`Card`は、ガラス・劇画・版画で
+          // 枠が出なかった（2026-12-12、ユーザー指摘）。
+          SettingsTile(
+            fillWidth: true,
+            onTap: _open,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 8,
             ),
+            leading: badge(Icons.auto_awesome),
+            title: Text(
+              strings.entryTitle,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            subtitle: Text(
+              strings.entrySubtitle,
+              style: const TextStyle(fontSize: 12),
+            ),
+            trailing: badge(Icons.arrow_forward),
           ),
           const SizedBox(height: 12),
           const _UiPackRow(),
@@ -1598,7 +1585,6 @@ class _UiPackSlot extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = ref.watch(tasteQuizStringsProvider);
-    final scheme = Theme.of(context).colorScheme;
     final current = pack;
     Future<void> tap() async {
       if (current == null) {
@@ -1612,48 +1598,36 @@ class _UiPackSlot extends ConsumerWidget {
       }
     }
 
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: Row(
+    // 設定の他の行と同じ箱（`SettingsTile`）で描く（2026-12-12、ユーザー指摘。素の`Card`は
+    // ガラス・劇画・版画で枠が出なかった）。幅の狭い枠で文字が入るよう、アイコンは
+    // `leading`ではなく`title`の中に置く。
+    return SettingsTile(
+      fillWidth: true,
+      onTap: tap,
+      contentPadding: const EdgeInsets.only(left: 14),
+      title: Row(
         children: [
+          Icon(current == null ? Icons.add : Icons.palette_outlined, size: 20),
+          const SizedBox(width: 10),
           Expanded(
-            child: InkWell(
-              onTap: tap,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
-                child: Row(
-                  children: [
-                    Icon(
-                      current == null ? Icons.add : Icons.palette_outlined,
-                      size: 20,
-                      color: scheme.onSurface,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        current?.name ?? strings.packEmpty,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontWeight: current == null
-                              ? FontWeight.normal
-                              : FontWeight.bold,
-                          color: current == null
-                              ? scheme.onSurfaceVariant
-                              : scheme.onSurface,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+            child: Text(
+              current?.name ?? strings.packEmpty,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontWeight: current == null
+                    ? FontWeight.normal
+                    : FontWeight.bold,
               ),
             ),
           ),
+        ],
+      ),
+      trailing: current == null
+          ? null
           // 設定するまでは、三点リーダを出さない（2026-12-11、ユーザー指示）。
           // 空の枠は、押すと今の設定を保存する。
-          if (current != null)
-            PressDragMenuButton<_PackAction>(
+          : PressDragMenuButton<_PackAction>(
               menuWidth: 220,
               items: [
                 PressDragMenuItem(
@@ -1698,8 +1672,6 @@ class _UiPackSlot extends ConsumerWidget {
                 child: Icon(Icons.more_vert, size: 20),
               ),
             ),
-        ],
-      ),
     );
   }
 }
@@ -3044,12 +3016,14 @@ class _DeleteAccountOptionCard extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
+        customBorder: appInkShape(context, BorderRadius.circular(12)),
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Container(
           width: double.infinity,
           padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
+          decoration: appBoxDecoration(
+            context,
             border: Border.all(
               color: destructive
                   ? colorScheme.error.withValues(alpha: 0.5)
@@ -3104,20 +3078,28 @@ class _ApplicationPage extends ConsumerWidget {
     // 項目のまとまり毎に分け、広い画面では横に並べて、スクロール無しで全部に
     // 届くようにする（2026-11-06）。`weight`は縦の高さの目安（列への振り分け用）。
     // 好みの質問の入口は、ページの一番上に置く（2026-12-10、ユーザー指示）。区画に入れると、
-    // `columnSplit`と`singleColumnFirst`の番号がずれる為、区画の外の`header`にした。
+    // `columnSplit`の番号がずれる為、区画の外の`header`にした。
+    // 背景色（劇画ではアクセントカラーの代わり）の区画。劇画では、UIスタイルの上、一番先頭に置く
+    // （2026-12-12、ユーザー指示。設定>使い心地。以前は2列目の最上部）。
+    final accentSection = (
+      weight: 330.0,
+      child: _GroupedSection(
+        groupKey: 'look',
+        title: strings.settingsGroupLook,
+        child: AccentColorFolder(strings: strings),
+      ),
+    );
     return _MultiColumnSections(
       header: const _TasteQuizEntry(),
       // 横に並ぶ時は、列ごとに縦スクロールする（2026-11-06）。
       scrollPerColumn: true,
       storageId: 'application',
-      // 劇画は、アクセントカラー（背景色）を、横に3列並ぶ時の真ん中の列の最上部に置く
-      // （2026-11-27、ユーザー指示）。左は外観を除く先頭の2つ、中央は背景色からフォントデザインまでの4つ
-      // （フォントデザインは中央の最下、2026-12-04、ユーザー指示）、残りは右。
-      columnSplit: isGekiga ? (showNavChips ? [2, 4, 3] : [2, 4, 2]) : null,
-      // 縦画面（1列）では、劇画の背景を最上部に置く。並びは、UI、画面遷移、背景の順なので、
-      // 背景は3番目（番号2）。
-      singleColumnFirst: isGekiga ? 2 : null,
+      // 劇画は、背景色を先頭に置く（UIスタイルの上）。横に3列並ぶ時は、左は背景色・UI・画面遷移、
+      // 中央は粒子からフォントデザインまでの3つ（フォントデザインは中央の最下、2026-12-04、
+      // ユーザー指示）、残りは右。
+      columnSplit: isGekiga ? (showNavChips ? [3, 3, 3] : [3, 3, 2]) : null,
       sections: [
+        if (isGekiga) accentSection,
         // 劇画UI選択中は、外観（ライト/ダーク）が見た目に効かない為、項目ごと
         // 表示しない（2026-10-31、以前はグレーアウトして案内を出していた）。
         if (!isGekiga)
@@ -3153,7 +3135,7 @@ class _ApplicationPage extends ConsumerWidget {
         ),
         // 画面遷移はUIの直下に置く（2026-11-06）。
         // アニメーションは画面遷移の直下に置く。区画を分けないのは、上の`columnSplit`と
-        // `singleColumnFirst`の番号を変えない為（2026-12-08）。
+        // `columnSplit`の番号を変えない為（2026-12-08）。
         (
           weight: 470,
           child: _GroupedSection(
@@ -3169,14 +3151,7 @@ class _ApplicationPage extends ConsumerWidget {
             ),
           ),
         ),
-        (
-          weight: 330,
-          child: _GroupedSection(
-            groupKey: 'look',
-            title: strings.settingsGroupLook,
-            child: AccentColorFolder(strings: strings),
-          ),
-        ),
+        if (!isGekiga) accentSection,
         // 背景の粒子のオン/オフは、メニューチップの項目とは別に、独立した区画に置く
         // （2026-12-03、ユーザー指示。メニューチップの区画に埋もれて見つからず、管理画面の
         // 設定にはメニューチップの区画が無く出なかった）。
@@ -3329,7 +3304,6 @@ class _MultiColumnSections extends StatelessWidget {
     this.columnSplit,
     this.scrollPerColumn = false,
     this.storageId,
-    this.singleColumnFirst,
     this.maxColumns = _maxColumns,
     this.header,
   });
@@ -3342,10 +3316,6 @@ class _MultiColumnSections extends StatelessWidget {
 
   /// 横に並べる列数の上限。既定は[_maxColumns]。
   final int maxColumns;
-
-  /// 1列（縦画面など）の時だけ、このまとまり（[sections]の番号）を先頭へ移す。列が複数の時は、
-  /// 元の順のまま。
-  final int? singleColumnFirst;
 
   /// 列数が`columnSplit.length`に一致した時だけ、高さの目安に依らず、先頭から順に
   /// 各列へ入れるまとまりの数。例: `[3, 1, 1]`は左3・中央1・右1。
@@ -3373,12 +3343,7 @@ class _MultiColumnSections extends StatelessWidget {
             .clamp(1, math.min(maxColumns, sections.length))
             .toInt();
         if (columns == 1) {
-          final first = singleColumnFirst;
-          final order = [
-            if (first != null) first,
-            for (var i = 0; i < sections.length; i++)
-              if (i != first) i,
-          ];
+          final order = [for (var i = 0; i < sections.length; i++) i];
           // 分類の印が付いた区画は、同じ分類ごとに1つの折りたたみへまとめる（最初に現れた位置に置く）。
           final entries = <Widget>[];
           final groupIndex = <String, int>{};
@@ -3623,9 +3588,13 @@ class AppearanceFolder extends ConsumerWidget {
     final variant = ref.watch(darkVariantProvider);
     final custom = ref.watch(customAppearanceProvider);
     // カラーコード欄に出す色。カスタムなら決めた色、そうでなければ今の外観の背景色。
+    // 斜陽は、ライト・ダークによらず、黒の地で始まる（2026-12-12）。
+    final isSlant = ref.watch(appUiStyleProvider) == AppUiStyle.slant;
     final shownColor = custom.enabled
         ? custom.color
-        : (themeMode == ThemeMode.dark
+        : (isSlant
+              ? SlantColors.background
+              : themeMode == ThemeMode.dark
               ? variant.background
               : GlassColors.lightBackground);
 
@@ -3950,7 +3919,8 @@ class _CustomAppearanceEditorState
                                   : null,
                               border: _insetFieldTheme(context)
                                   ? InputBorder.none
-                                  : OutlineInputBorder(
+                                  : appOutlineInputBorder(
+                                      context,
                                       borderRadius: BorderRadius.circular(16),
                                       borderSide: BorderSide(
                                         color: Theme.of(
@@ -4379,7 +4349,8 @@ class _AccentColorFolderState extends ConsumerState<AccentColorFolder> {
                     : null,
                 border: _insetFieldTheme(context)
                     ? InputBorder.none
-                    : OutlineInputBorder(
+                    : appOutlineInputBorder(
+                        context,
                         borderRadius: BorderRadius.circular(16),
                         borderSide: BorderSide(
                           color: Theme.of(context).colorScheme.primary,
@@ -4442,7 +4413,8 @@ class _AccentColorFolderState extends ConsumerState<AccentColorFolder> {
                       width: 48,
                       height: 48,
                       margin: const EdgeInsets.only(top: 4),
-                      decoration: BoxDecoration(
+                      decoration: appBoxDecoration(
+                        context,
                         color: activeColor,
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.black12),
@@ -4697,7 +4669,8 @@ class _AppearanceColorEditorState
                   top: 4 + (label.isEmpty ? 0 : _blockLabelOffset(context)),
                 ),
                 alignment: Alignment.center,
-                decoration: BoxDecoration(
+                decoration: appBoxDecoration(
+                  context,
                   color: _isOnAccent ? accent : effective,
                   shape: BoxShape.circle,
                   border: Border.all(color: Colors.black12),
@@ -4759,7 +4732,8 @@ class _AppearanceColorEditorState
                             : null,
                         border: _insetFieldTheme(context)
                             ? InputBorder.none
-                            : OutlineInputBorder(
+                            : appOutlineInputBorder(
+                                context,
                                 borderRadius: BorderRadius.circular(16),
                                 borderSide: BorderSide(
                                   color: Theme.of(context).colorScheme.primary,
@@ -4904,11 +4878,12 @@ class PresetColorSwatch extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       onLongPress: onLongPress,
-      customBorder: const CircleBorder(),
+      customBorder: appCircle(context),
       child: Container(
         width: 40,
         height: 40,
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           color: color,
           shape: BoxShape.circle,
           border: Border.all(
@@ -5031,6 +5006,7 @@ class _UiStyleFolderState extends ConsumerState<UiStyleFolder> {
     AppUiStyle.block => strings.settingsUiStyleBlockLabel,
     AppUiStyle.chalk => strings.settingsUiStyleChalkLabel,
     AppUiStyle.kinari => strings.settingsUiStyleKinariLabel,
+    AppUiStyle.slant => strings.settingsUiStyleSlantLabel,
     AppUiStyle.gekiga => strings.settingsUiStyleGekigaLabel,
   };
 
@@ -5143,42 +5119,55 @@ class _UiStyleFolderState extends ConsumerState<UiStyleFolder> {
         child: Padding(
           key: ValueKey(id),
           padding: EdgeInsets.fromLTRB(16, 4, 16 + shadow, 4 + shadow),
-          child: Stack(
-            children: [
-              Positioned.fill(child: ringBlockBackground(context, rowStyle)),
-              Material(
-                type: MaterialType.transparency,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    select(id);
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    child: Row(
-                      children: [
-                        AppRadioMark(
-                          selected: selected,
-                          color: rowGekiga ? fg : null,
+          // 今のスタイルが斜陽でも、各行は、その行のスタイル自身の形で描く（2026-12-12）。
+          child: StylePreviewScope(
+            style: rowStyle,
+            // 外した後の`context`で描く。外側の`context`は、斜陽のまま。
+            child: Builder(
+              builder: (context) => Stack(
+                children: [
+                  Positioned.fill(
+                    child: ringBlockBackground(context, rowStyle),
+                  ),
+                  Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      customBorder: appInkShape(
+                        context,
+                        BorderRadius.circular(16),
+                      ),
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        select(id);
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
                         ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: DefaultTextStyle.merge(
-                            style: TextStyle(color: fg),
-                            child: titleOf(id),
-                          ),
+                        child: Row(
+                          children: [
+                            AppRadioMark(
+                              selected: selected,
+                              color: rowGekiga ? fg : null,
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: DefaultTextStyle.merge(
+                                style: TextStyle(color: fg),
+                                child: titleOf(id),
+                              ),
+                            ),
+                            pinButton(id, color: fg),
+                          ],
                         ),
-                        pinButton(id, color: fg),
-                      ],
+                      ),
                     ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       );
@@ -5525,7 +5514,6 @@ class SlideTransitionFolder extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final style = ref.watch(slideTransitionStyleProvider);
-    final isGekiga = ref.watch(appUiStyleProvider) == AppUiStyle.gekiga;
 
     void select(SlideTransitionStyle value) =>
         ref.read(slideTransitionStyleProvider.notifier).setStyle(value);
@@ -5551,49 +5539,31 @@ class SlideTransitionFolder extends ConsumerWidget {
         value: SlideTransitionStyle.draw,
         title: strings.settingsSlideTransitionDraw,
       ),
+      (
+        value: SlideTransitionStyle.sweep,
+        title: strings.settingsSlideTransitionSweep,
+      ),
     ];
 
-    final control = isGekiga
-        ? GekigaJointedTileList(
-            seeds: [for (final option in options) option.value.hashCode],
-            selectedFlags: [
-              for (final option in options) style == option.value,
-            ],
-            children: [
-              for (final option in options)
-                GekigaTileContent(
-                  selected: style == option.value,
-                  title: radioTitleRow(
-                    AppRadioMark(
-                      selected: style == option.value,
-                      color: (style == option.value)
-                          ? GekigaColors.panel
-                          : GekigaColors.onPanel,
-                    ),
-                    Text(option.title),
-                  ),
-                  subtitle: SlideTransitionDemo(style: option.value),
-                  onTap: () => select(option.value),
-                ),
-            ],
-          )
-        : RadioGroup<SlideTransitionStyle>(
-            groupValue: style,
-            onChanged: (value) {
-              if (value != null) select(value);
-            },
-            child: Column(
-              children: [
-                for (final option in options)
-                  AppRadioListTile<SlideTransitionStyle>(
-                    value: option.value,
-                    markInTitle: true,
-                    title: Text(option.title),
-                    subtitle: SlideTransitionDemo(style: option.value),
-                  ),
-              ],
+    // 劇画も他のスタイルと同じ`AppRadioListTile`で描く（`SettingsTile`が劇画の箱にする）。
+    // 以前は劇画だけ接合リストを自前で組み、箱が横いっぱいに広がった（2026-12-12、ユーザー指摘）。
+    final control = RadioGroup<SlideTransitionStyle>(
+      groupValue: style,
+      onChanged: (value) {
+        if (value != null) select(value);
+      },
+      child: Column(
+        children: [
+          for (final option in options)
+            AppRadioListTile<SlideTransitionStyle>(
+              value: option.value,
+              markInTitle: true,
+              title: Text(option.title),
+              subtitle: SlideTransitionDemo(style: option.value),
             ),
-          );
+        ],
+      ),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -6100,6 +6070,22 @@ class NavChipLayoutFolder extends ConsumerWidget {
               }
               // フラット・ガラス: 他の設定の行（`SettingsTile`）と同じ角丸の箱にする。
               final style = ref.watch(appUiStyleProvider);
+              // 斜陽: 他のスタイルと同じ箱にする。辺が斜めの平行四辺形で、白い縁（2026-12-12）。
+              // 以前は、どの分岐にも当たらず、箱無しで返っていた。
+              if (style == AppUiStyle.slant) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Material(
+                    color: colorScheme.surface,
+                    shape: const SlantBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    child: SizedBox(
+                      height: _NavChipOrderListState.itemHeight - 6,
+                      child: content,
+                    ),
+                  ),
+                );
+              }
               if (style == AppUiStyle.flat || style == AppUiStyle.glass) {
                 final box = SizedBox(
                   height: _NavChipOrderListState.itemHeight - 6,
@@ -6114,8 +6100,9 @@ class NavChipLayoutFolder extends ConsumerWidget {
                         )
                       : Material(
                           color: colorScheme.surface,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                          shape: appShape(
+                            context,
+                            12,
                             side: BorderSide(color: colorScheme.primary),
                           ),
                           clipBehavior: Clip.antiAlias,
@@ -6547,6 +6534,8 @@ class _TalkPage extends StatelessWidget {
       // 以前は3列で、詳細設定が列の振り分けから漏れていた。
       maxColumns: 2,
       columnSplit: const [5, 2],
+      // 2列は、列ごとに独立して縦スクロールする（2026-12-12、ユーザー指示）。設定>使い心地と同じ。
+      scrollPerColumn: true,
       storageId: 'talk',
       sections: [
         (
@@ -6862,7 +6851,8 @@ class _BlockedUsersFolderState extends ConsumerState<_BlockedUsersFolder> {
                 for (final user in visibleUsers)
                   SettingsTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                    leading: CircleAvatar(
+                    leading: appCircleAvatar(
+                      context,
                       backgroundImage: user.effectiveIcon?.url != null
                           ? cachedNetworkImage(user.effectiveIcon!.url)
                           : null,
@@ -8129,6 +8119,7 @@ class _SelectionMotionChoice extends ConsumerWidget {
       (SelectionMotion.draw, strings.settingsMotionDraw),
       (SelectionMotion.slide, strings.settingsMotionSlide),
       (SelectionMotion.ring, strings.settingsMotionRing),
+      (SelectionMotion.impact, strings.settingsMotionImpact),
       (SelectionMotion.none, strings.settingsMotionNone),
     ];
     final control = isGekiga
@@ -8275,8 +8266,9 @@ bool _insetFieldTheme(BuildContext context) =>
 
 /// カラーコード欄の枠（フラット・ガラス）。`border`だけ指定すると、Flutterが状態ごとの枠を
 /// 灰色で補うため、アクセントカラーの枠は、状態ごとに明示する。
-OutlineInputBorder _accentFieldBorder(BuildContext context, double width) =>
-    OutlineInputBorder(
+InputBorder _accentFieldBorder(BuildContext context, double width) =>
+    appOutlineInputBorder(
+      context,
       borderRadius: BorderRadius.circular(16),
       borderSide: BorderSide(
         color: Theme.of(context).colorScheme.primary,

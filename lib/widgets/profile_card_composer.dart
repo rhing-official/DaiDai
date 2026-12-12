@@ -6,6 +6,7 @@ import '../providers/app_ui_style_provider.dart';
 import 'glass/glass_surface.dart';
 import 'media_preview_frame.dart';
 import 'app_text_context_menu.dart';
+import '../theme/slant/slant_theme.dart';
 
 /// [UserProfileCardDialog]（他人のプロフィールカードを見るダイアログ）専用の
 /// 軽量な入力欄（2026-09-24追加）。「友達申請に添えるメッセージ欄が、
@@ -104,7 +105,8 @@ class ProfileCardComposer extends ConsumerWidget {
       );
     }
     return DecoratedBox(
-      decoration: BoxDecoration(
+      decoration: appBoxDecoration(
+        context,
         color: enabled
             ? colorScheme.surfaceContainerHighest
             : Theme.of(context).disabledColor.withValues(alpha: 0.08),
@@ -160,9 +162,9 @@ class _SendButton extends StatelessWidget {
     final active = onSend != null && !sending;
     return Material(
       color: Colors.transparent,
-      shape: const CircleBorder(),
+      shape: appCircle(context),
       child: InkWell(
-        customBorder: const CircleBorder(),
+        customBorder: appCircle(context),
         canRequestFocus: false,
         onTap: active ? onSend : null,
         child: Padding(

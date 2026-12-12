@@ -14,6 +14,7 @@ import '../../widgets/app_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/clearable_text_field.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// Rhing Seedを変更するダイアログ（設定＞アカウント、2026-11-07）。
 /// 変更は100日に1回までで、変更前のSeedは60日間予約され旧招待リンクは新Seedへ
@@ -164,7 +165,7 @@ class _RhingSeedChangeDialogState extends ConsumerState<RhingSeedChangeDialog> {
               decoration: InputDecoration(
                 labelText: strings.rhingSeedChangeNewLabel,
                 prefixText: '@',
-                border: const OutlineInputBorder(),
+                border: appOutlineInputBorder(context),
               ),
               onSubmitted: (_) => _submit(),
             ),

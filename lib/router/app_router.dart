@@ -31,6 +31,7 @@ import '../l10n/strings.dart';
 import '../providers/chat_navigation_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/motion.dart';
+import '../widgets/sweep_reveal.dart';
 import '../utils/auto_dismiss_banner.dart';
 import '../utils/platform_info.dart';
 import '../widgets/interactive_swipe_back.dart';
@@ -226,10 +227,14 @@ final goRouterProvider = Provider<GoRouter>((ref) {
     key: state.pageKey,
     opaque: false,
     // 描きは、ペンの往復が見える長さにする（2026-11-28）。
-    transitionDuration: activeSlideTransitionStyle.usesDraw
+    transitionDuration: activeSlideTransitionStyle.usesSweep
+        ? sweepSlideDuration
+        : activeSlideTransitionStyle.usesDraw
         ? drawSlideDuration
         : transitionDuration,
-    reverseTransitionDuration: activeSlideTransitionStyle.usesDraw
+    reverseTransitionDuration: activeSlideTransitionStyle.usesSweep
+        ? sweepSlideDuration
+        : activeSlideTransitionStyle.usesDraw
         ? drawSlideDuration
         : transitionDuration,
     transitionsBuilder: (context, animation, secondaryAnimation, child) {

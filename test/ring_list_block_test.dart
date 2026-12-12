@@ -13,6 +13,7 @@ void main() {
     AppUiStyle.block,
     AppUiStyle.chalk,
     AppUiStyle.kinari,
+    AppUiStyle.slant,
     AppUiStyle.gekiga,
   ]) {
     testWidgets('丸で囲む（$style）: 項目を1つのブロックにまとめ、選択中を枠で囲む', (tester) async {

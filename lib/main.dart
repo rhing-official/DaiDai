@@ -100,6 +100,7 @@ import 'theme/backdrop_base.dart';
 import 'widgets/background_particles.dart';
 import 'theme/chalk/chalk_theme.dart';
 import 'theme/kinari/kinari_theme.dart';
+import 'theme/slant/slant_theme.dart';
 import 'theme/gekiga/gekiga_theme.dart';
 import 'theme/glass/glass_theme.dart';
 import 'utils/no_vertical_overscroll_behavior.dart';
@@ -436,6 +437,9 @@ Future<void> _launchApp({required bool firstLaunch}) async {
   }
 }
 
+/// 前回のビルドのUIスタイル。劇画の背景色だけを変えた時に、テーマの補間を止める判定に使う。
+AppUiStyle? _previousUiStyle;
+
 class DaiDaiApp extends ConsumerWidget {
   const DaiDaiApp({super.key});
 
@@ -502,6 +506,10 @@ class DaiDaiApp extends ConsumerWidget {
         ThemeData.estimateBrightnessForColor(chalkBackground) ==
         Brightness.dark;
     final chalkText = chalkIsDark ? appliedTextDark : appliedTextLight;
+    // 斜陽は、黒の地が既定。背景を選んだ時は、その色の明るさで、白か黒の文字・線にする。
+    final slantIsDark =
+        !custom.enabled ||
+        ThemeData.estimateBrightnessForColor(custom.color) == Brightness.dark;
     final theme = switch (uiStyle) {
       AppUiStyle.flat => AppTheme.light(
         accentColor,
@@ -534,6 +542,13 @@ class DaiDaiApp extends ConsumerWidget {
         fontFamily,
         background: custom.enabled ? custom.color : null,
         onAccentColor: onAccentColorLight,
+      ),
+      // 斜陽: ライト/ダークによらず、黒の地に固定する。
+      AppUiStyle.slant => SlantTheme.build(
+        accentColor,
+        fontFamily,
+        background: custom.enabled ? custom.color : null,
+        onAccentColor: slantIsDark ? onAccentColorDark : onAccentColorLight,
       ),
       AppUiStyle.block => BlockTheme.light(
         activePack?.light.accent ?? accentColor,
@@ -580,6 +595,13 @@ class DaiDaiApp extends ConsumerWidget {
         background: custom.enabled ? custom.color : null,
         onAccentColor: onAccentColorLight,
       ),
+      // 斜陽: ライト/ダークによらず、黒の地に固定する。
+      AppUiStyle.slant => SlantTheme.build(
+        accentColor,
+        fontFamily,
+        background: custom.enabled ? custom.color : null,
+        onAccentColor: slantIsDark ? onAccentColorDark : onAccentColorLight,
+      ),
       AppUiStyle.block => BlockTheme.dark(
         activePack?.dark.accent ?? accentColor,
         textColor: activePack != null
@@ -614,8 +636,19 @@ class DaiDaiApp extends ConsumerWidget {
       );
     }
 
+    // 劇画の間に背景色だけを変える時は、色の補間（既定の200ms）を使わず、1回で切り替える
+    // （2026-12-12、ユーザー指示。補間すると、中間の色を経て変わり、2段階に見える）。
+    // 理想は、背景色の変更だけ補間を止め、スタイルの切り替えは補間を残すこと。スタイルの
+    // 切り替えは、下地が透けて白く光るのを補間が隠す為（2026-12-03）、前回も劇画だった時
+    // だけ止める。妥協点: 劇画の間は、ライト/ダークの切り替えなど、背景色以外の変更も即時になる。
+    final instantTheme =
+        uiStyle == AppUiStyle.gekiga && _previousUiStyle == AppUiStyle.gekiga;
+    _previousUiStyle = uiStyle;
     return MaterialApp.router(
       title: 'DaiDai',
+      themeAnimationDuration: instantTheme
+          ? Duration.zero
+          : kThemeAnimationDuration,
       debugShowCheckedModeBanner: false,
       scrollBehavior: const NoVerticalOverscrollBehavior(),
       theme: _withoutHover(transparentScaffold(theme)),

@@ -12,6 +12,7 @@ import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/style_choice_chip.dart';
 import '../../widgets/app_text_context_menu.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 管理画面の通報タブ（2026-11-22追加）。住人が出した通報（メッセージ・住人・広場）を
 /// 一覧し、証拠を見て、問題なし／対応済みにする。Appleのガイドライン1.2が求める
@@ -412,7 +413,8 @@ class _EvidenceTile extends StatelessWidget {
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 4),
       padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
+      decoration: appBoxDecoration(
+        context,
         color: message.isTarget
             ? scheme.errorContainer.withValues(alpha: 0.4)
             : scheme.surfaceContainerHighest.withValues(alpha: 0.4),

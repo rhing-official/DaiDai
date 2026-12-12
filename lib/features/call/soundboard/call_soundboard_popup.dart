@@ -15,6 +15,7 @@ import '../bgm/call_bgm.dart';
 import '../bgm/call_bgm_sheet.dart' show CallPanelSurface;
 import 'call_soundboard_dialog.dart';
 import '../../../widgets/clearable_text_field.dart';
+import '../../../theme/slant/slant_theme.dart';
 
 /// 通話のサウンドボードの操作に必要なものをまとめた束（2026-11-16）。BGMと同じミキサーで
 /// 効果音を重ねる為、[bgm]を使う。広場・一対とも、会話の全員が使える。
@@ -353,7 +354,7 @@ class _SoundTileState extends State<_SoundTile>
           scale: scale,
           child: Material(
             color: scheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(8),
+            shape: appRoundShape(context, BorderRadius.circular(8)),
             clipBehavior: Clip.antiAlias,
             child: Stack(
               children: [
@@ -381,6 +382,7 @@ class _SoundTileState extends State<_SoundTile>
         );
       },
       child: InkWell(
+        customBorder: appInkShape(context, BorderRadius.circular(8)),
         borderRadius: BorderRadius.circular(8),
         onTap: _tap,
         child: SizedBox(
@@ -442,6 +444,7 @@ class _AddTile extends StatelessWidget {
     return CustomPaint(
       foregroundPainter: _DashedBorderPainter(color: scheme.outline),
       child: InkWell(
+        customBorder: appInkShape(context, BorderRadius.circular(8)),
         borderRadius: BorderRadius.circular(8),
         onTap: onTap,
         child: SizedBox(

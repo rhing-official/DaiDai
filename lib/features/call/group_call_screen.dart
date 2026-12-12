@@ -25,6 +25,7 @@ import 'call_tile_layout.dart';
 import 'camera_availability.dart';
 import 'webrtc_group_call_controller.dart';
 import '../../l10n/strings.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 広場（グループ）通話のモバイル向け全画面表示。メッシュ型P2Pの為、
 /// 参加者毎に独立した`RTCVideoRenderer`をグリッド表示する。1対1の
@@ -460,7 +461,8 @@ class _GroupCallScreenState extends ConsumerState<GroupCallScreen> {
     bool connecting = false,
     required Color placeholderColor,
   }) {
-    return ClipRRect(
+    return appClipRRect(
+      context,
       borderRadius: BorderRadius.circular(kCallTileRadius),
       child: Container(
         color: placeholderColor,

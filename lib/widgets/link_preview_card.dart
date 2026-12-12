@@ -16,6 +16,7 @@ import 'profile_card_view.dart'
     show kProfileCardDesignHeight, kProfileCardDesignWidth;
 import 'media_preview_frame.dart';
 import 'user_profile_card_view.dart';
+import '../theme/slant/slant_theme.dart';
 
 /// 動画リンクと判定するホスト名（サムネイルに再生アイコンを重ねる対象）。
 /// OGPからは`og:type`等を取得していない為、簡易的にホスト名で判定する。
@@ -120,7 +121,7 @@ class LinkPreviewCard extends ConsumerWidget {
   /// GIFのアイコン・背景が止まっていた。ここでは、プロフィールカードそのもの
   /// （[UserProfileCardView]／[GroupProfileCardView]、4:5）をアプリ内で描き、
   /// 背景・アイコンのGIFも再生する。大きさは従来のOGP画像と同じ（最大高さ460）。
-  Widget _inviteCard(LinkPreview data) {
+  Widget _inviteCard(BuildContext context, LinkPreview data) {
     // `LayoutBuilder`は、カードを`IntrinsicHeight`で包むフラットUIで使えない為、
     // 4:5の枠（幅は最大368）の中に、プロフィールカードを基準の大きさで描いて縮小する。
     final user = data.inviteUser;
@@ -129,7 +130,8 @@ class LinkPreviewCard extends ConsumerWidget {
       constraints: const BoxConstraints(maxWidth: 368),
       child: AspectRatio(
         aspectRatio: 4 / 5,
-        child: ClipRRect(
+        child: appClipRRect(
+          context,
           borderRadius: BorderRadius.circular(8),
           child: FittedBox(
             fit: BoxFit.contain,
@@ -160,6 +162,7 @@ class LinkPreviewCard extends ConsumerWidget {
   /// 角丸のクリップのみにする。カード自体が既に`GekigaStraightMonochromeBox`
   /// の枠を持っており、二重表示になるため（2026-09-04追加）。
   Widget _thumbnail(
+    BuildContext context,
     String imageUrl, {
     required bool isVideo,
     required bool isGekiga,
@@ -195,7 +198,8 @@ class LinkPreviewCard extends ConsumerWidget {
           Container(
             width: 44,
             height: 44,
-            decoration: BoxDecoration(
+            decoration: appBoxDecoration(
+              context,
               color: isGekiga
                   ? GekigaColors.panel.withValues(alpha: 0.6)
                   : Colors.black.withValues(alpha: 0.6),
@@ -214,12 +218,18 @@ class LinkPreviewCard extends ConsumerWidget {
     );
 
     if (!showFrame) {
-      return ClipRRect(
+      return appClipRRect(
+        context,
         borderRadius: BorderRadius.circular(mediaPreviewContentRadius),
         child: content,
       );
     }
-    return mediaPreviewFrame(isGekiga: isGekiga, isMe: isMe, child: content);
+    return mediaPreviewFrame(
+      context: context,
+      isGekiga: isGekiga,
+      isMe: isMe,
+      child: content,
+    );
   }
 
   Widget _buildFlatCard(BuildContext context, LinkPreview data) {
@@ -234,7 +244,7 @@ class LinkPreviewCard extends ConsumerWidget {
         borderRadius: BorderRadius.circular(8),
         child: Material(
           color: colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(8),
+          shape: appRoundShape(context, BorderRadius.circular(8)),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () => _open(context),
@@ -287,10 +297,11 @@ class LinkPreviewCard extends ConsumerWidget {
                           if (data.inviteUser != null ||
                               data.inviteGroup != null) ...[
                             const SizedBox(height: 8),
-                            _inviteCard(data),
+                            _inviteCard(context, data),
                           ] else if (data.image != null) ...[
                             const SizedBox(height: 8),
                             _thumbnail(
+                              context,
                               data.image!,
                               isVideo: isVideo,
                               isGekiga: false,
@@ -356,10 +367,11 @@ class LinkPreviewCard extends ConsumerWidget {
                   ],
                   if (data.inviteUser != null || data.inviteGroup != null) ...[
                     const SizedBox(height: 8),
-                    _inviteCard(data),
+                    _inviteCard(context, data),
                   ] else if (data.image != null) ...[
                     const SizedBox(height: 8),
                     _thumbnail(
+                      context,
                       data.image!,
                       isVideo: isVideo,
                       isGekiga: true,

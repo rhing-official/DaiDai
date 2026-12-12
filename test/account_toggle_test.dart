@@ -130,7 +130,12 @@ void main() {
     expect(store.accounts.map((a) => a.uid), ['A']);
   });
 
-  for (final style in [AppUiStyle.gekiga, AppUiStyle.glass, AppUiStyle.block]) {
+  for (final style in [
+    AppUiStyle.gekiga,
+    AppUiStyle.glass,
+    AppUiStyle.block,
+    AppUiStyle.slant,
+  ]) {
     testWidgets('${style.name}でも、区画が崩れず並び、押して切り替えられる', (tester) async {
       await _pump(tester, [_saved('A'), _saved('B')], style: style);
       expect(tester.takeException(), isNull);

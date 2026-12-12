@@ -1,3 +1,4 @@
+import '../../theme/slant/slant_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -117,7 +118,7 @@ Widget flatCircleIconButton(
     child: Material(
       // 背景と同じ色で、アクセントカラーの線で囲む（2026-11-27）。
       color: scheme.surface,
-      shape: CircleBorder(side: BorderSide(color: scheme.primary)),
+      shape: appCircle(context, side: BorderSide(color: scheme.primary)),
       clipBehavior: Clip.antiAlias,
       child: InkResponse(
         onTap: onPressed,
@@ -191,7 +192,9 @@ class TalksControlButton extends ConsumerWidget {
         size: size,
         onPressed: onPressed,
       ),
-      AppUiStyle.flat || AppUiStyle.kinari => flatCircleIconButton(
+      AppUiStyle.flat ||
+      AppUiStyle.slant ||
+      AppUiStyle.kinari => flatCircleIconButton(
         context,
         icon: icon,
         size: size,
@@ -262,12 +265,18 @@ class TalksNameChip extends ConsumerWidget {
           radius: 20,
           child: Padding(padding: padding, child: text(13, scheme.onSurface)),
         );
+      case AppUiStyle.slant:
+        // 斜陽: アクセントカラーで塗った平行四辺形。
+        return DecoratedBox(
+          decoration: slantDecoration(color: scheme.primary),
+          child: Padding(padding: padding, child: text(13, scheme.onPrimary)),
+        );
       case AppUiStyle.flat:
         // フラット: アクセントカラーで塗り潰す（2026-11-27、ユーザー指示。影は使わない）。
         // 文字は、塗りの反対色（`onPrimary`、CLAUDE.mdの方針）。
         return Material(
           color: scheme.primary,
-          borderRadius: BorderRadius.circular(20),
+          shape: appRoundShape(context, BorderRadius.circular(20)),
           child: Padding(padding: padding, child: text(13, scheme.onPrimary)),
         );
     }

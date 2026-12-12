@@ -11,6 +11,7 @@ import '../providers/app_ui_style_provider.dart';
 import 'glass/glass_surface.dart';
 import 'media_preview_frame.dart';
 import 'pdf_viewer_screen.dart';
+import '../theme/slant/slant_theme.dart';
 
 /// メッセージ上にプレビューを出すPDFの上限サイズ（取得が増える為、アプリ内で
 /// 開ける上限[kMaxPdfPreviewBytes]より小さくする）。
@@ -186,7 +187,8 @@ class _PdfPreviewCardState extends ConsumerState<PdfPreviewCard> {
                               horizontal: 8,
                               vertical: 3,
                             ),
-                            decoration: BoxDecoration(
+                            decoration: appBoxDecoration(
+                              context,
                               color: Colors.black.withValues(alpha: 0.6),
                               borderRadius: BorderRadius.circular(10),
                             ),
@@ -218,6 +220,7 @@ class _PdfPreviewCardState extends ConsumerState<PdfPreviewCard> {
     Widget child,
   ) {
     final framed = mediaPreviewFrame(
+      context: context,
       isGekiga: isGekiga,
       isMe: isMe,
       child: child,

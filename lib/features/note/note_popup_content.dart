@@ -18,6 +18,7 @@ import '../../widgets/glass/glass_surface.dart';
 import '../chat/button_anchored_menu.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// ノートボタンの真下にノート一覧をポップアップ表示する（2026-09-06追加、
 /// `poll_popup_content.dart`の`showPollPopup`と同じ構成）。位置計算済みの
@@ -378,7 +379,8 @@ class _NotePopupCard extends StatelessWidget {
           Container(
             width: 40,
             height: 40,
-            decoration: BoxDecoration(
+            decoration: appBoxDecoration(
+              context,
               color: onInverse.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(6),
             ),
@@ -407,6 +409,7 @@ class _NotePopupCard extends StatelessWidget {
             variant: GlassVariant.card,
             borderRadius: BorderRadius.circular(12),
             child: InkWell(
+              customBorder: appInkShape(context, BorderRadius.circular(12)),
               borderRadius: BorderRadius.circular(12),
               onTap: onTap,
               child: body,
@@ -414,8 +417,9 @@ class _NotePopupCard extends StatelessWidget {
           )
         : Material(
             color: onInverse.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(12),
+            shape: appRoundShape(context, BorderRadius.circular(12)),
             child: InkWell(
+              customBorder: appInkShape(context, BorderRadius.circular(12)),
               borderRadius: BorderRadius.circular(12),
               onTap: onTap,
               child: body,
@@ -432,12 +436,13 @@ class _NotePopupCard extends StatelessWidget {
           top: 4,
           right: 4,
           child: InkWell(
-            customBorder: const CircleBorder(),
+            customBorder: appCircle(context),
             onTap: onDeletePressed,
             child: Container(
               width: 22,
               height: 22,
-              decoration: BoxDecoration(
+              decoration: appBoxDecoration(
+                context,
                 shape: BoxShape.circle,
                 color: onInverse.withValues(alpha: 0.15),
               ),

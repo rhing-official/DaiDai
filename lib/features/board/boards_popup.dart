@@ -1,3 +1,4 @@
+import '../../theme/slant/slant_theme.dart';
 import '../../widgets/preserved_motion.dart';
 import '../../utils/attachment_upload.dart';
 import '../../utils/auto_dismiss_banner.dart';
@@ -30,7 +31,10 @@ import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/pane_modal_popup.dart';
 import '../../theme/gekiga/gekiga_colors.dart';
+import '../../widgets/gekiga/gekiga_panel_box.dart'
+    show kGekigaBoxThicknessBase;
 import '../../widgets/gekiga/gekiga_rect_box.dart';
+import '../../widgets/gekiga/monochrome_box.dart';
 import '../../theme/motion.dart';
 import '../../theme/popup_surface_colors.dart';
 import '../../widgets/flat_icon_badge.dart';
@@ -1433,6 +1437,7 @@ class _CardTile extends ConsumerWidget {
       // ここで、同じ色を渡す（2026-12-02）。
       textStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(color: ink),
       child: InkWell(
+        customBorder: appInkShape(context, BorderRadius.circular(radius)),
         borderRadius: BorderRadius.circular(radius),
         onTap: onTap,
         child: Padding(
@@ -1478,7 +1483,8 @@ class _CardTile extends ConsumerWidget {
     );
     final Widget face = switch (uiStyle) {
       AppUiStyle.gekiga => Container(
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           color: selected ? GekigaColors.onPanel : GekigaColors.panel,
           borderRadius: BorderRadius.circular(radius),
           border: Border.all(color: GekigaColors.onPanel, width: 2),
@@ -1513,12 +1519,15 @@ class _CardTile extends ConsumerWidget {
         radius: radius,
         child: inner,
       ),
+      AppUiStyle.slant => Material(
+        color: selected ? accent : scheme.surface,
+        shape: SlantBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: inner,
+      ),
       AppUiStyle.flat => Material(
         color: selected ? accent : scheme.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(radius),
-          side: BorderSide(color: accent),
-        ),
+        shape: appShape(context, radius, side: BorderSide(color: accent)),
         clipBehavior: Clip.antiAlias,
         child: inner,
       ),
@@ -1526,7 +1535,8 @@ class _CardTile extends ConsumerWidget {
     // ドラッグの落とし先は、アクセントカラーの太い枠（面の上に重ねる）。
     return DecoratedBox(
       position: DecorationPosition.foreground,
-      decoration: BoxDecoration(
+      decoration: appBoxDecoration(
+        context,
         borderRadius: BorderRadius.circular(radius),
         border: highlight ? Border.all(color: accent, width: 3) : null,
       ),
@@ -1926,7 +1936,7 @@ class BoardHeaderIconButton extends ConsumerWidget {
         ),
         AppUiStyle.glass => GlassIconBadge(icon: icon, size: 32, opaque: true),
         AppUiStyle.block || AppUiStyle.chalk => BlockIconBadge(icon: icon),
-        AppUiStyle.flat => FlatIconBadge(icon: icon),
+        AppUiStyle.flat || AppUiStyle.slant => FlatIconBadge(icon: icon),
         AppUiStyle.kinari => KinariIconBadge(icon: icon),
       },
       onPressed: onPressed,
@@ -2088,11 +2098,13 @@ class _BoardStatusPanelState extends ConsumerState<BoardStatusPanel> {
         ),
         Expanded(
           // 背景の層が見える面だけ、上下端を透明へ滲ませる（2026-12-06）。
+          // 上端の滲みは、上余白（12）の中に収め、静止位置の先頭項目に掛からないようにする。
           child: VerticalEdgeFade(
+            top: 12,
             enabled: backdropLayered(context),
             child: ListView(
               // 左右の余白は、看板に並べた時と同じ（左6・右は区切りの箱が持つ）。
-              padding: const EdgeInsets.fromLTRB(6, 4, 6, 12),
+              padding: const EdgeInsets.fromLTRB(6, 12, 6, 12),
               children: [
                 // 開いているカードの選択の動き（設定>使い心地）を、状態をまたいで、1つの並びとして
                 // 出す（2026-12-05）。一覧と一緒に動くよう、並びは、一覧の中に置く。
@@ -2276,8 +2288,20 @@ class _PanelSection extends ConsumerWidget {
         ),
       ),
     );
+    // 劇画の枠は、黒と白の二重線で、箱の内側へ約8.6px食い込む。中身の余白は8pxなので、そのままだと
+    // カードの白い枠が箱の枠に触れて重なる。枠の太さの分だけ、中身を内側へ寄せる（2026-12-12）。
     final box = uiStyle == AppUiStyle.gekiga
-        ? GekigaRectBox(child: body)
+        ? GekigaRectBox(
+            child: Padding(
+              padding: EdgeInsets.all(
+                MonochromeBoxPainter.fillInsetFor(
+                  kGekigaBoxThicknessBase,
+                  null,
+                ),
+              ),
+              child: body,
+            ),
+          )
         : DecoratedBox(
             decoration: popupCardDecoration(
               context,

@@ -1,3 +1,4 @@
+import 'package:daidai/features/setup/taste_quiz.dart';
 import 'package:daidai/features/setup/initial_setup_screen.dart';
 import 'package:daidai/widgets/apply_skeleton.dart';
 import 'package:daidai/features/setup/taste_snapshot.dart';
@@ -383,7 +384,7 @@ void main() {
       final box = e.renderObject! as RenderBox;
       lefts.add(box.localToGlobal(Offset.zero).dx);
     }
-    expect(samples, findsNWidgets(6));
+    expect(samples, findsNWidgets(TasteFeel.values.length));
     expect(lefts, hasLength(1));
     // 見本は、文言より右。
     final labelRight = tester.getTopRight(find.text(labels.last)).dx;
@@ -468,7 +469,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
     expect(exception, isNull);
     expect(title.right, lessThan(option.left));
-    expect(sampleCount, 6);
+    expect(sampleCount, TasteFeel.values.length);
   });
 
   testWidgets('コンピューターの横画面も、左に見出し・右に選択肢を並べ、見本を大きくする', (tester) async {
@@ -481,7 +482,7 @@ void main() {
     expect(title.right, lessThan(option.left));
     expect(
       find.byWidgetPredicate((w) => w is SizedBox && w.width == 88 * 1.6),
-      findsNWidgets(6),
+      findsNWidgets(TasteFeel.values.length),
     );
   });
 

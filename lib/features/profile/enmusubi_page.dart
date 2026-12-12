@@ -21,6 +21,7 @@ import '../../widgets/gekiga/gekiga_panel_box.dart';
 import '../../widgets/gekiga/gekiga_section_header.dart';
 import '../../widgets/interactive_swipe_back.dart';
 import '../../widgets/qr_scan_screen.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 招待リンク。末尾の版識別子（[UserInvitePreview.version]）はカードを変えると
 /// 変わり、DiscordやLINEの古いプレビューのキャッシュを避ける（2026-10-13）。
@@ -164,7 +165,8 @@ class _EnmusubiPageState extends ConsumerState<EnmusubiPage> {
                         padding: const EdgeInsets.all(14),
                         child: Container(
                           padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
+                          decoration: appBoxDecoration(
+                            context,
                             color: Colors.white,
                             borderRadius: BorderRadius.circular(8),
                           ),
@@ -173,7 +175,8 @@ class _EnmusubiPageState extends ConsumerState<EnmusubiPage> {
                       )
                     : Container(
                         padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
+                        decoration: appBoxDecoration(
+                          context,
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: colorScheme.outlineVariant),
@@ -241,7 +244,8 @@ class _EnmusubiPageState extends ConsumerState<EnmusubiPage> {
     }
     return Container(
       padding: padding,
-      decoration: BoxDecoration(
+      decoration: appBoxDecoration(
+        context,
         border: Border.all(
           color: accent ? colorScheme.primary : colorScheme.outlineVariant,
         ),

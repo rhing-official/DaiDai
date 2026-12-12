@@ -22,6 +22,7 @@ import '../../widgets/app_dialog.dart';
 import '../../widgets/honeycomb_color_picker.dart';
 import '../../widgets/copy_link_row.dart';
 import '../../widgets/clearable_text_field.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 予定・日程調整の種類（カテゴリ）の管理ポップアップ（2026-09-11追加、
 /// 同日改修: 独立した中央寄せDialogから、設定の歯車ボタン直下に浮かべる
@@ -100,7 +101,8 @@ class CalendarCategoryListPopup extends ConsumerWidget {
                       width: 40,
                       height: 40,
                       margin: const EdgeInsets.only(top: 4),
-                      decoration: BoxDecoration(
+                      decoration: appBoxDecoration(
+                        context,
                         color: previewColor ?? Colors.transparent,
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.black12),
@@ -329,7 +331,8 @@ class CalendarCategoryListPopup extends ConsumerWidget {
                     for (final category in categories)
                       ListTile(
                         contentPadding: EdgeInsets.zero,
-                        leading: CircleAvatar(
+                        leading: appCircleAvatar(
+                          context,
                           radius: 12,
                           backgroundColor: Color(0xFF000000 | category.color),
                         ),
@@ -370,7 +373,8 @@ class CalendarCategoryListPopup extends ConsumerWidget {
         decoration: uiStyle == AppUiStyle.kinari
             // 紙肌は、へこんだ面（既読のポップアップと同じ）。
             ? popupCardDecoration(context, brightness, uiStyle)
-            : BoxDecoration(
+            : appBoxDecoration(
+                context,
                 color: background,
                 border: Border.all(color: border),
                 borderRadius: BorderRadius.circular(16),

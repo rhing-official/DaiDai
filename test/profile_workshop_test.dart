@@ -555,7 +555,10 @@ void main() {
     // カードのMaterial（borderRadius: circular(24)）配下に絞らないと、画面内の
     // 他のopaqueなGestureDetector（ホーム画面のスワイプ検出等）まで拾ってしまう。
     final cardMaterial = find.byWidgetPredicate(
-      (w) => w is Material && w.borderRadius == BorderRadius.circular(24),
+      (w) =>
+          w is Material &&
+          w.shape ==
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
     );
     final bgDetector = find.descendant(
       of: cardMaterial,
@@ -597,7 +600,10 @@ void main() {
     tester.takeException();
 
     final cardMaterial = find.byWidgetPredicate(
-      (w) => w is Material && w.borderRadius == BorderRadius.circular(24),
+      (w) =>
+          w is Material &&
+          w.shape ==
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
     );
     final bgDetector = find.descendant(
       of: cardMaterial,

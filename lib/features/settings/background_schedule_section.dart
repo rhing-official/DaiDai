@@ -11,6 +11,7 @@ import '../../widgets/app_time_picker.dart';
 import '../../widgets/color_code_field.dart';
 import '../../widgets/toggles/app_switch.dart';
 import 'background_preset_dialog.dart';
+import '../../theme/slant/slant_theme.dart';
 
 String _time(int minutes) =>
     '${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}';
@@ -171,7 +172,8 @@ class _EntryRowState extends ConsumerState<_EntryRow> {
                 Container(
                   width: 22,
                   height: 22,
-                  decoration: BoxDecoration(
+                  decoration: appBoxDecoration(
+                    context,
                     color: e.color,
                     shape: BoxShape.circle,
                     border: Border.all(color: scheme.outlineVariant),

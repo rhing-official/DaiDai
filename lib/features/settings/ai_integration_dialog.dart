@@ -15,6 +15,7 @@ import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/clearable_text_field.dart';
 import '../../widgets/app_text_context_menu.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// AIエージェント連携（bot API、2026-11-09）の管理ダイアログ（設定>セキュリティ）。
 /// 自分のAI（Claude Codeなど）が、自分の参加している全ての広場・一対を読み、返信する
@@ -336,7 +337,7 @@ class _CopyFieldState extends State<_CopyField> {
       ),
       decoration: InputDecoration(
         isDense: true,
-        border: const OutlineInputBorder(),
+        border: appOutlineInputBorder(context),
         suffixIcon: IconButton(
           icon: const Icon(Icons.copy, size: 18),
           tooltip: widget.tooltip,

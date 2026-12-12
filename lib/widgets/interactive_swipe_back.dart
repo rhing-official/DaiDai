@@ -10,8 +10,8 @@ import '../models/slide_transition_style.dart';
 import 'liquify_effect.dart';
 import '../providers/home_shell_providers.dart';
 import '../theme/motion.dart';
+import 'sweep_reveal.dart';
 import 'slide_drilldown.dart';
-import 'scribble_paint.dart';
 import 'swipe_gestures.dart';
 
 /// トラックパッド/マウスホイールの水平スクロールで「戻る」を発火させる
@@ -466,7 +466,7 @@ class _InteractiveSwipeBackTransitionState
                 transform: Matrix4.identity()
                   // 描きは、閉じる時も動かさず、描きだけが引く（2026-12-01）。
                   ..translateByDouble(
-                    (isSuck || isPop || activeSlideTransitionStyle.usesDraw)
+                    (isSuck || isPop || activeSlideTransitionStyle.usesReveal)
                         ? 0.0
                         : value,
                     0.0,
@@ -492,8 +492,9 @@ class _InteractiveSwipeBackTransitionState
                   : (value / max).clamp(0.0, 1.0);
               final opacity = fades ? 1 - progressed : 1.0;
               // 描きは、戻るほど塗りが引いていく（2026-11-28）。
-              return ScribbleLayerReveal(
-                progress: activeSlideTransitionStyle.usesDraw
+              return buildLayerReveal(
+                style: activeSlideTransitionStyle,
+                progress: activeSlideTransitionStyle.usesReveal
                     ? 1 - progressed
                     : 1.0,
                 child: Opacity(

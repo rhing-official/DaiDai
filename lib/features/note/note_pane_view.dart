@@ -1,3 +1,4 @@
+import '../../theme/slant/slant_theme.dart';
 import 'dart:async';
 import '../../utils/forward_icon.dart';
 import 'dart:convert';
@@ -1160,8 +1161,9 @@ class _NotePaneViewState extends ConsumerState<NotePaneView>
         alignment: Alignment.topCenter,
         child: Material(
           color: noteColors.background,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+          shape: appShape(
+            context,
+            12,
             side: BorderSide(color: noteColors.divider),
           ),
           child: SizedBox(
@@ -2372,6 +2374,7 @@ SelectionMenuStyle _insertMenuStyle(ThemeData theme, AppUiStyle ui) {
     case AppUiStyle.block:
     case AppUiStyle.kinari:
     case AppUiStyle.flat:
+    case AppUiStyle.slant:
     case AppUiStyle.chalk:
       bg = theme.brightness == Brightness.light && ui == AppUiStyle.block
           ? Colors.white
@@ -2437,6 +2440,13 @@ Widget Function(Widget child) _insertMenuSurface(
           color: style.selectionMenuBackgroundColor,
           clipBehavior: Clip.antiAlias,
           shape: KinariInsetBorder(borderRadius: radius),
+          child: child,
+        );
+      case AppUiStyle.slant:
+        return Material(
+          color: style.selectionMenuBackgroundColor,
+          clipBehavior: Clip.antiAlias,
+          shape: const SlantBorder(),
           child: child,
         );
       case AppUiStyle.flat:
@@ -2564,9 +2574,10 @@ class _CursorLineAddButtonState extends ConsumerState<_CursorLineAddButton> {
           child: Icon(Icons.add, size: 18, color: scheme.onPrimary),
         );
       case AppUiStyle.flat:
+      case AppUiStyle.slant:
         return Material(
           color: scheme.primary,
-          shape: const CircleBorder(),
+          shape: appCircle(context),
           child: Icon(Icons.add, size: 18, color: scheme.onPrimary),
         );
     }
@@ -2785,7 +2796,8 @@ class _TableSizePickerState extends State<_TableSizePicker> {
                         width: cellSize,
                         height: cellSize,
                         child: DecoratedBox(
-                          decoration: BoxDecoration(
+                          decoration: appBoxDecoration(
+                            context,
                             color: r <= _hoverRow && c <= _hoverColumn
                                 ? widget.accentColor
                                 : widget.neutralColor,
@@ -2934,7 +2946,8 @@ class _NoteStatsState extends State<_NoteStats> {
   Widget build(BuildContext context) {
     final style = TextStyle(fontSize: 12, color: widget.color);
     return DecoratedBox(
-      decoration: BoxDecoration(
+      decoration: appBoxDecoration(
+        context,
         color: widget.background.withValues(alpha: 0.85),
         borderRadius: BorderRadius.circular(6),
       ),

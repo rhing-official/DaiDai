@@ -16,6 +16,7 @@ import '../../theme/gekiga/gekiga_colors.dart';
 import '../../widgets/toggles/app_checkbox.dart';
 import '../../widgets/toggles/app_radio.dart';
 import 'poll_vote_button.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 直近に受け取った投票・自分の回答の写し（メモリのみ、2026-11-08）。語らいを
 /// 開き直した時、購読の初回の値が届くまで通知カード（背が高い）を出してから埋め込み
@@ -300,11 +301,13 @@ class _PollMessageCardState extends ConsumerState<PollMessageCard> {
         color: isGekiga
             ? Colors.transparent
             : foreground.withValues(alpha: 0.07),
-        shape: RoundedRectangleBorder(
-          borderRadius: radius,
+        shape: appRoundShape(
+          context,
+          radius,
           side: isGekiga ? BorderSide(color: foreground) : BorderSide.none,
         ),
         child: InkWell(
+          customBorder: appInkShape(context, radius),
           borderRadius: radius,
           onTap: interactive ? () => _toggleOption(key, poll) : null,
           child: Padding(
@@ -366,7 +369,8 @@ class _PollMessageCardState extends ConsumerState<PollMessageCard> {
               canLoad: videoPlaybackSupported,
               size: 48,
             )
-          : ClipRRect(
+          : appClipRRect(
+              context,
               borderRadius: BorderRadius.circular(8),
               child: Image(
                 image: cachedNetworkImage(option.mediaUrl!),

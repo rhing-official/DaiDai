@@ -11,6 +11,7 @@ import '../../providers/repository_providers.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/app_dialog.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// ログイン済み端末がQRコードを表示し、ログインしたい端末が読み取ってログインする
 /// 方式（2026-10-15）の表示側。開くと`createIssuedQrLoginSession`でセッションを作って
@@ -196,7 +197,8 @@ class _IssueQrLoginDialogState extends ConsumerState<IssueQrLoginDialog> {
         const SizedBox(height: 16),
         Container(
           padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
+          decoration: appBoxDecoration(
+            context,
             color: Colors.white,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(

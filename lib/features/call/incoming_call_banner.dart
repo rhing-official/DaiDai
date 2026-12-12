@@ -18,6 +18,7 @@ import 'call_banner_card.dart';
 import 'call_log.dart';
 import 'call_ring_ripple.dart';
 import 'webrtc_call_controller.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 一対の着信（応答前）を出すバナー（2026-10-23、以前は右上の縦長
 /// ミニ表示に拒否・応答ボタンを出していた）。広場の通話開始バナー
@@ -256,9 +257,9 @@ class IncomingCallFullScreen extends ConsumerWidget {
             button: true,
             child: Material(
               color: tap == null ? color.withValues(alpha: 0.5) : color,
-              shape: const CircleBorder(),
+              shape: appCircle(context),
               child: InkWell(
-                customBorder: const CircleBorder(),
+                customBorder: appCircle(context),
                 onTap: tap,
                 child: SizedBox(
                   width: 72,

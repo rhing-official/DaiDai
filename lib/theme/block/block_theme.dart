@@ -1,5 +1,6 @@
 import '../appearance_roles.dart';
 import '../../widgets/kinari_surface.dart';
+import '../slant/slant_theme.dart';
 import '../kinari/kinari_theme.dart';
 import 'package:flutter/rendering.dart';
 import '../../widgets/ring_list_scope.dart';
@@ -44,7 +45,7 @@ bool isBlockTheme(BuildContext context) =>
 /// 枠付きのカード（画像・動画・PDF・URL・予定・投票・ノートの通知など）の装飾。
 /// フラット/ガラスは今まで通りアクセント色の細い枠。ブロックは黒の太枠と硬い影
 /// （このスタイルだけの例外、影の置き場所の分だけ右・下へはみ出す）。
-BoxDecoration framedCardDecoration(
+Decoration framedCardDecoration(
   BuildContext context, {
   required BorderRadius borderRadius,
   Color? color,
@@ -65,6 +66,10 @@ BoxDecoration framedCardDecoration(
       borderRadius: borderRadius,
       lineColor: theme.colorScheme.onSurface,
     );
+  }
+  // 斜陽: 辺が斜めの平行四辺形。`Container`が、この形で子を切り抜く。
+  if (isSlantTheme(context)) {
+    return ShapeDecoration(color: color, shape: const SlantBorder());
   }
   if (isBlockTheme(context)) {
     return BoxDecoration(
@@ -96,6 +101,18 @@ Widget blockCardWrap(
       position: DecorationPosition.foreground,
       decoration: KinariInsetBoxDecoration(borderRadius: borderRadius),
       child: child,
+    );
+  }
+  // 斜陽: 子を平行四辺形で切り抜き、白い縁を前面に重ねる。
+  if (isSlantTheme(context)) {
+    const shape = SlantBorder();
+    return ClipPath(
+      clipper: ShapeBorderClipper(shape: shape),
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: const ShapeDecoration(shape: shape),
+        child: child,
+      ),
     );
   }
   if (!isBlockTheme(context)) return child;

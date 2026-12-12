@@ -1,3 +1,4 @@
+import '../theme/slant/slant_theme.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/kinari/kinari_theme.dart';
@@ -49,7 +50,9 @@ class AppDropdown<T> extends StatelessWidget {
       decoration: InputDecoration(
         labelText: label,
         // 紙肌は、テーマのへこんだ枠を使う。
-        border: isKinariTheme(context) ? null : const OutlineInputBorder(),
+        border: isKinariTheme(context) || isSlantTheme(context)
+            ? null
+            : appOutlineInputBorder(context),
         // 下線は入力欄の枠で足りるため出さない。
         contentPadding: const EdgeInsets.symmetric(horizontal: 12),
       ),
@@ -60,7 +63,7 @@ class AppDropdown<T> extends StatelessWidget {
           hint: Text(placeholder),
           dropdownColor: menuColor,
           // 少しだけ浮いて見える影。
-          elevation: isKinariTheme(context) ? 0 : 4,
+          elevation: appElevationInt(context, 4),
           borderRadius: BorderRadius.circular(8),
           items: [
             for (final item in items)

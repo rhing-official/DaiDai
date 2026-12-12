@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/chalk/chalk_paint.dart';
 import 'accent_banner.dart';
+import '../theme/slant/slant_theme.dart';
 
 /// チョークスタイルのバナーの外枠（2026-11-27）。バナーを塗らず、黒板の地のまま、アクセント
 /// カラーのチョークの線で囲む（2026-12-07、以前は白）。中の文字・アイコンは、枠と同じチョークの色
@@ -37,7 +38,8 @@ class ChalkBannerFrame extends StatelessWidget {
           lineWidth: 2.2,
         ),
         // 波紋が枠からはみ出さないよう、角丸で切る。中身は、透明なMaterialの上に置く。
-        child: ClipRRect(
+        child: appClipRRect(
+          context,
           borderRadius: borderRadius,
           child: Material(type: MaterialType.transparency, child: child),
         ),

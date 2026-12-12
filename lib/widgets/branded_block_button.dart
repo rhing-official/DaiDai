@@ -1,3 +1,4 @@
+import '../theme/slant/slant_theme.dart';
 import 'package:flutter/material.dart';
 
 /// [GoogleSignInButton]（`google_sign_in_button.dart`、Googleの「Sign in with
@@ -43,7 +44,7 @@ class BrandedBlockButton extends StatelessWidget {
         backgroundColor: fill,
         disabledBackgroundColor: fill,
         side: BorderSide(color: border, width: 1),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+        shape: appShape(context, 4),
         padding: const EdgeInsets.only(left: 12, right: 12),
         minimumSize: const Size(0, 40),
         splashFactory: NoSplash.splashFactory,

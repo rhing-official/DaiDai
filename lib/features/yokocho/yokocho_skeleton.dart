@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../widgets/background_particles.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 横丁の読み込み中に出す、骨組みの表示（2026-11-29）。左上の見出し、右上のバー、検索欄、
 /// ぺったんのカードの並びの形をしている。各ブロックは、文字が打たれるように、左から右へ
@@ -224,7 +225,8 @@ class TypedSkeletonBlock extends StatelessWidget {
           Container(
             width: w,
             height: height,
-            decoration: BoxDecoration(
+            decoration: appBoxDecoration(
+              context,
               color: color.withValues(alpha: 0.09),
               borderRadius: BorderRadius.circular(radius),
             ),

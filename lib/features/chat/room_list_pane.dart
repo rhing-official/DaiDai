@@ -1,3 +1,4 @@
+import '../../theme/slant/slant_theme.dart';
 import 'dart:async';
 import '../../widgets/kinari_surface.dart';
 import 'call_presence_mark.dart';
@@ -330,7 +331,8 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
           // 邪魔になるため縁取りを付けない（[showOutline]、2026-11-09、ユーザー指示）。
           if (!isGekiga && showOutline) {
             result = DecoratedBox(
-              decoration: BoxDecoration(
+              decoration: appBoxDecoration(
+                context,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: colorScheme.primary.withValues(alpha: 0.7 * t),
@@ -375,7 +377,8 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
           return Transform.scale(
             scale: 1.0 + 0.03 * t,
             child: DecoratedBox(
-              decoration: BoxDecoration(
+              decoration: appBoxDecoration(
+                context,
                 // 劇画は、一覧の箱と同じ黒。
                 color: style == AppUiStyle.gekiga
                     ? GekigaColors.panel
@@ -568,9 +571,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
       final ringStyle = RingListScope.styleOf(tileContext);
       if (ringStyle != null) {
         final ringTile = ListTile(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
+          shape: appShape(context, 12),
           leading: tagIcon,
           title: _roomNameText(room.name),
           trailing: trailingOf(
@@ -672,15 +673,14 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
         padding: const EdgeInsets.symmetric(vertical: 3),
         child: Material(
           color: isSelected ? colorScheme.primary : colorScheme.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+          shape: appShape(
+            context,
+            12,
             side: BorderSide(color: colorScheme.primary),
           ),
           clipBehavior: Clip.antiAlias,
           child: ListTile(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
+            shape: appShape(context, 12),
             selected: isSelected,
             selectedColor: colorScheme.onPrimary,
             leading: tagIcon,
@@ -848,7 +848,11 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
         const Divider(height: 1),
         Expanded(
           // 背景の層が見える面だけ、一覧の上下端を透明へ滲ませる（2026-12-06）。
+          // 上端の滲みは、上余白の中に収める。静止位置の先頭項目に掛からないようにする。
           child: VerticalEdgeFade(
+            top: widget.listTopPadding < kRingListInset
+                ? kRingListInset
+                : widget.listTopPadding,
             enabled: backdropLayered(context),
             child: gekigaBoxed && !reorderEnabled
                 ? SingleChildScrollView(

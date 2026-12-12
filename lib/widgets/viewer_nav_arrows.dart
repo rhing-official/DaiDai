@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
+import '../theme/slant/slant_theme.dart';
 
 /// モバイルの拡大表示か。表示物を1回タップすると操作部品（矢印・右上のメニュー・映像の
 /// 中央ボタン）を隠す動きの対象（2026-11-06）。Android/iOS、又はPCでも幅が狭い
@@ -95,9 +96,9 @@ class _ArrowButton extends StatelessWidget {
     return PointerInterceptor(
       child: Material(
         color: Colors.black.withValues(alpha: 0.55),
-        shape: const CircleBorder(),
+        shape: appCircle(context),
         child: InkWell(
-          customBorder: const CircleBorder(),
+          customBorder: appCircle(context),
           onTap: onPressed,
           child: Padding(
             padding: const EdgeInsets.all(8),

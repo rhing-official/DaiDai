@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../theme/kinari/kinari_theme.dart';
 import '../../widgets/transitioned_overlay.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
@@ -18,6 +17,7 @@ import 'call_controls.dart';
 import 'screen_share.dart';
 import 'webrtc_call_controller.dart';
 import 'webrtc_group_call_controller.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 画面共有の操作に必要なものをまとめた束（2026-11-15）。通話画面のボタン列へ、
 /// 1対1・広場のコントローラーの違いを隠して渡す（`CallBgmBinding`と同じ考え方）。
@@ -170,7 +170,8 @@ class ScreenShareControl extends ConsumerWidget {
                     child: Material(
                       color: Colors.grey[800],
                       // フラットは、他のボタンと同じアクセントカラーの線にする（2026-11-27）。
-                      shape: CircleBorder(
+                      shape: appCircle(
+                        context,
                         side: BorderSide(
                           color:
                               ref.watch(appUiStyleProvider) == AppUiStyle.flat
@@ -180,7 +181,7 @@ class ScreenShareControl extends ConsumerWidget {
                         ),
                       ),
                       child: InkWell(
-                        customBorder: const CircleBorder(),
+                        customBorder: appCircle(context),
                         onTap: enabled
                             ? () => showScreenShareMenu(context, binding)
                             : null,
@@ -559,7 +560,7 @@ class _LinuxMonitorPickerState extends State<_LinuxMonitorPicker> {
               else ...[
                 if (monitors.length > 1)
                   DropdownButton<String>(
-                    elevation: isKinariTheme(context) ? 0 : 8,
+                    elevation: appElevationInt(context, 8),
                     isExpanded: true,
                     value: ScreenShareCapture.pickMonitor(
                       monitors,

@@ -59,7 +59,9 @@ const double kSidebarBoxToDividerGap = 12.0;
   AppUiStyle.block || AppUiStyle.chalk => (left: 10, overhang: 4),
   AppUiStyle.gekiga => (left: 8, overhang: 3),
   AppUiStyle.kinari => (left: 8, overhang: 2),
-  AppUiStyle.flat || AppUiStyle.glass => (left: 8, overhang: 1),
+  AppUiStyle.flat ||
+  AppUiStyle.glass ||
+  AppUiStyle.slant => (left: 8, overhang: 1),
 };
 
 /// 項目の中で、文字以外が占める固有の幅（実測）。`ListTile`は、左右16の余白とアイコン24と間16で

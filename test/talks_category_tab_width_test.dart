@@ -8,7 +8,12 @@ import 'package:daidai/providers/selection_motion_provider.dart';
 import 'package:daidai/widgets/liquid_tile_group.dart';
 
 void main() {
-  for (final style in [AppUiStyle.flat, AppUiStyle.chalk, AppUiStyle.block]) {
+  for (final style in [
+    AppUiStyle.flat,
+    AppUiStyle.chalk,
+    AppUiStyle.block,
+    AppUiStyle.slant,
+  ]) {
     testWidgets('囲みの一対・広場のタブは、同じ幅（$style）', (tester) async {
       await tester.pumpWidget(
         ProviderScope(
@@ -72,7 +77,12 @@ void main() {
 
   // アイコン+寄合一覧の一対・広場のトグルと同じ組み立て（`talks_tab.dart`の`tabs`）。囲みの
   // 大きなブロックは、列いっぱいでなく、2つの箱の幅に合わせる。
-  for (final style in [AppUiStyle.flat, AppUiStyle.chalk, AppUiStyle.block]) {
+  for (final style in [
+    AppUiStyle.flat,
+    AppUiStyle.chalk,
+    AppUiStyle.block,
+    AppUiStyle.slant,
+  ]) {
     testWidgets('囲みの大きなブロックは、トグルの幅に合わせる（$style）', (tester) async {
       const columnWidth = 112.0;
       await tester.pumpWidget(

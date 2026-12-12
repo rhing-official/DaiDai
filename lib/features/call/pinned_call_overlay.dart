@@ -33,6 +33,7 @@ import 'camera_availability.dart';
 import 'pinned_call_mini.dart';
 import 'pinned_call_position.dart';
 import 'webrtc_call_controller.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 通話中、通話画面を閉じている間だけ表示する右上固定のミニ表示
 /// （2026-08-19追加）。`HomeScreen`の外側`Stack`（ナビチップと同じ階層）に
@@ -511,7 +512,8 @@ class _PinnedCallBubble extends ConsumerWidget {
             borderRadius: BorderRadius.circular(16),
             lineColor: frameScheme.onSurface,
           ),
-          child: ClipRRect(
+          child: appClipRRect(
+            context,
             borderRadius: BorderRadius.circular(14),
             child: bubbleSize,
           ),
@@ -524,7 +526,8 @@ class _PinnedCallBubble extends ConsumerWidget {
         onTap: () => _reopen(context, ref),
         // 映像が不透明なので、へこみの影は前面に重ねる。
         child: Container(
-          decoration: BoxDecoration(
+          decoration: appBoxDecoration(
+            context,
             color: Colors.grey.shade900,
             borderRadius: BorderRadius.circular(14),
           ),
@@ -532,7 +535,8 @@ class _PinnedCallBubble extends ConsumerWidget {
             borderRadius: BorderRadius.circular(14),
           ),
           padding: const EdgeInsets.all(2),
-          child: ClipRRect(
+          child: appClipRRect(
+            context,
             borderRadius: BorderRadius.circular(12),
             child: bubbleSize,
           ),
@@ -549,7 +553,8 @@ class _PinnedCallBubble extends ConsumerWidget {
             borderRadius: BorderRadius.circular(12),
             color: Colors.grey.shade900,
           ),
-          child: ClipRRect(
+          child: appClipRRect(
+            context,
             borderRadius: BorderRadius.circular(10),
             child: bubbleSize,
           ),
@@ -560,10 +565,16 @@ class _PinnedCallBubble extends ConsumerWidget {
     // モバイルで映像を出す時は、影（elevation）とアンチエイリアス付きのクリップ（別レイヤーへ描いて
     // 合成する）をやめ、`hardEdge`で角丸に切る（負荷を下げる、2026-11-15）。
     return Material(
-      elevation: (kPinnedNoClip || _lightMobileVideo) ? 0 : 8,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: frameScheme.primary, width: 1.5),
+      elevation: (kPinnedNoClip || _lightMobileVideo)
+          ? 0
+          : appElevation(context, 8),
+      // 斜陽は、線を指定せず、全ての箱と同じ白い縁（1.5px）にする（2026-12-12）。
+      shape: appShape(
+        context,
+        12,
+        side: isSlantTheme(context)
+            ? BorderSide.none
+            : BorderSide(color: frameScheme.primary, width: 1.5),
       ),
       clipBehavior: kPinnedNoClip
           ? Clip.none
@@ -676,7 +687,7 @@ class _MiniIconButton extends StatelessWidget {
               width: 1.6,
             ),
             child: InkWell(
-              customBorder: const CircleBorder(),
+              customBorder: appCircle(context),
               onTap: enabled ? onTap : null,
               child: Center(
                 child: Icon(
@@ -766,9 +777,9 @@ class _MiniIconButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(14),
             child: Material(
               color: Colors.transparent,
-              shape: const CircleBorder(),
+              shape: appCircle(context),
               child: InkWell(
-                customBorder: const CircleBorder(),
+                customBorder: appCircle(context),
                 onTap: enabled ? onTap : null,
                 child: Center(
                   child: Icon(
@@ -789,9 +800,14 @@ class _MiniIconButton extends StatelessWidget {
       // フラット: アクセントカラーの線で囲む（2026-11-27）。
       button = Material(
         color: enabled ? color : Colors.black26,
-        shape: CircleBorder(side: BorderSide(color: scheme.primary)),
+        shape: appCircle(
+          context,
+          side: isSlantTheme(context)
+              ? BorderSide.none
+              : BorderSide(color: scheme.primary),
+        ),
         child: InkWell(
-          customBorder: const CircleBorder(),
+          customBorder: appCircle(context),
           onTap: enabled ? onTap : null,
           child: SizedBox(
             width: 28,
@@ -893,7 +909,7 @@ class _PinnedCallLight extends ConsumerWidget {
             },
             child: Material(
               color: bg,
-              shape: const StadiumBorder(),
+              shape: appStadium(context),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: () => reopenActiveCall(ref.read, session),

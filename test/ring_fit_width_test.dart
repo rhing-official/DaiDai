@@ -8,7 +8,12 @@ import 'package:daidai/theme/block/block_theme.dart';
 import 'package:daidai/widgets/liquid_tile_group.dart';
 
 void main() {
-  for (final style in [AppUiStyle.flat, AppUiStyle.chalk, AppUiStyle.block]) {
+  for (final style in [
+    AppUiStyle.flat,
+    AppUiStyle.chalk,
+    AppUiStyle.block,
+    AppUiStyle.slant,
+  ]) {
     testWidgets('囲み（$style）: 選択を変えても、項目は横いっぱいのまま', (tester) async {
       final index = ValueNotifier<int>(0);
       await tester.pumpWidget(

@@ -14,6 +14,7 @@ import '../chat/button_anchored_menu.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/clearable_text_field.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// アルバムボタンの真下にアルバム一覧をポップアップ表示する（2026-08-30、
 /// `chat_screen.dart`のピン留めポップアップ（`_openPinnedMessagesPopup`/
@@ -290,7 +291,8 @@ class _AlbumPopupCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(10, 10, 32, 10),
       child: Row(
         children: [
-          ClipRRect(
+          appClipRRect(
+            context,
             borderRadius: BorderRadius.circular(6),
             child: coverUrl != null
                 ? Image(
@@ -340,6 +342,7 @@ class _AlbumPopupCard extends StatelessWidget {
             variant: GlassVariant.card,
             borderRadius: BorderRadius.circular(12),
             child: InkWell(
+              customBorder: appInkShape(context, BorderRadius.circular(12)),
               borderRadius: BorderRadius.circular(12),
               onTap: onTap,
               child: body,
@@ -347,8 +350,9 @@ class _AlbumPopupCard extends StatelessWidget {
           )
         : Material(
             color: onInverse.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(12),
+            shape: appRoundShape(context, BorderRadius.circular(12)),
             child: InkWell(
+              customBorder: appInkShape(context, BorderRadius.circular(12)),
               borderRadius: BorderRadius.circular(12),
               onTap: onTap,
               child: body,
@@ -362,12 +366,13 @@ class _AlbumPopupCard extends StatelessWidget {
           top: 4,
           right: 4,
           child: InkWell(
-            customBorder: const CircleBorder(),
+            customBorder: appCircle(context),
             onTap: onDelete,
             child: Container(
               width: 22,
               height: 22,
-              decoration: BoxDecoration(
+              decoration: appBoxDecoration(
+                context,
                 shape: BoxShape.circle,
                 color: onInverse.withValues(alpha: 0.15),
               ),

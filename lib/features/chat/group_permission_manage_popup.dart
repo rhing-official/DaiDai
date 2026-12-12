@@ -13,6 +13,7 @@ import '../../utils/group_permissions.dart';
 import '../../utils/platform_info.dart';
 import '../../widgets/style_choice_chip.dart';
 import '../../widgets/toggles/app_checkbox.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// ポップアップの幅（ダイアログの左右余白を除いた画面幅に収まるよう制限する）。
 const _kMaxWidth = 420.0;
@@ -171,7 +172,8 @@ class _GroupPermissionManagePopupState
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (role.color != null) ...[
-                    CircleAvatar(
+                    appCircleAvatar(
+                      context,
                       radius: 5,
                       backgroundColor: Color(0xFF000000 | role.color!),
                     ),

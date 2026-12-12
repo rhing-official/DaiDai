@@ -1,4 +1,3 @@
-import '../../theme/kinari/kinari_theme.dart';
 import '../../widgets/kinari_surface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +8,7 @@ import '../../providers/audio_playback_provider.dart';
 import '../../theme/gekiga/gekiga_colors.dart';
 import '../../widgets/chalk_banner.dart';
 import '../../widgets/glass/glass_surface.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 音声添付を再生している間、語らい上部（予定などのバナーのさらに下）に出すバナー
 /// （2026-11-02）。再生している音声のファイル名と、一時停止／再開・停止のボタンを持つ。
@@ -71,8 +71,8 @@ class AudioPlaybackBanner extends ConsumerWidget {
                       trackHeight: 2,
                       thumbShape: RoundSliderThumbShape(
                         enabledThumbRadius: 6,
-                        elevation: isKinariTheme(context) ? 0 : 1,
-                        pressedElevation: isKinariTheme(context) ? 0 : 6,
+                        elevation: appElevation(context, 1),
+                        pressedElevation: appElevation(context, 6),
                       ),
                       overlayShape: SliderComponentShape.noOverlay,
                       activeTrackColor: foreground,
@@ -126,6 +126,9 @@ class AudioPlaybackBanner extends ConsumerWidget {
     if (isChalk) return ChalkBannerFrame(child: content);
     if (uiStyle == AppUiStyle.kinari) {
       return KinariBannerFrame(child: content);
+    }
+    if (uiStyle == AppUiStyle.slant) {
+      return SlantBannerFrame(color: background, child: content);
     }
 
     if (isGlass) {

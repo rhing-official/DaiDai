@@ -13,6 +13,7 @@ import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/clearable_text_field.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// メッセージ長押しメニューの「アルバムに登録」から開くボトムシート
 /// （2026-08-30追加）。その寄合の既存アルバム一覧から選ぶか、その場で
@@ -193,7 +194,8 @@ class _AlbumPickerSheetState extends ConsumerState<_AlbumPickerSheet> {
                       final album = albums[index];
                       return ListTile(
                         leading: album.coverThumbnailUrl != null
-                            ? ClipRRect(
+                            ? appClipRRect(
+                                context,
                                 borderRadius: BorderRadius.circular(4),
                                 child: Image(
                                   image: cachedNetworkImage(

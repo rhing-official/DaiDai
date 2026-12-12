@@ -26,6 +26,7 @@ import 'call_zoom_provider.dart';
 import 'pinned_call_position.dart'
     show clampPinnedCallOffset, kPinnedCallMargin, pinnedCallOffsetForPointer;
 import 'swipe_down_dock.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 自分の画面共有のウィンドウの中身に出す「画面を共有しています」（2026-11-16）。Androidの
 /// ウィンドウの名前ラベルに添える、マイクの状態の表示（2026-11-16）。ミュート中はマイクオフのアイコン、
@@ -95,7 +96,8 @@ class CallMicBanner extends ConsumerWidget {
       child: Container(
         margin: const EdgeInsets.all(8),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           color: Colors.black87,
           borderRadius: BorderRadius.circular(8),
         ),
@@ -236,7 +238,8 @@ class _ScreenSharePreviewState extends ConsumerState<ScreenSharePreview> {
           child: Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: DecoratedBox(
-              decoration: const BoxDecoration(
+              decoration: appBoxDecoration(
+                context,
                 color: Colors.black54,
                 shape: BoxShape.circle,
               ),
@@ -506,7 +509,8 @@ class _CallTileStageState extends ConsumerState<CallTileStage> {
                             .read(callPinnedTilesProvider.notifier)
                             .toggle(spec.key),
                     child: DecoratedBox(
-                      decoration: const BoxDecoration(
+                      decoration: appBoxDecoration(
+                        context,
                         color: Colors.black54,
                         shape: BoxShape.circle,
                       ),
@@ -544,7 +548,8 @@ class _CallTileStageState extends ConsumerState<CallTileStage> {
           child: PointerInterceptor(
             child: DecoratedBox(
               key: _volumeBoxKeys.putIfAbsent(spec.key, GlobalKey.new),
-              decoration: BoxDecoration(
+              decoration: appBoxDecoration(
+                context,
                 color: Colors.black.withValues(alpha: 0.7),
                 borderRadius: BorderRadius.circular(8),
               ),
@@ -585,7 +590,8 @@ class _CallTileStageState extends ConsumerState<CallTileStage> {
               },
               child: DecoratedBox(
                 key: _volumeButtonKeys.putIfAbsent(spec.key, GlobalKey.new),
-                decoration: const BoxDecoration(
+                decoration: appBoxDecoration(
+                  context,
                   color: Colors.black54,
                   shape: BoxShape.circle,
                 ),
@@ -811,7 +817,8 @@ class _CallTileStageState extends ConsumerState<CallTileStage> {
             });
           },
           child: DecoratedBox(
-            decoration: BoxDecoration(
+            decoration: appBoxDecoration(
+              context,
               borderRadius: BorderRadius.circular(kCallTileRadius),
               border: Border.all(color: Colors.black.withValues(alpha: 0.4)),
             ),
@@ -908,7 +915,8 @@ class SpeakingFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) => IgnorePointer(
     child: DecoratedBox(
-      decoration: BoxDecoration(
+      decoration: appBoxDecoration(
+        context,
         borderRadius: BorderRadius.circular(kCallTileRadius),
         border: Border.all(
           color: Theme.of(context).colorScheme.primary,
@@ -928,7 +936,8 @@ class CallLabelSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
+    decoration: appBoxDecoration(
+      context,
       color: Colors.black.withValues(alpha: 0.55),
       borderRadius: BorderRadius.circular(8),
     ),
@@ -953,7 +962,8 @@ class ScreenDeliveryNotice extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     return PointerInterceptor(
       child: DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           color: scheme.primary,
           borderRadius: BorderRadius.circular(8),
         ),
@@ -1010,7 +1020,8 @@ class ScreenShareFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
+    return appClipRRect(
+      context,
       borderRadius: BorderRadius.circular(kCallTileRadius),
       child: Stack(
         fit: StackFit.expand,
@@ -1043,7 +1054,8 @@ class ScreenShareFrame extends StatelessWidget {
             right: 8,
             child: IgnorePointer(
               child: DecoratedBox(
-                decoration: BoxDecoration(
+                decoration: appBoxDecoration(
+                  context,
                   // アクセントカラーの地に、設定の「アクセント上の文字色」（`onPrimary`）。
                   color: Theme.of(context).colorScheme.primary,
                   borderRadius: BorderRadius.circular(8),

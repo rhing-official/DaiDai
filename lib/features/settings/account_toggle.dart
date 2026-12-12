@@ -1,3 +1,4 @@
+import '../../theme/slant/slant_theme.dart';
 import '../../utils/login_lock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -399,6 +400,7 @@ class _SegmentTile extends ConsumerWidget {
         foreground = selected ? scheme.onPrimary : scheme.onSurfaceVariant;
         fill = null;
       case AppUiStyle.flat:
+      case AppUiStyle.slant:
         foreground = selected ? scheme.onPrimary : scheme.onSurfaceVariant;
         fill = selected ? scheme.primary : scheme.surface;
     }
@@ -465,7 +467,7 @@ class _SegmentTile extends ConsumerWidget {
             height: double.infinity,
             child: Material(
               color: fill ?? Colors.transparent,
-              borderRadius: BorderRadius.circular(16),
+              shape: appRoundShape(context, BorderRadius.circular(16)),
               clipBehavior: Clip.antiAlias,
               child: Center(child: tappable),
             ),
@@ -492,19 +494,23 @@ class _SegmentTile extends ConsumerWidget {
           selected: selected,
           child: Material(
             color: Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
+            shape: appRoundShape(context, BorderRadius.circular(12)),
             clipBehavior: Clip.antiAlias,
             child: tappable,
           ),
+        );
+      case AppUiStyle.slant:
+        return Material(
+          color: fill,
+          shape: SlantBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: tappable,
         );
       case AppUiStyle.flat:
         return Material(
           color: fill,
           // ガラスと同じく、アクセントカラーの線で囲む（2026-11-27）。
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: scheme.primary),
-          ),
+          shape: appShape(context, 12, side: BorderSide(color: scheme.primary)),
           clipBehavior: Clip.antiAlias,
           child: tappable,
         );

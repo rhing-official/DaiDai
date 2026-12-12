@@ -19,7 +19,12 @@ Widget _app(Widget child, AppUiStyle style) => ProviderScope(
 );
 
 void main() {
-  for (final style in [AppUiStyle.flat, AppUiStyle.chalk, AppUiStyle.gekiga]) {
+  for (final style in [
+    AppUiStyle.flat,
+    AppUiStyle.chalk,
+    AppUiStyle.gekiga,
+    AppUiStyle.slant,
+  ]) {
     testWidgets('描き（$style）: 項目は、ペンで塗るように選択の見た目が現れる', (tester) async {
       final index = ValueNotifier<int>(0);
       await tester.pumpWidget(

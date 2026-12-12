@@ -40,6 +40,7 @@ import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
 import 'holiday_detail_dialog.dart';
 import '../../widgets/clearable_text_field.dart';
+import '../../theme/slant/slant_theme.dart';
 
 DateTime _dateOnly(DateTime date) => DateTime(date.year, date.month, date.day);
 
@@ -757,7 +758,8 @@ class _MonthHeader extends StatelessWidget {
           onPressed: onNext,
         ),
         DecoratedBox(
-          decoration: BoxDecoration(
+          decoration: appBoxDecoration(
+            context,
             border: Border.all(color: Theme.of(context).colorScheme.outline),
             borderRadius: BorderRadius.circular(8),
           ),
@@ -1166,7 +1168,8 @@ class _DayCellBackground extends StatelessWidget {
             width: 22,
             height: 22,
             alignment: Alignment.center,
-            decoration: BoxDecoration(
+            decoration: appBoxDecoration(
+              context,
               shape: BoxShape.circle,
               // 「今日」は塗りつぶさない輪郭のみの丸（白抜き）で示す
               // （2026-09-11、以前実装した塗りつぶし円から差し戻し）。
@@ -1297,7 +1300,11 @@ class _SpanBar extends StatelessWidget {
     );
 
     final bar = DecoratedBox(
-      decoration: BoxDecoration(color: fillColor, borderRadius: borderRadius),
+      decoration: appBoxDecoration(
+        context,
+        color: fillColor,
+        borderRadius: borderRadius,
+      ),
       child: title,
     );
 
@@ -1684,6 +1691,7 @@ class _DayEventCard extends ConsumerWidget {
             variant: GlassVariant.card,
             borderRadius: BorderRadius.circular(12),
             child: InkWell(
+              customBorder: appInkShape(context, BorderRadius.circular(12)),
               borderRadius: BorderRadius.circular(12),
               onTap: onTap,
               child: body,
@@ -1691,8 +1699,9 @@ class _DayEventCard extends ConsumerWidget {
           )
         : Material(
             color: onInverse.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(12),
+            shape: appRoundShape(context, BorderRadius.circular(12)),
             child: InkWell(
+              customBorder: appInkShape(context, BorderRadius.circular(12)),
               borderRadius: BorderRadius.circular(12),
               onTap: onTap,
               child: body,
@@ -1752,6 +1761,7 @@ class _DayCoordinationCard extends StatelessWidget {
             variant: GlassVariant.card,
             borderRadius: BorderRadius.circular(12),
             child: InkWell(
+              customBorder: appInkShape(context, BorderRadius.circular(12)),
               borderRadius: BorderRadius.circular(12),
               onTap: onTap,
               child: body,
@@ -1759,8 +1769,9 @@ class _DayCoordinationCard extends StatelessWidget {
           )
         : Material(
             color: onInverse.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(12),
+            shape: appRoundShape(context, BorderRadius.circular(12)),
             child: InkWell(
+              customBorder: appInkShape(context, BorderRadius.circular(12)),
               borderRadius: BorderRadius.circular(12),
               onTap: onTap,
               child: body,
@@ -1826,7 +1837,8 @@ Future<void> showCalendarMonthDialog(
             insetPadding: narrow
                 ? const EdgeInsets.symmetric(horizontal: 8, vertical: 24)
                 : const EdgeInsets.all(24),
-            child: ClipRRect(
+            child: appClipRRect(
+              context,
               borderRadius: BorderRadius.circular(16),
               child: SizedBox(
                 width: narrow

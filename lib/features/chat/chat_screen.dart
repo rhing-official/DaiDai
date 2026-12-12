@@ -10,6 +10,7 @@ import '../../theme/backdrop_base.dart';
 import '../../widgets/flat_icon_badge.dart';
 import '../../utils/user_activity.dart';
 import '../../theme/kinari/kinari_theme.dart';
+import '../../theme/slant/slant_theme.dart';
 import '../../widgets/kinari_surface.dart';
 import '../../widgets/ime_highlight_controller.dart';
 import '../../theme/appearance_roles.dart';
@@ -134,6 +135,7 @@ import 'new_message_peek.dart';
 import '../call/call_avatar.dart';
 import '../../utils/message_time.dart';
 import '../../widgets/gekiga/gekiga_icon_badge.dart';
+import '../../widgets/gekiga/gekiga_rect_box.dart';
 import '../../widgets/gekiga/gekiga_photo_frame.dart';
 import '../../widgets/glass/glass_app_bar.dart';
 import '../../widgets/glass/glass_avatar.dart';
@@ -1679,14 +1681,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             color: theme.opaqueScaffoldBackground,
             borderRadius: BorderRadius.circular(24),
           ),
-          child: ClipRRect(
+          child: appClipRRect(
+            context,
             borderRadius: BorderRadius.circular(23),
             child: content,
           ),
         );
       } else {
         card = Container(
-          decoration: BoxDecoration(
+          decoration: appBoxDecoration(
+            context,
             color: theme.opaqueScaffoldBackground,
             borderRadius: BorderRadius.circular(24),
             // フラットは、他の箱と同じアクセントカラーの線（2026-11-27）。
@@ -1696,7 +1700,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   : theme.colorScheme.outlineVariant,
             ),
           ),
-          child: ClipRRect(
+          child: appClipRRect(
+            context,
             borderRadius: BorderRadius.circular(23),
             child: content,
           ),
@@ -1750,7 +1755,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             style: const TextStyle(fontSize: 12),
           ),
           const SizedBox(height: 4),
-          ClipRRect(
+          appClipRRect(
+            context,
             borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
               value: progress > 0 ? progress : null,
@@ -4118,7 +4124,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                   AppUiStyle.chalk => const BlockIconBadge(
                                     icon: Icons.call_outlined,
                                   ),
-                                  AppUiStyle.flat => const FlatIconBadge(
+                                  AppUiStyle.flat ||
+                                  AppUiStyle.slant => const FlatIconBadge(
                                     icon: Icons.call_outlined,
                                   ),
                                   AppUiStyle.kinari => const KinariIconBadge(
@@ -4154,7 +4161,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                     AppUiStyle.chalk => const BlockIconBadge(
                                       icon: Icons.videocam_outlined,
                                     ),
-                                    AppUiStyle.flat => const FlatIconBadge(
+                                    AppUiStyle.flat ||
+                                    AppUiStyle.slant => const FlatIconBadge(
                                       icon: Icons.videocam_outlined,
                                     ),
                                     AppUiStyle.kinari => const KinariIconBadge(
@@ -4184,7 +4192,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                               AppUiStyle.chalk => const BlockIconBadge(
                                 icon: Icons.push_pin_outlined,
                               ),
-                              AppUiStyle.flat => const FlatIconBadge(
+                              AppUiStyle.flat ||
+                              AppUiStyle.slant => const FlatIconBadge(
                                 icon: Icons.push_pin_outlined,
                               ),
                               AppUiStyle.kinari => const KinariIconBadge(
@@ -5248,7 +5257,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                                                     context,
                                                                   )
                                                               ? InputBorder.none
-                                                              : OutlineInputBorder(
+                                                              : appOutlineInputBorder(
+                                                                  context,
                                                                   borderRadius:
                                                                       BorderRadius.circular(
                                                                         24,
@@ -5333,7 +5343,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                             id: TutorialTargetIds.chatSend,
                                             child: Material(
                                               color: Colors.transparent,
-                                              shape: const CircleBorder(),
+                                              shape: appCircle(context),
                                               child: Builder(
                                                 builder: (buttonContext) => RawGestureDetector(
                                                   // 長押しの秒数は標準（0.5秒）の半分（2026-11-10、ユーザー指示）。
@@ -5382,8 +5392,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                                         ),
                                                   },
                                                   child: InkWell(
-                                                    customBorder:
-                                                        const CircleBorder(),
+                                                    customBorder: appCircle(
+                                                      context,
+                                                    ),
                                                     // タップでこのボタン自身が
                                                     // フォーカスを奪うと、テキスト欄が
                                                     // フォーカスを失いモバイルで
@@ -5678,6 +5689,7 @@ class _ComposerContextBar extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       child: editing || first == null
           ? _row(
+              context,
               ref,
               colorScheme,
               icon: editing ? Icons.edit : Icons.reply,
@@ -5689,6 +5701,7 @@ class _ComposerContextBar extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 _row(
+                  context,
                   ref,
                   colorScheme,
                   icon: Icons.reply,
@@ -5699,6 +5712,7 @@ class _ComposerContextBar extends ConsumerWidget {
                 ),
                 if (second != null)
                   _row(
+                    context,
                     ref,
                     colorScheme,
                     icon: Icons.reply,
@@ -5711,6 +5725,7 @@ class _ComposerContextBar extends ConsumerWidget {
   }
 
   Widget _row(
+    BuildContext context,
     WidgetRef ref,
     ColorScheme colorScheme, {
     required IconData icon,
@@ -5718,7 +5733,9 @@ class _ComposerContextBar extends ConsumerWidget {
     Message? target,
     String? editingLabel,
   }) {
-    final thumbnail = target != null ? _replyPreviewThumbnail(target) : null;
+    final thumbnail = target != null
+        ? _replyPreviewThumbnail(context, target)
+        : null;
     return Row(
       children: [
         Icon(icon, size: 18, color: colorScheme.onSurfaceVariant),
@@ -5781,7 +5798,12 @@ class _DateSeparator extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final text = Text(
       formatMessageDate(date, locale),
-      style: TextStyle(fontSize: 12, color: _foreground(colorScheme)),
+      style: TextStyle(
+        fontSize: 12,
+        color: _foreground(colorScheme),
+        fontWeight: uiStyle == AppUiStyle.gekiga ? FontWeight.w900 : null,
+        letterSpacing: uiStyle == AppUiStyle.gekiga ? 1.2 : null,
+      ),
     );
 
     final pill = switch (uiStyle) {
@@ -5810,12 +5832,26 @@ class _DateSeparator extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         child: text,
       ),
-      AppUiStyle.gekiga || AppUiStyle.flat => Container(
+      // 劇画は、他の劇画の部品と同じギザギザの太枠の箱にする。枠の太さの基準は、
+      // 小さな部品なので、文字の高さに近い固定値にして、太くなり過ぎないようにする。
+      AppUiStyle.gekiga => GekigaRectBox(
+        seed: date.day,
+        thicknessBase: 28,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          child: text,
+        ),
+      ),
+      AppUiStyle.slant => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        decoration: slantDecoration(color: colorScheme.primary),
+        child: text,
+      ),
+      AppUiStyle.flat => Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        decoration: BoxDecoration(
-          color: uiStyle == AppUiStyle.gekiga
-              ? GekigaColors.panel
-              : colorScheme.primary,
+        decoration: appBoxDecoration(
+          context,
+          color: colorScheme.primary,
           borderRadius: BorderRadius.circular(999),
         ),
         child: text,
@@ -5833,6 +5869,7 @@ class _DateSeparator extends StatelessWidget {
     // 選択状態を持たないため常時同じ色にする（アクセントカラーは使わない）。
     AppUiStyle.glass => colorScheme.onSurfaceVariant,
     AppUiStyle.flat ||
+    AppUiStyle.slant ||
     AppUiStyle.kinari ||
     AppUiStyle.chalk ||
     AppUiStyle.block => colorScheme.onPrimary,
@@ -5892,7 +5929,7 @@ String _replySnippetLabel(Message target, Vocabulary? vocabulary) {
 /// 多くても数件程度で、`_VideoThumbnail`自体がController初期化・破棄を
 /// 完結させる作りの為、本文側の動画表示と比べて追加コストは無い）。
 /// それ以外のcontentTypeではnullを返す。
-Widget? _replyPreviewThumbnail(Message target) {
+Widget? _replyPreviewThumbnail(BuildContext context, Message target) {
   const size = 32.0;
   switch (target.contentType) {
     case 'sticker':
@@ -5908,7 +5945,8 @@ Widget? _replyPreviewThumbnail(Message target) {
     case 'image':
       final url = target.fileMetadata?.url;
       if (url == null) return null;
-      return ClipRRect(
+      return appClipRRect(
+        context,
         borderRadius: BorderRadius.circular(4),
         child: StickerImage(
           url,
@@ -5940,7 +5978,8 @@ Widget? _replyPreviewThumbnail(Message target) {
       if (first == null) return null;
       final thumbUrl = first.isVideo ? first.thumbnailUrl : first.url;
       if (thumbUrl == null) return null;
-      return ClipRRect(
+      return appClipRRect(
+        context,
         borderRadius: BorderRadius.circular(4),
         child: StickerImage(
           thumbUrl,
@@ -6064,7 +6103,8 @@ class _PinnedMessagesPopupContentState
         decoration: widget.uiStyle == AppUiStyle.kinari
             // 紙肌は、へこんだ面（既読のポップアップと同じ）。
             ? popupCardDecoration(context, brightness, widget.uiStyle)
-            : BoxDecoration(
+            : appBoxDecoration(
+                context,
                 color: popupCardBackground(brightness, widget.uiStyle),
                 border: Border.all(
                   color: popupCardBorder(brightness, widget.uiStyle),
@@ -6161,7 +6201,7 @@ class _PinnedMessageCard extends StatelessWidget {
                         style: TextStyle(color: foreground),
                       ),
                     ),
-                    if (_replyPreviewThumbnail(message)
+                    if (_replyPreviewThumbnail(context, message)
                         case final thumbnail?) ...[
                       const SizedBox(width: 8),
                       thumbnail,
@@ -6180,6 +6220,7 @@ class _PinnedMessageCard extends StatelessWidget {
             variant: GlassVariant.card,
             borderRadius: BorderRadius.circular(12),
             child: InkWell(
+              customBorder: appInkShape(context, BorderRadius.circular(12)),
               borderRadius: BorderRadius.circular(12),
               onTap: onTap,
               child: body,
@@ -6187,8 +6228,9 @@ class _PinnedMessageCard extends StatelessWidget {
           )
         : Material(
             color: foreground.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(12),
+            shape: appRoundShape(context, BorderRadius.circular(12)),
             child: InkWell(
+              customBorder: appInkShape(context, BorderRadius.circular(12)),
               borderRadius: BorderRadius.circular(12),
               onTap: onTap,
               child: body,
@@ -6204,12 +6246,13 @@ class _PinnedMessageCard extends StatelessWidget {
           top: 4,
           right: 4,
           child: InkWell(
-            customBorder: const CircleBorder(),
+            customBorder: appCircle(context),
             onTap: onClose,
             child: Container(
               width: 22,
               height: 22,
-              decoration: BoxDecoration(
+              decoration: appBoxDecoration(
+                context,
                 shape: BoxShape.circle,
                 color: foreground.withValues(alpha: 0.15),
               ),
@@ -6618,12 +6661,10 @@ class _MessageRow extends ConsumerWidget {
               bottom: bottom,
               child: Material(
                 color: colorScheme.surface,
-                elevation: isKinariTheme(context) ? 0 : 8,
+                elevation: appElevation(context, 8),
                 shape: isKinariTheme(context)
                     ? KinariInsetBorder(borderRadius: BorderRadius.circular(16))
-                    : RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
+                    : appShape(context, 16),
                 clipBehavior: Clip.antiAlias,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
@@ -6895,12 +6936,15 @@ class _MessageRow extends ConsumerWidget {
       final snippet = target != null
           ? _replySnippetLabel(target, vocabulary)
           : (storedSnippet ?? '');
-      final thumbnail = target != null ? _replyPreviewThumbnail(target) : null;
+      final thumbnail = target != null
+          ? _replyPreviewThumbnail(context, target)
+          : null;
       if (replySenderId == null) return null;
       final quoteBox = Container(
         margin: EdgeInsets.only(bottom: bottomGap),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           color: onBubbleColor.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(8),
         ),
@@ -6952,6 +6996,7 @@ class _MessageRow extends ConsumerWidget {
       // 主因）。
       return onJumpToReply != null
           ? InkWell(
+              customBorder: appInkShape(context, BorderRadius.circular(8)),
               onTap: () => onJumpToReply!(targetId, message.messageId),
               borderRadius: BorderRadius.circular(8),
               child: quoteBox,
@@ -7107,6 +7152,14 @@ class _MessageRow extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         child: child,
       ),
+      AppUiStyle.slant => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+        decoration: ShapeDecoration(
+          color: bubbleFill,
+          shape: slantBubbleShape(),
+        ),
+        child: child,
+      ),
       AppUiStyle.flat || AppUiStyle.chalk || AppUiStyle.block => Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: framedCardDecoration(
@@ -7128,6 +7181,7 @@ class _MessageRow extends ConsumerWidget {
     final readBadgeFg = switch (uiStyle) {
       AppUiStyle.gekiga => GekigaColors.onPanel,
       AppUiStyle.flat ||
+      AppUiStyle.slant ||
       AppUiStyle.kinari ||
       AppUiStyle.chalk ||
       AppUiStyle.block => colorScheme.onSurface,
@@ -7160,10 +7214,12 @@ class _MessageRow extends ConsumerWidget {
           )
         : Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-            decoration: BoxDecoration(
+            decoration: appBoxDecoration(
+              context,
               color: switch (uiStyle) {
                 AppUiStyle.gekiga => GekigaColors.panel,
                 AppUiStyle.flat ||
+                AppUiStyle.slant ||
                 AppUiStyle.kinari ||
                 AppUiStyle.chalk ||
                 AppUiStyle.block => colorScheme.surface,
@@ -7580,7 +7636,8 @@ class _MessageRow extends ConsumerWidget {
       ),
       AppUiStyle.block => Container(
         padding: bubblePadding,
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           color: skipBubbleFrame ? null : bubbleFill,
           // ブロック: 太い枠線とぼかしの無い硬い影（このスタイルだけの例外）。
           border: skipBubbleFrame
@@ -7622,9 +7679,17 @@ class _MessageRow extends ConsumerWidget {
                 padding: bubblePadding,
                 child: bubbleContent,
               ),
+      AppUiStyle.slant => Container(
+        padding: bubblePadding,
+        decoration: skipBubbleFrame
+            ? null
+            : ShapeDecoration(color: bubbleFill, shape: slantBubbleShape()),
+        child: bubbleContent,
+      ),
       AppUiStyle.flat => Container(
         padding: bubblePadding,
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           // ブロックメッセージ（`skipBubbleFrame`）は自前の独立したカード
           // 見た目を持つため、外枠の塗りも無効化する。以前は`colorScheme.
           // surface`（チャット背景と同色）だったため見えない余白として
@@ -9046,7 +9111,8 @@ class _MessageRow extends ConsumerWidget {
           );
         },
         // 1枚ずつ角丸にする（劇画は外側の枠＋タイルの角丸）。
-        child: ClipRRect(
+        child: appClipRRect(
+          context,
           borderRadius: BorderRadius.circular(mediaPreviewContentRadius),
           child: content,
         ),
@@ -9074,7 +9140,12 @@ class _MessageRow extends ConsumerWidget {
         _borderedMediaFrame(
           context,
           isGekiga,
-          mediaPreviewFrame(isGekiga: isGekiga, isMe: isMe, child: grid),
+          mediaPreviewFrame(
+            context: context,
+            isGekiga: isGekiga,
+            isMe: isMe,
+            child: grid,
+          ),
         ),
       );
     }
@@ -9284,6 +9355,7 @@ class _MessageRow extends ConsumerWidget {
             ).indexWhere((item) => item.id == message.messageId),
           ),
           child: mediaPreviewFrame(
+            context: context,
             isGekiga: isGekiga,
             isMe: isMe,
             child: image,
@@ -9297,6 +9369,7 @@ class _MessageRow extends ConsumerWidget {
         context,
         isGekiga,
         mediaPreviewFrame(
+          context: context,
           isGekiga: isGekiga,
           isMe: isMe,
           // サムネイル（動画再生Web実装ではプラットフォームビュー＝実HTML
@@ -9556,7 +9629,8 @@ class _MessageRow extends ConsumerWidget {
                             borderRadius: BorderRadius.circular(999),
                           )
                         : null,
-                    decoration: BoxDecoration(
+                    decoration: appBoxDecoration(
+                      context,
                       color: isGekiga
                           ? (isMine ? GekigaColors.onPanel : GekigaColors.panel)
                           : (isMine
@@ -9620,7 +9694,8 @@ class _MessageRow extends ConsumerWidget {
                           borderRadius: BorderRadius.circular(999),
                         )
                       : null,
-                  decoration: BoxDecoration(
+                  decoration: appBoxDecoration(
+                    context,
                     color: isGekiga
                         ? GekigaColors.panel
                         : colorScheme.surfaceContainerHighest,
@@ -10274,7 +10349,8 @@ class _MessageBubbleTapAreaState extends State<_MessageBubbleTapArea> {
                           child: Container(
                             height: kDragMenuItemHeight,
                             padding: const EdgeInsets.symmetric(horizontal: 4),
-                            decoration: BoxDecoration(
+                            decoration: appBoxDecoration(
+                              context,
                               borderRadius: BorderRadius.circular(8),
                               color: i == highlighted
                                   ? accent.withValues(alpha: 0.18)
@@ -10628,7 +10704,8 @@ class _BotBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-      decoration: BoxDecoration(
+      decoration: appBoxDecoration(
+        context,
         border: Border.all(color: color.withValues(alpha: 0.7)),
         borderRadius: BorderRadius.circular(4),
       ),
@@ -10709,7 +10786,8 @@ class _SenderAvatar extends ConsumerWidget {
             right: -size * 0.12,
             bottom: -size * 0.08,
             child: DecoratedBox(
-              decoration: BoxDecoration(
+              decoration: appBoxDecoration(
+                context,
                 color: markBackground,
                 borderRadius: BorderRadius.circular(4),
               ),
@@ -10813,7 +10891,8 @@ class _SenderAvatar extends ConsumerWidget {
       return Container(
         width: size,
         height: size,
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           // 透過部分に影（アクセントカラー）が透けないよう外観の面色を敷く。
           color: theme.colorScheme.surface,
           borderRadius: radius,
@@ -10829,7 +10908,8 @@ class _SenderAvatar extends ConsumerWidget {
                   )
                   .toList(),
         ),
-        child: ClipRRect(
+        child: appClipRRect(
+          context,
           borderRadius: inner,
           child: ColoredBox(
             color: iconUrl != null
@@ -10907,7 +10987,7 @@ class _SenderAvatar extends ConsumerWidget {
           color: Theme.of(context).colorScheme.surface,
           radius: size / 2,
           padding: const EdgeInsets.all(3),
-          child: ClipOval(child: content),
+          child: appClipOval(context, child: content),
         ),
       );
     }
@@ -10916,11 +10996,13 @@ class _SenderAvatar extends ConsumerWidget {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(
+      decoration: appBoxDecoration(
+        context,
         shape: BoxShape.circle,
         border: Border.all(color: Theme.of(context).colorScheme.outline),
       ),
-      child: ClipOval(
+      child: appClipOval(
+        context,
         child: ColoredBox(
           color: iconUrl != null
               ? avatarBackdropColor(context, iconFocal)
@@ -11190,9 +11272,9 @@ class _FileAttachmentBlockState extends ConsumerState<_FileAttachmentBlock>
     }
     return Material(
       color: Colors.black.withValues(alpha: 0.55),
-      shape: const CircleBorder(),
+      shape: appCircle(context),
       child: InkWell(
-        customBorder: const CircleBorder(),
+        customBorder: appCircle(context),
         onTap: _download,
         child: Padding(padding: EdgeInsets.all(small ? 6 : 8), child: icon),
       ),
@@ -11355,6 +11437,7 @@ class _FileAttachmentBlockState extends ConsumerState<_FileAttachmentBlock>
     final isBlock = isBlockTheme(context);
     {
       final inner = InkWell(
+        customBorder: appInkShape(context, BorderRadius.circular(8)),
         borderRadius: BorderRadius.circular(8),
         onTap: onTap,
         child: SizedBox(
@@ -11376,7 +11459,8 @@ class _FileAttachmentBlockState extends ConsumerState<_FileAttachmentBlock>
       }
       if (widget.isGekiga) {
         return DecoratedBox(
-          decoration: BoxDecoration(
+          decoration: appBoxDecoration(
+            context,
             borderRadius: BorderRadius.circular(8),
             border: Border.all(color: fg.withValues(alpha: 0.7), width: 1.5),
           ),
@@ -11392,7 +11476,7 @@ class _FileAttachmentBlockState extends ConsumerState<_FileAttachmentBlock>
       }
       return Material(
         color: fg.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(8),
+        shape: appRoundShape(context, BorderRadius.circular(8)),
         clipBehavior: Clip.antiAlias,
         child: inner,
       );
@@ -11559,8 +11643,8 @@ class _FileAttachmentBlockState extends ConsumerState<_FileAttachmentBlock>
                             trackHeight: 2,
                             thumbShape: RoundSliderThumbShape(
                               enabledThumbRadius: 5,
-                              elevation: isKinariTheme(context) ? 0 : 1,
-                              pressedElevation: isKinariTheme(context) ? 0 : 6,
+                              elevation: appElevation(context, 1),
+                              pressedElevation: appElevation(context, 6),
                             ),
                             overlayShape: SliderComponentShape.noOverlay,
                             activeTrackColor: widget.onBubbleColor,
@@ -11654,7 +11738,8 @@ class _FileAttachmentBlockState extends ConsumerState<_FileAttachmentBlock>
                 ),
               ),
             ),
-            codeblockDecoration: BoxDecoration(
+            codeblockDecoration: appBoxDecoration(
+              context,
               borderRadius: BorderRadius.circular(4),
               border: Border.all(color: gekigaFg.withValues(alpha: 0.4)),
             ),
@@ -12074,7 +12159,7 @@ class _ReturnToMessageBlockBody extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final Color fill;
     final Color fg;
-    ShapeBorder shape = const StadiumBorder();
+    ShapeBorder shape = appStadium(context);
     switch (uiStyle) {
       case AppUiStyle.gekiga:
         fill = GekigaColors.panel;
@@ -12088,10 +12173,7 @@ class _ReturnToMessageBlockBody extends StatelessWidget {
         fg = colorScheme.onPrimary;
     }
     final isBlock = uiStyle.isBoxed;
-    if (isBlock)
-      shape = RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(BlockTheme.radius),
-      );
+    if (isBlock) shape = appShape(context, BlockTheme.radius);
     final body = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -12114,7 +12196,7 @@ class _ReturnToMessageBlockBody extends StatelessWidget {
           ),
         ),
         InkWell(
-          customBorder: const CircleBorder(),
+          customBorder: appCircle(context),
           onTap: onClose,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(4, 10, 12, 10),
@@ -12172,7 +12254,7 @@ class _JumpToLatestButton extends StatelessWidget {
             radius: _size / 2,
             depth: 2.2,
             child: InkWell(
-              customBorder: const CircleBorder(),
+              customBorder: appCircle(context),
               onTap: onPressed,
               child: Icon(
                 Icons.keyboard_arrow_down,
@@ -12198,10 +12280,10 @@ class _JumpToLatestButton extends StatelessWidget {
           height: _size,
           child: Material(
             color: colorScheme.primary,
-            shape: const CircleBorder(),
+            shape: appCircle(context),
             elevation: 0,
             child: InkWell(
-              customBorder: const CircleBorder(),
+              customBorder: appCircle(context),
               onTap: onPressed,
               child: Icon(
                 Icons.keyboard_arrow_down,
@@ -12290,7 +12372,7 @@ class _FloatingPopupSurface extends ConsumerWidget {
       ),
       _ => Material(
         color: colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(16),
+        shape: appRoundShape(context, BorderRadius.circular(16)),
         clipBehavior: Clip.antiAlias,
         child: child,
       ),

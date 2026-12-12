@@ -1,3 +1,4 @@
+import '../theme/slant/slant_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -124,10 +125,17 @@ class ColorCodeField extends ConsumerWidget {
         ],
       );
     }
-    OutlineInputBorder border(double width) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(16),
-      borderSide: BorderSide(color: scheme.primary, width: width),
-    );
+    final slant = isSlantTheme(context);
+    // 斜陽は、全ての箱と同じ白い縁にし、アクセントカラーを枠に使わない（2026-12-12）。
+    InputBorder border(double width) => slant
+        ? SlantInputBorder(
+            borderSide: BorderSide(color: SlantColors.edge, width: width),
+          )
+        : appOutlineInputBorder(
+            context,
+            borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide(color: scheme.primary, width: width),
+          );
     return BlockFieldFrame(
       child: ClearableTextField(
         controller: controller,

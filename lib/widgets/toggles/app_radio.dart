@@ -10,6 +10,7 @@ import '../../theme/gekiga/gekiga_colors.dart';
 import '../gekiga/settings_tile.dart';
 import '../kinari_surface.dart';
 import 'toggle_style.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 同じグループの中で、直前に外れたラジオの位置（2026-11-29）。選ばれたラジオが、
 /// そこから丸を滑らせて来る為の受け渡し。
@@ -205,7 +206,8 @@ class _AppRadioMarkState extends ConsumerState<AppRadioMark>
                   width: size,
                   height: size,
                   child: DecoratedBox(
-                    decoration: BoxDecoration(
+                    decoration: appBoxDecoration(
+                      context,
                       shape: BoxShape.circle,
                       color: colors.onFill,
                     ),
@@ -284,7 +286,8 @@ class _AppRadioMarkState extends ConsumerState<AppRadioMark>
                   Container(
                     width: 22 + 12 * pulse,
                     height: 22 + 12 * pulse,
-                    decoration: BoxDecoration(
+                    decoration: appBoxDecoration(
+                      context,
                       shape: BoxShape.circle,
                       border: Border.all(
                         color: colors.onFill.withValues(
@@ -301,11 +304,12 @@ class _AppRadioMarkState extends ConsumerState<AppRadioMark>
                     width: 22,
                     height: 22,
                     alignment: Alignment.center,
-                    decoration: _ringDecoration(colors, t),
+                    decoration: _ringDecoration(context, colors, t),
                     child: Container(
                       width: 12 * v.clamp(0.0, 1.6),
                       height: 12 * v.clamp(0.0, 1.6),
-                      decoration: BoxDecoration(
+                      decoration: appBoxDecoration(
+                        context,
                         shape: BoxShape.circle,
                         color: colors.onFill.withValues(
                           alpha: v.clamp(0.0, 1.0),
@@ -323,7 +327,11 @@ class _AppRadioMarkState extends ConsumerState<AppRadioMark>
   }
 }
 
-BoxDecoration _ringDecoration(ToggleColors colors, double t) {
+Decoration _ringDecoration(
+  BuildContext context,
+  ToggleColors colors,
+  double t,
+) {
   final color = colors.onFill.withValues(alpha: 0.14 * t);
   final border = Border.all(
     color: Color.lerp(colors.border, colors.onFill, t)!,
@@ -335,7 +343,13 @@ BoxDecoration _ringDecoration(ToggleColors colors, double t) {
           color: color,
           border: border,
         )
-      : BoxDecoration(shape: BoxShape.circle, color: color, border: border);
+      : appBoxDecoration(
+          context,
+          shape: BoxShape.circle,
+          color: color,
+          border: border,
+          keepSmallEdge: true,
+        );
 }
 
 /// `RadioGroup<T>`の中で使う、行全体のタップで選べるラジオ付きの行

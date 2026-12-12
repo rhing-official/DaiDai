@@ -10,6 +10,7 @@ import '../theme/block/block_theme.dart';
 import 'app_dialog.dart';
 import 'glass/glass_surface.dart';
 import 'media_preview_frame.dart';
+import '../theme/slant/slant_theme.dart';
 
 /// 少し小さめの中央ポップアップをダイアログで出す（2026-11-05、アルバムの詳細に使う）。
 /// カレンダーの月表示などと同じ[showAppDialog]なので、開閉の動き（画面遷移の種類）も
@@ -68,10 +69,11 @@ class _PopupSurface extends ConsumerWidget {
       AppUiStyle.glass => GlassSurface(
         variant: GlassVariant.floating,
         borderRadius: radius,
-        child: ClipRRect(borderRadius: radius, child: child),
+        child: appClipRRect(context, borderRadius: radius, child: child),
       ),
       AppUiStyle.block => DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           borderRadius: BorderRadius.circular(BlockTheme.radius),
           boxShadow: BlockTheme.shadow(
             Theme.of(context).colorScheme.primary,
@@ -80,8 +82,9 @@ class _PopupSurface extends ConsumerWidget {
         ),
         child: Material(
           color: Theme.of(context).colorScheme.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(BlockTheme.radius),
+          shape: appShape(
+            context,
+            BlockTheme.radius,
             side: BorderSide(
               color: BlockTheme.lineColor(Theme.of(context).brightness),
               width: BlockTheme.borderWidth,
@@ -99,7 +102,7 @@ class _PopupSurface extends ConsumerWidget {
       ),
       _ => Material(
         color: Theme.of(context).colorScheme.surface,
-        borderRadius: radius,
+        shape: appRoundShape(context, radius),
         clipBehavior: Clip.antiAlias,
         child: child,
       ),

@@ -4,6 +4,7 @@ import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:provider/provider.dart' as provider;
 
 import '../../../widgets/video_thumbnail.dart';
+import '../../../theme/slant/slant_theme.dart';
 
 /// 動画のプレビューブロック（2026-11-15追加）。先頭のコマと再生アイコンを出し、
 /// タップするとメッセージと同じ全画面ビューアで再生する。
@@ -94,7 +95,8 @@ class _VideoEmbedBlockComponentWidgetState
       alignment: Alignment.centerLeft,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 360, maxHeight: 240),
-        child: ClipRRect(
+        child: appClipRRect(
+          context,
           borderRadius: BorderRadius.circular(8),
           // メッセージ画面と同じ作り（chat_screen.dartの動画添付）。Webでは動画が別の
           // プラットフォームビューになりクリックを奪うため、動画の上に、領域全体を覆う

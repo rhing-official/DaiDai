@@ -6,6 +6,7 @@ import '../always_animated_image.dart';
 import '../../utils/media_cache.dart';
 import '../focal_image.dart';
 import 'glass_surface.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// アイコン未設定時のプレースホルダーを含め、住人・広場等のアイコンを
 /// ガラスUI調の円形マテリアルで表示する（`GekigaPhotoFrame`のガラス版、
@@ -38,7 +39,8 @@ class GlassAvatar extends StatelessWidget {
       child: GlassSurface(
         variant: GlassVariant.card,
         borderRadius: BorderRadius.circular(size / 2),
-        child: ClipOval(
+        child: appClipOval(
+          context,
           child: ColoredBox(
             color: image != null
                 ? avatarBackdropColor(context, focal)

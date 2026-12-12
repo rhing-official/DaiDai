@@ -24,6 +24,7 @@ import '../../widgets/toggles/app_checkbox.dart';
 import '../../widgets/honeycomb_color_picker.dart';
 import '../../widgets/copy_link_row.dart';
 import '../../widgets/clearable_text_field.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 広場のカスタムロール一覧（ポップアップの中身）。`manageRoles`権限を持つ
 /// メンバーのみが開ける（`_GroupMenuButton`側でメニュー項目自体を無効化する）。
@@ -138,7 +139,8 @@ class GroupRoleListPopup extends ConsumerWidget {
                       width: 40,
                       height: 40,
                       margin: const EdgeInsets.only(top: 4),
-                      decoration: BoxDecoration(
+                      decoration: appBoxDecoration(
+                        context,
                         color: previewColor ?? Colors.transparent,
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.black12),
@@ -290,7 +292,8 @@ class GroupRoleListPopup extends ConsumerWidget {
                                       ).colorScheme.onSurfaceVariant,
                                     ),
                             )
-                          : CircleAvatar(
+                          : appCircleAvatar(
+                              context,
                               radius: 14,
                               backgroundImage: member.effectiveIcon?.url != null
                                   ? cachedNetworkImage(
@@ -524,7 +527,8 @@ class GroupRoleListPopup extends ConsumerWidget {
                     ),
                   for (final role in regular)
                     ListTile(
-                      leading: CircleAvatar(
+                      leading: appCircleAvatar(
+                        context,
                         radius: 12,
                         backgroundColor: role.color != null
                             ? Color(0xFF000000 | role.color!)

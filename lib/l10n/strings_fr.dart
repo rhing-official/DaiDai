@@ -147,6 +147,7 @@ final Strings _stringsFr = Strings._(
   settingsUiStyleBlockLabel: 'Gravure',
   settingsUiStyleChalkLabel: 'Craie',
   settingsUiStyleKinariLabel: 'Grain de papier',
+  settingsUiStyleSlantLabel: 'Biais',
   settingsDesignPin: 'Épingler',
   settingsDesignUnpin: 'Désépingler',
   settingsThemePackFallbackTemplate: (reason) =>
@@ -169,6 +170,7 @@ final Strings _stringsFr = Strings._(
   settingsSlideTransitionSuck: 'Aspiration',
   settingsSlideTransitionPop: 'Jaillissement',
   settingsSlideTransitionDraw: 'Dessin',
+  settingsSlideTransitionSweep: 'Balayage',
   settingsAnimationTitle: 'Animations',
   settingsAnimationDescription:
       "Choisissez si les icônes pivotent, si les éléments s’agrandissent et rétrécissent, etc.\nPar défaut, ce réglage suit celui de l’appareil. Une fois modifié, il suit votre choix.\nLe mouvement de la sélection et les transitions d’écran suivent leurs propres réglages.",
@@ -195,6 +197,7 @@ final Strings _stringsFr = Strings._(
       'Appuyez sur une pastille du menu ou un bouton des discussions, faites glisser le doigt, puis relâchez sur votre choix. Désactivez pour toucher une fois à la fois.',
   settingsWaterMotionTitle: 'Mouvement de sélection',
   settingsMotionLiquid: 'Liquide',
+  settingsMotionImpact: 'Choc',
   settingsMotionNone: 'Aucun',
   settingsMotionRing: 'Cercle',
   settingsMotionDraw: 'Dessin',

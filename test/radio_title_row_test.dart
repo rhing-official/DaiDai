@@ -7,7 +7,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 // 名前の下にデモが付く項目で、ラジオが名前の行の高さに揃う（2026-12-10）。
 void main() {
-  for (final style in [AppUiStyle.flat, AppUiStyle.kinari, AppUiStyle.block]) {
+  for (final style in [
+    AppUiStyle.flat,
+    AppUiStyle.kinari,
+    AppUiStyle.slant,
+    AppUiStyle.block,
+  ]) {
     testWidgets('ラジオの中心と名前の中心の高さが揃う（${style.name}）', (tester) async {
       await tester.pumpWidget(
         ProviderScope(

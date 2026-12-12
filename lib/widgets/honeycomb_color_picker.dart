@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n/strings.dart';
 
 import 'app_dialog.dart';
+import '../theme/slant/slant_theme.dart';
 
 /// ハニカム（丸が六角形に並んだ）色選びの1マス（2026-11-14）。[q]・[r]は六角配置の軸座標
 /// （中心が0,0）、[color]はそのマスの色。グレーの行は[gray]がtrue（座標は行の位置）。
@@ -156,7 +157,8 @@ class HoneycombColorPicker extends StatelessWidget {
                   child: Container(
                     width: dot,
                     height: dot,
-                    decoration: BoxDecoration(
+                    decoration: appBoxDecoration(
+                      context,
                       color: cell.color,
                       shape: BoxShape.circle,
                       border: identical(cell, nearest)
@@ -222,7 +224,8 @@ class _HoneycombDialogState extends State<_HoneycombDialog> {
               Container(
                 width: 36,
                 height: 36,
-                decoration: BoxDecoration(
+                decoration: appBoxDecoration(
+                  context,
                   color: selected,
                   shape: BoxShape.circle,
                   border: Border.all(color: Colors.black26),

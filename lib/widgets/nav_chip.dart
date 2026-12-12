@@ -8,6 +8,7 @@ import '../models/app_ui_style.dart';
 import '../providers/app_ui_style_provider.dart';
 import '../theme/block/block_theme.dart';
 import '../theme/gekiga/gekiga_colors.dart';
+import '../theme/slant/slant_theme.dart';
 import 'gekiga/gekiga_badge.dart';
 import 'glass/glass_surface.dart';
 import '../providers/selection_motion_provider.dart';
@@ -117,7 +118,8 @@ class NavChip extends ConsumerWidget {
         ? null
         : Positioned.fill(
             child: IgnorePointer(
-              child: ClipOval(
+              child: appClipOval(
+                context,
                 child: Image(
                   image: chipImage,
                   fit: BoxFit.cover,
@@ -177,16 +179,21 @@ class NavChip extends ConsumerWidget {
       AppUiStyle.gekiga => (GekigaColors.onPanel, GekigaColors.panel),
       AppUiStyle.chalk => (colorScheme.onSurface, colorScheme.onPrimary),
       AppUiStyle.kinari => (colorScheme.onSurface, colorScheme.onPrimary),
+      AppUiStyle.slant => (colorScheme.onSurfaceVariant, colorScheme.onPrimary),
     };
     final mergedIconColor = Color.lerp(
       plainIconColor,
       coveredIconColor,
       coverage,
     )!;
+    // 囲み（merged）の時のチップの形。斜陽は平行四辺形、他は丸。
+    final ShapeBorder mergedShape = uiStyle == AppUiStyle.slant
+        ? const SlantBorder(side: BorderSide.none)
+        : appCircle(context);
     final chip = merged
         ? Material(
             color: Colors.transparent,
-            shape: const CircleBorder(),
+            shape: mergedShape,
             child: Stack(
               children: [
                 // ガラスは、水を、チップの中で描く。
@@ -205,7 +212,7 @@ class NavChip extends ConsumerWidget {
                 ?chipFace,
                 InkWell(
                   onTap: onTap,
-                  customBorder: const CircleBorder(),
+                  customBorder: mergedShape,
                   child: SizedBox(
                     width: kNavChipSize,
                     height: kNavChipSize,
@@ -229,7 +236,7 @@ class NavChip extends ConsumerWidget {
               ),
               child: InkWell(
                 onTap: onTap,
-                customBorder: const CircleBorder(),
+                customBorder: appCircle(context),
                 child: SizedBox(
                   width: kNavChipSize,
                   height: kNavChipSize,
@@ -263,10 +270,10 @@ class NavChip extends ConsumerWidget {
             ),
             child: Material(
               color: Colors.transparent,
-              shape: const CircleBorder(),
+              shape: appCircle(context),
               child: InkWell(
                 onTap: onTap,
-                customBorder: const CircleBorder(),
+                customBorder: appCircle(context),
                 child: SizedBox(
                   width: kNavChipSize,
                   height: kNavChipSize,
@@ -311,7 +318,7 @@ class NavChip extends ConsumerWidget {
             borderRadius: BorderRadius.circular(kNavChipSize / 2),
             child: Material(
               color: sel ? glassSelectedFill : Colors.transparent,
-              shape: const CircleBorder(),
+              shape: appCircle(context),
               child: Stack(
                 children: [
                   // 水で移す時は、塗りをここで描く（選択色の塗りと同じ重ね方になる）。
@@ -329,7 +336,7 @@ class NavChip extends ConsumerWidget {
                     ),
                   InkWell(
                     onTap: onTap,
-                    customBorder: const CircleBorder(),
+                    customBorder: appCircle(context),
                     child: SizedBox(
                       width: kNavChipSize,
                       height: kNavChipSize,
@@ -346,10 +353,27 @@ class NavChip extends ConsumerWidget {
               ),
             ),
           )
+        : uiStyle == AppUiStyle.slant
+        // 斜陽: 辺が斜めの平行四辺形。選択中はアクセントで塗り、白い縁で囲む。
+        ? Material(
+            color: sel ? colorScheme.primary : colorScheme.surface,
+            elevation: 0,
+            shape: const SlantBorder(),
+            child: InkWell(
+              onTap: onTap,
+              customBorder: const SlantBorder(),
+              child: SizedBox(
+                width: kNavChipSize,
+                height: kNavChipSize,
+                child: Icon(icon, size: iconSize, color: foreground),
+              ),
+            ),
+          )
         : isBlock
         // ブロック: 太い枠線とぼかしの無い硬い影（このスタイルだけの例外）。
         ? DecoratedBox(
-            decoration: BoxDecoration(
+            decoration: appBoxDecoration(
+              context,
               shape: BoxShape.circle,
               boxShadow: BlockTheme.shadow(colorScheme.primary, brightness),
             ),
@@ -361,7 +385,8 @@ class NavChip extends ConsumerWidget {
                         ? Colors.white
                         : colorScheme.surface),
               surfaceTintColor: Colors.transparent,
-              shape: CircleBorder(
+              shape: appCircle(
+                context,
                 side: BorderSide(
                   color: BlockTheme.lineColor(brightness),
                   width: BlockTheme.borderWidth,
@@ -372,7 +397,7 @@ class NavChip extends ConsumerWidget {
                   ?chipFace,
                   InkWell(
                     onTap: onTap,
-                    customBorder: const CircleBorder(),
+                    customBorder: appCircle(context),
                     child: SizedBox(
                       width: kNavChipSize,
                       height: kNavChipSize,
@@ -386,11 +411,14 @@ class NavChip extends ConsumerWidget {
         : Material(
             color: background,
             // フラット: 浮かせず、アクセントカラーの線で囲む。
-            shape: CircleBorder(side: BorderSide(color: colorScheme.primary)),
+            shape: appCircle(
+              context,
+              side: BorderSide(color: colorScheme.primary),
+            ),
             elevation: 0,
             child: InkWell(
               onTap: onTap,
-              customBorder: const CircleBorder(),
+              customBorder: appCircle(context),
               child: SizedBox(
                 width: kNavChipSize,
                 height: kNavChipSize,

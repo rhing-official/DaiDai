@@ -19,6 +19,7 @@ import '../../widgets/profile_card_picker.dart';
 import '../../widgets/qr_scan_screen.dart';
 import '../profile/enmusubi_page.dart' show parseInviteRhingSeed;
 import '../../widgets/clearable_text_field.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 友達申請の送信ポップアップ（2026-07-29、画面遷移からポップアップ化）。
 /// 相手のRhing Seedを検索し、まだ友達でなければ申請を送る。既に友達の場合は
@@ -291,7 +292,7 @@ class _AddChatDialogContentState extends ConsumerState<AddChatDialogContent> {
               decoration: InputDecoration(
                 labelText: strings.friendSearchLabel,
                 prefixText: '@',
-                border: const OutlineInputBorder(),
+                border: appOutlineInputBorder(context),
               ),
               onSubmitted: (_) => _search(),
             ),
@@ -340,7 +341,8 @@ class _AddChatDialogContentState extends ConsumerState<AddChatDialogContent> {
               )
             : Container(
                 padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
+                decoration: appBoxDecoration(
+                  context,
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
@@ -407,7 +409,7 @@ class _AddChatDialogContentState extends ConsumerState<AddChatDialogContent> {
         maxLength: 100,
         decoration: InputDecoration(
           labelText: strings.friendRequestMessageLabel,
-          border: const OutlineInputBorder(),
+          border: appOutlineInputBorder(context),
         ),
       ),
       const SizedBox(height: 16),

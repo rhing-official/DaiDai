@@ -1,6 +1,7 @@
 import 'package:daidai/models/slide_transition_style.dart';
 import 'package:daidai/theme/motion.dart';
 import 'package:daidai/widgets/scribble_paint.dart';
+import 'package:daidai/widgets/sweep_reveal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -61,7 +62,7 @@ void main() {
         MaterialApp(home: buildDialogTransition(controller, const Text('x'))),
       );
       expect(
-        find.byType(ScribbleLayerReveal),
+        find.byType(style.usesSweep ? SweepLayerReveal : ScribbleLayerReveal),
         findsOneWidget,
         reason: '$style',
       );

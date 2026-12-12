@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../theme/kinari/kinari_theme.dart';
 import '../../../models/app_ui_style.dart';
 import '../../../providers/app_ui_style_provider.dart';
 import '../../../l10n/strings.dart';
@@ -10,6 +9,7 @@ import 'bgm_now_playing.dart';
 import 'bgm_queue.dart';
 import 'bgm_track.dart';
 import 'call_bgm.dart';
+import '../../../theme/slant/slant_theme.dart';
 import 'call_bgm_sheet.dart' show CallPanelSurface;
 
 /// 曲のジャケット画像（無ければ音符）。シートの曲一覧・再生中の表示・ミニプレーヤーで共通。
@@ -32,7 +32,8 @@ class BgmCoverImage extends StatelessWidget {
     final placeholder = Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(
+      decoration: appBoxDecoration(
+        context,
         color: scheme.onSurface.withValues(alpha: 0.08),
         borderRadius: radius,
       ),
@@ -48,7 +49,8 @@ class BgmCoverImage extends StatelessWidget {
       builder: (context, snapshot) {
         final data = snapshot.data;
         if (data == null) return placeholder;
-        return ClipRRect(
+        return appClipRRect(
+          context,
           borderRadius: radius,
           child: Image.memory(
             data,
@@ -108,8 +110,8 @@ class _BgmSeekBarState extends State<BgmSeekBar> {
                 trackHeight: 3,
                 thumbShape: RoundSliderThumbShape(
                   enabledThumbRadius: 6,
-                  elevation: isKinariTheme(context) ? 0 : 1,
-                  pressedElevation: isKinariTheme(context) ? 0 : 6,
+                  elevation: appElevation(context, 1),
+                  pressedElevation: appElevation(context, 6),
                 ),
                 overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
               ),
@@ -263,6 +265,10 @@ class BgmMiniPlayer extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     InkWell(
+                      customBorder: appInkShape(
+                        context,
+                        BorderRadius.circular(8),
+                      ),
                       onTap: onOpen,
                       borderRadius: BorderRadius.circular(8),
                       child: Row(
@@ -398,7 +404,8 @@ class _BgmRemoteMiniPlayerState extends State<BgmRemoteMiniPlayer> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  ClipRRect(
+                  appClipRRect(
+                    context,
                     borderRadius: BorderRadius.circular(6),
                     child: SizedBox(
                       width: 36,
@@ -516,13 +523,14 @@ class _MiniPlayerSurface extends ConsumerWidget {
         style == AppUiStyle.glass ||
         style.isBoxed ||
         style == AppUiStyle.kinari ||
+        style == AppUiStyle.slant ||
         style == AppUiStyle.flat) {
       return CallPanelSurface(allRounded: true, child: child);
     }
     final scheme = Theme.of(context).colorScheme;
     return Material(
       color: scheme.surface.withValues(alpha: 0.9),
-      borderRadius: BorderRadius.circular(16),
+      shape: appRoundShape(context, BorderRadius.circular(16)),
       clipBehavior: Clip.antiAlias,
       child: child,
     );

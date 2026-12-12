@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/strings.dart';
 import '../../widgets/press_drag_menu.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 投票の選択肢に添付する画像・動画を選ぶボタン（2026-09-06追加、画像専用
 /// だった選択肢添付を動画にも対応させる際に共通化）。押すと即座に（長押し
@@ -40,7 +41,8 @@ class PollOptionMediaPickerButton extends StatelessWidget {
     final bytes = mediaBytes;
     Widget preview;
     if (mediaType == 'image' && bytes != null) {
-      preview = ClipRRect(
+      preview = appClipRRect(
+        context,
         borderRadius: BorderRadius.circular(8),
         child: Image.memory(
           bytes,
@@ -53,7 +55,8 @@ class PollOptionMediaPickerButton extends StatelessWidget {
       preview = Container(
         width: _size,
         height: _size,
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           borderRadius: BorderRadius.circular(8),
           color: Theme.of(context).colorScheme.surfaceContainerHighest,
         ),

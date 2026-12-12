@@ -8,6 +8,7 @@ import '../theme/gekiga/gekiga_colors.dart';
 import 'gekiga/gekiga_panel_box.dart';
 import 'glass/glass_surface.dart';
 import 'kinari_surface.dart';
+import '../theme/slant/slant_theme.dart';
 
 /// 選択式のチップ（権限管理のロール選択、管理画面の状態絞り込み等で共通）。
 /// 素の`ChoiceChip`はM3既定の青緑系の選択色が出てしまうため、UIスタイル毎に既存の選択表現へ揃える
@@ -77,8 +78,9 @@ class StyleChoiceChip extends StatelessWidget {
             color: selected
                 ? colorScheme.primary.withValues(alpha: 0.45)
                 : Colors.transparent,
-            borderRadius: radius,
+            shape: appRoundShape(context, radius),
             child: InkWell(
+              customBorder: appInkShape(context, radius),
               onTap: onTap,
               borderRadius: radius,
               child: _content(colorScheme.onSurfaceVariant),
@@ -87,12 +89,14 @@ class StyleChoiceChip extends StatelessWidget {
         );
       case AppUiStyle.block:
         final line = BlockTheme.lineColor(Theme.of(context).brightness);
-        final shape = RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(BlockTheme.radius),
+        final shape = appShape(
+          context,
+          BlockTheme.radius,
           side: BorderSide(color: line, width: BlockTheme.borderWidth),
         );
         return DecoratedBox(
-          decoration: BoxDecoration(
+          decoration: appBoxDecoration(
+            context,
             borderRadius: BorderRadius.circular(BlockTheme.radius),
             boxShadow: [
               BoxShadow(color: line, offset: const Offset(3, 3), blurRadius: 0),
@@ -137,7 +141,7 @@ class StyleChoiceChip extends StatelessWidget {
             type: MaterialType.transparency,
             child: InkWell(
               onTap: onTap,
-              customBorder: const StadiumBorder(),
+              customBorder: appStadium(context),
               child: _content(
                 selected ? colorScheme.onPrimary : colorScheme.onSurface,
               ),
@@ -145,16 +149,23 @@ class StyleChoiceChip extends StatelessWidget {
           ),
         );
       case AppUiStyle.flat:
+      case AppUiStyle.slant:
         // 検索欄と同じ、背景の色の面とアクセントカラーの線（2026-12-07）。
+        // 斜陽は、線を指定せず、全ての箱と同じ白い縁（1.5px）にする（2026-12-12）。
         final fg = selected
             ? colorScheme.onPrimary
             : colorScheme.onSurfaceVariant;
         return Material(
           color: selected ? colorScheme.primary : colorScheme.surface,
-          shape: StadiumBorder(side: BorderSide(color: colorScheme.primary)),
+          shape: appStadium(
+            context,
+            side: isSlantTheme(context)
+                ? BorderSide.none
+                : BorderSide(color: colorScheme.primary),
+          ),
           child: InkWell(
             onTap: onTap,
-            customBorder: const StadiumBorder(),
+            customBorder: appStadium(context),
             child: _content(fg),
           ),
         );

@@ -85,6 +85,7 @@ import '../../widgets/honeycomb_color_picker.dart';
 import '../../widgets/copy_link_row.dart';
 import '../../widgets/clearable_text_field.dart';
 import '../../widgets/app_text_context_menu.dart';
+import '../../theme/slant/slant_theme.dart';
 
 enum _ProfileSection { kura, koubou, enmusubi }
 
@@ -1289,10 +1290,9 @@ class _ProfileCategoryTile extends ConsumerWidget {
       child: blockFitWidth(
         horizontal: horizontal,
         ListTile(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            // ガラスと同じく、アクセントカラーの線で囲む（2026-11-27）。囲みの大きな箱の中は、
-            // 箱が線を描くので、項目は描かない。
+          shape: appShape(
+            context,
+            12,
             side: RingListScope.styleOf(context) == null
                 ? BorderSide(color: colorScheme.primary)
                 : BorderSide.none,
@@ -1861,7 +1861,8 @@ class _WorkshopCardLayoutState extends State<_WorkshopCardLayout> {
             onAcceptWithDetails: (details) => _reorder(details.data, i),
             builder: (context, candidates, _) => DecoratedBox(
               position: DecorationPosition.foreground,
-              decoration: BoxDecoration(
+              decoration: appBoxDecoration(
+                context,
                 borderRadius: BorderRadius.circular(16),
                 border: candidates.isNotEmpty
                     ? Border.all(
@@ -2239,7 +2240,8 @@ class _AddConversationCardDialogState
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
             )
-          : CircleAvatar(
+          : appCircleAvatar(
+              context,
               backgroundImage: iconUrl != null
                   ? cachedNetworkImage(iconUrl)
                   : null,
@@ -2392,6 +2394,7 @@ class _WorkshopBlankSlot extends ConsumerWidget {
             color: colorScheme.surface,
             radius: 16,
             child: InkWell(
+              customBorder: appInkShape(context, BorderRadius.circular(16)),
               onTap: () => onTap(_originRectOf(context)),
               borderRadius: BorderRadius.circular(16),
               child: Center(child: icon),
@@ -2419,6 +2422,7 @@ class _WorkshopBlankSlot extends ConsumerWidget {
             child: Material(
               color: Colors.transparent,
               child: InkWell(
+                customBorder: appInkShape(context, BorderRadius.circular(16)),
                 onTap: () => onTap(_originRectOf(context)),
                 borderRadius: BorderRadius.circular(16),
                 child: Center(child: icon),
@@ -2427,12 +2431,14 @@ class _WorkshopBlankSlot extends ConsumerWidget {
           )
         : Material(
             color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-            borderRadius: BorderRadius.circular(16),
+            shape: appRoundShape(context, BorderRadius.circular(16)),
             child: InkWell(
+              customBorder: appInkShape(context, BorderRadius.circular(16)),
               onTap: () => onTap(_originRectOf(context)),
               borderRadius: BorderRadius.circular(16),
               child: DecoratedBox(
-                decoration: BoxDecoration(
+                decoration: appBoxDecoration(
+                  context,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
                     color: colorScheme.outlineVariant,
@@ -2556,6 +2562,10 @@ class _WorkshopCardSlot extends StatelessWidget {
                       fit: StackFit.expand,
                       children: [
                         InkWell(
+                          customBorder: appInkShape(
+                            context,
+                            BorderRadius.circular(16),
+                          ),
                           borderRadius: BorderRadius.circular(16),
                           onTap: () => onTap(_originRectOf(cardContext)),
                           child: ProfileCardView(
@@ -2867,10 +2877,10 @@ class _AddThumbButton extends ConsumerWidget {
           borderRadius: BorderRadius.circular(36),
           child: Material(
             color: Colors.transparent,
-            shape: const CircleBorder(),
+            shape: appCircle(context),
             child: InkWell(
               onTap: enabled ? onTap : null,
-              customBorder: const CircleBorder(),
+              customBorder: appCircle(context),
               child: Center(child: indicator),
             ),
           ),
@@ -2887,11 +2897,11 @@ class _AddThumbButton extends ConsumerWidget {
           radius: 36,
           child: Material(
             color: Colors.transparent,
-            shape: const CircleBorder(),
+            shape: appCircle(context),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: enabled ? onTap : null,
-              customBorder: const CircleBorder(),
+              customBorder: appCircle(context),
               child: Center(child: indicator),
             ),
           ),
@@ -2903,10 +2913,10 @@ class _AddThumbButton extends ConsumerWidget {
       height: 72,
       child: Material(
         color: colorScheme.surfaceContainerHighest,
-        shape: const CircleBorder(),
+        shape: appCircle(context),
         child: InkWell(
           onTap: enabled ? onTap : null,
-          customBorder: const CircleBorder(),
+          customBorder: appCircle(context),
           child: Center(child: indicator),
         ),
       ),
@@ -2965,7 +2975,7 @@ class _CircleMaterialThumb extends StatelessWidget {
         SizedBox(
           width: 72,
           height: 72,
-          child: ClipOval(child: _NetworkThumbImage(url: url)),
+          child: appClipOval(context, child: _NetworkThumbImage(url: url)),
         ),
         Positioned(right: -4, top: -4, child: _DeleteBadge(onTap: onDelete)),
       ],
@@ -2987,7 +2997,8 @@ class _RectMaterialThumb extends StatelessWidget {
         SizedBox(
           width: 128,
           height: 72,
-          child: ClipRRect(
+          child: appClipRRect(
+            context,
             borderRadius: BorderRadius.circular(12),
             child: _NetworkThumbImage(url: url),
           ),
@@ -3034,9 +3045,9 @@ class _DragHandleBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Material(
+    return Material(
       color: Colors.black54,
-      shape: CircleBorder(),
+      shape: appCircle(context),
       child: Padding(
         padding: EdgeInsets.all(4),
         child: Icon(Icons.drag_indicator, size: 18, color: Colors.white),
@@ -3055,10 +3066,10 @@ class _ActiveCardBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: Colors.black54,
-      shape: const CircleBorder(),
+      shape: appCircle(context),
       child: InkWell(
         onTap: onTap,
-        customBorder: const CircleBorder(),
+        customBorder: appCircle(context),
         child: Padding(
           padding: const EdgeInsets.all(4),
           child: AppRadioMark(
@@ -3082,10 +3093,10 @@ class _DeleteBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: Colors.black54,
-      shape: const CircleBorder(),
+      shape: appCircle(context),
       child: InkWell(
         onTap: onTap,
-        customBorder: const CircleBorder(),
+        customBorder: appCircle(context),
         child: const Padding(
           padding: EdgeInsets.all(4),
           child: Icon(Icons.close, size: 14, color: Colors.white),
@@ -3166,6 +3177,10 @@ Widget _registeredItemsSection<T>({
                     radius: 12,
                     depth: 2.2,
                     child: InkWell(
+                      customBorder: appInkShape(
+                        context,
+                        BorderRadius.circular(12),
+                      ),
                       onTap: onAdd,
                       borderRadius: BorderRadius.circular(12),
                       child: Padding(
@@ -3472,6 +3487,7 @@ class _RegisteredItemRow extends ConsumerWidget {
             color: scheme.surface,
             radius: 12,
             child: InkWell(
+              customBorder: appInkShape(context, BorderRadius.circular(12)),
               onTap: onEdit,
               borderRadius: BorderRadius.circular(12),
               child: Padding(
@@ -3669,7 +3685,7 @@ class _BirthdayDialogState extends ConsumerState<_BirthdayDialog> {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3),
         child: DropdownButtonFormField<T?>(
-          elevation: isKinariTheme(context) ? 0 : 8,
+          elevation: appElevationInt(context, 8),
           initialValue: value,
           isExpanded: true,
           decoration: InputDecoration(
@@ -4829,7 +4845,10 @@ class _CardZoomEditorState extends State<_CardZoomEditor> {
                     child: _flyFromList(
                       Material(
                         clipBehavior: Clip.antiAlias,
-                        borderRadius: BorderRadius.circular(24),
+                        shape: appRoundShape(
+                          context,
+                          BorderRadius.circular(24),
+                        ),
                         color: colorScheme.surfaceContainerHighest,
                         // カードは基準サイズ（400×500）で組み、表示幅へ縮小する
                         // （一覧・ホバー等と同じ比率にそろえる）。
@@ -5242,7 +5261,8 @@ class _FocalEditDialogState extends State<_FocalEditDialog> {
               SizedBox(
                 width: width,
                 height: height,
-                child: ClipRRect(
+                child: appClipRRect(
+                  context,
                   borderRadius: BorderRadius.circular(24),
                   child: FocalEditOverlay(
                     imageUrl: widget.imageUrl,
@@ -5421,11 +5441,12 @@ class _MaterialMenuRow extends StatelessWidget {
             width: 28,
             height: 28,
             child: roundedSquareThumbnail
-                ? ClipRRect(
+                ? appClipRRect(
+                    context,
                     borderRadius: BorderRadius.circular(6),
                     child: thumbnail,
                   )
-                : ClipOval(child: thumbnail),
+                : appClipOval(context, child: thumbnail),
           ),
           const SizedBox(width: 8),
         ],
@@ -5481,7 +5502,8 @@ class _CardFontRow extends StatelessWidget {
                   horizontal: 10,
                   vertical: 6,
                 ),
-                decoration: BoxDecoration(
+                decoration: appBoxDecoration(
+                  context,
                   border: Border.all(color: Colors.white54),
                   borderRadius: BorderRadius.circular(16),
                 ),
@@ -5562,6 +5584,7 @@ class _CardLayoutPicker extends StatelessWidget {
   /// その場で反映される（2026-10-31、以前はチップを横に並べていた）。フォントデザイン・
   /// フォントカラーの行と同じ見た目。
   Widget _dropdownRow<T>({
+    required BuildContext context,
     required String title,
     required T value,
     required List<T> options,
@@ -5594,7 +5617,8 @@ class _CardLayoutPicker extends StatelessWidget {
             ],
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
+              decoration: appBoxDecoration(
+                context,
                 border: Border.all(color: Colors.white54),
                 borderRadius: BorderRadius.circular(16),
               ),
@@ -5664,6 +5688,7 @@ class _CardLayoutPicker extends StatelessWidget {
             ],
           ),
           _dropdownRow<CardLayoutPreset>(
+            context: context,
             title: strings.workshopLayoutLabel,
             value: layoutPreset,
             // 並び: 左下・中央下・右下・中央・左上・右上（2026-10-31）。
@@ -5680,6 +5705,7 @@ class _CardLayoutPicker extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           _dropdownRow<CardTextAlign>(
+            context: context,
             title: strings.workshopAlignLabel,
             value: textAlign,
             options: CardTextAlign.values,
@@ -5732,7 +5758,8 @@ class _CardFocalRow extends StatelessWidget {
           onTap: onTap,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
+            decoration: appBoxDecoration(
+              context,
               border: Border.all(color: Colors.white54),
               borderRadius: BorderRadius.circular(16),
             ),
@@ -5796,7 +5823,8 @@ class _CardFontColorRow extends StatelessWidget {
                   horizontal: 10,
                   vertical: 6,
                 ),
-                decoration: BoxDecoration(
+                decoration: appBoxDecoration(
+                  context,
                   border: Border.all(color: Colors.white54),
                   borderRadius: BorderRadius.circular(16),
                 ),
@@ -5806,7 +5834,8 @@ class _CardFontColorRow extends StatelessWidget {
                     Container(
                       width: 14,
                       height: 14,
-                      decoration: BoxDecoration(
+                      decoration: appBoxDecoration(
+                        context,
                         color: color,
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.white54),

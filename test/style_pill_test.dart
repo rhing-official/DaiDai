@@ -8,6 +8,7 @@ import 'package:daidai/theme/chalk/chalk_theme.dart';
 import 'package:daidai/theme/gekiga/gekiga_theme.dart';
 import 'package:daidai/theme/glass/glass_theme.dart';
 import 'package:daidai/theme/kinari/kinari_theme.dart';
+import 'package:daidai/theme/slant/slant_theme.dart';
 import 'package:daidai/widgets/style_choice_chip.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,6 +31,7 @@ ThemeData _theme(AppUiStyle style) => switch (style) {
   AppUiStyle.gekiga => GekigaTheme.build(const Color(0xFF444444)),
   AppUiStyle.chalk => ChalkTheme.build(_accent, null),
   AppUiStyle.kinari => KinariTheme.build(_accent, null),
+  AppUiStyle.slant => SlantTheme.build(_accent, null),
 };
 
 void main() {

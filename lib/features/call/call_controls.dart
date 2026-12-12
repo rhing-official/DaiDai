@@ -9,6 +9,7 @@ import '../../theme/kinari/kinari_theme.dart';
 import '../../widgets/kinari_surface.dart';
 import '../../widgets/gekiga/gekiga_badge.dart';
 import '../../widgets/glass/glass_surface.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 通話画面の丸いコントロールボタン（マイク・カメラ・切断など）。
 /// 1対1通話（[CallScreen]）とグループ通話（[GroupCallScreen]）の両方で使う
@@ -55,7 +56,7 @@ class CallRoundButton extends StatelessWidget {
               width: 2,
             ),
             child: InkWell(
-              customBorder: const CircleBorder(),
+              customBorder: appCircle(context),
               onTap: onPressed,
               child: Center(
                 child: Icon(
@@ -132,9 +133,9 @@ class CallRoundButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(_size / 2),
             child: Material(
               color: Colors.transparent,
-              shape: const CircleBorder(),
+              shape: appCircle(context),
               child: InkWell(
-                customBorder: const CircleBorder(),
+                customBorder: appCircle(context),
                 onTap: onPressed,
                 child: Center(
                   child: Icon(
@@ -178,9 +179,12 @@ class CallRoundButton extends StatelessWidget {
     // フラット: アクセントカラーの線で囲む（2026-11-27）。塗りは、意味の有る色のまま。
     return Material(
       color: enabled ? color : Colors.grey[300],
-      shape: CircleBorder(side: BorderSide(color: scheme.primary, width: 1.5)),
+      shape: appCircle(
+        context,
+        side: BorderSide(color: scheme.primary, width: 1.5),
+      ),
       child: InkWell(
-        customBorder: const CircleBorder(),
+        customBorder: appCircle(context),
         onTap: onPressed,
         child: SizedBox(
           width: _size,

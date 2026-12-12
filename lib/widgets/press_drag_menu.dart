@@ -7,6 +7,7 @@ import '../providers/app_ui_style_provider.dart';
 import '../theme/block/block_theme.dart';
 import '../theme/popup_surface_colors.dart';
 import '../utils/drag_menu_geometry.dart';
+import '../theme/slant/slant_theme.dart';
 
 /// [PressDragMenuButton]の項目1つ。
 class PressDragMenuItem<T> {
@@ -144,13 +145,19 @@ class _PressDragMenuButtonState<T>
                     children: [
                       for (var i = 0; i < widget.items.length; i++)
                         InkWell(
+                          customBorder: appInkShape(
+                            context,
+                            BorderRadius.circular(8),
+                          ),
                           borderRadius: BorderRadius.circular(8),
                           onTap: () => _select(widget.items[i].value),
                           child: Container(
                             height: kDragMenuItemHeight,
                             padding: const EdgeInsets.symmetric(horizontal: 4),
-                            decoration: BoxDecoration(
+                            decoration: appBoxDecoration(
+                              context,
                               borderRadius: BorderRadius.circular(8),
+                              edge: false,
                               color: i == highlighted
                                   ? accent.withValues(alpha: 0.18)
                                   : Colors.transparent,

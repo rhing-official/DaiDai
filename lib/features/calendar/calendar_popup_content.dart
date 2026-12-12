@@ -16,6 +16,7 @@ import '../chat/button_anchored_menu.dart';
 import 'calendar_add_choice_dialog.dart';
 import 'calendar_event_form_dialog.dart';
 import 'schedule_coordination_form_dialog.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// カレンダーのドロップダウンの結果（2026-10-30追加）。予定を選んだか、月表示を
 /// 開くかのどちらか。
@@ -314,7 +315,8 @@ class _CalendarPopupCard extends StatelessWidget {
             Container(
               width: 4,
               height: 36,
-              decoration: BoxDecoration(
+              decoration: appBoxDecoration(
+                context,
                 color: categoryColor,
                 borderRadius: BorderRadius.circular(2),
               ),
@@ -354,6 +356,7 @@ class _CalendarPopupCard extends StatelessWidget {
             variant: GlassVariant.card,
             borderRadius: BorderRadius.circular(12),
             child: InkWell(
+              customBorder: appInkShape(context, BorderRadius.circular(12)),
               borderRadius: BorderRadius.circular(12),
               onTap: onTap,
               child: body,
@@ -361,8 +364,9 @@ class _CalendarPopupCard extends StatelessWidget {
           )
         : Material(
             color: onInverse.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(12),
+            shape: appRoundShape(context, BorderRadius.circular(12)),
             child: InkWell(
+              customBorder: appInkShape(context, BorderRadius.circular(12)),
               borderRadius: BorderRadius.circular(12),
               onTap: onTap,
               child: body,

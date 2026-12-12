@@ -7,6 +7,7 @@ import '../../providers/app_ui_style_provider.dart';
 import '../../theme/block/block_theme.dart';
 import '../glass/glass_surface.dart';
 import 'gekiga_panel_box.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 設定の1行（2026-11-05）。フラット・ガラスは通常の`ListTile`、劇画は他の設定項目と同じ
 /// 黒いブロック（ギザギザの枠付き）で描く。項目毎に劇画の分岐を書かなくても、
@@ -22,6 +23,7 @@ class SettingsTile extends ConsumerWidget {
     this.contentPadding,
     this.selected = false,
     this.enabled = true,
+    this.fillWidth = false,
   });
 
   final Widget? leading;
@@ -32,6 +34,10 @@ class SettingsTile extends ConsumerWidget {
   final EdgeInsetsGeometry? contentPadding;
   final bool selected;
   final bool enabled;
+
+  /// 真なら、箱を文字の幅へ縮めず、親が決めた幅いっぱいに広げる。横に並べる枠
+  /// （好みの入口・UIパックの枠）が、他の設定の行と同じ箱を使う為の指定（2026-12-12）。
+  final bool fillWidth;
 
   static EdgeInsetsGeometry? _boxedPadding(EdgeInsetsGeometry? padding) {
     if (padding == null) return null;
@@ -45,6 +51,7 @@ class SettingsTile extends ConsumerWidget {
     // 1行が箱で囲まれるので、左右の余白が0だと文字が枠に付いてしまう。箱の外の余白を
     // 消す目的で`EdgeInsets.zero`を渡している呼び出しが多いため、左右が0なら既定に戻す。
     final contentPadding = _boxedPadding(this.contentPadding);
+    Widget fit(Widget box) => fillWidth ? box : blockFitWidth(box);
     if (ref.watch(appUiStyleProvider) == AppUiStyle.gekiga) {
       return Padding(
         padding: const EdgeInsets.only(top: 8),
@@ -70,7 +77,7 @@ class SettingsTile extends ConsumerWidget {
       final fg = selected ? scheme.onPrimary : scheme.onSurface;
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),
-        child: blockFitWidth(
+        child: fit(
           KinariTileFrame(
             selected: selected,
             child: ListTile(
@@ -93,7 +100,7 @@ class SettingsTile extends ConsumerWidget {
       final fg = selected ? scheme.onPrimary : scheme.onSurface;
       return Padding(
         padding: const EdgeInsets.fromLTRB(2, 4, 6, 8),
-        child: blockFitWidth(
+        child: fit(
           blockMaterialBox(
             context,
             color: selected
@@ -125,7 +132,7 @@ class SettingsTile extends ConsumerWidget {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),
         // 箱は文字の幅に合わせる（2026-11-26、全スタイルで統一）。
-        child: blockFitWidth(
+        child: fit(
           GlassSurface(
             borderRadius: BorderRadius.circular(12),
             accentColorOverride: selected ? scheme.primary : null,
@@ -152,15 +159,12 @@ class SettingsTile extends ConsumerWidget {
     final fg = selected ? scheme.onPrimary : scheme.onSurfaceVariant;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
-      child: blockFitWidth(
+      child: fit(
         Material(
           color: selected ? scheme.primary : scheme.surface,
           // ガラスと同じく、アクセントカラーの線で囲む（2026-11-27）。フォントサイズ・並び・
           // トグルなど、設定の全ての行に効く。
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: scheme.primary),
-          ),
+          shape: appShape(context, 12, side: BorderSide(color: scheme.primary)),
           clipBehavior: Clip.antiAlias,
           child: ListTile(
             contentPadding: contentPadding,

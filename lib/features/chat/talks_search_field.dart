@@ -1,3 +1,4 @@
+import '../../theme/slant/slant_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -147,11 +148,36 @@ class TalksSearchField extends ConsumerWidget {
             onSubmitted: onSubmitted == null ? null : (_) => onSubmitted!(),
           ),
         );
+      case AppUiStyle.slant:
+        // 斜陽: 辺が斜めの平行四辺形。塗りは背景と同じ色で、他の箱と同じ白い縁（2026-12-12）。
+        return DecoratedBox(
+          decoration: slantDecoration(
+            color: Theme.of(context).colorScheme.surface,
+          ),
+          child: TextField(
+            contextMenuBuilder: appTextContextMenu,
+            controller: controller,
+            autofocus: autofocus,
+            focusNode: focusNode,
+            readOnly: onTapOpen != null,
+            onTap: onTapOpen,
+            decoration: InputDecoration(
+              filled: false,
+              border: InputBorder.none,
+              hintText: hintText,
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: clearButton(null),
+            ),
+            onChanged: (_) => onChanged(),
+            onSubmitted: onSubmitted == null ? null : (_) => onSubmitted!(),
+          ),
+        );
       case AppUiStyle.flat:
         // ガラスと同じ形（角丸24）で、半透明にはせず不透明の面で塗り、アクセントカラーの線で
         // 囲む（2026-11-27）。塗りは背景と同じ色。
         return DecoratedBox(
-          decoration: BoxDecoration(
+          decoration: appBoxDecoration(
+            context,
             color: Theme.of(context).colorScheme.surface,
             borderRadius: BorderRadius.circular(24),
             border: Border.all(color: Theme.of(context).colorScheme.primary),

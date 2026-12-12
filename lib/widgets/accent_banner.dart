@@ -1,3 +1,4 @@
+import '../theme/slant/slant_theme.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/block/block_theme.dart';
@@ -87,6 +88,9 @@ class AccentBannerSurface extends StatelessWidget {
           child: content,
         ),
       );
+    }
+    if (isSlantTheme(context)) {
+      return SlantBannerFrame(color: scheme.primary, child: content);
     }
     final block = isBlockTheme(context);
     return Container(

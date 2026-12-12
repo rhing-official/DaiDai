@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/holiday_data.dart';
 import '../../models/calendar_system.dart';
 import '../../widgets/app_dialog.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 祝日・祭日・宗教上の祝日をタップした時のポップアップ（2026-11-06）。
 /// 画像は`assets/holidays/<kind>_<id>.webp（idの「:」は「_」に置換）`があれば出し、無ければ画像欄ごと出さない。
@@ -24,7 +25,8 @@ Future<void> showHolidayDetailDialog(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ClipRRect(
+              appClipRRect(
+                context,
                 borderRadius: BorderRadius.circular(12),
                 child: Image.asset(
                   holidayImagePath(entry),

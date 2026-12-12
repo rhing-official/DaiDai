@@ -1,3 +1,4 @@
+import '../../theme/slant/slant_theme.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -271,8 +272,8 @@ class ChatNameLine extends ConsumerWidget {
     );
   }
 
-  /// 札の左右の余白。劇画は、枠が太いので、文字に重ならないよう広く取る。
-  static double _padX(AppUiStyle style) => style == AppUiStyle.gekiga ? 22 : 12;
+  /// 札の左右の余白。劇画は、枠が太いので、文字に重ならないよう広く取る。枠をアイコンと同じ太さにした為、22から16へ縮めた。
+  static double _padX(AppUiStyle style) => style == AppUiStyle.gekiga ? 16 : 12;
 
   /// 名前の札。上部の機能ボタン（丸い札）と同じく、デザインごとの作りにする。
   Widget _plate(
@@ -294,6 +295,8 @@ class ChatNameLine extends ConsumerWidget {
         // 文字の長さに合わせた、長方形の黒い箱。
         return GekigaRectBox(
           seed: gekigaToolbarIconSeed,
+          // 隣のアイコン（GekigaIconBadge size 32）と枠の太さを揃える。基準が48のままだと太い。
+          thicknessBase: 32,
           child: SizedBox(
             height: plateHeight,
             child: Center(
@@ -329,10 +332,17 @@ class ChatNameLine extends ConsumerWidget {
           radius: plateHeight / 2,
           child: sized(text(scheme.onSurface)),
         );
+      case AppUiStyle.slant:
+        return Container(
+          height: plateHeight,
+          decoration: slantDecoration(color: scheme.surface),
+          child: sized(text(scheme.onSurface)),
+        );
       case AppUiStyle.flat:
         return Container(
           height: plateHeight,
-          decoration: BoxDecoration(
+          decoration: appBoxDecoration(
+            context,
             color: scheme.surface,
             borderRadius: BorderRadius.circular(plateHeight / 2),
             border: Border.all(color: scheme.primary),
@@ -476,15 +486,12 @@ const _moveDuration = Duration(milliseconds: 450);
 
 bool get _reduceMotion => SemanticsBinding.instance.disableAnimations;
 
-/// 縦画面で、別の語らいから来た時や、前の値が無い時は、前の値から変化させず、現れる動きにする
-/// （2026-12-08、ユーザー指示）。
-bool _appears(
-  BuildContext context,
-  String? previousId,
-  String conversationId,
-) =>
-    MediaQuery.orientationOf(context) == Orientation.portrait &&
-    previousId != conversationId;
+/// 縦画面は、語らい一覧・寄合一覧とメッセージ画面を同時に表示できないので、メッセージ画面を
+/// 表示する度に、前の値から変化させず、毎回現れる動きにする（2026-12-08、ユーザー指示。
+/// 2026-12-12、同じ語らいへの入り直しや寄合タブの切り替えでも再生するよう、別の語らいから来た時
+/// だけという条件を外した）。
+bool _appears(BuildContext context) =>
+    MediaQuery.orientationOf(context) == Orientation.portrait;
 
 /// [prefix]と[suffix]に挟んだ数。値が変わると、途中の数を順に送りながら変わる。増える時は
 /// 下から上へ、減る時は逆（2026-12-08）。現れる時は、数字が下から入る。
@@ -550,6 +557,7 @@ class _RollingCountState extends State<_RollingCount>
     final previous = widget.carry.previous;
     final last = previous?.value;
     if (last != null &&
+        !_appears(context) &&
         last.progress < 1 &&
         previous!.conversationId == widget.conversationId &&
         last.to == widget.value &&
@@ -560,11 +568,7 @@ class _RollingCountState extends State<_RollingCount>
       return;
     }
     _to = widget.value;
-    final appear = _appears(
-      context,
-      previous?.conversationId,
-      widget.conversationId,
-    );
+    final appear = _appears(context);
     // 直前が、アイコンの無い行（人数を出さない語らい）なら、数も現れる動きにする。
     final fromNothing = _iconCarry.previous?.value.to.isEmpty ?? false;
     _from = appear || fromNothing ? null : last?.to ?? _to;
@@ -721,6 +725,7 @@ class _AvatarStripState extends State<_AvatarStrip>
     final previous = _iconCarry.previous;
     final last = previous?.value;
     if (last != null &&
+        !_appears(context) &&
         last.progress < 1 &&
         previous!.conversationId == widget.conversationId &&
         (widget.pending || _sameIds(widget.items, last.to)) &&
@@ -731,11 +736,7 @@ class _AvatarStripState extends State<_AvatarStrip>
       _controller.forward(from: last.progress);
       return;
     }
-    _rollIn = _appears(
-      context,
-      previous?.conversationId,
-      widget.conversationId,
-    );
+    _rollIn = _appears(context);
     if (_rollIn) {
       // メンバーの読み込み中は、何も出さずに待つ。
       _from = const [];

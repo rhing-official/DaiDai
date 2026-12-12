@@ -23,6 +23,9 @@ void main() {
       final decoration = popupCardDecoration(context, Brightness.light, style);
       if (style == AppUiStyle.kinari) {
         expect(decoration, isA<KinariInsetDecoration>());
+      } else if (style == AppUiStyle.slant) {
+        // 斜陽は、辺が斜めの平行四辺形（2026-12-12）。
+        expect(decoration, isA<ShapeDecoration>());
       } else {
         expect(decoration, isA<BoxDecoration>());
       }

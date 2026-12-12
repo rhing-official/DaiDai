@@ -25,6 +25,7 @@ import 'emoji_picker_pane.dart';
 import '../../providers/repository_providers.dart';
 import '../../providers/sticker_send_mode_provider.dart';
 import '../../widgets/clearable_text_field.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// ぺったんピッカーの本体（検索バー＋ぺったん別レール＋グリッド、2026-08-11
 /// 追加）。モバイル用ボトムシート（`StickerPickerSheet`）とデスクトップ用
@@ -414,7 +415,8 @@ class _StickerPickerContentState extends ConsumerState<StickerPickerContent> {
                           borderRadius: BorderRadius.circular(20),
                           color: Theme.of(context).colorScheme.onSurface,
                         )
-                      : OutlineInputBorder(
+                      : appOutlineInputBorder(
+                          context,
                           borderRadius: BorderRadius.circular(20),
                         ),
                 ),
@@ -881,12 +883,14 @@ class _RailIcon extends StatelessWidget {
     final item = Padding(
       padding: const EdgeInsets.all(4),
       child: InkWell(
+        customBorder: appInkShape(context, BorderRadius.circular(10)),
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),
         child: Container(
           width: 40,
           height: 40,
-          decoration: BoxDecoration(
+          decoration: appBoxDecoration(
+            context,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: selected ? colorScheme.primary : Colors.transparent,
@@ -959,6 +963,7 @@ class _ModeToggleState extends State<_ModeToggle>
     return Padding(
       padding: const EdgeInsets.all(4),
       child: InkWell(
+        customBorder: appInkShape(context, BorderRadius.circular(10)),
         onTap: widget.onTap,
         borderRadius: BorderRadius.circular(10),
         child: SizedBox(

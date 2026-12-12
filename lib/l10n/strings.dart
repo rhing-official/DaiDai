@@ -135,6 +135,7 @@ class Strings {
     required this.settingsUiStyleBlockLabel,
     required this.settingsUiStyleChalkLabel,
     required this.settingsUiStyleKinariLabel,
+    required this.settingsUiStyleSlantLabel,
     required this.settingsDesignPin,
     required this.settingsDesignUnpin,
     required this.settingsThemePackFallbackTemplate,
@@ -153,6 +154,7 @@ class Strings {
     required this.settingsSlideTransitionSuck,
     required this.settingsSlideTransitionPop,
     required this.settingsSlideTransitionDraw,
+    required this.settingsSlideTransitionSweep,
     required this.settingsAnimationTitle,
     required this.settingsAnimationDescription,
     required this.settingsAnimationToggle,
@@ -175,6 +177,7 @@ class Strings {
     required this.settingsSlidePickSubtitle,
     required this.settingsWaterMotionTitle,
     required this.settingsMotionLiquid,
+    required this.settingsMotionImpact,
     required this.settingsMotionNone,
     required this.settingsMotionRing,
     required this.settingsMotionDraw,
@@ -1562,6 +1565,7 @@ class Strings {
   final String settingsUiStyleBlockLabel;
   final String settingsUiStyleChalkLabel;
   final String settingsUiStyleKinariLabel;
+  final String settingsUiStyleSlantLabel;
 
   /// 設定>UIのデザイン一覧のピン留め（2026-11-26）。
   final String settingsDesignPin;
@@ -1591,6 +1595,7 @@ class Strings {
   final String settingsSlideTransitionSuck;
   final String settingsSlideTransitionPop;
   final String settingsSlideTransitionDraw;
+  final String settingsSlideTransitionSweep;
   final String settingsAnimationTitle;
   final String settingsAnimationDescription;
   final String settingsAnimationToggle;
@@ -1617,6 +1622,7 @@ class Strings {
   final String settingsSlidePickSubtitle;
   final String settingsWaterMotionTitle;
   final String settingsMotionLiquid;
+  final String settingsMotionImpact;
   final String settingsMotionNone;
   final String settingsMotionRing;
   final String settingsMotionDraw;
@@ -1680,6 +1686,7 @@ class Strings {
   final String kiwamiPurchase;
   final String kiwamiSectionTitle;
   final String kiwamiManage;
+
   /// 契約の管理の確認ポップアップ（2026-12-11）。決済サービスの管理画面へ移る前に出す。
   final String kiwamiManageTitle;
   final String kiwamiManageExplain;
@@ -3345,6 +3352,7 @@ class Strings {
     settingsUiStyleBlockLabel: '版画',
     settingsUiStyleChalkLabel: 'チョーク',
     settingsUiStyleKinariLabel: '紙肌',
+    settingsUiStyleSlantLabel: '斜陽',
     settingsDesignPin: 'ピン留め',
     settingsDesignUnpin: 'ピン留めを外す',
     settingsThemePackFallbackTemplate: (reason) =>
@@ -3368,6 +3376,7 @@ class Strings {
     settingsSlideTransitionSuck: '吸い込み',
     settingsSlideTransitionPop: 'ポップ',
     settingsSlideTransitionDraw: '描き',
+    settingsSlideTransitionSweep: '掃き',
     settingsAnimationTitle: 'アニメーション',
     settingsAnimationDescription:
         'アイコンの回転や伸び縮みなどの動きを、使うかどうかを選びます。\n初期設定では、端末の設定に合わせます。一度切り替えると、以後はこの設定に従います。\n選択の動きと画面遷移は、それぞれの設定に従います。',
@@ -3396,6 +3405,7 @@ class Strings {
         'メニューチップや語らいのボタンを押したまま指を滑らせ、離した所を選びます。\nオフにすると、1回ずつタップして操作します。',
     settingsWaterMotionTitle: '選択の動き',
     settingsMotionLiquid: '液体',
+    settingsMotionImpact: '衝撃',
     settingsMotionNone: '無し',
     settingsMotionRing: '囲み',
     settingsMotionDraw: '描き',
@@ -4884,6 +4894,7 @@ class Strings {
     settingsUiStyleBlockLabel: 'Woodcut',
     settingsUiStyleChalkLabel: 'Chalk',
     settingsUiStyleKinariLabel: 'Paper grain',
+    settingsUiStyleSlantLabel: 'Slant',
     settingsDesignPin: 'Pin',
     settingsDesignUnpin: 'Unpin',
     settingsThemePackFallbackTemplate: (reason) =>
@@ -4910,6 +4921,7 @@ class Strings {
     settingsSlideTransitionSuck: 'Suck in',
     settingsSlideTransitionPop: 'Pop',
     settingsSlideTransitionDraw: 'Draw',
+    settingsSlideTransitionSweep: 'Sweep',
     settingsAnimationTitle: 'Animation',
     settingsAnimationDescription:
         'Choose whether icons turn, items grow and shrink, and so on.\nBy default, this follows your device setting. Once you switch it, it follows your choice from then on.\nSelection movement and screen transitions follow their own settings.',
@@ -4939,6 +4951,7 @@ class Strings {
         'Press a menu chip or a talks button and slide your finger, then lift it over your choice. Turn this off to tap once at a time.',
     settingsWaterMotionTitle: 'Selection motion',
     settingsMotionLiquid: 'Liquid',
+    settingsMotionImpact: 'Impact',
     settingsMotionNone: 'None',
     settingsMotionRing: 'Circle',
     settingsMotionDraw: 'Draw',

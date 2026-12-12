@@ -104,7 +104,9 @@ class _KiwamiManagePopupState extends ConsumerState<KiwamiManagePopup> {
     if (_opening) return;
     setState(() => _opening = true);
     try {
-      final uri = await ref.read(userRepositoryProvider).createKiwamiPortalUrl();
+      final uri = await ref
+          .read(userRepositoryProvider)
+          .createKiwamiPortalUrl();
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (error) {
       if (!mounted) return;

@@ -5,6 +5,7 @@ import '../../theme/gekiga/gekiga_colors.dart';
 import '../../utils/mention_suggestion.dart';
 import '../../widgets/glass/glass_surface.dart';
 import '../../widgets/media_preview_frame.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// `@`入力時に入力欄のすぐ上へ出すメンション候補の縦リスト（2026-10-11追加）。
 /// 「メンバー／その他／ロール」の区分見出しで分け、キーボード（↑↓/Enter/Tab）
@@ -162,12 +163,13 @@ class _MentionSuggestionListState extends State<MentionSuggestionList> {
       );
     } else {
       panel = DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           color: colorScheme.surfaceContainerHighest,
           borderRadius: radius,
           border: Border.all(color: colorScheme.outlineVariant),
         ),
-        child: ClipRRect(borderRadius: radius, child: list),
+        child: appClipRRect(context, borderRadius: radius, child: list),
       );
     }
     return Padding(padding: const EdgeInsets.all(8), child: panel);

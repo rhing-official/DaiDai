@@ -9,6 +9,7 @@ import '../models/profile_card.dart';
 import '../models/profile_material.dart';
 import '../utils/sns_icon.dart';
 import 'focal_image.dart';
+import '../theme/slant/slant_theme.dart';
 
 /// カード内のアイコン・余白・フォントサイズは、カード自体の横幅（モバイルは
 /// 狭い・PCは広い）に関わらず常にこの固定値を使う（2026-09-26変更）。
@@ -121,7 +122,8 @@ class ProfileCardView extends StatelessWidget {
   Widget build(BuildContext context) {
     // [width]×[height]は表示サイズ。中身は基準サイズで描いて縮小する。
     // 角丸は縮小後の大きさで効くよう外側で切り抜く。
-    return ClipRRect(
+    return appClipRRect(
+      context,
       borderRadius: borderRadius,
       child: SizedBox(
         width: width,
@@ -575,7 +577,8 @@ class ProfileCardAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final icon = this.icon;
     if (icon == null) {
-      return CircleAvatar(
+      return appCircleAvatar(
+        context,
         radius: radius,
         backgroundColor: Colors.transparent,
         foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -585,7 +588,8 @@ class ProfileCardAvatar extends StatelessWidget {
     return SizedBox(
       width: radius * 2,
       height: radius * 2,
-      child: ClipOval(
+      child: appClipOval(
+        context,
         child: ColoredBox(
           color: avatarBackdropColor(context, focal),
           child: FocalImage(url: icon.url, focal: focal),

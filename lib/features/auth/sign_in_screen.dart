@@ -27,6 +27,7 @@ import 'saved_accounts_sign_in.dart';
 import 'restore_original_account.dart';
 import 'scan_qr_login_dialog.dart';
 import '../../widgets/clearable_text_field.dart';
+import '../../theme/slant/slant_theme.dart';
 
 class SignInScreen extends ConsumerStatefulWidget {
   const SignInScreen({this.popup = false, super.key});
@@ -260,7 +261,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen>
               padding: const EdgeInsets.all(16),
               child: Material(
                 color: colorScheme.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(24),
+                shape: appRoundShape(context, BorderRadius.circular(24)),
                 clipBehavior: Clip.antiAlias,
                 child: Stack(
                   children: [
@@ -329,7 +330,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen>
       child: Container(
         margin: const EdgeInsets.all(24),
         padding: const EdgeInsets.all(40),
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           color: colorScheme.surface,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: colorScheme.outlineVariant),
@@ -428,7 +430,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen>
       // 出さない（保存済みは既に切り替えられる）。
       if (!compact) ...[
         // アプリアイコン（2026-12-01）。白背景の完成版を角丸で切り抜く。影は使わない。
-        ClipRRect(
+        appClipRRect(
+          context,
           borderRadius: BorderRadius.circular(22),
           child: Image.asset(
             'assets/branding/app_icon_source.png',

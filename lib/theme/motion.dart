@@ -4,8 +4,9 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
 import '../models/slide_transition_style.dart';
+import '../widgets/interactive_swipe_back.dart';
 import '../widgets/liquify_effect.dart';
-import '../widgets/scribble_paint.dart';
+import '../widgets/sweep_reveal.dart';
 
 /// アプリ全体で使う「ポップ」演出（フェード＋下からのわずかなスライド＋
 /// わずかな拡大）の共通パラメータ。元々`PopSlidePageTransitionsBuilder`
@@ -27,8 +28,11 @@ const drawSlideDuration = Duration(milliseconds: 420);
 const drawSlideCurve = Curves.easeInOut;
 
 /// 今の画面遷移の種類に応じた、遷移・ポップアップの長さ。
-Duration get slideDuration =>
-    activeSlideTransitionStyle.usesDraw ? drawSlideDuration : popSlideDuration;
+Duration get slideDuration => activeSlideTransitionStyle.usesSweep
+    ? sweepSlideDuration
+    : activeSlideTransitionStyle.usesDraw
+    ? drawSlideDuration
+    : popSlideDuration;
 const popSlideBeginOffset = Offset(0, 0.06);
 const popSlideBeginScale = 0.97;
 
@@ -70,14 +74,28 @@ Widget buildSlideInFromRightTransition(
   // [style]は、設定の値に従わず、種類を固定して見せる実演用（2026-12-10）。
   style ??= activeSlideTransitionStyle;
   final curved = CurvedAnimation(parent: animation, curve: popSlideCurve);
-  // 描き: 枠も中身も丸ごと、ペンで描き出す（2026-11-28）。
-  if (style.usesDraw) {
-    final drawn = CurvedAnimation(parent: animation, curve: drawSlideCurve);
+  // 描き: 枠も中身も丸ごと、ペンで描き出す（2026-11-28）。掃き: 斜めの縁が走って現れる（2026-12-12）。
+  if (style.usesReveal) {
+    final revealStyle = style;
+    final drawn = CurvedAnimation(
+      parent: animation,
+      curve: style.usesSweep ? sweepSlideCurve : drawSlideCurve,
+    );
     return AnimatedBuilder(
       animation: drawn,
       child: child,
-      builder: (context, child) =>
-          ScribbleLayerReveal(progress: drawn.value, child: child!),
+      builder: (context, child) => buildLayerReveal(
+        style: revealStyle,
+        // 右スワイプで戻った後の、ルートの閉じる動きでは、塗らない（1のまま）。スワイプの層
+        // （`InteractiveSwipeBackTransition`）が、既に同じ動きで画面を消している。ここでも
+        // 引くと、掃きの斜めの縁と帯が、2回走って見えた（2026-12-12、ユーザー報告）。
+        progress:
+            animation.status == AnimationStatus.reverse &&
+                InteractiveSwipeBackController.swipeCommitRecent
+            ? 1.0
+            : drawn.value,
+        child: child!,
+      ),
     );
   }
   // 離れているほど滲ませる（2026-11-04）。
@@ -197,7 +215,7 @@ Widget buildAwayTransition({
     transform: Matrix4.identity()
       // 描きは、動かさず、描きだけが引く（2026-12-01）。
       ..translateByDouble(
-        (isSuck || style.usesDraw) ? 0.0 : progress * maxDrag,
+        (isSuck || style.usesReveal) ? 0.0 : progress * maxDrag,
         0.0,
         0.0,
         1.0,
@@ -205,8 +223,9 @@ Widget buildAwayTransition({
       ..scaleByDouble(scale, scale, 1.0, 1.0),
     child: LiquifyEffect(progress: progress, enabled: isSuck, child: child),
   );
-  return ScribbleLayerReveal(
-    progress: style.usesDraw ? 1 - progress : 1.0,
+  return buildLayerReveal(
+    style: style,
+    progress: style.usesReveal ? 1 - progress : 1.0,
     child: Opacity(
       opacity: style.usesFade ? 1 - progress : 1.0,
       child: buildTransitionBlur(progress, moved),
@@ -243,8 +262,13 @@ Widget buildDialogTransition(Animation<double> animation, Widget child) {
     curve: drawSlideCurve,
     reverseCurve: drawSlideCurve,
   );
+  final sweepCurved = CurvedAnimation(
+    parent: animation,
+    curve: sweepSlideCurve,
+    reverseCurve: sweepSlideCurve,
+  );
   return AnimatedBuilder(
-    animation: Listenable.merge([curved, popCurved, drawCurved]),
+    animation: Listenable.merge([curved, popCurved, drawCurved, sweepCurved]),
     child: child,
     builder: (context, child) {
       final away = 1 - curved.value;
@@ -260,8 +284,11 @@ Widget buildDialogTransition(Animation<double> animation, Widget child) {
       );
       // 描きは、ペンで塗った所だけを見せる。枠・塗り・中身は同時に現れる。
       // 木の形を固定するため、他の種類でも挟み、進み具合を1にする。
-      return ScribbleLayerReveal(
-        progress: style.usesDraw ? drawCurved.value : 1.0,
+      return buildLayerReveal(
+        style: style,
+        progress: style.usesSweep
+            ? sweepCurved.value
+            : (style.usesDraw ? drawCurved.value : 1.0),
         // ダイアログの層は画面全体。中の箱だけを塗る範囲にする。
         fitContent: true,
         child: FractionalTranslation(
@@ -270,7 +297,7 @@ Widget buildDialogTransition(Animation<double> animation, Widget child) {
             // 現れ始めは薄くする（どの種類でも、唐突に出ないように）。吸い込みは、縮みながら
             // 右下へ消えていく様子が見えるよう、最後の少しだけ薄くする（以前は線形に
             // 薄くした為、縮み切る前に見えなくなっていた、2026-11-05）。
-            opacity: style.usesDraw
+            opacity: style.usesReveal
                 ? 1.0
                 : (isSuck
                       ? (curved.value / suckFadeEnd).clamp(0.0, 1.0)

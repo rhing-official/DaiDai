@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../theme/kinari/kinari_theme.dart';
 import '../../utils/dialog_size.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -18,6 +17,7 @@ import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/clearable_text_field.dart';
 import '../../widgets/app_text_context_menu.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 日程調整の作成ダイアログ（2026-09-05追加）。`calendar_event_form_dialog.dart`
 /// と同じ`showAppDialog`パターン。保存されたら`true`、キャンセルされたら
@@ -243,7 +243,7 @@ class _ScheduleCoordinationFormDialogState
                     ? _categoryId
                     : null;
                 return DropdownButtonFormField<String?>(
-                  elevation: isKinariTheme(context) ? 0 : 8,
+                  elevation: appElevationInt(context, 8),
                   initialValue: validCategoryId,
                   decoration: InputDecoration(
                     labelText: strings.calendarCategoryPickerLabel,
@@ -262,7 +262,8 @@ class _ScheduleCoordinationFormDialogState
                             Container(
                               width: 12,
                               height: 12,
-                              decoration: BoxDecoration(
+                              decoration: appBoxDecoration(
+                                context,
                                 color: Color(0xFF000000 | category.color),
                                 shape: BoxShape.circle,
                               ),

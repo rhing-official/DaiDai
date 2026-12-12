@@ -63,6 +63,7 @@ class StyledPaneRule extends ConsumerWidget {
           child: CustomPaint(painter: _ChalkRulePainter(ink)),
         );
       case AppUiStyle.flat:
+      case AppUiStyle.slant:
       case AppUiStyle.kinari:
         return const Divider(height: 1);
     }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/slant/slant_theme.dart';
 
 /// 画像・動画プレビューの外枠。フラットUI/劇画UI共通で使う（2026-08-12
 /// 切り出し）。以前は`chat_screen.dart`（吹き出し内の添付画像/動画）と
@@ -6,12 +7,14 @@ import 'package:flutter/material.dart';
 /// 独自に角丸のロジックを実装しており、値がずれて「同じ画像なのに角丸な
 /// 時と直角な時がある」不具合の原因になっていた。
 Widget mediaPreviewFrame({
+  required BuildContext context,
   required bool isGekiga,
   required bool isMe,
   required Widget child,
 }) {
   if (!isGekiga) {
-    return ClipRRect(
+    return appClipRRect(
+      context,
       borderRadius: BorderRadius.circular(mediaPreviewContentRadius),
       child: child,
     );
@@ -19,7 +22,8 @@ Widget mediaPreviewFrame({
   return GekigaStraightMonochromeBox(
     isMe: isMe,
     padding: const EdgeInsets.all(_matWidth),
-    child: ClipRRect(
+    child: appClipRRect(
+      context,
       borderRadius: BorderRadius.circular(mediaPreviewContentRadius),
       child: child,
     ),

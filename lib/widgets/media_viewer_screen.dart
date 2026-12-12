@@ -1,5 +1,4 @@
 import 'sticker_image.dart';
-import '../theme/kinari/kinari_theme.dart';
 import '../utils/forward_icon.dart';
 import '../utils/attachment_kind.dart';
 import '../utils/media_cache.dart';
@@ -30,6 +29,7 @@ import 'share_progress.dart';
 import '../utils/download_url.dart';
 import 'confirm_download_dialog.dart';
 import 'viewer_nav_arrows.dart';
+import '../theme/slant/slant_theme.dart';
 
 /// [MediaViewerScreen]で表示する画像・動画1件分（2026-09-07追加、
 /// `chat_screen.dart`の`_MediaViewerScreen`から`Message`依存を取り除いて
@@ -836,7 +836,8 @@ class _VideoViewerPageState extends State<_VideoViewerPage> {
                       // 細くて見づらいため太くした）。操作は上の`Slider`が担う。
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: ClipRRect(
+                        child: appClipRRect(
+                          context,
                           borderRadius: BorderRadius.circular(4),
                           child: Stack(
                             children: [
@@ -876,8 +877,8 @@ class _VideoViewerPageState extends State<_VideoViewerPage> {
                           thumbColor: Colors.white,
                           thumbShape: RoundSliderThumbShape(
                             enabledThumbRadius: 9,
-                            elevation: isKinariTheme(context) ? 0 : 1,
-                            pressedElevation: isKinariTheme(context) ? 0 : 6,
+                            elevation: appElevation(context, 1),
+                            pressedElevation: appElevation(context, 6),
                           ),
                           overlayShape: const RoundSliderOverlayShape(
                             overlayRadius: 22,
@@ -1156,7 +1157,8 @@ class _VideoViewerPageState extends State<_VideoViewerPage> {
                                             horizontal: 16,
                                             vertical: 8,
                                           ),
-                                          decoration: BoxDecoration(
+                                          decoration: appBoxDecoration(
+                                            context,
                                             color: Colors.black54,
                                             borderRadius: BorderRadius.circular(
                                               20,
@@ -1271,9 +1273,9 @@ class _CircleIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: Colors.black45,
-      shape: const CircleBorder(),
+      shape: appCircle(context),
       child: InkWell(
-        customBorder: const CircleBorder(),
+        customBorder: appCircle(context),
         onTap: onTap,
         child: SizedBox(
           width: size,

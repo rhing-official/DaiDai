@@ -27,6 +27,7 @@ import '../../models/image_send_quality.dart';
 import '../../l10n/attachment_quality_strings.dart';
 import '../../utils/attachment_kind.dart';
 import 'camera_capture_screen.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 選択済みの添付データ（`ChatScreen.onSendAttachment`に渡す）。
 class PickedAttachment {
@@ -357,11 +358,13 @@ class _AttachmentPopupButtonState extends State<AttachmentPopupButton> {
             height: geometry.height,
             child: DecoratedBox(
               decoration: popupCardDecoration(context, brightness, uiStyle),
-              child: ClipRRect(
+              child: appClipRRect(
+                context,
                 borderRadius: BorderRadius.circular(14),
                 child: DecoratedBox(
                   position: DecorationPosition.foreground,
-                  decoration: BoxDecoration(
+                  decoration: appBoxDecoration(
+                    context,
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
                       color: popupCardBorder(brightness, uiStyle),

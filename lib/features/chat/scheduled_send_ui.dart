@@ -26,6 +26,7 @@ import '../../widgets/gekiga/gekiga_rect_box.dart';
 import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/media_viewer_screen.dart';
 import '../../widgets/app_text_context_menu.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// その寄合の、自分の送信予定（一覧・件数の表示に使う）。
 final scheduledMessagesProvider = StreamProvider.autoDispose
@@ -77,7 +78,8 @@ class StyledPopupCard extends StatelessWidget {
     final brightness = Theme.of(context).brightness;
     return DecoratedBox(
       decoration: popupCardDecoration(context, brightness, uiStyle),
-      child: ClipRRect(
+      child: appClipRRect(
+        context,
         borderRadius: BorderRadius.circular(14),
         child: Material(color: Colors.transparent, child: child),
       ),
@@ -790,7 +792,8 @@ class _RemovableThumb extends StatelessWidget {
           right: -6,
           child: GestureDetector(
             onTap: onRemove,
-            child: const CircleAvatar(
+            child: appCircleAvatar(
+              context,
               radius: 10,
               backgroundColor: Colors.black87,
               child: Icon(Icons.close, size: 12, color: Colors.white),
@@ -920,7 +923,8 @@ class _ScheduledThumb extends StatelessWidget {
       width: _size,
       height: _size,
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
+      decoration: appBoxDecoration(
+        context,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: scheme.outlineVariant),
       ),

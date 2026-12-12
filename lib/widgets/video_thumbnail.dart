@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
 import '../utils/media_cache.dart';
+import '../theme/slant/slant_theme.dart';
 
 /// `video_player`はiOS/Android/Web/macOSのみ対応（Linux/Windowsは非対応、
 /// 技術仕様書5.8参照）。動画を扱う画面はこの判定でインアプリ再生可否を
@@ -143,7 +144,8 @@ class _VideoThumbnailState extends State<VideoThumbnail> {
       errorBuilder: (_, _, _) => Container(color: Colors.black87),
     );
     if (squareSize != null) {
-      return ClipRRect(
+      return appClipRRect(
+        context,
         borderRadius: BorderRadius.circular(4),
         child: SizedBox(
           width: squareSize,
@@ -203,7 +205,8 @@ class _VideoThumbnailState extends State<VideoThumbnail> {
               ),
             )
           : Container(color: Colors.black87);
-      return ClipRRect(
+      return appClipRRect(
+        context,
         borderRadius: BorderRadius.circular(4),
         child: SizedBox(
           width: squareSize,
@@ -256,9 +259,10 @@ class VideoPlayBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
+    return Center(
       child: DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           color: Colors.black45,
           shape: BoxShape.circle,
         ),

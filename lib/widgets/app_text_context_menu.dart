@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/app_ui_style.dart';
 import '../providers/app_ui_style_provider.dart';
 import '../theme/popup_surface_colors.dart';
+import '../theme/slant/slant_theme.dart';
 
 /// 入力欄・選択できる文字の、切り取り・コピー・貼り付けのメニュー（2026-12-08）。
 /// 新しい[TextField]・[SelectableText]には、`contextMenuBuilder`にこれを渡す。
@@ -47,6 +48,7 @@ class AppTextSelectionToolbar extends ConsumerWidget {
 
     Widget item(ContextMenuButtonItem data, {required bool horizontal}) {
       return InkWell(
+        customBorder: appInkShape(context, BorderRadius.circular(8)),
         onTap: data.onPressed,
         borderRadius: BorderRadius.circular(8),
         // 紙肌は、半透明の重なりを使わないので、テーマに任せる。

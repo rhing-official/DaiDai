@@ -441,6 +441,12 @@ class _YokochoWebViewTabState extends ConsumerState<_YokochoWebViewTab> {
         run(el,[{opacity:0},{opacity:1}],EASE_OUT);
       }else if(s==="draw"){
         run(el,[{clipPath:"inset(100% 0 0 0)"},{clipPath:"inset(0 0 0 0)"}],EASE_IO);
+      }else if(s==="sweep"){
+        // 掃きは、斜めの縁が走る動きだが、横丁のページ内では、スライドで代える（2026-12-12）。
+        // 斜めの縁は`clip-path`の多角形で作れるが、描きの塗り広げ（`clipPath`）で、ページが白くなる
+        // 不具合が、2026-12-06に出ている。同じ作りを、確かめずに足さない為、`transform`だけの動きにした。
+        // 利用者に見える違い: 横丁の中のページ移動だけ、斜めの縁と帯が出ず、右から滑って現れる。
+        run(el,[{transform:"translateX("+x+")"},{transform:"none"}],EASE_IO);
       }
     }
     var done=function(){
@@ -897,7 +903,7 @@ button[role="switch"][data-daidai-kind="petan"]>span:nth-child(3),button[role="s
   }
 })();
 $swipeScript
-window.__daidaiTransCfg=${jsonEncode({'style': transition.name, 'ms': transition.usesDraw ? 420 : 220})};
+window.__daidaiTransCfg=${jsonEncode({'style': transition.name, 'ms': transition.usesSweep ? 500 : (transition.usesDraw ? 420 : 220)})};
 $_transitionJs
 ''';
   }

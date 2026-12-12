@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:video_player/video_player.dart';
 import '../../l10n/strings.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// [CameraCaptureScreen]が[Navigator.pop]で返す撮影結果。
 class CapturedMedia {
@@ -342,7 +343,8 @@ class _CameraCaptureScreenState extends ConsumerState<CameraCaptureScreen>
                               horizontal: 12,
                               vertical: 6,
                             ),
-                            decoration: BoxDecoration(
+                            decoration: appBoxDecoration(
+                              context,
                               color: Colors.black54,
                               borderRadius: BorderRadius.circular(16),
                             ),
@@ -421,7 +423,8 @@ class _CameraCaptureScreenState extends ConsumerState<CameraCaptureScreen>
                                     builder: (context, child) => Container(
                                       width: 96,
                                       height: 96,
-                                      decoration: BoxDecoration(
+                                      decoration: appBoxDecoration(
+                                        context,
                                         shape: BoxShape.circle,
                                         border: Border.all(
                                           color: Colors.red.withValues(
@@ -437,7 +440,8 @@ class _CameraCaptureScreenState extends ConsumerState<CameraCaptureScreen>
                                 Container(
                                   width: 72,
                                   height: 72,
-                                  decoration: BoxDecoration(
+                                  decoration: appBoxDecoration(
+                                    context,
                                     shape: BoxShape.circle,
                                     border: Border.all(
                                       color: Colors.white,
@@ -455,7 +459,8 @@ class _CameraCaptureScreenState extends ConsumerState<CameraCaptureScreen>
                                           child: Container(
                                             width: 24,
                                             height: 24,
-                                            decoration: BoxDecoration(
+                                            decoration: appBoxDecoration(
+                                              context,
                                               color: Colors.white,
                                               borderRadius:
                                                   BorderRadius.circular(4),
@@ -556,7 +561,8 @@ class _ModeIconButton extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
         padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           shape: BoxShape.circle,
           color: selected ? activeColor : Colors.white.withValues(alpha: 0.15),
         ),

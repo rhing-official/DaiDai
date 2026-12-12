@@ -26,6 +26,7 @@ import 'user_profile_card_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/toggles/app_checkbox.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 広場のメンバー一覧（ポップアップの中身）。manageJoinRequests権限を持つ
 /// メンバーには、招待リンクからの参加リクエストの承認・却下UIもあわせて
@@ -76,7 +77,8 @@ class GroupMemberListPopup extends ConsumerWidget {
                     contentPadding: EdgeInsets.zero,
                     controlAffinity: ListTileControlAffinity.leading,
                     value: assignedRoleIds.contains(role.roleId),
-                    secondary: CircleAvatar(
+                    secondary: appCircleAvatar(
+                      context,
                       radius: 8,
                       backgroundColor: role.color != null
                           ? Color(0xFF000000 | role.color!)
@@ -498,7 +500,8 @@ class _JoinRequestTile extends ConsumerWidget {
               image: iconUrl != null ? cachedNetworkImage(iconUrl) : null,
               fallback: iconUrl != null ? null : placeholder,
             )
-          : CircleAvatar(
+          : appCircleAvatar(
+              context,
               backgroundImage: iconUrl != null
                   ? cachedNetworkImage(iconUrl)
                   : null,
@@ -604,7 +607,8 @@ class _MemberTile extends ConsumerWidget {
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
             )
-          : CircleAvatar(
+          : appCircleAvatar(
+              context,
               backgroundImage: iconUrl != null
                   ? cachedNetworkImage(iconUrl)
                   : null,
@@ -620,7 +624,8 @@ class _MemberTile extends ConsumerWidget {
         alignment: Alignment.centerLeft,
         child: StylePill(
           leading: assignedRoles.isNotEmpty && assignedRoles.first.color != null
-              ? (_) => CircleAvatar(
+              ? (_) => appCircleAvatar(
+                  context,
                   radius: 6,
                   backgroundColor: Color(
                     0xFF000000 | assignedRoles.first.color!,

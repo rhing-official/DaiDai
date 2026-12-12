@@ -9,6 +9,7 @@ import '../../models/app_ui_style.dart';
 import '../../providers/app_ui_style_provider.dart';
 import '../../providers/user_providers.dart';
 import '../../widgets/glass/glass_avatar.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 通話UI（全画面・PC埋め込み・ピン留めミニ表示）で使う、参加者の中央
 /// アバター。[chat_screen.dart]の`_SenderAvatar`と同じく、[userId]の
@@ -60,13 +61,15 @@ class CallParticipantAvatar extends ConsumerWidget {
       );
     }
     if (iconUrl != null) {
-      return CircleAvatar(
+      return appCircleAvatar(
+        context,
         radius: radius,
         backgroundColor: avatarBackdropColor(context, iconFocal),
         backgroundImage: cachedNetworkImage(iconUrl),
       );
     }
-    return CircleAvatar(
+    return appCircleAvatar(
+      context,
       radius: radius,
       backgroundColor: Theme.of(context).colorScheme.primary,
       child: Text(

@@ -1,3 +1,4 @@
+import '../theme/slant/slant_theme.dart';
 import 'package:flutter/material.dart';
 
 import '../models/app_ui_style.dart';
@@ -68,6 +69,12 @@ Decoration popupCardDecoration(
       radius: radius,
     );
   }
+  // 斜陽: 辺が斜めの平行四辺形。
+  if (uiStyle == AppUiStyle.slant) {
+    // 地はテーマの面（背景を選ぶと、その色に合う面になる）、縁は、他の斜陽の箱と同じ白1.5px。
+    // 以前は、他のスタイル向けの灰色の地と、薄い1pxの縁を渡していた。
+    return slantDecoration(color: Theme.of(context).colorScheme.surface);
+  }
   final isBlock = uiStyle == AppUiStyle.block;
   if (uiStyle == AppUiStyle.chalk) {
     return ChalkBoxDecoration(
@@ -76,7 +83,8 @@ Decoration popupCardDecoration(
       lineColor: Theme.of(context).colorScheme.onSurface,
     );
   }
-  return BoxDecoration(
+  return appBoxDecoration(
+    context,
     color: popupCardBackground(brightness, uiStyle),
     border: Border.all(
       // フラットは、他の箱と同じアクセントカラーの線（2026-11-27）。

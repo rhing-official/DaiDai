@@ -20,6 +20,7 @@ import 'active_call_session.dart';
 import 'call_log.dart';
 import 'call_ring_timeout.dart';
 import 'incoming_call_banner.dart';
+import '../../theme/slant/slant_theme.dart';
 
 const _channel = MethodChannel('jp.rhing.daidai/call_action');
 
@@ -416,7 +417,8 @@ class _RingAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = iconUrl;
-    return CircleAvatar(
+    return appCircleAvatar(
+      context,
       radius: 64,
       backgroundColor: Colors.grey.shade800,
       foregroundImage: url == null || url.isEmpty

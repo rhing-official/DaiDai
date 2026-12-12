@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/profile_material.dart';
+import '../theme/slant/slant_theme.dart';
 import 'profile_card_view.dart' show displaySnsLinkUrl;
 
 /// SNSのURLを外部のブラウザ・アプリで開く（2026-10-31、カード内のURLのタップからも使う）。
@@ -33,6 +34,7 @@ class SnsLinkList extends StatelessWidget {
       children: [
         for (final link in links)
           InkWell(
+            customBorder: appInkShape(context, BorderRadius.circular(8)),
             onTap: () => openSnsLink(link.url),
             borderRadius: BorderRadius.circular(8),
             child: Padding(

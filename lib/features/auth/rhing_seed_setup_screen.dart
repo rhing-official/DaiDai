@@ -12,6 +12,7 @@ import '../home/home_screen.dart';
 import 'residence_survey_screen.dart';
 import '../../l10n/strings.dart';
 import '../../widgets/clearable_text_field.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// Rhing Seedの最小設定画面。
 /// 本実装（秘密の質問・2段階認証など）はフェーズ1の後続タスクで追加する。
@@ -146,9 +147,9 @@ class _RhingSeedSetupScreenState extends ConsumerState<RhingSeedSetupScreen> {
                   const SizedBox(height: 16),
                   ClearableTextField(
                     controller: _controller,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Rhing Seed',
-                      border: OutlineInputBorder(),
+                      border: appOutlineInputBorder(context),
                     ),
                     onSubmitted: _isSubmitting ? null : (_) => _submit(),
                   ),

@@ -11,6 +11,7 @@ import '../../providers/calendar_system_provider.dart';
 import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 複数の日付をカレンダー上でトグル選択するダイアログ（2026-09-07追加、
 /// 日程調整の候補日選択用）。`initialSelectedDates`を初期状態として開き、
@@ -441,10 +442,12 @@ class _SelectableDayCell extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.all(2),
       child: InkWell(
+        customBorder: appInkShape(context, BorderRadius.circular(8)),
         onTap: isEnabled ? onTap : null,
         borderRadius: BorderRadius.circular(8),
         child: Container(
-          decoration: BoxDecoration(
+          decoration: appBoxDecoration(
+            context,
             color: isSelected ? colorScheme.primary : null,
             border: (!isSelected && isToday)
                 ? Border.all(color: colorScheme.outline, width: 2)

@@ -5,6 +5,7 @@ import '../../models/app_ui_style.dart';
 import '../../providers/app_ui_style_provider.dart';
 import '../../theme/popup_surface_colors.dart';
 import '../../widgets/glass/glass_surface.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// ぺったんのポップアップ・ドック・拡大カード・提案パネルに共通の外枠（2026-12-02）。
 /// 以前は4か所が別々に、劇画・チョーク（提案のみガラス）だけを分岐し、版画・紙肌が
@@ -50,7 +51,7 @@ class StickerPanelSurface extends ConsumerWidget {
         radius: corners.topLeft.x,
         borderRadius: corners,
       ),
-      child: ClipRRect(borderRadius: corners, child: inner),
+      child: appClipRRect(context, borderRadius: corners, child: inner),
     );
   }
 }

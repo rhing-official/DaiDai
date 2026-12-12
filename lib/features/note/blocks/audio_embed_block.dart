@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:provider/provider.dart' as provider;
 
 import '../../../providers/audio_playback_provider.dart';
+import '../../../theme/slant/slant_theme.dart';
 
 /// 音声ファイルの再生プレビューブロック（2026-11-15追加）。再生はチャットの音声と同じ
 /// `audioPlaybackProvider`（アプリ全体で1つ）を使う。
@@ -214,7 +215,8 @@ class _AudioPlayerRow extends ConsumerWidget {
       constraints: const BoxConstraints(maxWidth: 420),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           border: Border.all(color: scheme.outlineVariant),
           borderRadius: BorderRadius.circular(12),
         ),

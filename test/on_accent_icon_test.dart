@@ -8,6 +8,7 @@ import 'package:daidai/theme/app_theme.dart';
 import 'package:daidai/theme/block/block_theme.dart';
 import 'package:daidai/theme/chalk/chalk_theme.dart';
 import 'package:daidai/theme/kinari/kinari_theme.dart';
+import 'package:daidai/theme/slant/slant_theme.dart';
 import 'package:daidai/widgets/nav_chip.dart';
 
 /// 再発防止（2026-11-27）。選択中のメニューチップのアイコンは、どのデザインでも、テーマの`onPrimary`
@@ -27,6 +28,7 @@ void main() {
       onAccentColor: white,
     ),
     AppUiStyle.kinari: KinariTheme.build(accent, null, onAccentColor: white),
+    AppUiStyle.slant: SlantTheme.build(accent, null, onAccentColor: white),
   };
 
   for (final entry in themes.entries) {

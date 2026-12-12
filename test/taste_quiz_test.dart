@@ -60,8 +60,8 @@ void main() {
       expect(steps, contains(TasteStep.lively));
     });
 
-    test('チョークと紙肌は、明るさと文字の色を飛ばし、アクセントは聞く', () {
-      for (final feel in [TasteFeel.chalk, TasteFeel.paper]) {
+    test('チョーク・紙肌・斜陽は、明るさと文字の色を飛ばし、アクセントは聞く', () {
+      for (final feel in [TasteFeel.chalk, TasteFeel.paper, TasteFeel.slant]) {
         final steps = tasteStepsFor(
           _answers({TasteChoice.feel: feel.index}),
           _ctx(),

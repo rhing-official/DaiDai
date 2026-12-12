@@ -14,6 +14,7 @@ import '../theme/block/block_theme.dart';
 import '../theme/chalk/chalk_paint.dart';
 import '../theme/chalk/chalk_theme.dart';
 import '../theme/gekiga/gekiga_colors.dart';
+import '../theme/slant/slant_theme.dart';
 import 'draw_chip_highlight.dart';
 import 'gekiga/monochrome_box.dart';
 import 'liquid_paint.dart';
@@ -214,6 +215,13 @@ class _LiquidChipHighlightState extends ConsumerState<LiquidChipHighlight>
       ),
       // 紙肌: 帯のへこみの縁を残し、その内側だけを塗る（凹んだ穴に、アクセントが嵌まって見える）。
       AppUiStyle.kinari => (scheme.primary, scheme.onPrimary, true, 3.0),
+      // 斜陽: チップの白い縁（[SlantBorder]の線の太さ）を残し、その内側だけを塗る（2026-12-12）。
+      AppUiStyle.slant => (
+        scheme.primary,
+        scheme.onPrimary,
+        true,
+        kSlantChipBorderWidth,
+      ),
       // チョーク: アイコンは、チップ自身が描く（塗りは、チップの下の層）。描き直すと、粉の抜けで薄くなる。
       _ => (scheme.primary, scheme.onPrimary, style != AppUiStyle.chalk, 0.0),
     };
@@ -227,6 +235,7 @@ class _LiquidChipHighlightState extends ConsumerState<LiquidChipHighlight>
         recolorIcons: recolorIcons,
         inset: inset,
         square: style == AppUiStyle.gekiga,
+        slant: style == AppUiStyle.slant,
         layerAlpha: 1.0,
         glassInChip: style == AppUiStyle.glass,
         chalk: style == AppUiStyle.chalk,
@@ -246,6 +255,7 @@ class _WaterPainter extends CustomPainter {
     required this.recolorIcons,
     required this.inset,
     required this.square,
+    this.slant = false,
     required this.layerAlpha,
     required this.glassInChip,
     this.chalk = false,
@@ -261,6 +271,9 @@ class _WaterPainter extends CustomPainter {
   final double inset;
   final bool square;
 
+  /// 斜陽: 塗りを、メニューチップと同じ平行四辺形にする（2026-12-12）。
+  final bool slant;
+
   /// 層全体の透明度。水の塗りを重ねて描いても、色が濃くならない為、層ごとにかける。
   final double layerAlpha;
 
@@ -273,7 +286,11 @@ class _WaterPainter extends CustomPainter {
   /// 紙肌: 塗りをへこませる。
   final bool kinari;
 
-  Path _shapeOf(Offset center, double half) => square
+  Path _shapeOf(Offset center, double half) => slant
+      ? slantParallelogramPath(
+          Rect.fromCenter(center: center, width: half * 2, height: half * 2),
+        )
+      : square
       ? (Path()..addRRect(
           RRect.fromRectAndRadius(
             Rect.fromCenter(center: center, width: half * 2, height: half * 2),
@@ -404,6 +421,7 @@ class _WaterPainter extends CustomPainter {
       old.fill != fill ||
       old.iconColor != iconColor ||
       old.square != square ||
+      old.slant != slant ||
       old.layerAlpha != layerAlpha ||
       old.glassInChip != glassInChip ||
       old.chalk != chalk ||

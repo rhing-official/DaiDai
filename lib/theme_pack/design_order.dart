@@ -11,6 +11,7 @@ const List<AppUiStyle> kStandardDesignOrder = [
   AppUiStyle.chalk,
   AppUiStyle.glass,
   AppUiStyle.kinari,
+  AppUiStyle.slant,
   AppUiStyle.flat,
   AppUiStyle.gekiga,
 ];

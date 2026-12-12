@@ -54,7 +54,12 @@ void main() {
     expect(SelectionMotion.parse('unknown'), isNull);
   });
 
-  for (final style in [AppUiStyle.flat, AppUiStyle.chalk, AppUiStyle.gekiga]) {
+  for (final style in [
+    AppUiStyle.flat,
+    AppUiStyle.chalk,
+    AppUiStyle.gekiga,
+    AppUiStyle.slant,
+  ]) {
     testWidgets('滑り（$style）: 選択を移すと、塗りが途中の項目を経て移る', (tester) async {
       final index = ValueNotifier<int>(0);
       final external = ValueNotifier<double?>(null);

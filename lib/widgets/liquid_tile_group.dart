@@ -12,6 +12,7 @@ import '../providers/app_ui_style_provider.dart';
 import '../providers/selection_motion_provider.dart';
 import '../theme/block/block_theme.dart' show findBlockFitBox;
 import '../theme/gekiga/gekiga_colors.dart';
+import 'impact_motion.dart';
 import 'liquid_paint.dart';
 import 'liquid_sim.dart';
 import 'ring_list_scope.dart';
@@ -97,6 +98,9 @@ class _LiquidTileGroupState extends ConsumerState<LiquidTileGroup>
   /// 滑り: 塗り1枚の位置（項目の座標）と、自前の移動のアニメーション。
   final _SlideSim _slide = _SlideSim();
   final TileDrawProgress _drawProgress = TileDrawProgress();
+
+  /// 衝撃: 選択が変わった知らせを、項目へ配る。
+  final ImpactBus _impact = ImpactBus();
   late final TileReveal _slideReveal = _SlideReveal(_slide);
   late final TileReveal _drawReveal = DrawReveal(_drawProgress);
   late final AnimationController _slideController = AnimationController(
@@ -174,6 +178,7 @@ class _LiquidTileGroupState extends ConsumerState<LiquidTileGroup>
     _slideController.dispose();
     _slide.dispose();
     _drawProgress.dispose();
+    _impact.dispose();
     _ticker.dispose();
     _sim.dispose();
     super.dispose();
@@ -272,6 +277,11 @@ class _LiquidTileGroupState extends ConsumerState<LiquidTileGroup>
       }
       if (!movedByReorder &&
           widget.enabled &&
+          ref.read(selectionImpactMotionProvider)) {
+        _impact.fire(prev, _target);
+      }
+      if (!movedByReorder &&
+          widget.enabled &&
           ref.read(selectionWaterMotionProvider)) {
         _sim.startTransition(prev, _target);
         _wake();
@@ -315,8 +325,10 @@ class _LiquidTileGroupState extends ConsumerState<LiquidTileGroup>
     // ガラスは、不透明で描いて層ごと透明にする（重なっても濃くならない）。
     final layerAlpha = style == AppUiStyle.glass ? 0.45 : 1.0;
     final draw = widget.enabled && ref.watch(selectionDrawMotionProvider);
+    final impact = widget.enabled && ref.watch(selectionImpactMotionProvider);
     return _LiquidScope(
       draw: draw,
+      impact: impact ? _impact : null,
       drawProgress: draw ? _drawProgress : null,
       reveal: slide ? _slideReveal : (draw ? _drawReveal : null),
       slide: slide ? _slide : null,
@@ -480,6 +492,7 @@ class _LiquidScope extends InheritedWidget {
     required this.glass,
     required super.child,
     this.draw = false,
+    this.impact,
     this.drawProgress,
     this.reveal,
     this.slide,
@@ -506,6 +519,9 @@ class _LiquidScope extends InheritedWidget {
   /// 描き: 選ばれた見た目を、ペンで往復して塗るように現す。
   final bool draw;
 
+  /// 衝撃: 選択が変わった知らせの配り先（衝撃の時だけ）。
+  final ImpactBus? impact;
+
   /// ガラスか。半透明の塗りが文字に重ならないよう、水の外だけに、選ばれていない版を出す。
   final bool glass;
   final LiquidSim? sim;
@@ -518,6 +534,7 @@ class _LiquidScope extends InheritedWidget {
       old.selectedIndex != selectedIndex ||
       old.glass != glass ||
       old.draw != draw ||
+      old.impact != impact ||
       old.reveal != reveal ||
       old.ringSelectedIndex != ringSelectedIndex ||
       old.slide != slide;
@@ -604,6 +621,19 @@ class _LiquidTileState extends State<LiquidTile> {
         child: _SlideTile(
           sim: slide,
           index: widget.index,
+          builder: widget.builder,
+          fill: widget.fill,
+        ),
+      );
+    }
+    final impact = scope.impact;
+    if (impact != null) {
+      return KeyedSubtree(
+        key: scope.keyFor(widget.index),
+        child: ImpactTile(
+          index: widget.index,
+          selected: scope.selectedIndex == widget.index,
+          bus: impact,
           builder: widget.builder,
           fill: widget.fill,
         ),

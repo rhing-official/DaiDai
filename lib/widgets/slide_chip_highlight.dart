@@ -8,6 +8,7 @@ import '../providers/selection_motion_provider.dart';
 import '../theme/block/block_theme.dart';
 import '../theme/chalk/chalk_paint.dart';
 import '../theme/gekiga/gekiga_colors.dart';
+import '../theme/slant/slant_theme.dart';
 import 'kinari_nav_bar.dart' show paintKinariRecess;
 import 'liquid_chip_highlight.dart';
 import 'gekiga/monochrome_box.dart';
@@ -175,11 +176,14 @@ class _SlideChipHighlightState extends ConsumerState<SlideChipHighlight>
         fill: fill,
         iconColor: iconColor,
         square: style == AppUiStyle.gekiga,
+        slant: style == AppUiStyle.slant,
         // 版画: 太い枠線（白い丸の縁）は残し、その内側だけを塗る。
         inset: style == AppUiStyle.block
             ? BlockTheme.borderWidth
             : style == AppUiStyle.kinari
             ? 3
+            : style == AppUiStyle.slant
+            ? kSlantChipBorderWidth
             : 0,
         chalk: style == AppUiStyle.chalk,
         kinari: style == AppUiStyle.kinari,
@@ -196,6 +200,7 @@ class _SlidePainter extends CustomPainter {
     required this.fill,
     required this.iconColor,
     required this.square,
+    this.slant = false,
     required this.inset,
     required this.chalk,
     this.kinari = false,
@@ -207,6 +212,9 @@ class _SlidePainter extends CustomPainter {
   final Color fill;
   final Color iconColor;
   final bool square;
+
+  /// 斜陽: 塗りを、メニューチップと同じ平行四辺形にする（2026-12-12）。
+  final bool slant;
   final double inset;
   final bool chalk;
   final bool kinari;
@@ -230,7 +238,9 @@ class _SlidePainter extends CustomPainter {
     if (r == null) return;
     final bounds = (Offset.zero & size).inflate(80);
     canvas.saveLayer(bounds, Paint());
-    Path shapeOf(Rect rect) => square
+    Path shapeOf(Rect rect) => slant
+        ? slantParallelogramPath(rect)
+        : square
         ? (Path()
             ..addRRect(RRect.fromRectAndRadius(rect, const Radius.circular(3))))
         : (Path()..addOval(rect));
@@ -324,6 +334,7 @@ class _SlidePainter extends CustomPainter {
       old.fill != fill ||
       old.iconColor != iconColor ||
       old.square != square ||
+      old.slant != slant ||
       old.inset != inset ||
       old.chalk != chalk ||
       old.kinari != kinari ||

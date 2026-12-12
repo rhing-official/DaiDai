@@ -1,3 +1,4 @@
+import '../../theme/slant/slant_theme.dart';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -523,7 +524,7 @@ class _ForwardTargetDialogState extends ConsumerState<_ForwardTargetDialog> {
         selectedColor: isGlass
             ? colorScheme.onSurfaceVariant
             : colorScheme.onPrimary,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: appShape(context, 12),
         onTap: onTap,
       );
       // 版画は、語らい一覧の行と同じ太枠と硬い影の箱で囲む（他のスタイルはそのまま）。
@@ -767,7 +768,7 @@ class _ForwardTargetDialogState extends ConsumerState<_ForwardTargetDialog> {
             decoration: InputDecoration(
               hintText: strings.forwardSearchHint,
               prefixIcon: const Icon(Icons.search),
-              border: const OutlineInputBorder(),
+              border: appOutlineInputBorder(context),
             ),
             onChanged: (value) => setState(() => _query = value),
           ),
@@ -924,7 +925,8 @@ class _PreviewPane extends StatelessWidget {
             runSpacing: 6,
             children: [
               for (final m in preview.media)
-                ClipRRect(
+                appClipRRect(
+                  context,
                   borderRadius: BorderRadius.circular(8),
                   child: SizedBox(
                     width: preview.media.length == 1 ? 320 : 120,
@@ -1011,10 +1013,16 @@ class _PreviewPane extends StatelessWidget {
         );
       case AppUiStyle.kinari:
         return KinariInset(color: scheme.surface, radius: 12, child: content);
+      case AppUiStyle.slant:
+        return DecoratedBox(
+          decoration: slantDecoration(color: scheme.surfaceContainerHigh),
+          child: content,
+        );
       case AppUiStyle.glass:
       case AppUiStyle.flat:
         return DecoratedBox(
-          decoration: BoxDecoration(
+          decoration: appBoxDecoration(
+            context,
             color: scheme.surfaceContainerHigh,
             borderRadius: BorderRadius.circular(12),
           ),

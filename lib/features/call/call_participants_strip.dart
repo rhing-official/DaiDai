@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/strings.dart';
 import '../../providers/conversation_call_providers.dart';
 import 'call_avatar.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 通話に入っている人のアイコン（重ねて最大[maxAvatars]人、超えたら「+N」）と呼び名の文
 /// （1人「A」・2人「A・B」・3人以上「Aほか2人」）（2026-11-17）。広場の通話バナー・語らい一覧の
@@ -56,7 +57,8 @@ class CallParticipantsStrip extends ConsumerWidget {
             Positioned(
               left: i * (avatarRadius * 2 - overlap),
               child: DecoratedBox(
-                decoration: BoxDecoration(
+                decoration: appBoxDecoration(
+                  context,
                   shape: BoxShape.circle,
                   border: Border.all(color: color, width: 1.5),
                 ),

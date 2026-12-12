@@ -255,33 +255,7 @@ class _RenderScribbleLayerReveal extends RenderProxyBox {
     super.dispose();
   }
 
-  /// 配置だけをする層（余白・中央寄せ・制約・透明度など）をたどって、見える箱を探し、
-  /// 自分の座標での範囲を返す。見つからなければ自分の全体。
-  Rect _contentRect() {
-    RenderBox? node = child;
-    while (node != null) {
-      if (node is RenderDecoratedBox ||
-          node is RenderPhysicalModel ||
-          node is RenderPhysicalShape ||
-          node is RenderClipRRect ||
-          node is RenderClipPath ||
-          node is RenderClipRect ||
-          node is RenderClipOval ||
-          node is RenderCustomPaint) {
-        break;
-      }
-      RenderBox? next;
-      if (node is RenderProxyBox) {
-        next = node.child;
-      } else if (node is RenderShiftedBox) {
-        next = node.child;
-      }
-      if (next == null) break;
-      node = next;
-    }
-    if (node == null || !node.hasSize) return Offset.zero & size;
-    return node.localToGlobal(Offset.zero, ancestor: this) & node.size;
-  }
+  Rect _contentRect() => visibleContentRect(this);
 
   @override
   void paint(PaintingContext context, Offset offset) {
@@ -310,4 +284,33 @@ class _RenderScribbleLayerReveal extends RenderProxyBox {
       oldLayer: _clipLayer.layer,
     );
   }
+}
+
+/// 配置だけをする層（余白・中央寄せ・制約・透明度など）をたどって、見える箱を探し、
+/// [self]の座標での範囲を返す。見つからなければ[self]の全体。
+/// 「描き」と「掃き」が、ダイアログの箱の範囲だけに動きを掛ける為に使う。
+Rect visibleContentRect(RenderProxyBox self) {
+  RenderBox? node = self.child;
+  while (node != null) {
+    if (node is RenderDecoratedBox ||
+        node is RenderPhysicalModel ||
+        node is RenderPhysicalShape ||
+        node is RenderClipRRect ||
+        node is RenderClipPath ||
+        node is RenderClipRect ||
+        node is RenderClipOval ||
+        node is RenderCustomPaint) {
+      break;
+    }
+    RenderBox? next;
+    if (node is RenderProxyBox) {
+      next = node.child;
+    } else if (node is RenderShiftedBox) {
+      next = node.child;
+    }
+    if (next == null) break;
+    node = next;
+  }
+  if (node == null || !node.hasSize) return Offset.zero & self.size;
+  return node.localToGlobal(Offset.zero, ancestor: self) & node.size;
 }

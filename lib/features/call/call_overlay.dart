@@ -30,6 +30,7 @@ import 'camera_availability.dart';
 import 'webrtc_call_controller.dart';
 import 'webrtc_group_call_controller.dart';
 import '../../router/back_stack.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// PC・Web: 通話画面を、今見ている画面の**上に重ねて**表示する層（2026-10-23、
 /// 以前は通話中の語らいを開いてメッセージ表示を通話UIに差し替える
@@ -299,7 +300,8 @@ class _CallOverlayViewState extends State<CallOverlayView> {
               child: Column(
                 children: [
                   Expanded(
-                    child: ClipRRect(
+                    child: appClipRRect(
+                      context,
                       borderRadius: BorderRadius.circular(16),
                       child: switch (widget.session) {
                         OneToOneCallSession s => _OneToOneStage(session: s),
@@ -356,7 +358,8 @@ class _OneToOneStageState extends ConsumerState<_OneToOneStage> {
     final renderer = remote
         ? controller.remoteRenderer
         : controller.localRenderer;
-    return ClipRRect(
+    return appClipRRect(
+      context,
       borderRadius: BorderRadius.circular(kCallTileRadius),
       child: Container(
         color: Colors.grey.shade900,
@@ -704,7 +707,8 @@ class _GroupStageState extends ConsumerState<_GroupStage> {
     bool micUnavailable = false,
     required bool focused,
   }) {
-    return ClipRRect(
+    return appClipRRect(
+      context,
       borderRadius: BorderRadius.circular(kCallTileRadius),
       child: Container(
         color: Colors.grey.shade900,

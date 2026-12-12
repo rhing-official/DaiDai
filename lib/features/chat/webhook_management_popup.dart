@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../theme/kinari/kinari_theme.dart';
 import '../../l10n/strings.dart';
 import '../../models/app_ui_style.dart';
 import '../../models/app_user.dart';
@@ -17,6 +16,7 @@ import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/clearable_text_field.dart';
 import '../../widgets/app_text_context_menu.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 受信Webhook（寄合へ外部から投稿出来る、bot・API段階1、2026-10-10追加）の
 /// 管理画面（広場の設定からのポップアップの中身）。`manageBots`権限を持つ
@@ -341,7 +341,7 @@ class _CreateWebhookDialogState extends State<_CreateWebhookDialog> {
         ),
         const SizedBox(height: 8),
         DropdownButtonFormField<String>(
-          elevation: isKinariTheme(context) ? 0 : 8,
+          elevation: appElevationInt(context, 8),
           initialValue: _roomId,
           decoration: InputDecoration(labelText: strings.webhookRoomLabel),
           items: [

@@ -1,3 +1,4 @@
+import 'support/settings_harness.dart';
 import 'package:daidai/features/guide/tutorial/practice_repositories.dart';
 import 'package:daidai/models/calendar_system.dart';
 import 'package:daidai/widgets/selection_motion_demo.dart';
@@ -61,89 +62,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 // 2ペイン表示は十分な横幅を必要とする為、デフォルトのテストサーフェス
 // （800x600）だと2ペイン表示のしきい値を満たさない。実際の想定利用シーン
 // （広いデスクトップ画面）に合わせ、十分広いサーフェスサイズを明示的に指定する。
-class _FakeResidenceRepository implements ResidenceRepository {
-  @override
-  Future<Residence?> getResidence(String userId) async => null;
-
-  @override
-  Future<void> saveResidence(String userId, Residence residence) async {}
-}
-
-Future<void> _pumpSettingsTab(
-  WidgetTester tester, {
-  List<Override> extraOverrides = const [],
-  AppUiStyle uiStyle = AppUiStyle.flat,
-}) async {
-  SharedPreferences.setMockInitialValues({});
-  tester.view.physicalSize = const Size(1400, 900);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.resetPhysicalSize);
-  addTearDown(tester.view.resetDevicePixelRatio);
-
-  await tester.pumpWidget(
-    ProviderScope(
-      overrides: [
-        initialAppLocaleProvider.overrideWithValue(AppLocale.japanese),
-        initialAccentColorProvider.overrideWithValue(const Color(0xFFF08300)),
-        initialCustomAccentColorsProvider.overrideWithValue(const []),
-        initialRemovedDefaultColorPresetsProvider.overrideWithValue(const {}),
-        initialGekigaBackgroundColorProvider.overrideWithValue(
-          const Color(0xFFC1272D),
-        ),
-        initialSendKeyModeProvider.overrideWithValue(SendKeyMode.enterToSend),
-        initialStickerSendModeProvider.overrideWithValue(StickerSendMode.line),
-        initialDraftSyncEnabledProvider.overrideWithValue(true),
-        initialMessageTimeFormatProvider.overrideWithValue(
-          MessageTimeFormat.h24,
-        ),
-        initialSlideTransitionStyleProvider.overrideWithValue(
-          SlideTransitionStyle.slideBlur,
-        ),
-        initialChatLayoutStyleProvider.overrideWithValue(
-          ChatLayoutStyle.sideBySide,
-        ),
-        initialTalksListLayoutStyleProvider.overrideWithValue(
-          TalksListLayoutStyle.standard,
-        ),
-        initialTalksListLayoutStyleWideProvider.overrideWithValue(
-          TalksListLayoutStyle.standard,
-        ),
-        initialAppThemeModeProvider.overrideWithValue(ThemeMode.system),
-        initialCalendarWeekStartProvider.overrideWithValue(
-          CalendarWeekStart.sunday,
-        ),
-        initialCalendarSystemProvider.overrideWithValue(
-          CalendarSystem.gregorian,
-        ),
-        initialHolidaySettingsProvider.overrideWithValue(
-          const HolidaySettings(),
-        ),
-        initialAppUiStyleProvider.overrideWithValue(uiStyle),
-        initialFontDesignProvider.overrideWithValue(FontDesign.hannariMincho),
-        initialRingtoneSoundProvider.overrideWithValue(null),
-        // 通知ページ（音設定）が参照する、端末に保存されたカスタム音源・通知音。
-        initialRingtoneCustomSoundProvider.overrideWithValue(null),
-        initialNotificationSoundProvider.overrideWithValue(null),
-        initialNotificationCustomSoundProvider.overrideWithValue(null),
-        residenceRepositoryProvider.overrideWithValue(
-          _FakeResidenceRepository(),
-        ),
-        // 語らいのページのブロック一覧が読む。
-        blockRepositoryProvider.overrideWithValue(PracticeBlockRepository()),
-        ...extraOverrides,
-      ],
-      child: const MaterialApp(
-        home: Scaffold(
-          body: SettingsTab(
-            currentUser: AppUser(userId: 'u1', rhingSeed: 'taro'),
-          ),
-        ),
-      ),
-    ),
-  );
-  await tester.pumpAndSettle();
-}
-
 // 狭い画面（サイドバー+ドリルダウン方式）でのカテゴリ切り替えスワイプの
 // 回帰テスト用。760のブレークポイント未満の幅にする。
 Future<void> _pumpSettingsTabNarrow(WidgetTester tester) async {
@@ -199,7 +117,7 @@ Future<void> _pumpSettingsTabNarrow(WidgetTester tester) async {
         initialNotificationSoundProvider.overrideWithValue(null),
         initialNotificationCustomSoundProvider.overrideWithValue(null),
         residenceRepositoryProvider.overrideWithValue(
-          _FakeResidenceRepository(),
+          FakeResidenceRepository(),
         ),
         // 語らいのページのブロック一覧が読む。
         blockRepositoryProvider.overrideWithValue(PracticeBlockRepository()),
@@ -223,7 +141,7 @@ void main() {
     SlideTransitionDemo.autoplay = false;
   });
   testWidgets('囲み: 一覧の項目は、文字の外（横いっぱい）を何回押しても選べる', (tester) async {
-    await _pumpSettingsTab(
+    await pumpSettingsTab(
       tester,
       uiStyle: AppUiStyle.chalk,
       extraOverrides: [
@@ -316,7 +234,7 @@ void main() {
   testWidgets('コンピューターでは運営の「アプリについて」が一覧の右隣に並んで表示される', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     try {
-      await _pumpSettingsTab(tester);
+      await pumpSettingsTab(tester);
       await tester.tap(find.text('運営'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('アプリについて'));
@@ -337,7 +255,7 @@ void main() {
   });
 
   testWidgets('タブレットでは運営の「アプリについて」は従来どおり重ねて表示される', (tester) async {
-    await _pumpSettingsTab(tester);
+    await pumpSettingsTab(tester);
     await tester.tap(find.text('運営'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('アプリについて'));
@@ -347,7 +265,7 @@ void main() {
   });
 
   testWidgets('既定でアカウントページが選択され、Rhing Seedの値が表示される', (tester) async {
-    await _pumpSettingsTab(tester);
+    await pumpSettingsTab(tester);
 
     // サイドバーからクリックしなくても、既定でアカウントが選ばれている。
     expect(find.text('Rhing Seed'), findsOneWidget);
@@ -356,7 +274,7 @@ void main() {
   });
 
   testWidgets('アカウントページには各セクションがドリルダウンなしで一度に表示される', (tester) async {
-    await _pumpSettingsTab(tester);
+    await pumpSettingsTab(tester);
 
     // サイドバーのタイルと内容ペインの見出しの両方に「アカウント」の文字が
     // 出る為、サイドバー側（先に見つかる方）をタップする。
@@ -392,7 +310,7 @@ void main() {
   testWidgets('アプリケーションページには色・UI・文字・言語セクションが一度に表示される（内側ListViewがクラッシュしない）', (
     tester,
   ) async {
-    await _pumpSettingsTab(tester);
+    await pumpSettingsTab(tester);
 
     await tester.tap(find.text('使い心地'));
     await tester.pumpAndSettle();
@@ -560,7 +478,7 @@ void main() {
   testWidgets('コンピューターでは設定の「居住地」が一覧の右隣に並んで開き、別画面へは移らない', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     try {
-      await _pumpSettingsTab(tester);
+      await pumpSettingsTab(tester);
       await tester.tap(find.text('居住地'));
       await tester.pumpAndSettle();
       // 一覧（アカウント）を残したまま、右に居住地の入力欄が出る。
@@ -597,10 +515,11 @@ void main() {
     AppUiStyle.block,
     AppUiStyle.chalk,
     AppUiStyle.kinari,
+    AppUiStyle.slant,
   ]) {
     for (final motion in SelectionMotion.values) {
       testWidgets('設定の項目は、全て同じ大きさ（$style・$motion）', (tester) async {
-        await _pumpSettingsTab(
+        await pumpSettingsTab(
           tester,
           uiStyle: style,
           extraOverrides: [
@@ -622,7 +541,7 @@ void main() {
   }
 
   testWidgets('横画面の設定の詳細は、カテゴリが違っても、ページの上余白が揃う', (tester) async {
-    await _pumpSettingsTab(tester);
+    await pumpSettingsTab(tester);
 
     double topOf(String key) {
       final list = tester.widget<ListView>(
@@ -638,7 +557,7 @@ void main() {
   });
 
   testWidgets('語らいは2列で、メッセージ画面の上の名前とメンバーが1列目の最下に出る', (tester) async {
-    await _pumpSettingsTab(tester);
+    await pumpSettingsTab(tester);
     await tester.tap(find.text('語らい').first);
     await tester.pumpAndSettle();
 
@@ -654,7 +573,7 @@ void main() {
   testWidgets('使い心地を3列に並べた時、2列目以降の先頭の見出しの上端が揃い、好みの入口とUIパックは1列目に収まる', (
     tester,
   ) async {
-    await _pumpSettingsTab(tester);
+    await pumpSettingsTab(tester);
     tester.view.physicalSize = const Size(2000, 900);
     await tester.pumpAndSettle();
     await tester.tap(find.text('使い心地').first);

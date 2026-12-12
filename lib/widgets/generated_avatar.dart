@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/slant/slant_theme.dart';
 
 /// 住人のIDから決まる固定色と、Rhing Seedの頭文字だけで描く丸いアバター
 /// （2026-10-10、管理画面の住人一覧用）。住人が設定したアイコンやカードの
@@ -48,7 +49,11 @@ class GeneratedAvatar extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: colorFor(seed)),
+      decoration: appBoxDecoration(
+        context,
+        shape: BoxShape.circle,
+        color: colorFor(seed),
+      ),
       child: Text(
         text,
         style: TextStyle(

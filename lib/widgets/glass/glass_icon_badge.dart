@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'glass_surface.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// ガラスUIの「＋」ボタン・歯車アイコン等、単体アイコンをガラス調の円形
 /// マテリアル（[GlassSurface]参照）で囲む小さなバッジ（2026-08-29新規、
@@ -71,7 +72,7 @@ class GlassIconButton extends StatelessWidget {
         accentColorOverride: accentColorOverride,
         child: Material(
           color: Colors.transparent,
-          shape: const CircleBorder(),
+          shape: appCircle(context),
           child: Center(
             child: IconButton(
               padding: EdgeInsets.zero,

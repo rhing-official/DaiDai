@@ -18,6 +18,7 @@ import '../../widgets/app_dropdown.dart';
 import '../../widgets/copy_link_row.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/glass/glass_dialog.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 広場の招待リンク・QRコードを管理するダイアログ（2026-12-04に、固定の1本から、
 /// 期限・使用回数・無効化を持つ複数のリンクへ変更）。リンクごとに`groupInviteLinks`の
@@ -269,7 +270,8 @@ class _InviteLinkTileState extends ConsumerState<_InviteLinkTile> {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
+      decoration: appBoxDecoration(
+        context,
         border: Border.all(color: colorScheme.outlineVariant),
         borderRadius: BorderRadius.circular(8),
       ),
@@ -309,7 +311,8 @@ class _InviteLinkTileState extends ConsumerState<_InviteLinkTile> {
               Center(
                 child: Container(
                   padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
+                  decoration: appBoxDecoration(
+                    context,
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: colorScheme.outlineVariant),

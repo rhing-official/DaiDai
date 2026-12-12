@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../theme/slant/slant_theme.dart';
 
 /// 削除・退会等の危険な操作を示すタップ可能なラベル（ハンバーガーメニュー
 /// 項目、設定画面の行等）向けの、角丸のピル＋白文字表示（2026-08-31追加）。
@@ -45,7 +46,8 @@ class DestructiveLabel extends ConsumerWidget {
         horizontal: _horizontalPadding,
         vertical: 4,
       ),
-      decoration: BoxDecoration(
+      decoration: appBoxDecoration(
+        context,
         color: Colors.red.shade700,
         borderRadius: BorderRadius.circular(999),
       ),

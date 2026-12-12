@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/strings.dart';
 import '../../providers/conversation_call_providers.dart';
 import '../call/active_call_session.dart';
+import '../../theme/slant/slant_theme.dart';
 import '../call/pinned_call_overlay.dart' show reopenActiveCall;
 
 /// 語らい一覧の箱・寄合一覧・寄合タブに出す「通話中」の標（2026-11-17）。通話中の電話/
@@ -115,7 +116,8 @@ class CallPresenceMark extends ConsumerWidget {
       mark = DecoratedBox(
         decoration: ShapeDecoration(
           color: Colors.white,
-          shape: StadiumBorder(
+          shape: appStadium(
+            context,
             side: BorderSide(color: Colors.black.withValues(alpha: 0.3)),
           ),
         ),

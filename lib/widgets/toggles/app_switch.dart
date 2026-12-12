@@ -12,6 +12,7 @@ import '../scribble_paint.dart';
 import '../gekiga/settings_tile.dart';
 import '../kinari_surface.dart';
 import 'toggle_style.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 弾むスイッチ（2026-11-05、Material標準の`Switch`の置き換え）。押すとつまみが横に
 /// 伸び、動いた先で少し行き過ぎてから戻る。トラックの色はなめらかに切り替わり、
@@ -122,6 +123,7 @@ class _AppSwitchState extends ConsumerState<AppSwitch>
           ],
         );
       case SelectionMotion.ring:
+      case SelectionMotion.impact:
       case SelectionMotion.none:
         return t >= 0.5 ? on : off;
     }
@@ -156,7 +158,8 @@ class _AppSwitchState extends ConsumerState<AppSwitch>
             clipBehavior: Clip.none,
             children: [
               Positioned.fill(
-                child: ClipRRect(
+                child: appClipRRect(
+                  context,
                   borderRadius: radius,
                   child: _fillLayers(motion, colors, t, travel, thumbWidth),
                 ),
@@ -174,7 +177,8 @@ class _AppSwitchState extends ConsumerState<AppSwitch>
                 ),
               Positioned.fill(
                 child: Container(
-                  decoration: BoxDecoration(
+                  decoration: appBoxDecoration(
+                    context,
                     borderRadius: radius,
                     border: Border.all(
                       color: _focused
@@ -194,7 +198,8 @@ class _AppSwitchState extends ConsumerState<AppSwitch>
                           height: 28,
                           child: IgnorePointer(
                             child: DecoratedBox(
-                              decoration: BoxDecoration(
+                              decoration: appBoxDecoration(
+                                context,
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
                                   color: colors.check.withValues(alpha: t),
@@ -221,7 +226,8 @@ class _AppSwitchState extends ConsumerState<AppSwitch>
                                   ),
                                   borderRadius: BorderRadius.circular(11),
                                 )
-                              : BoxDecoration(
+                              : appBoxDecoration(
+                                  context,
                                   color: Color.lerp(
                                     colors.offThumb,
                                     colors.onThumb,

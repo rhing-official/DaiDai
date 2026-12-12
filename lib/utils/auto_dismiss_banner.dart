@@ -8,6 +8,7 @@ import '../theme/chalk/chalk_theme.dart';
 import '../widgets/chalk_banner.dart';
 import '../theme/gekiga/gekiga_theme.dart';
 import '../widgets/accent_banner.dart';
+import '../theme/slant/slant_theme.dart';
 
 /// 現在画面に浮いている通知バナー（あれば1件のみ）。新しいバナーを表示する
 /// 際・[dismissAutoDismissBanner]呼び出し時に即座に取り除く。
@@ -178,12 +179,10 @@ class _FloatingBannerState extends State<_FloatingBanner> {
             color: accent
                 ? colorScheme.primary
                 : colorScheme.surfaceContainerHigh,
-            elevation: isKinariTheme(context) ? 0 : 6,
+            elevation: appElevation(context, 6),
             shape: isKinariTheme(context)
                 ? KinariInsetBorder(borderRadius: BorderRadius.circular(12))
-                : RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+                : appShape(context, 12),
             child: accent
                 ? Builder(builder: (inner) => accentBannerContent(inner, body))
                 : body,

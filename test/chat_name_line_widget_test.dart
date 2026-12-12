@@ -229,6 +229,28 @@ void main() {
     expect(find.text('n (7)'), findsOneWidget);
   });
 
+  testWidgets('縦画面では、同じ語らいへ入り直しても、毎回現れる', (tester) async {
+    tester.view.physicalSize = const Size(500, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(app([line(7, conversationId: 'a')]));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(
+      app([
+        KeyedSubtree(
+          key: UniqueKey(),
+          child: line(7, conversationId: 'a'),
+        ),
+      ]),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    // 動かず7のままではなく、数字が下から入る途中の状態になる。
+    expect(tester.hasRunningAnimations, isTrue);
+    await tester.pumpAndSettle();
+    expect(find.text('n (7)'), findsOneWidget);
+  });
+
   Future<void> pump(
     WidgetTester tester,
     double width,

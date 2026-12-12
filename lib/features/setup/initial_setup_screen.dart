@@ -16,6 +16,7 @@ import '../../widgets/gekiga/gekiga_rect_box.dart';
 import '../../widgets/glass/glass_surface.dart';
 import '../../theme/glass/glass_theme.dart';
 import '../../theme/kinari/kinari_theme.dart';
+import '../../theme/slant/slant_theme.dart';
 import '../../providers/background_particles_provider.dart';
 import '../../utils/platform_info.dart';
 import '../../widgets/apply_skeleton.dart';
@@ -441,8 +442,9 @@ class _Panel extends ConsumerWidget {
       color: fullScreen ? Colors.transparent : colorScheme.surface,
       shape: fullScreen
           ? const RoundedRectangleBorder()
-          : RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(24),
+          : appShape(
+              context,
+              24,
               side: BorderSide(color: colorScheme.outlineVariant),
             ),
       clipBehavior: Clip.antiAlias,
@@ -762,14 +764,16 @@ class _OptionTile extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     return Material(
       color: Colors.transparent,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+      shape: appShape(
+        context,
+        12,
         side: BorderSide(
           color: selected ? colorScheme.onSurface : colorScheme.outlineVariant,
           width: selected ? 2 : 1,
         ),
       ),
       child: InkWell(
+        customBorder: appInkShape(context, BorderRadius.circular(12)),
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,
         child: Padding(
@@ -825,6 +829,7 @@ class _FeelSample extends StatelessWidget {
     AppUiStyle.block => BlockTheme.light(_accent),
     AppUiStyle.chalk => ChalkTheme.build(_accent, null),
     AppUiStyle.kinari => KinariTheme.build(_accent, null),
+    AppUiStyle.slant => SlantTheme.build(_accent, null),
     AppUiStyle.gekiga => GekigaTheme.build(const Color(0xFFC1272D)),
   };
 
@@ -876,30 +881,35 @@ class _FeelSample extends StatelessWidget {
           height: 56,
           child: Theme(
             data: theme,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: DecoratedBox(
-                // 地の色は、そのスタイルの本物の画面の塗り。ガラスも、本物と同じ明るい灰色の地に、
-                // 縁に光彩のある半透明の面を重ねる（2026-12-10、ユーザー指示。以前は、色付きの
-                // グラデーションで、本物とかけ離れていた）。
-                decoration: BoxDecoration(
-                  color: style == AppUiStyle.gekiga
-                      ? GekigaColors.background
-                      : theme.opaqueScaffoldBackground,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  // テーマごとにカードの余白や文字の高さが違い、固定の高さでは溢れる。
-                  // 溢れる分は縮めて収める（画素の溢れの表示を出さない）。
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.topLeft,
-                    child: SizedBox(
-                      width: 76,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [card],
+            // 切り抜きは、見本のテーマの`context`で決める。外側の`context`だと、今のスタイルが
+            // 斜陽の時に、全ての見本が斜めに切れる（2026-12-12）。
+            child: Builder(
+              builder: (context) => appClipRRect(
+                context,
+                borderRadius: BorderRadius.circular(8),
+                child: DecoratedBox(
+                  // 地の色は、そのスタイルの本物の画面の塗り。ガラスも、本物と同じ明るい灰色の地に、
+                  // 縁に光彩のある半透明の面を重ねる（2026-12-10、ユーザー指示。以前は、色付きの
+                  // グラデーションで、本物とかけ離れていた）。
+                  decoration: BoxDecoration(
+                    color: style == AppUiStyle.gekiga
+                        ? GekigaColors.background
+                        : theme.opaqueScaffoldBackground,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    // テーマごとにカードの余白や文字の高さが違い、固定の高さでは溢れる。
+                    // 溢れる分は縮めて収める（画素の溢れの表示を出さない）。
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.topLeft,
+                      child: SizedBox(
+                        width: 76,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [card],
+                        ),
                       ),
                     ),
                   ),

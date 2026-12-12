@@ -10,6 +10,7 @@ import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/app_text_context_menu.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 新しい6桁パスコードを2回入力させ、一致すればその値を返すダイアログ
 /// （2026-09-11追加）。設定＞アプリケーションの「パスコードロック」有効化・
@@ -103,7 +104,7 @@ class _PasscodeSetupDialogState extends ConsumerState<PasscodeSetupDialog> {
           inputFormatters: const [FullwidthDigitsInputFormatter()],
           maxLength: 6,
           decoration: InputDecoration(
-            border: const OutlineInputBorder(),
+            border: appOutlineInputBorder(context),
             counterText: '',
             suffixIcon: IconButton(
               icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),

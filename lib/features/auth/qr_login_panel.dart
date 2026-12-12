@@ -7,6 +7,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../l10n/strings.dart';
 import '../../providers/repository_providers.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// QRコードログイン（未ログイン端末側）のQRコード表示部分（2026-11-06、
 /// `QrLoginDialog`から切り出し）。表示されるとすぐ`qrLoginSessions`にpendingな
@@ -156,7 +157,8 @@ class _QrLoginPanelState extends ConsumerState<QrLoginPanel> {
         ],
         Container(
           padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
+          decoration: appBoxDecoration(
+            context,
             color: Colors.white,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(

@@ -17,13 +17,23 @@ enum SlideTransitionStyle {
 
   /// ペンで往復して、枠も中身も丸ごと描き出す（2026-11-28）。薄くもぼかしもスライドも拡大も
   /// しない。選択の動きの「描き」と同じ[ScribbleReveal]を使う。
-  draw;
+  draw,
+
+  /// 斜めの縁が左から右へ走り、縁の後ろから新しい画面が現れる。縁には黒と赤の帯が走る
+  /// （2026-12-12、参考動画から。`sweep_reveal.dart`）。薄くもぼかしもスライドも拡大もしない。
+  sweep;
 
   /// 重なるページを薄くするか。
   bool get usesFade => this == slideBlur || this == suck || this == pop;
 
   /// ペンで描き出す動き（[draw]）か。
   bool get usesDraw => this == draw;
+
+  /// 斜めの縁が走って現れる動き（[sweep]）か。
+  bool get usesSweep => this == sweep;
+
+  /// 現れ方を、切り抜きで表す種類（[draw]か[sweep]）か。動かさず、薄くせず、切り抜きだけが進む。
+  bool get usesReveal => this == draw || this == sweep;
 
   /// 重なるページが離れる間、滲ませるか。
   bool get usesBlur => this == slideBlur || this == suck;
@@ -32,7 +42,8 @@ enum SlideTransitionStyle {
   bool get usesPopScale => this == pop;
 
   /// 入場で右からスライドさせるか（吸い込みは縮小で動くのでスライドしない）。
-  bool get usesSlide => this != suck && this != pop && this != draw;
+  bool get usesSlide =>
+      this != suck && this != pop && this != draw && this != sweep;
 
   static SlideTransitionStyle fromName(String? name) {
     return SlideTransitionStyle.values.firstWhere(

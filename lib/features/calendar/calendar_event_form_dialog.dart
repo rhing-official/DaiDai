@@ -1,5 +1,4 @@
 import 'date_time_pick.dart';
-import '../../theme/kinari/kinari_theme.dart';
 import '../../utils/dialog_size.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,6 +18,7 @@ import '../../widgets/app_dialog.dart';
 import '../../widgets/toggles/app_switch.dart';
 import '../../widgets/clearable_text_field.dart';
 import '../../widgets/app_text_context_menu.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 予定の作成・編集ダイアログ（2026-09-01追加）。作成後の内容編集は出欠
 /// 回答済みの住人との齟齬を避けるため2026-09-02に一旦廃止したが、回答者が
@@ -374,7 +374,7 @@ class _CalendarEventFormDialogState
                     ? _categoryId
                     : null;
                 return DropdownButtonFormField<String?>(
-                  elevation: isKinariTheme(context) ? 0 : 8,
+                  elevation: appElevationInt(context, 8),
                   initialValue: validCategoryId,
                   decoration: InputDecoration(
                     labelText: strings.calendarCategoryPickerLabel,
@@ -393,7 +393,8 @@ class _CalendarEventFormDialogState
                             Container(
                               width: 12,
                               height: 12,
-                              decoration: BoxDecoration(
+                              decoration: appBoxDecoration(
+                                context,
                                 color: Color(0xFF000000 | category.color),
                                 shape: BoxShape.circle,
                               ),

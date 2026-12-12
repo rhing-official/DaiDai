@@ -26,6 +26,10 @@ enum SelectionMotion {
   /// 並びは、液体・描き・滑り・囲み・無し（2026-11-27、ユーザー指示で、囲みと滑りを入れ替えた）。
   ring,
 
+  /// チップを1つずつ分けて、選択が変わった瞬間に、項目が一斉に蹴られて約0.1秒で戻り、
+  /// 選択色が斜めの縁を持つ面で満ちる（2026-12-12追加、参考動画から。`impact_motion.dart`）。
+  impact,
+
   /// チップを1つずつ分けて、選択色は即時に切り替わる。
   none;
 
@@ -98,6 +102,11 @@ final selectionDrawMotionProvider = Provider<bool>(
 /// 選択色を、塗り1枚が滑って移るか（滑りの時だけ）。
 final selectionSlideMotionProvider = Provider<bool>(
   (ref) => ref.watch(selectionMotionProvider) == SelectionMotion.slide,
+);
+
+/// 選択が変わった瞬間に、項目が蹴られて戻るか（衝撃の時だけ）。
+final selectionImpactMotionProvider = Provider<bool>(
+  (ref) => ref.watch(selectionMotionProvider) == SelectionMotion.impact,
 );
 
 /// メニューチップの選択色を、チップの外の層（水・ペン・滑る塗り）で描くか（液体・描き・滑り）。

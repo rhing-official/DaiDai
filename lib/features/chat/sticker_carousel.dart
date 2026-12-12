@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../models/sticker.dart';
 import '../../utils/wheel_stepper.dart';
 import '../../widgets/sticker_image.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// ぺったんの拡大表示のカルーセル（2026-11-21、LINEの「おすすめスタンプ」と同じ見せ方）。
 /// 選んだぺったんを中央に大きく出し、左右に隣の候補を小さく薄く覗かせる。横スワイプ・
@@ -165,6 +166,10 @@ class _StickerCarouselState extends State<StickerCarousel> {
                         );
                       },
                       child: InkWell(
+                        customBorder: appInkShape(
+                          context,
+                          BorderRadius.circular(12),
+                        ),
                         borderRadius: BorderRadius.circular(12),
                         onTap: () {
                           if (i == widget.index) {

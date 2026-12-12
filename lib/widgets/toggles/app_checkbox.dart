@@ -10,6 +10,7 @@ import '../../providers/app_ui_style_provider.dart';
 import '../gekiga/settings_tile.dart';
 import '../kinari_surface.dart';
 import 'toggle_style.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 弾むチェックボックス（2026-11-05、Material標準の`Checkbox`の置き換え）。枠が塗りに
 /// 変わり、チェックが描かれ、ポンと弾む。アニメーションの設定がオフでも動く（選択の動きの扱い）。
@@ -85,6 +86,14 @@ class _AppCheckboxState extends ConsumerState<AppCheckbox>
           )
         : ToggleColors.of(context, ref, onDark: widget.onDarkSurface);
     final scheme = Theme.of(context).colorScheme;
+    // チェックの色: 設定の「アクセント上のフォントカラー」（`onPrimary`）を使う（2026-12-12、ユーザー
+    // 指示）。以前は、塗りとの明暗の比で、白か黒を選んでいた。呼び出し側が色を渡した時と、劇画
+    // （白い塗りに黒い印）は、そのまま。
+    final checkColor =
+        (fg != null && bg != null) ||
+            ref.watch(appUiStyleProvider) == AppUiStyle.gekiga
+        ? (colors.checkOnFill ?? colors.onThumb)
+        : scheme.onPrimary;
     final box = AnimatedBuilder(
       animation: _c,
       builder: (context, _) {
@@ -110,15 +119,17 @@ class _AppCheckboxState extends ConsumerState<AppCheckbox>
                     borderRadius: radius,
                     border: border,
                   )
-                : BoxDecoration(
+                : appBoxDecoration(
+                    context,
                     color: fill,
                     borderRadius: radius,
                     border: border,
+                    keepSmallEdge: true,
                   ),
             child: CustomPaint(
               painter: _CheckPainter(
                 progress: Curves.easeOut.transform(t),
-                color: colors.checkOnFill ?? colors.onThumb,
+                color: checkColor,
               ),
             ),
           ),

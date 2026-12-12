@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../l10n/app_locale.dart';
 import '../../l10n/strings.dart';
 import 'museum_texts.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 404ページで展示する作品1点分（2026-10-10追加）。
 class MuseumExhibit {
@@ -341,7 +342,8 @@ class _GlassCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final borderRadius = BorderRadius.circular(radius);
     return DecoratedBox(
-      decoration: BoxDecoration(
+      decoration: appBoxDecoration(
+        context,
         borderRadius: borderRadius,
         boxShadow: [
           BoxShadow(
@@ -351,13 +353,15 @@ class _GlassCard extends StatelessWidget {
           ),
         ],
       ),
-      child: ClipRRect(
+      child: appClipRRect(
+        context,
         borderRadius: borderRadius,
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
           child: Container(
             padding: padding,
-            decoration: BoxDecoration(
+            decoration: appBoxDecoration(
+              context,
               color: Colors.white.withValues(alpha: alpha),
               borderRadius: borderRadius,
               border: Border.all(color: Colors.white.withValues(alpha: 0.8)),
@@ -486,7 +490,8 @@ class _PillButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: filled ? const Color(0xFF111111) : Colors.transparent,
-      shape: StadiumBorder(
+      shape: appStadium(
+        context,
         side: filled ? BorderSide.none : const BorderSide(color: _gray300),
       ),
       clipBehavior: Clip.antiAlias,

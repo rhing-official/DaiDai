@@ -9,6 +9,7 @@ import '../../theme/motion.dart';
 import 'active_call_session.dart';
 import 'pinned_call_mini.dart';
 import 'pinned_call_position.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 通話画面とミニ表示を行き来する時の、開く・閉じる長さ（カード編集と同じ）。
 const kCallFlightDuration = Duration(milliseconds: 450);
@@ -75,7 +76,8 @@ class CallMiniFlightFrame extends StatelessWidget {
           child: Opacity(
             key: const ValueKey('call-overlay-frame'),
             opacity: frame,
-            child: ClipRRect(
+            child: appClipRRect(
+              context,
               borderRadius: BorderRadius.circular(
                 mini.radius + (fullRadius - mini.radius) * t,
               ),

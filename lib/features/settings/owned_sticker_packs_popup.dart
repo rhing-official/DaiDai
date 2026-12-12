@@ -14,6 +14,7 @@ import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/sticker_image.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 所持しているぺったん一覧・アンインストールのポップアップ（設定＞
 /// アカウントから開く、2026-08-11追加。当初はページ遷移だったが、
@@ -138,7 +139,8 @@ class _OwnedPackCard extends ConsumerWidget {
       decoration: uiStyle == AppUiStyle.kinari
           // 紙肌は、へこんだ面（既読のポップアップと同じ）。
           ? popupCardDecoration(context, brightness, uiStyle, radius: 12)
-          : BoxDecoration(
+          : appBoxDecoration(
+              context,
               color: background,
               border: Border.all(color: border),
               borderRadius: BorderRadius.circular(12),

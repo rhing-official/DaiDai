@@ -11,6 +11,7 @@ import '../../theme/kinari/kinari_theme.dart';
 import '../../widgets/chalk_banner.dart';
 import '../../widgets/glass/glass_surface.dart';
 import '../../widgets/kinari_surface.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 通話の着信バナー（広場の通話開始・一対の着信）の共通の見た目（2026-10-23）。
 /// 左に丸いアイコン（右下に通話/ビデオの小さなバッジ）、右に広場名・相手の呼び名、
@@ -81,11 +82,12 @@ class CallBannerCard extends ConsumerWidget {
         label: tooltip,
         child: Material(
           color: onPressed == null ? color.withValues(alpha: 0.5) : color,
-          shape: const CircleBorder(
+          shape: appCircle(
+            context,
             side: BorderSide(color: Colors.white, width: 1.5),
           ),
           child: InkWell(
-            customBorder: const CircleBorder(),
+            customBorder: appCircle(context),
             onTap: onPressed,
             child: SizedBox(
               width: 44,
@@ -108,7 +110,8 @@ class CallBannerCard extends ConsumerWidget {
                 right: -8,
                 bottom: -8,
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
+                  decoration: appBoxDecoration(
+                    context,
                     color: background,
                     shape: BoxShape.circle,
                     border: Border.all(color: foreground, width: 1.5),
@@ -184,7 +187,8 @@ class CallBannerCard extends ConsumerWidget {
           borderRadius: radius,
           color: background,
         ),
-        child: ClipRRect(
+        child: appClipRRect(
+          context,
           borderRadius: radius,
           child: Material(type: MaterialType.transparency, child: content),
         ),
@@ -193,13 +197,18 @@ class CallBannerCard extends ConsumerWidget {
     if (flat) {
       return Material(
         color: background,
-        shape: RoundedRectangleBorder(
-          borderRadius: radius,
+        shape: appRoundShape(
+          context,
+          radius,
           side: BorderSide(color: colorScheme.primary, width: 1.5),
         ),
         child: content,
       );
     }
-    return Material(color: background, borderRadius: radius, child: content);
+    return Material(
+      color: background,
+      shape: appRoundShape(context, radius),
+      child: content,
+    );
   }
 }

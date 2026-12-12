@@ -13,6 +13,7 @@ import '../../widgets/gekiga/gekiga_panel_box.dart';
 import '../../widgets/gekiga/settings_tile.dart';
 import '../../widgets/pressable_scale.dart';
 import '../../widgets/toggles/app_checkbox.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// カレンダー設定の共通部品（2026-11-05）。設定>語らい>カレンダー（標準）と、
 /// カレンダーの歯車ポップアップ（この語らいだけの設定）の両方で使う。色は呼び出し側が
@@ -101,7 +102,8 @@ class _Chip extends StatelessWidget {
           curve: Curves.easeOutCubic,
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
           alignment: Alignment.center,
-          decoration: BoxDecoration(
+          decoration: appBoxDecoration(
+            context,
             color: selected ? foreground : Colors.transparent,
             border: Border.all(color: foreground.withValues(alpha: 0.6)),
             borderRadius: BorderRadius.circular(8),
@@ -215,6 +217,7 @@ class HolidayCheckboxes extends StatelessWidget {
                 color: scheme.surface,
                 radius: 12,
                 child: InkWell(
+                  customBorder: appInkShape(context, BorderRadius.circular(12)),
                   onTap: () => onChanged(!value),
                   borderRadius: BorderRadius.circular(12),
                   child: Padding(

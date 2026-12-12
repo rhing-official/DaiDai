@@ -19,6 +19,7 @@ import '../../widgets/focal_image.dart';
 import '../profile/focal_edit_overlay.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/clearable_text_field.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 広場のプロフィールカード（1枚のみ）を作成・編集するポップアップの中身。
 /// メンバー全員が編集出来る（個人の工房カードと異なり、蔵の素材を参照せず
@@ -314,7 +315,7 @@ class _GroupProfileCardPopupState extends ConsumerState<GroupProfileCardPopup> {
       height: height,
       child: Material(
         clipBehavior: Clip.antiAlias,
-        borderRadius: BorderRadius.circular(16),
+        shape: appRoundShape(context, BorderRadius.circular(16)),
         color: colorScheme.surfaceContainerHighest,
         // 個人の工房カード（_WorkshopCardSlot）と同じ構成: 背景画像レイヤー
         // （タップで変更）→ 暗転グラデーション（装飾のみ、IgnorePointerで

@@ -17,6 +17,7 @@ import '../../../widgets/transitioned_overlay.dart';
 import '../bgm/call_bgm_sheet.dart' show CallPanelSurface, bgmDisplayName;
 import 'call_soundboard_popup.dart' show CallSoundboardBinding;
 import '../../../widgets/clearable_text_field.dart';
+import '../../../theme/slant/slant_theme.dart';
 
 /// サウンドの追加（[editing]がnull）・名前と音量の変更（[editing]を渡す）の画面（2026-11-17）。
 /// Navigatorの無い通話画面（PC・Webの`CallOverlay`）でも出せるよう、`Overlay`へ直接出す。
@@ -224,12 +225,14 @@ class _SoundDialogBodyState extends ConsumerState<_SoundDialogBody> {
             Text(strings.callSoundboardFile, style: muted),
             const SizedBox(height: 6),
             InkWell(
+              customBorder: appInkShape(context, BorderRadius.circular(8)),
               borderRadius: BorderRadius.circular(8),
               onTap: _busy ? null : () => _browse(strings),
               child: Container(
                 padding: const EdgeInsets.only(left: 12, right: 4),
                 height: 44,
-                decoration: BoxDecoration(
+                decoration: appBoxDecoration(
+                  context,
                   color: scheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: scheme.outlineVariant),

@@ -5,6 +5,7 @@ import '../../models/app_ui_style.dart';
 import '../../providers/app_ui_style_provider.dart';
 import '../../theme/block/block_theme.dart';
 import '../../theme/gekiga/gekiga_colors.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 2色のコントラスト比（WCAG）。[a]・[b]は不透明な色。
 double toggleContrast(Color a, Color b) {
@@ -159,12 +160,16 @@ class ToggleColors {
           recessed: true,
         );
       case AppUiStyle.flat:
+      case AppUiStyle.slant:
         return ToggleColors(
           onFill: accent,
           offFill: scheme.onSurface.withValues(alpha: 0.12),
           onThumb: onAccent,
           offThumb: scheme.onSurface.withValues(alpha: 0.55),
-          border: scheme.onSurface.withValues(alpha: 0.35),
+          // 斜陽は、全ての箱と同じ白い縁（2026-12-12）。背景が明るい時は、斜陽の縁の色に従う。
+          border: style == AppUiStyle.slant
+              ? SlantColors.edge
+              : scheme.onSurface.withValues(alpha: 0.35),
           borderWidth: 1.5,
           check: toggleLegibleOn(onAccent, accent),
           checkOnFill: onAccent,

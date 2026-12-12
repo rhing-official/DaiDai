@@ -30,6 +30,7 @@ import 'room_list_pane.dart'
         orderedByIds,
         promptForRoomName;
 import '../../widgets/press_drag_menu.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 狭い画面（縦表示）のチャット画面上部に表示する、寄合の一覧タブバー
 /// （2026-08-03追加、2026-09-07に複数行折り返し対応）。広い画面のサイドバー
@@ -705,6 +706,7 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
               ),
             );
       final inner = InkWell(
+        customBorder: appInkShape(context, BorderRadius.circular(12)),
         borderRadius: BorderRadius.circular(12),
         // 両方作れる時は、押下をプルダウン（Listener）が受ける。
         onTap: isAdd
@@ -762,7 +764,7 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
           color: selected
               ? scheme.primary
               : scheme.onSurface.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(12),
+          shape: appRoundShape(context, BorderRadius.circular(12)),
           clipBehavior: Clip.antiAlias,
           child: chipInner,
         );

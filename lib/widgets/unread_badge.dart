@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/kinari/kinari_theme.dart';
 import 'kinari_surface.dart';
+import '../theme/slant/slant_theme.dart';
 
 /// 未読件数バッジ。CLAUDE.mdの配色規約（薄い背景色に白文字禁止）に従い、
 /// 濃色のアクセントカラーを背景に使う（2026-09-02追加、2026-10-04に
@@ -46,7 +47,8 @@ class UnreadBadge extends StatelessWidget {
     }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
+      decoration: appBoxDecoration(
+        context,
         color: fill,
         borderRadius: BorderRadius.circular(10),
       ),

@@ -7,20 +7,21 @@ void main() {
   final chalk = styleDesignId(AppUiStyle.chalk);
   final glass = styleDesignId(AppUiStyle.glass);
   final kinari = styleDesignId(AppUiStyle.kinari);
+  final slant = styleDesignId(AppUiStyle.slant);
   final flat = styleDesignId(AppUiStyle.flat);
   final gekiga = styleDesignId(AppUiStyle.gekiga);
 
-  test('何も無ければ、標準の並び（版画・チョーク・ガラス・紙肌・フラット・劇画）', () {
+  test('何も無ければ、標準の並び（版画・チョーク・ガラス・紙肌・斜陽・フラット・劇画）', () {
     expect(
       sortDesignIds(selectedId: block, pins: const [], ownedPackIds: const []),
-      [block, chalk, glass, kinari, flat, gekiga],
+      [block, chalk, glass, kinari, slant, flat, gekiga],
     );
   });
 
   test('選択中が最上に移る', () {
     expect(
       sortDesignIds(selectedId: flat, pins: const [], ownedPackIds: const []),
-      [flat, block, chalk, glass, kinari, gekiga],
+      [flat, block, chalk, glass, kinari, slant, gekiga],
     );
   });
 
@@ -33,7 +34,7 @@ void main() {
         pins: [gekiga, sakura],
         ownedPackIds: ['yoru', 'sakura'],
       ),
-      [glass, gekiga, sakura, yoru, block, chalk, kinari, flat],
+      [glass, gekiga, sakura, yoru, block, chalk, kinari, slant, flat],
     );
   });
 
@@ -44,7 +45,7 @@ void main() {
         pins: [chalk, flat],
         ownedPackIds: const [],
       ),
-      [chalk, flat, block, glass, kinari, gekiga],
+      [chalk, flat, block, glass, kinari, slant, gekiga],
     );
   });
 
@@ -55,7 +56,7 @@ void main() {
         pins: [packDesignId('gone'), 'style:nothing'],
         ownedPackIds: const [],
       ),
-      [block, chalk, glass, kinari, flat, gekiga],
+      [block, chalk, glass, kinari, slant, flat, gekiga],
     );
   });
 
@@ -78,7 +79,7 @@ void main() {
         pins: const ['style:washi'],
         ownedPackIds: const [],
       ),
-      [kinari, block, chalk, glass, flat, gekiga],
+      [kinari, block, chalk, glass, slant, flat, gekiga],
     );
   });
 

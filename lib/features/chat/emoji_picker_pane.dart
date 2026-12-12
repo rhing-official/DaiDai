@@ -7,6 +7,7 @@ import '../../l10n/strings.dart';
 import '../../models/emoji_catalog.dart';
 import '../../models/standard_emoji.dart';
 import '../../widgets/custom_emoji_image.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 絵文字ピッカーの、左のレールと本体をつなぐ制御（2026-12-02）。本体が今どのセクションに
 /// 居るか（[active]）をレールへ知らせ、レールで選ばれたセクションへ本体を動かす（[jumpTo]）。
@@ -340,6 +341,7 @@ class _Cell extends StatelessWidget {
     final hasTones = item.emoji?.hasTones ?? false;
     Offset? lastTap;
     return InkWell(
+      customBorder: appInkShape(context, BorderRadius.circular(8)),
       borderRadius: BorderRadius.circular(8),
       onTap: () => onSelected(item.name),
       onTapDown: (d) => lastTap = d.globalPosition,
@@ -410,8 +412,9 @@ void showEmojiTonePopup({
           top: top,
           child: Material(
             color: colorScheme.surfaceContainerHighest,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
+            shape: appShape(
+              context,
+              12,
               side: BorderSide(color: colorScheme.outlineVariant),
             ),
             child: Padding(
@@ -421,6 +424,10 @@ void showEmojiTonePopup({
                 children: [
                   for (final c in choices)
                     InkWell(
+                      customBorder: appInkShape(
+                        context,
+                        BorderRadius.circular(8),
+                      ),
                       borderRadius: BorderRadius.circular(8),
                       onTap: () {
                         close();

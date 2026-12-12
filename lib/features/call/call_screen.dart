@@ -26,6 +26,7 @@ import 'call_control_bar.dart';
 import 'camera_availability.dart';
 import 'webrtc_call_controller.dart';
 import '../../l10n/strings.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 音声・ビデオ通話のモバイル向け全画面表示（発信中・着信中・通話中を
 /// 1画面でまとめて扱う）。一対（1対1）限定。開始時点の種別は
@@ -309,7 +310,8 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     final renderer = remote
         ? _controller.remoteRenderer
         : _controller.localRenderer;
-    return ClipRRect(
+    return appClipRRect(
+      context,
       borderRadius: BorderRadius.circular(kCallTileRadius),
       child: Container(
         color: Colors.grey.shade900,

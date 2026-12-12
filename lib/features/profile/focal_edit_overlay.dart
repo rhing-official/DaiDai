@@ -15,6 +15,7 @@ import '../../widgets/focal_image.dart';
 import '../../widgets/honeycomb_color_picker.dart';
 import '../../widgets/copy_link_row.dart';
 import '../../widgets/clearable_text_field.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// カード上で画像の「どこを中心に見せるか」を編集するオーバーレイ
 /// （2026-10-11追加）。工房のカード拡大画面（`_CardZoomEditor`）のカードの上に
@@ -106,7 +107,8 @@ class _FocalEditOverlayState extends ConsumerState<FocalEditOverlay> {
                   ? SizedBox(
                       width: side,
                       height: side,
-                      child: ClipOval(
+                      child: appClipOval(
+                        context,
                         child: ColoredBox(
                           color: widget.focal.background == null
                               ? Colors.transparent
@@ -123,7 +125,8 @@ class _FocalEditOverlayState extends ConsumerState<FocalEditOverlay> {
                   child: Container(
                     width: side,
                     height: side,
-                    decoration: BoxDecoration(
+                    decoration: appBoxDecoration(
+                      context,
                       shape: BoxShape.circle,
                       border: Border.all(color: Colors.white70, width: 2),
                     ),
@@ -276,7 +279,8 @@ class _BackgroundPicker extends StatelessWidget {
           height: 26,
           margin: const EdgeInsets.symmetric(horizontal: 3),
           alignment: Alignment.center,
-          decoration: BoxDecoration(
+          decoration: appBoxDecoration(
+            context,
             color: color,
             shape: BoxShape.circle,
             border: Border.all(
@@ -292,8 +296,13 @@ class _BackgroundPicker extends StatelessWidget {
       width: 34,
       height: 34,
       margin: const EdgeInsets.symmetric(horizontal: 3),
-      decoration: BoxDecoration(color: surface, shape: BoxShape.circle),
-      child: ClipOval(
+      decoration: appBoxDecoration(
+        context,
+        color: surface,
+        shape: BoxShape.circle,
+      ),
+      child: appClipOval(
+        context,
         child: ColoredBox(
           color: current == null ? Colors.transparent : Color(current),
           child: FocalImage(url: imageUrl, focal: focal),
@@ -304,7 +313,8 @@ class _BackgroundPicker extends StatelessWidget {
       fit: BoxFit.scaleDown,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           color: Colors.black54,
           borderRadius: BorderRadius.circular(24),
         ),

@@ -4,7 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../models/slide_transition_style.dart';
 import '../../theme/motion.dart';
-import '../../widgets/scribble_paint.dart';
+import '../../widgets/sweep_reveal.dart';
 
 /// 新着メッセージの検出の結果（[detectNewMessages]）。
 typedef NewMessageScan = ({
@@ -79,7 +79,9 @@ class _MessageEntranceState extends State<MessageEntrance>
     if (!_playing) return;
     final controller = AnimationController(
       vsync: this,
-      duration: _style.usesDraw ? drawSlideDuration : popSlideDuration,
+      duration: _style.usesSweep
+          ? sweepSlideDuration
+          : (_style.usesDraw ? drawSlideDuration : popSlideDuration),
     );
     _controller = controller;
     controller.forward().whenComplete(() {
@@ -122,9 +124,12 @@ Widget entranceFrame({
   required Widget child,
 }) {
   final side = fromRight ? Alignment.bottomRight : Alignment.bottomLeft;
-  if (style.usesDraw) {
-    return ScribbleLayerReveal(
-      progress: drawSlideCurve.transform(t),
+  if (style.usesReveal) {
+    return buildLayerReveal(
+      style: style,
+      progress: (style.usesSweep ? sweepSlideCurve : drawSlideCurve).transform(
+        t,
+      ),
       child: child,
     );
   }

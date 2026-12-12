@@ -8,6 +8,7 @@ import '../../models/group_role.dart';
 import '../../providers/app_ui_style_provider.dart';
 import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/app_dialog.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// ロールの優先順位（呼び名の色を決める順序、先頭が最優先）をドラッグ＆ドロップで
 /// 並べ替えるダイアログ。広場全体の優先順位（`GroupRepository.setRolePriority`）と、
@@ -122,7 +123,8 @@ class _GroupRolePriorityDialogState extends State<GroupRolePriorityDialog> {
                             for (final role in _roles)
                               ListTile(
                                 key: ValueKey(role.roleId),
-                                leading: CircleAvatar(
+                                leading: appCircleAvatar(
+                                  context,
                                   radius: 10,
                                   backgroundColor: role.color != null
                                       ? Color(0xFF000000 | role.color!)

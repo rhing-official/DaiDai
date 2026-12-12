@@ -539,6 +539,7 @@ class _ChatTaskBannerState extends ConsumerState<ChatTaskBanner> {
         onPressed: () => setState(() => _expanded = !_expanded),
       ),
       AppUiStyle.flat ||
+      AppUiStyle.slant ||
       AppUiStyle.kinari ||
       AppUiStyle.chalk ||
       AppUiStyle.block => IconButton(

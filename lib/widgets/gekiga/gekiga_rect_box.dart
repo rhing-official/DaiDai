@@ -8,10 +8,18 @@ import 'monochrome_box.dart';
 /// （`GekigaBadgeShape`は正方形で描くため、横長・縦長の箱には使えない、2026-11-10）。
 /// ポップアップ・メニューの外枠に使う。
 class GekigaRectBox extends StatelessWidget {
-  const GekigaRectBox({required this.child, this.seed = 0, super.key});
+  const GekigaRectBox({
+    required this.child,
+    this.seed = 0,
+    this.thicknessBase = kGekigaBoxThicknessBase,
+    super.key,
+  });
 
   final Widget child;
   final int seed;
+
+  /// 枠の太さの基準。小さな部品の隣に置く時は、その部品の大きさに揃える。
+  final double thicknessBase;
 
   @override
   Widget build(BuildContext context) {
@@ -29,7 +37,7 @@ class GekigaRectBox extends StatelessWidget {
                     Offset(size.width, size.height),
                     Offset(0, size.height),
                   ],
-                  thicknessBase: kGekigaBoxThicknessBase,
+                  thicknessBase: thicknessBase,
                   fillColor: GekigaColors.panel,
                   seed: seed,
                 ),

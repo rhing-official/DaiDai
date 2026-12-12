@@ -20,6 +20,7 @@ import '../../widgets/app_dialog.dart';
 import '../../widgets/toggles/app_checkbox.dart';
 import '../../widgets/toggles/app_radio.dart';
 import '../../widgets/clearable_text_field.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 管理画面の住人一覧の取得元（`limit(500)`、並べ替えはUI側）。テストで
 /// 差し替えられるよう公開している。
@@ -559,7 +560,8 @@ class _StatusBadge extends StatelessWidget {
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
+      decoration: appBoxDecoration(
+        context,
         color: background,
         borderRadius: BorderRadius.circular(8),
       ),
@@ -589,6 +591,7 @@ class _UserRow extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 4),
       child: InkWell(
+        customBorder: appInkShape(context, BorderRadius.circular(12)),
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,
         child: Padding(
@@ -1125,9 +1128,9 @@ class _DeleteAccountDialogState extends ConsumerState<_DeleteAccountDialog> {
               ClearableTextField(
                 controller: _noteController,
                 maxLength: 200,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'メモ（任意、監査ログに残ります）',
-                  border: OutlineInputBorder(),
+                  border: appOutlineInputBorder(context),
                 ),
               ),
             ],

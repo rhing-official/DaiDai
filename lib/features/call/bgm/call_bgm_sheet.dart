@@ -25,6 +25,7 @@ import 'bgm_player_widgets.dart';
 import 'call_bgm.dart';
 import '../../../widgets/clearable_text_field.dart';
 import '../../../widgets/app_text_context_menu.dart';
+import '../../../theme/slant/slant_theme.dart';
 
 /// 通話のBGMの操作に必要なものをまとめた束（2026-11-03）。通話画面のボタン列
 /// （`CallControlBar`）へ、1対1・広場のコントローラーの違いを隠して渡す。
@@ -108,7 +109,7 @@ class CallPanelSurface extends ConsumerWidget {
       AppUiStyle.glass => GlassSurface(
         variant: GlassVariant.floating,
         borderRadius: radius,
-        child: ClipRRect(borderRadius: radius, child: child),
+        child: appClipRRect(context, borderRadius: radius, child: child),
       ),
       // チョーク: チョークの線の箱（2026-11-27）。以前は、版画と別の分岐が無く、フラットと
       // 同じ素の面になっていた。
@@ -118,16 +119,17 @@ class CallPanelSurface extends ConsumerWidget {
           borderRadius: radius,
           lineColor: theme.colorScheme.onSurface,
         ),
-        child: ClipRRect(borderRadius: radius, child: child),
+        child: appClipRRect(context, borderRadius: radius, child: child),
       ),
       // 紙肌: へこんだ面（2026-11-27）。
       AppUiStyle.kinari => KinariInset(
         color: theme.colorScheme.surface,
         radius: 24,
-        child: ClipRRect(borderRadius: radius, child: child),
+        child: appClipRRect(context, borderRadius: radius, child: child),
       ),
       AppUiStyle.block => DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           borderRadius: radius,
           boxShadow: BlockTheme.shadow(
             theme.colorScheme.primary,
@@ -136,8 +138,9 @@ class CallPanelSurface extends ConsumerWidget {
         ),
         child: Material(
           color: theme.colorScheme.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: radius,
+          shape: appRoundShape(
+            context,
+            radius,
             side: BorderSide(
               color: BlockTheme.lineColor(theme.brightness),
               width: BlockTheme.borderWidth,
@@ -150,8 +153,9 @@ class CallPanelSurface extends ConsumerWidget {
       // フラット: アクセントカラーの線で囲む（2026-11-27）。
       _ => Material(
         color: theme.colorScheme.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: radius,
+        shape: appRoundShape(
+          context,
+          radius,
           side: BorderSide(color: theme.colorScheme.primary),
         ),
         clipBehavior: Clip.antiAlias,
@@ -474,7 +478,8 @@ class _CallBgmSheetState extends ConsumerState<_CallBgmSheet> {
                     ? Container(
                         width: side,
                         height: side,
-                        decoration: BoxDecoration(
+                        decoration: appBoxDecoration(
+                          context,
                           color: theme.colorScheme.onSurface.withValues(
                             alpha: 0.06,
                           ),
@@ -1356,7 +1361,11 @@ class _CallBgmSheetState extends ConsumerState<_CallBgmSheet> {
   Widget _artistAvatar(CallBgm bgm, String? artist) {
     final photo = bgm.artistPhotoOf(artist);
     if (photo == null) return const Icon(Icons.person_outline);
-    return CircleAvatar(radius: 18, backgroundImage: MemoryImage(photo));
+    return appCircleAvatar(
+      context,
+      radius: 18,
+      backgroundImage: MemoryImage(photo),
+    );
   }
 
   /// アーティスト写真の登録・変更・削除のメニュー（写真が無ければ、押すとすぐ選べる）。
@@ -1517,6 +1526,7 @@ class _AlbumCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(right: 10),
       child: InkWell(
+        customBorder: appInkShape(context, BorderRadius.circular(10)),
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),
         child: SizedBox(
@@ -1525,7 +1535,8 @@ class _AlbumCard extends StatelessWidget {
             children: [
               Container(
                 padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
+                decoration: appBoxDecoration(
+                  context,
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
                     color: selected ? scheme.primary : Colors.transparent,
@@ -1537,7 +1548,8 @@ class _AlbumCard extends StatelessWidget {
                     : Container(
                         width: 72,
                         height: 72,
-                        decoration: BoxDecoration(
+                        decoration: appBoxDecoration(
+                          context,
                           color: scheme.onSurface.withValues(alpha: 0.08),
                           borderRadius: BorderRadius.circular(6),
                         ),
@@ -1626,6 +1638,7 @@ class _TrackTile extends StatelessWidget {
             ),
           if (number != null) const SizedBox(width: 8),
           InkWell(
+            customBorder: appInkShape(context, BorderRadius.circular(6)),
             onTap: playing ? onStop : onPlay,
             borderRadius: BorderRadius.circular(6),
             child: Stack(

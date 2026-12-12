@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import '../theme/slant/slant_theme.dart';
 
 /// 共有の準備（ファイルの取得）中に、画面の上へ出す進捗のカード（2026-11-15）。
 /// [task]に渡す`onProgress`で進み具合（0〜1、不定ならnull）を更新し、終わると消える。
@@ -58,7 +59,7 @@ class _ShareProgressCard extends StatelessWidget {
           child: Center(
             child: Material(
               color: scheme.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(12),
+              shape: appRoundShape(context, BorderRadius.circular(12)),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minWidth: 220, maxWidth: 320),
                 child: Padding(
@@ -78,7 +79,8 @@ class _ShareProgressCard extends StatelessWidget {
                             style: TextStyle(color: scheme.onSurface),
                           ),
                           const SizedBox(height: 8),
-                          ClipRRect(
+                          appClipRRect(
+                            context,
                             borderRadius: BorderRadius.circular(4),
                             child: LinearProgressIndicator(
                               value: value,

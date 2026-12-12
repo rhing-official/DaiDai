@@ -6,6 +6,7 @@ import '../models/app_ui_style.dart';
 import '../providers/app_ui_style_provider.dart';
 import '../theme/block/block_theme.dart';
 import '../theme/gekiga/gekiga_colors.dart';
+import '../theme/slant/slant_theme.dart';
 import 'gekiga/monochrome_box.dart';
 import 'glass/glass_surface.dart';
 import 'liquid_chip_highlight.dart' show glassSelectedChipFill;
@@ -48,7 +49,8 @@ class RingNavBar extends ConsumerWidget {
         child: const SizedBox.expand(),
       ),
       AppUiStyle.block => DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           color: brightness == Brightness.light ? Colors.white : scheme.surface,
           borderRadius: radius,
           border: Border.all(
@@ -59,16 +61,27 @@ class RingNavBar extends ConsumerWidget {
         ),
       ),
       AppUiStyle.gekiga => DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           color: GekigaColors.panel,
           borderRadius: radius,
           border: Border.all(color: GekigaColors.onPanel, width: 3),
         ),
       ),
+      // 斜陽: メニューチップと同じ、白い縁（1.5px）の平行四辺形で帯を囲む（2026-12-12）。
+      // 縁を指定しないと、斜陽の既定の白い縁が付く。
+      AppUiStyle.slant => DecoratedBox(
+        decoration: appBoxDecoration(
+          context,
+          color: scheme.surface,
+          borderRadius: radius,
+        ),
+      ),
       // フラット: ガラスと同じく、アクセントカラーの線で帯を囲む（2026-11-27）。塗りだけだと、
       // 背景とほとんど同じ色で、帯の範囲が見えなかった。
       _ => DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           color: scheme.surface,
           borderRadius: radius,
           border: Border.all(color: scheme.primary),
@@ -81,14 +94,16 @@ class RingNavBar extends ConsumerWidget {
     // 選択色（背景にアクセントを45%で重ねた不透明な色）にそろえる。
     Widget ring(int seed) => switch (style) {
       AppUiStyle.glass => DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           shape: BoxShape.circle,
           color: glassSelectedChipFill(context),
           border: Border.all(color: scheme.primary, width: 1.6),
         ),
       ),
       AppUiStyle.block => DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           shape: BoxShape.circle,
           color: scheme.primary,
           border: Border.all(
@@ -99,8 +114,16 @@ class RingNavBar extends ConsumerWidget {
       ),
       // 劇画: 選ばれた箱（白い外枠・黒い中枠・白い塗り）そのもの。液体・滑り・描きと同じ箱。
       AppUiStyle.gekiga => CustomPaint(painter: _GekigaRingPainter(seed)),
+      // 斜陽: メニューチップと同じ平行四辺形で、アクセントカラーで塗る（2026-12-12）。
+      AppUiStyle.slant => DecoratedBox(
+        decoration: ShapeDecoration(
+          color: scheme.primary,
+          shape: SlantBorder(),
+        ),
+      ),
       _ => DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           shape: BoxShape.circle,
           color: scheme.primary,
           border: Border.all(color: scheme.primary, width: 2),

@@ -6,6 +6,7 @@ import 'package:provider/provider.dart' hide Consumer;
 import '../../../l10n/strings.dart';
 import '../../../utils/note_title.dart';
 import '../block_move_drag.dart';
+import '../../../theme/slant/slant_theme.dart';
 
 /// 文書内の見出し一覧をタップでジャンプ出来る形で表示する目次ブロック
 /// （2026-09-27追加、ユーザー指示）。見出しの追加・削除に追従する為、
@@ -246,7 +247,8 @@ class _TableOfContentsBlockComponentWidgetState
               color: textColor.withValues(alpha: 0.55),
               onTap: (position) => _onTap(position, headings),
               child: Container(
-                decoration: BoxDecoration(
+                decoration: appBoxDecoration(
+                  context,
                   color: textColor.withValues(alpha: 0.06),
                   border: Border.all(color: dividerColor),
                   borderRadius: BorderRadius.circular(8),

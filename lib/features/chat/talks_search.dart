@@ -1,3 +1,4 @@
+import '../../theme/slant/slant_theme.dart';
 import '../../utils/media_cache.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -868,15 +869,16 @@ class MessageSearchHitTile extends ConsumerWidget {
         );
       case AppUiStyle.kinari:
       case AppUiStyle.flat:
+      case AppUiStyle.slant:
       case AppUiStyle.chalk:
       case AppUiStyle.block:
         return BlockTalkTileWrap(
           selected: false,
           child: ListTile(
             dense: compact,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
+            shape: uiStyle == AppUiStyle.slant
+                ? const SlantBorder(side: BorderSide.none)
+                : appShape(context, 12),
             leading: avatar,
             title: titleWidget,
             subtitle: subtitleWidget,

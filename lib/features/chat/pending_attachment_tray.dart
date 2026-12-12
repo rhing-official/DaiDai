@@ -7,6 +7,7 @@ import '../../utils/attachment_kind.dart';
 import '../../widgets/blurred_viewer_route.dart';
 import '../../widgets/media_viewer_screen.dart';
 import 'attachment_popup_button.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 送信前の添付のトレイ（2026-10-31追加）。画像・動画・撮影で選んだものは、直ぐ送らず
 /// 入力欄の上の吹き出しにサムネイルで並べ、×で外す・タップで拡大（画像のみ）
@@ -225,7 +226,8 @@ class _Thumb extends StatelessWidget {
               onTap: onOpen,
               child: DecoratedBox(
                 position: DecorationPosition.background,
-                decoration: BoxDecoration(
+                decoration: appBoxDecoration(
+                  context,
                   borderRadius: BorderRadius.circular(8),
                   boxShadow: block
                       ? BlockTheme.shadow(
@@ -243,13 +245,15 @@ class _Thumb extends StatelessWidget {
                 ),
                 child: DecoratedBox(
                   position: DecorationPosition.foreground,
-                  decoration: BoxDecoration(
+                  decoration: appBoxDecoration(
+                    context,
                     borderRadius: BorderRadius.circular(8),
                     border: block
                         ? Border.all(color: line, width: BlockTheme.borderWidth)
                         : Border.all(color: borderColor),
                   ),
-                  child: ClipRRect(
+                  child: appClipRRect(
+                    context,
                     borderRadius: BorderRadius.circular(8),
                     child: isImage && looksLikeSvgBytes(attachment.bytes)
                         ? SvgPicture.memory(attachment.bytes, fit: BoxFit.cover)
@@ -281,7 +285,8 @@ class _Thumb extends StatelessWidget {
               child: GestureDetector(
                 onTap: onToggleSelect,
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
+                  decoration: appBoxDecoration(
+                    context,
                     color: selected
                         ? theme.colorScheme.primary
                         : Colors.black54,
@@ -312,7 +317,8 @@ class _Thumb extends StatelessWidget {
               child: GestureDetector(
                 onTap: onRemove,
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
+                  decoration: appBoxDecoration(
+                    context,
                     color: block ? theme.colorScheme.primary : Colors.black87,
                     shape: BoxShape.circle,
                     border: block

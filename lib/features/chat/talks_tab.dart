@@ -1,3 +1,4 @@
+import '../../theme/slant/slant_theme.dart';
 import '../../widgets/preserved_motion.dart';
 import '../../utils/media_cache.dart';
 import '../../utils/dialog_size.dart';
@@ -369,7 +370,8 @@ class _AdjustGrip extends StatelessWidget {
         Container(
           width: kIconSplitHandleWidth,
           height: 72,
-          decoration: BoxDecoration(
+          decoration: appBoxDecoration(
+            context,
             color: gripColor,
             borderRadius: BorderRadius.circular(7),
           ),
@@ -1832,11 +1834,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
           child: Dialog(
             backgroundColor: isGlass ? Colors.transparent : null,
             // 紙肌は、テーマの、へこんだ形（既読のポップアップと同じ）に従う。
-            shape: isKinari
-                ? null
-                : RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
+            shape: isKinari ? null : appShape(context, 20),
             child: isGlass
                 ? GlassSurface(
                     variant: GlassVariant.floating,
@@ -4292,6 +4290,7 @@ class CategoryTab extends ConsumerWidget {
         radius: 20,
         depth: selected ? 2.2 : 1,
         child: InkWell(
+          customBorder: appInkShape(context, BorderRadius.circular(20)),
           onTap: onTap,
           borderRadius: BorderRadius.circular(20),
           child: DefaultTextStyle.merge(
@@ -4342,10 +4341,10 @@ class CategoryTab extends ConsumerWidget {
     if (RingListScope.styleOf(context) != null) {
       return Material(
         color: Colors.transparent,
-        shape: const StadiumBorder(),
+        shape: appStadium(context),
         child: InkWell(
           onTap: onTap,
-          customBorder: const StadiumBorder(),
+          customBorder: appStadium(context),
           child: content,
         ),
       );
@@ -4354,11 +4353,13 @@ class CategoryTab extends ConsumerWidget {
     // フラット: アクセントカラーの線で囲む。
     return Material(
       color: background,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
+      shape: appShape(
+        context,
+        20,
         side: BorderSide(color: colorScheme.primary),
       ),
       child: InkWell(
+        customBorder: appInkShape(context, BorderRadius.circular(20)),
         onTap: onTap,
         borderRadius: BorderRadius.circular(20),
         child: content,
@@ -4409,7 +4410,8 @@ class _CategoryTabLabel extends StatelessWidget {
         const SizedBox(width: 4),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-          decoration: BoxDecoration(
+          decoration: appBoxDecoration(
+            context,
             color: badgeColor,
             borderRadius: BorderRadius.circular(9),
           ),
@@ -4597,7 +4599,8 @@ class _PendingGroupJoinRequestTile extends ConsumerWidget {
                       )
                     : null,
               )
-            : CircleAvatar(
+            : appCircleAvatar(
+                context,
                 backgroundImage: preview?.iconUrl != null
                     ? cachedNetworkImage(preview!.iconUrl!)
                     : null,
@@ -5047,9 +5050,7 @@ class DirectMessageTile extends ConsumerWidget {
         builder: (context, sel) => BlockTalkTileWrap(
           selected: sel,
           child: ListTile(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
+            shape: appShape(context, 12),
             // 「丸で囲む」の時は、塗らず、枠で囲む（[BlockTalkTileWrap]）。
             // チョークは、塗りを[BlockTalkTileWrap]の質感付きの塗りだけに任せる
             // （ListTileのベタ塗りが、粉の抜けの下に透けるため、2026-11-27）。
@@ -5116,7 +5117,8 @@ class _JoinRequestBadge extends StatelessWidget {
     }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
+      decoration: appBoxDecoration(
+        context,
         color: fill,
         borderRadius: BorderRadius.circular(10),
       ),
@@ -5306,9 +5308,7 @@ class GroupTile extends ConsumerWidget {
         builder: (context, sel) => BlockTalkTileWrap(
           selected: sel,
           child: ListTile(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
+            shape: appShape(context, 12),
             // 「丸で囲む」の時は、塗らず、枠で囲む（[BlockTalkTileWrap]）。
             // チョークは、塗りを[BlockTalkTileWrap]の質感付きの塗りだけに任せる
             // （ListTileのベタ塗りが、粉の抜けの下に透けるため、2026-11-27）。
@@ -5535,25 +5535,33 @@ class _ConversationIconTile extends ConsumerWidget {
     final labelColor = switch (uiStyle) {
       AppUiStyle.gekiga => selected ? GekigaColors.panel : GekigaColors.onPanel,
       // フラットも、選択中はアクセントカラーで塗り潰す（2026-11-27、ユーザー指示）。
-      AppUiStyle.chalk || AppUiStyle.kinari || AppUiStyle.flat =>
+      AppUiStyle.chalk ||
+      AppUiStyle.kinari ||
+      AppUiStyle.flat ||
+      AppUiStyle.slant =>
         selected ? colorScheme.onPrimary : colorScheme.onSurface,
       _ => colorScheme.onSurface,
     };
+    final slantTile = uiStyle == AppUiStyle.slant;
     final tile = InkWell(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: slantTile ? null : BorderRadius.circular(12),
+      customBorder: slantTile ? const SlantBorder() : null,
       onTap: onTap,
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-        decoration: BoxDecoration(
-          // 選択中は、アクセントカラーで塗り潰す（2026-11-27。以前は18%の薄い塗り）。この
-          // `tile`は、フラットだけが、そのまま使う（他のデザインは、中身だけを取り出して使う）。
-          color: selected ? colorScheme.primary : null,
-          // 非選択は、アクセントカラーの線で囲む（2026-11-27、ユーザー指示）。選択中は塗りと同じ色の
-          // 線で、大きさを揃える。
-          border: Border.all(color: colorScheme.primary, width: 1.5),
-          borderRadius: BorderRadius.circular(12),
-        ),
+        decoration: slantTile
+            ? slantDecoration(color: selected ? colorScheme.primary : null)
+            : appBoxDecoration(
+                context,
+                // 選択中は、アクセントカラーで塗り潰す（2026-11-27。以前は18%の薄い塗り）。この
+                // `tile`は、フラットだけが、そのまま使う（他のデザインは、中身だけを取り出して使う）。
+                color: selected ? colorScheme.primary : null,
+                // 非選択は、アクセントカラーの線で囲む（2026-11-27、ユーザー指示）。選択中は塗りと同じ色の
+                // 線で、大きさを揃える。
+                border: Border.all(color: colorScheme.primary, width: 1.5),
+                borderRadius: BorderRadius.circular(12),
+              ),
         child: LayoutBuilder(
           builder: (context, constraints) {
             // アイコン列の幅が広い時（[kIconSplitSideLabelMinWidth]以上）は、名前をアイコンの
@@ -5662,7 +5670,8 @@ class _ConversationIconTile extends ConsumerWidget {
                         ),
                         _ => Container(
                           padding: const EdgeInsets.all(3),
-                          decoration: BoxDecoration(
+                          decoration: appBoxDecoration(
+                            context,
                             color: Colors.white,
                             shape: BoxShape.circle,
                             border: Border.all(
@@ -5774,6 +5783,7 @@ class _ConversationIconTile extends ConsumerWidget {
             child: KinariTileFrame(
               selected: selected,
               child: InkWell(
+                customBorder: appInkShape(context, BorderRadius.circular(12)),
                 borderRadius: BorderRadius.circular(12),
                 onTap: onTap,
                 child: Padding(
@@ -6320,7 +6330,11 @@ class _ConversationGesturesState extends ConsumerState<_ConversationGestures> {
                     return GlassSurface(
                       variant: GlassVariant.floating,
                       borderRadius: radius,
-                      child: ClipRRect(borderRadius: radius, child: list),
+                      child: appClipRRect(
+                        context,
+                        borderRadius: radius,
+                        child: list,
+                      ),
                     );
                   case AppUiStyle.chalk:
                   case AppUiStyle.block:
@@ -6336,12 +6350,20 @@ class _ConversationGesturesState extends ConsumerState<_ConversationGestures> {
                       shape: KinariInsetBorder(borderRadius: radius),
                       child: list,
                     );
+                  case AppUiStyle.slant:
+                    return Material(
+                      color: menuTheme.colorScheme.surface,
+                      clipBehavior: Clip.antiAlias,
+                      shape: const SlantBorder(),
+                      child: list,
+                    );
                   case AppUiStyle.flat:
                     return Material(
                       color: menuTheme.colorScheme.surface,
                       clipBehavior: Clip.antiAlias,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: radius,
+                      shape: appRoundShape(
+                        context,
+                        radius,
                         side: BorderSide(
                           color: menuTheme.colorScheme.outlineVariant,
                         ),
@@ -8835,8 +8857,9 @@ class BlockTalkTileWrap extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 3),
             child: Material(
               color: selected ? scheme.primary : scheme.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+              shape: appShape(
+                context,
+                12,
                 side: BorderSide(color: scheme.primary),
               ),
               clipBehavior: Clip.antiAlias,
@@ -9000,6 +9023,7 @@ Widget _railAvatarFrame(
       return KinariInset(color: scheme.surface, radius: 20, child: inner());
     case AppUiStyle.gekiga:
     case AppUiStyle.flat:
+    case AppUiStyle.slant:
     case AppUiStyle.glass:
     case AppUiStyle.block:
       return child;
@@ -9022,7 +9046,8 @@ Widget _railMark(
     case AppUiStyle.gekiga:
       return Container(
         padding: padding,
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           color: fill,
           borderRadius: pill,
           border: Border.all(
@@ -9054,7 +9079,8 @@ Widget _railMark(
     case AppUiStyle.block:
       return Container(
         padding: padding,
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           color: fill,
           borderRadius: pill,
           border: Border.all(
@@ -9064,11 +9090,17 @@ Widget _railMark(
         ),
         child: child,
       );
+    case AppUiStyle.slant:
+      return Container(
+        padding: padding,
+        decoration: slantDecoration(color: fill),
+        child: child,
+      );
     case AppUiStyle.flat:
     case AppUiStyle.glass:
       return Container(
         padding: padding,
-        decoration: BoxDecoration(color: fill, borderRadius: pill),
+        decoration: appBoxDecoration(context, color: fill, borderRadius: pill),
         child: child,
       );
   }

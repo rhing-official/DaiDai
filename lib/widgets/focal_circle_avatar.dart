@@ -9,10 +9,11 @@ import '../theme/kinari/kinari_theme.dart';
 import '../utils/avatar_backdrop.dart';
 import 'focal_image.dart';
 import 'kinari_surface.dart';
+import '../theme/slant/slant_theme.dart';
 
 /// 一覧・メッセージ画面等の円形アイコン（`CircleAvatar`相当）。工房で編集した
 /// アイコンの表示領域（[focal]）を反映する（2026-10-11追加）。焦点が未設定・
-/// 既定（中央・等倍）の場合は従来の`CircleAvatar(backgroundImage:)`と同じ
+/// 既定（中央・等倍）の場合は従来の`appCircleAvatar(context, backgroundImage:)`と同じ
 /// 見た目。画像が無い場合は[fallback]を表示する。
 class FocalCircleAvatar extends StatelessWidget {
   const FocalCircleAvatar({
@@ -65,7 +66,8 @@ class FocalCircleAvatar extends StatelessWidget {
       return Container(
         width: size,
         height: size,
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           // 透過部分に影（アクセントカラー）が透けないよう外観の面色を敷く。
           color: gekigaFrame != null
               ? (url == null && gekigaInverted
@@ -90,7 +92,8 @@ class FocalCircleAvatar extends StatelessWidget {
                   ),
                 ],
         ),
-        child: ClipRRect(
+        child: appClipRRect(
+          context,
           borderRadius: inner,
           child: ColoredBox(
             color: backdrop,
@@ -126,24 +129,27 @@ class FocalCircleAvatar extends StatelessWidget {
           color: Theme.of(context).colorScheme.surface,
           radius: radius,
           padding: EdgeInsets.all(inset),
-          child: _circle(url, focal, backdrop, radius - inset),
+          child: _circle(context, url, focal, backdrop, radius - inset),
         ),
       );
     }
-    return _circle(url, focal, backdrop, radius);
+    return _circle(context, url, focal, backdrop, radius);
   }
 
   Widget _circle(
+    BuildContext context,
     String? url,
     ImageFocal? focal,
     Color backdrop,
     double radius,
   ) {
     if (url != null && focal != null && !focal.isDefault) {
-      return CircleAvatar(
+      return appCircleAvatar(
+        context,
         radius: radius,
         backgroundColor: backdrop,
-        child: ClipOval(
+        child: appClipOval(
+          context,
           child: SizedBox(
             width: radius * 2,
             height: radius * 2,
@@ -152,7 +158,8 @@ class FocalCircleAvatar extends StatelessWidget {
         ),
       );
     }
-    return CircleAvatar(
+    return appCircleAvatar(
+      context,
       radius: radius,
       backgroundImage: url != null ? cachedNetworkImage(url) : null,
       backgroundColor: backdrop,

@@ -10,6 +10,7 @@ import '../../providers/app_ui_style_provider.dart';
 import '../../providers/repository_providers.dart';
 import '../../widgets/gekiga/gekiga_panel_box.dart';
 import 'chat_screen.dart';
+import '../../theme/slant/slant_theme.dart';
 
 const _contactFormUrl = 'https://rhing.jp/contact?type=user';
 
@@ -96,8 +97,9 @@ class _FlatContactFormButton extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     return Material(
       color: colorScheme.primaryContainer,
-      borderRadius: BorderRadius.circular(12),
+      shape: appRoundShape(context, BorderRadius.circular(12)),
       child: InkWell(
+        customBorder: appInkShape(context, BorderRadius.circular(12)),
         borderRadius: BorderRadius.circular(12),
         onTap: _openContactForm,
         child: Padding(

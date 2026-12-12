@@ -19,6 +19,7 @@ import '../../utils/friend_request_error.dart';
 import '../../widgets/profile_card_picker.dart';
 import '../auth/auth_gate.dart';
 import '../../widgets/clearable_text_field.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 招待リンク（`/invite/:rhingSeed`）・QRコード読み取りの両方から開かれる、
 /// 友達申請の確認画面。ログイン前に開かれた場合は[AuthGate]がまずログイン・
@@ -335,7 +336,7 @@ class _InviteConfirmViewState extends ConsumerState<_InviteConfirmView> {
               maxLength: 100,
               decoration: InputDecoration(
                 labelText: strings.friendRequestMessageLabel,
-                border: const OutlineInputBorder(),
+                border: appOutlineInputBorder(context),
               ),
             ),
             const SizedBox(height: 16),
@@ -406,10 +407,11 @@ class _Message extends ConsumerWidget {
           child: Icon(icon, size: _badgeSize * 0.5, color: scheme.onPrimary),
         ),
       ),
-      AppUiStyle.flat => Container(
+      AppUiStyle.flat || AppUiStyle.slant => Container(
         width: _badgeSize,
         height: _badgeSize,
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           color: scheme.primary,
           shape: BoxShape.circle,
         ),

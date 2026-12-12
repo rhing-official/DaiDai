@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/app_ui_style.dart';
+import '../theme/slant/slant_theme.dart';
 import '../providers/app_ui_style_provider.dart';
 import '../providers/selection_motion_provider.dart';
 import '../theme/block/block_theme.dart';
@@ -150,7 +151,8 @@ Widget ringBlockBackground(
       );
     case AppUiStyle.block:
       return DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           color: brightness == Brightness.light ? Colors.white : scheme.surface,
           borderRadius: BorderRadius.circular(radius == 16 ? 12 : radius),
           border: Border.all(
@@ -177,11 +179,20 @@ Widget ringBlockBackground(
     case AppUiStyle.gekiga:
       // 劇画: 一覧全体を、1つの大きな箱（黒い塗りに、白い外枠・黒い中枠）で包む。
       return CustomPaint(painter: const _GekigaBlockPainter(inverted: false));
+    case AppUiStyle.slant:
+      // 斜陽: 辺が斜めの平行四辺形。塗りは背景と同じ色で、白い縁で囲む。
+      return DecoratedBox(
+        decoration: ShapeDecoration(
+          color: scheme.surface,
+          shape: const SlantBorder(),
+        ),
+      );
     case AppUiStyle.flat:
       // ガラスと同じく、アクセントカラーの線で囲む（2026-11-27）。塗りだけだと、背景とほとんど
       // 同じ色で、ブロックの範囲が見えなかった。
       return DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           // 塗りは背景と同じ色（灰色にしない、2026-11-27）。範囲は線で見える。
           color: scheme.surface,
           borderRadius: BorderRadius.circular(radius),
@@ -251,6 +262,14 @@ class RingOutline extends StatelessWidget {
         ),
       );
     }
+    // 斜陽: 選択中の項目を、アクセントカラーの線の平行四辺形で囲む。
+    if (style == AppUiStyle.slant) {
+      return DecoratedBox(
+        decoration: ShapeDecoration(
+          shape: SlantBorder(side: BorderSide(color: scheme.primary, width: 2)),
+        ),
+      );
+    }
     final (Color color, double width) = switch (style) {
       AppUiStyle.glass => (scheme.onSurface.withValues(alpha: 0.7), 1.6),
       AppUiStyle.block => (
@@ -261,7 +280,8 @@ class RingOutline extends StatelessWidget {
       _ => (scheme.primary, 2),
     };
     return DecoratedBox(
-      decoration: BoxDecoration(
+      decoration: appBoxDecoration(
+        context,
         borderRadius: r,
         border: Border.all(color: color, width: width),
       ),
@@ -365,7 +385,8 @@ class RingFill extends StatelessWidget {
         painter: _ChalkRingFillPainter(scheme.primary, radius),
       ),
       AppUiStyle.glass => DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: appBoxDecoration(
+          context,
           // 色は、テーマの色の役割から読む（無い時だけ、背景色から作る）。
           color:
               AppearanceRoles.paletteOf(
@@ -381,8 +402,18 @@ class RingFill extends StatelessWidget {
               : null,
         ),
       ),
+      AppUiStyle.slant => DecoratedBox(
+        decoration: ShapeDecoration(
+          color: scheme.primary,
+          shape: const SlantBorder(side: BorderSide.none),
+        ),
+      ),
       AppUiStyle.flat || AppUiStyle.block => DecoratedBox(
-        decoration: BoxDecoration(color: scheme.primary, borderRadius: r),
+        decoration: appBoxDecoration(
+          context,
+          color: scheme.primary,
+          borderRadius: r,
+        ),
       ),
     };
   }
@@ -452,6 +483,7 @@ class _RingOnPrimaryScope extends InheritedWidget {
 bool ringNeedsOnPrimary(AppUiStyle style) =>
     style == AppUiStyle.gekiga ||
     style == AppUiStyle.flat ||
+    style == AppUiStyle.slant ||
     style == AppUiStyle.block ||
     style == AppUiStyle.chalk ||
     style == AppUiStyle.kinari;

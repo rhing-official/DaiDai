@@ -60,7 +60,8 @@ enum TasteFeel {
   hard(AppUiStyle.block),
   manga(AppUiStyle.gekiga),
   chalk(AppUiStyle.chalk),
-  paper(AppUiStyle.kinari);
+  paper(AppUiStyle.kinari),
+  slant(AppUiStyle.slant);
 
   const TasteFeel(this.style);
   final AppUiStyle style;
@@ -154,12 +155,14 @@ class TasteContext {
   final DeviceClass device;
 }
 
-/// 明暗を、ライト/ダークの選択に頼らず自分で固定するスタイル。劇画・チョーク・紙肌は、
+/// 明暗を、ライト/ダークの選択に頼らず自分で固定するスタイル。劇画・チョーク・紙肌・斜陽は、
 /// どちらの明るさでも同じテーマを使う為（`main.dart`）、明るさの質問は意味を持たない。
+/// 斜陽の明暗は、背景色の明るさだけで決まる。
 bool tasteStyleFixesBrightness(AppUiStyle style) =>
     style == AppUiStyle.gekiga ||
     style == AppUiStyle.chalk ||
-    style == AppUiStyle.kinari;
+    style == AppUiStyle.kinari ||
+    style == AppUiStyle.slant;
 
 /// フォントカラーと背景の色味が効くスタイル。チョークと紙肌は、文字色の設定を使わない
 /// （紙肌は読まず、チョークは黒板の明るさで区分が決まる）。劇画は専用の配色。

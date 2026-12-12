@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/group_profile_card.dart';
 import 'focal_circle_avatar.dart';
 import 'focal_image.dart';
+import '../theme/slant/slant_theme.dart';
 
 /// 広場のプロフィールカード（[GroupProfileCard]）を読み取り専用で描く。
 /// `GroupProfileCardPopup`（編集画面）と同じレイアウト（背景画像＋暗転、左下に
@@ -25,7 +26,7 @@ class GroupProfileCardView extends StatelessWidget {
     const padding = 20.0;
     return Material(
       clipBehavior: Clip.antiAlias,
-      borderRadius: BorderRadius.circular(16),
+      shape: appRoundShape(context, BorderRadius.circular(16)),
       color: colorScheme.surfaceContainerHighest,
       child: SizedBox(
         width: size.width,

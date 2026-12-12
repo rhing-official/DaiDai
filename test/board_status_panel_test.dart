@@ -3,6 +3,7 @@ import 'package:daidai/l10n/board_strings.dart';
 import 'package:daidai/models/app_ui_style.dart';
 import 'package:daidai/models/board.dart';
 import 'package:daidai/providers/app_ui_style_provider.dart';
+import 'package:daidai/widgets/gekiga/gekiga_rect_box.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -41,8 +42,12 @@ void main() {
     ),
   ];
 
-  Widget host({required bool canManage, List<String>? log}) => ProviderScope(
-    overrides: [initialAppUiStyleProvider.overrideWithValue(AppUiStyle.flat)],
+  Widget host({
+    required bool canManage,
+    List<String>? log,
+    AppUiStyle style = AppUiStyle.flat,
+  }) => ProviderScope(
+    overrides: [initialAppUiStyleProvider.overrideWithValue(style)],
     child: MaterialApp(
       home: Scaffold(
         body: SizedBox(
@@ -96,5 +101,20 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('aaa'));
     expect(log, ['open:k1']);
+  });
+
+  // 劇画の枠は箱の内側へ約8.6px食い込む。カードがその枠に触れて重ならない（2026-12-12）。
+  testWidgets('劇画: カードの端が、状態の箱の枠の太さより内側から始まる', (tester) async {
+    await tester.pumpWidget(host(canManage: false, style: AppUiStyle.gekiga));
+    await tester.pumpAndSettle();
+    final box = tester.getRect(find.byType(GekigaRectBox).first);
+    final card = tester.getRect(
+      find
+          .ancestor(of: find.text('aaa'), matching: find.byType(Container))
+          .first,
+    );
+    // 枠（約8.6px）の内側に、さらに余白が残る。
+    expect(card.left - box.left, greaterThan(8.6 + 4));
+    expect(box.right - card.right, greaterThan(8.6 + 4));
   });
 }

@@ -29,6 +29,7 @@ import '../../widgets/profile_card_picker.dart';
 import '../../widgets/toggles/app_switch.dart';
 import '../../widgets/toggles/app_checkbox.dart';
 import '../../widgets/clearable_text_field.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 友達一覧をプルダウン選択出来るよう、Rhing Seedではなく呼び名（未設定ならRhing Seed）で表示する。
 String _displayName(AppUser user) {
@@ -297,7 +298,7 @@ class _CreateGroupDialogContentState
               autofocus: true,
               decoration: InputDecoration(
                 labelText: strings.createGroupNameLabel,
-                border: const OutlineInputBorder(),
+                border: appOutlineInputBorder(context),
               ),
               onSubmitted: (_) => _goToStep2(),
             ),
@@ -382,7 +383,7 @@ class _CreateGroupDialogContentState
                   labelText: ref
                       .watch(publicPlazaStringsProvider)
                       .createDescriptionLabel,
-                  border: const OutlineInputBorder(),
+                  border: appOutlineInputBorder(context),
                 ),
               ),
       ],
@@ -432,7 +433,7 @@ class _CreateGroupDialogContentState
               decoration: InputDecoration(
                 labelText: strings.createGroupSearchLabel,
                 prefixIcon: const Icon(Icons.search),
-                border: const OutlineInputBorder(),
+                border: appOutlineInputBorder(context),
               ),
               onChanged: (_) => setState(() {}),
             ),
@@ -500,7 +501,8 @@ class _CreateGroupDialogContentState
                                       ).colorScheme.onSurfaceVariant,
                                     ),
                             )
-                          : CircleAvatar(
+                          : appCircleAvatar(
+                              context,
                               backgroundImage: icon != null
                                   ? cachedNetworkImage(icon.url)
                                   : null,
@@ -614,7 +616,8 @@ class _StepCircle extends StatelessWidget {
       width: 28,
       height: 28,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
+      decoration: appBoxDecoration(
+        context,
         shape: BoxShape.circle,
         color: filled ? colorScheme.primary : Colors.transparent,
         border: Border.all(

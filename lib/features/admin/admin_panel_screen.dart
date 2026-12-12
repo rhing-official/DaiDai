@@ -22,6 +22,7 @@ import 'admin_report_list.dart';
 import 'admin_user_list.dart';
 import 'icon_crop_dialog.dart';
 import '../../widgets/clearable_text_field.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// 運営向け管理画面本体（2026-08-12新設）。住人一覧・お便り・お便りの
 /// 身だしなみ・設定の4タブを、利用者画面のホームと同じ丸いナビチップで
@@ -274,11 +275,11 @@ class _OfficialIconButton extends StatelessWidget {
       width: 72,
       height: 72,
       child: Material(
-        shape: const CircleBorder(),
+        shape: appCircle(context),
         color: colorScheme.surfaceContainerHighest,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          customBorder: const CircleBorder(),
+          customBorder: appCircle(context),
           onTap: uploading ? null : onTap,
           child: Center(
             child: uploading

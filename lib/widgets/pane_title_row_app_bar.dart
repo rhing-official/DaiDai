@@ -70,7 +70,8 @@ Widget paneHamburgerMenu<T>({
             ),
             AppUiStyle.block ||
             AppUiStyle.chalk => const BlockIconBadge(icon: Icons.menu),
-            AppUiStyle.flat => const FlatIconBadge(icon: Icons.menu),
+            AppUiStyle.flat ||
+            AppUiStyle.slant => const FlatIconBadge(icon: Icons.menu),
             AppUiStyle.kinari => const Icon(Icons.menu),
           },
           // 押下はPressDragMenuButton（Listener）が受ける。

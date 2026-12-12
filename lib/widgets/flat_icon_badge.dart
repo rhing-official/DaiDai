@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/slant/slant_theme.dart';
 
 /// フラットの、メッセージ画面の上部のメニューなどの単体アイコンを囲む丸いバッジ。
 /// ガラスの`GlassIconBadge`と同じく、アクセントカラーの線で囲む（2026-11-27）。塗りは背景と同じ色。
@@ -15,7 +16,8 @@ class FlatIconBadge extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(
+      decoration: appBoxDecoration(
+        context,
         color: scheme.surface,
         shape: BoxShape.circle,
         border: Border.all(color: scheme.primary),

@@ -11,6 +11,7 @@ import '../../widgets/custom_emoji_image.dart';
 import '../../widgets/sticker_image.dart';
 import 'sticker_carousel.dart';
 import 'sticker_panel_surface.dart';
+import '../../theme/slant/slant_theme.dart';
 
 /// メッセージ内容に応じたぺったん提案のパネル（2026-09-05追加、
 /// `lib/utils/sticker_suggestion.dart`の`suggestStickers`が返す候補を
@@ -84,6 +85,7 @@ class StickerSuggestionStrip extends ConsumerWidget {
     final stickerSize = isPhone ? _phoneStickerSize : _wideStickerSize;
     final shown = isPhone ? stickers.take(10).toList() : stickers;
     Widget tile(Sticker sticker) => InkWell(
+      customBorder: appInkShape(context, BorderRadius.circular(8)),
       borderRadius: BorderRadius.circular(8),
       onTap: () => onStickerTap(sticker),
       child: SizedBox(
@@ -136,6 +138,7 @@ class StickerSuggestionStrip extends ConsumerWidget {
               itemBuilder: (context, index) {
                 final name = emojiNames[index];
                 return InkWell(
+                  customBorder: appInkShape(context, BorderRadius.circular(8)),
                   borderRadius: BorderRadius.circular(8),
                   onTap: () => onEmojiTap!(name),
                   child: SizedBox(

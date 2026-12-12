@@ -9,6 +9,7 @@ import '../utils/color_hex.dart';
 import '../utils/color_presets.dart';
 import 'app_ui_style_provider.dart';
 import 'repository_providers.dart';
+import '../theme/slant/slant_theme.dart';
 
 const _prefsKey = 'accentColorArgb32';
 
@@ -91,8 +92,13 @@ class AccentColorNotifier extends Notifier<Color> {
     ...ref.read(initialAccentColorsByStyleProvider),
   };
 
+  /// 保存値が無いスタイルは、共通の初期色。斜陽だけは、赤で始める（2026-12-12、ユーザー決定。
+  /// 斜陽の既定の色は赤、と決めていたのに、他のスタイルと同じく、ランダムな色になっていた）。
   Color _colorFor(AppUiStyle style) =>
-      _colors[style] ?? ref.read(initialAccentColorProvider);
+      _colors[style] ??
+      (style == AppUiStyle.slant
+          ? SlantColors.red
+          : ref.read(initialAccentColorProvider));
 
   @override
   Color build() => _colorFor(ref.watch(appUiStyleProvider));

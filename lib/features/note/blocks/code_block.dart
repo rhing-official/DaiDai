@@ -6,6 +6,7 @@ import 'package:provider/provider.dart' as provider;
 import '../../../models/app_ui_style.dart';
 import '../../../providers/app_ui_style_provider.dart';
 import '../../../widgets/copy_link_row.dart';
+import '../../../theme/slant/slant_theme.dart';
 
 /// コードブロック（複数行）。Obsidianと同じく、カーソルが中にある間は上下に「```」の行を
 /// 見せ、カーソルが外にある間は枠の右上にコピーボタンを出す。本文は他のテキストブロックと
@@ -173,7 +174,8 @@ class _CodeBlockComponentWidgetState extends State<CodeBlockComponentWidget>
           width: double.infinity,
           constraints: const BoxConstraints(minHeight: 52),
           padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-          decoration: BoxDecoration(
+          decoration: appBoxDecoration(
+            context,
             color: scheme.onSurface.withValues(alpha: 0.06),
             borderRadius: BorderRadius.circular(6),
           ),
