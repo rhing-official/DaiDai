@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/style_shapes.dart';
+import 'ring_list_scope.dart' show FaceHidden;
 
 import '../theme/kinari/kinari_theme.dart';
 import '../theme/slant/slant_theme.dart';
@@ -35,18 +36,21 @@ class KinariInset extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    painter: _InsetPainter(
-      color,
-      radius,
-      depth,
-      well,
-      stretchX,
-      // 形の範囲の中（紙肌）では、角を落とした多角形のへこみにする（2026-12-12）。
-      polygon: StyleShapeScope.of(context) == StyleShapeKind.kinari,
-    ),
-    child: Padding(padding: padding, child: child),
-  );
+  Widget build(BuildContext context) => FaceHidden.of(context)
+      // 揺らぎの選択中の行は、面（へこみ）を描かない（2026-12-12）。
+      ? Padding(padding: padding, child: child)
+      : CustomPaint(
+          painter: _InsetPainter(
+            color,
+            radius,
+            depth,
+            well,
+            stretchX,
+            // 形の範囲の中（紙肌）では、角を落とした多角形のへこみにする（2026-12-12）。
+            polygon: StyleShapeScope.of(context) == StyleShapeKind.kinari,
+          ),
+          child: Padding(padding: padding, child: child),
+        );
 }
 
 class _InsetPainter extends CustomPainter {

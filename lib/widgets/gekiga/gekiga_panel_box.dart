@@ -2,8 +2,10 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/nav_chip_layout.dart';
+import '../../providers/selection_motion_provider.dart';
 import '../../theme/gekiga/gekiga_colors.dart';
 import '../liquid_sim.dart';
 import '../liquid_tile_group.dart';
@@ -220,8 +222,12 @@ class _GekigaJointedList extends MultiChildRenderObjectWidget {
     required this.water,
     required this.reveal,
     required this.uniform,
+    required this.faceless,
     required super.children,
   });
+
+  /// 選択中の箱は、面（外枠・内枠・塗り）を描かない（揺らぎ、2026-12-12）。
+  final bool faceless;
 
   /// 縦積みの時、全ての箱を、一番大きい箱の幅と高さに揃えるか（[GekigaJointedTileList.uniform]）。
   final bool uniform;
@@ -246,6 +252,7 @@ class _GekigaJointedList extends MultiChildRenderObjectWidget {
       water: water,
       reveal: reveal,
       uniform: uniform,
+      faceless: faceless,
     );
   }
 
@@ -261,7 +268,8 @@ class _GekigaJointedList extends MultiChildRenderObjectWidget {
       ..horizontal = horizontal
       ..water = water
       ..reveal = reveal
-      ..uniform = uniform;
+      ..uniform = uniform
+      ..faceless = faceless;
   }
 }
 
@@ -307,13 +315,24 @@ class GekigaJointedTileList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _JointedRevealHost(
+    Widget host(bool faceless) => _JointedRevealHost(
       axis: axis,
       seeds: seeds,
       selectedFlags: selectedFlags,
       horizontal: horizontal,
       uniform: uniform,
+      // 揺らぎの間、選択中の箱は面を持たない。2枚のラベルの重なりに、背景が見える（2026-12-12）。
+      faceless: faceless,
       children: children,
+    );
+    // `ProviderScope`の無い環境（部品だけを描くテスト）でも描ける。
+    try {
+      ProviderScope.containerOf(context, listen: false);
+    } catch (_) {
+      return host(false);
+    }
+    return Consumer(
+      builder: (context, ref, _) => host(ref.watch(selectionFlickerProvider)),
     );
   }
 }
@@ -330,8 +349,10 @@ class _JointedRevealHost extends StatefulWidget {
     required this.horizontal,
     required this.children,
     this.uniform = false,
+    this.faceless = false,
   });
 
+  final bool faceless;
   final bool uniform;
   final Axis axis;
   final List<int> seeds;
@@ -364,6 +385,7 @@ class _JointedRevealHostState extends State<_JointedRevealHost> {
       water: LiquidTileGroup.simOf(context),
       reveal: groupReveal ?? _ownReveal,
       uniform: widget.uniform,
+      faceless: widget.faceless,
       children: [
         for (var i = 0; i < widget.children.length; i++)
           DrawIndexScope(
@@ -431,7 +453,9 @@ class _RenderGekigaJointedList extends RenderBox
     LiquidSim? water,
     TileReveal? reveal,
     bool uniform = false,
+    bool faceless = false,
   }) : _uniform = uniform,
+       _faceless = faceless,
        _water = water,
        _reveal = reveal,
        _axis = axis,
@@ -513,6 +537,13 @@ class _RenderGekigaJointedList extends RenderBox
   set seeds(List<int> value) {
     if (listEquals(_seeds, value)) return;
     _seeds = value;
+    markNeedsPaint();
+  }
+
+  bool _faceless;
+  set faceless(bool value) {
+    if (_faceless == value) return;
+    _faceless = value;
     markNeedsPaint();
   }
 
@@ -632,6 +663,8 @@ class _RenderGekigaJointedList extends RenderBox
         Offset(0, box.size.height),
       ];
       final selected = _selectedFlags[i];
+      // 揺らぎ: 選択中の箱は、面を描かない。
+      if (_faceless && selected) continue;
       final water = _water;
       context.canvas
         ..save()

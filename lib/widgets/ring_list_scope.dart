@@ -40,6 +40,79 @@ class _FlatStyleNotifier extends AppUiStyleNotifier {
   AppUiStyle build() => AppUiStyle.flat;
 }
 
+/// 項目の面（塗り・枠・影）を持たない見た目の`Theme`。項目の塗り（面の色）は透明にし、ホバーの色も
+/// 重ねず、枠付きの箱の判定（拡張）も外す。[RingListBlock]が使う。
+ThemeData _facelessTheme(ThemeData theme, AppUiStyle style) {
+  final scheme = theme.colorScheme;
+  return theme.copyWith(
+    // 項目にホバーしても、半透明の色を重ねない（2026-11-26）。
+    hoverColor: Colors.transparent,
+    colorScheme: scheme.copyWith(
+      surface: Colors.transparent,
+      // 版画・チョークの項目は、文字を、設定のフォントカラー（onSurface）で描く。フラット扱いに
+      // すると、控えめな色（onSurfaceVariant）になり、設定と違って見えるので、そろえる。
+      onSurfaceVariant: style == AppUiStyle.block || style == AppUiStyle.chalk
+          ? scheme.onSurface
+          : null,
+    ),
+    extensions: [
+      for (final e in theme.extensions.values)
+        if (e is! BlockThemeMarker &&
+            !e.runtimeType.toString().contains('Chalk'))
+          e,
+    ],
+  );
+}
+
+/// 揺らぎの選択中の行の中で、行自身の面（塗り・枠・角丸・影）を描かないことを伝える（2026-12-12）。
+/// 面を描く共通の部品（[blockMaterialBox]・[KinariTileFrame]・[GlassSurface]の行の面・
+/// 平らな行の縁）が読む。レイアウトは変えない（行の余白・大きさは、そのまま）。
+class FaceHidden extends InheritedWidget {
+  const FaceHidden({required super.child, super.key});
+
+  /// [context]が、面を描かない行の中か。
+  static bool of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<FaceHidden>() != null;
+
+  @override
+  bool updateShouldNotify(FaceHidden oldWidget) => false;
+}
+
+/// [child]（1つの項目）の面（塗り・枠・角丸・影）を取り除く（2026-12-12、揺らぎ）。UIスタイルは
+/// 変えず（行の余白・大きさが変わらない）、面を持つ部品に[FaceHidden]で伝え、面の色（`surface`）と
+/// ホバーの色を透明にする。揺らぎの選択中の行が、自分の面で、2枚のラベルの重なりを覆わないようにする。
+class FaceBlock extends ConsumerWidget {
+  const FaceBlock({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final style = ref.watch(appUiStyleProvider);
+    // [RingListScope]は、平らな行の縁など、囲みの時の「自前の箱を描かない」判定を共有する。
+    return RingListScope(
+      style: style,
+      child: FaceHidden(
+        child: Theme(
+          data: theme.copyWith(
+            hoverColor: Colors.transparent,
+            colorScheme: theme.colorScheme.copyWith(
+              surface: Colors.transparent,
+            ),
+            // 斜陽の印は外す。外さないと、斜めの面と白い縁が残る。
+            extensions: [
+              for (final e in theme.extensions.values)
+                if (e is! SlantThemeMarker) e,
+            ],
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
 /// 「丸で囲む」の時だけ、[child]（項目の並び）を、1つの大きなブロックの中に置き、中の項目から、
 /// 箱・選択の塗りを取り除く。それ以外の時は、[child]をそのまま返す。劇画も、囲みの時は、他のデザインと
 /// 同じく、大きな箱の中に項目を置き、選択中を白い箱で囲む（2026-11-27、ユーザー指示）。
@@ -76,27 +149,7 @@ class RingListBlock extends ConsumerWidget {
     if (!ref.watch(navBandMergedProvider)) {
       return child;
     }
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    // 項目の塗り（面の色）は透明にする。枠付きの箱の判定（拡張）も外す。
-    final plain = theme.copyWith(
-      // 項目にホバーしても、半透明の色を重ねない（2026-11-26）。
-      hoverColor: Colors.transparent,
-      colorScheme: scheme.copyWith(
-        surface: Colors.transparent,
-        // 版画・チョークの項目は、文字を、設定のフォントカラー（onSurface）で描く。フラット扱いに
-        // すると、控えめな色（onSurfaceVariant）になり、設定と違って見えるので、そろえる。
-        onSurfaceVariant: style == AppUiStyle.block || style == AppUiStyle.chalk
-            ? scheme.onSurface
-            : null,
-      ),
-      extensions: [
-        for (final e in theme.extensions.values)
-          if (e is! BlockThemeMarker &&
-              !e.runtimeType.toString().contains('Chalk'))
-            e,
-      ],
-    );
+    final plain = _facelessTheme(Theme.of(context), style);
     final body = ProviderScope(
       overrides: [appUiStyleProvider.overrideWith(_FlatStyleNotifier.new)],
       child: Theme(

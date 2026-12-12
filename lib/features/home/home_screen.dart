@@ -24,7 +24,9 @@ import '../../providers/icon_split_mirrored_provider.dart';
 import '../../providers/talks_list_layout_style_provider.dart';
 import '../../widgets/liquid_chip_highlight.dart';
 import '../../widgets/chalk_nav_bar.dart';
+import '../../widgets/flicker_motion.dart';
 import '../../widgets/nav_chip.dart';
+import '../../widgets/overflow_inset.dart';
 import '../../widgets/pane_visibility.dart';
 import '../chat/talks_tab.dart';
 import '../profile/profile_tab.dart';
@@ -958,21 +960,37 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                           ),
                           // Webの横丁（iframe）が帯の裏まで広がるので、帯の上の操作を
                           // iframeに奪われないようにする（2026-12-08）。
-                          child: PointerInterceptor(
-                            child: NavChipBand(
-                              key: _bandKey,
-                              entries: liquidEntries,
-                              selectedIndex: liquidSelected,
-                              slidePosition: _slidePos,
-                              vertical: false,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  for (var i = 0; i < chips.length; i++) ...[
-                                    if (i > 0) const SizedBox(width: _chipGap),
-                                    chips[i],
-                                  ],
-                                ],
+                          // 揺らぎの2枚のラベルは、チップの外へ広がる。`PointerInterceptor`は、自身の
+                          // 矩形で子を切り抜くので、矩形を、ラベルの広がり（[FlickerOverlay.overflow]）の
+                          // 分だけ広げ、配置は変えない（[OverflowInset]、2026-12-12）。
+                          child: OverflowInset(
+                            inset: FlickerOverlay.overflow,
+                            child: PointerInterceptor(
+                              child: Padding(
+                                padding: const EdgeInsets.all(
+                                  FlickerOverlay.overflow,
+                                ),
+                                child: NavChipBand(
+                                  key: _bandKey,
+                                  entries: liquidEntries,
+                                  selectedIndex: liquidSelected,
+                                  slidePosition: _slidePos,
+                                  vertical: false,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      for (
+                                        var i = 0;
+                                        i < chips.length;
+                                        i++
+                                      ) ...[
+                                        if (i > 0)
+                                          const SizedBox(width: _chipGap),
+                                        chips[i],
+                                      ],
+                                    ],
+                                  ),
+                                ),
                               ),
                             ),
                           ),

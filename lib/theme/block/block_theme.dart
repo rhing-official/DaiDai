@@ -468,6 +468,10 @@ Widget blockMaterialBox(
   Offset shadowOffset = const Offset(3, 3),
 }) {
   radius ??= BlockTheme.radius;
+  // 揺らぎの選択中の行は、面を描かない（2026-12-12）。大きさは変えず、タップの受け皿だけ残す。
+  if (FaceHidden.of(context)) {
+    return Material(type: MaterialType.transparency, child: child);
+  }
   final theme = Theme.of(context);
   if (isChalkTheme(context)) {
     // チョーク: 影は無く、縁をチョークの線で描く。

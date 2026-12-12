@@ -7,6 +7,7 @@ import '../../providers/accent_color_provider.dart';
 import '../../theme/glass/glass_theme_extras.dart';
 import '../../theme/text_prominence_colors.dart';
 import '../../theme/slant/slant_theme.dart';
+import '../ring_list_scope.dart' show FaceHidden;
 
 /// ガラスマテリアルの用途別バリアント。用途によって`BackdropFilter`を
 /// 使うかどうかを切り替える（性能上の理由、[GlassSurface]のコメント参照）。
@@ -77,6 +78,10 @@ class GlassSurface extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // 揺らぎの選択中の行は、面（ぼかし・塗り・縁）を描かない（2026-12-12）。
+    if (FaceHidden.of(context)) {
+      return Padding(padding: padding ?? EdgeInsets.zero, child: child);
+    }
     final Color accent = accentColorOverride ?? ref.watch(accentColorProvider);
     final extras =
         Theme.of(context).extension<GlassThemeExtras>() ?? _fallbackExtras;

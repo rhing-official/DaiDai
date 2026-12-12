@@ -10,6 +10,7 @@ import '../providers/selection_motion_provider.dart';
 import '../models/app_ui_style.dart';
 import '../providers/app_ui_style_provider.dart';
 import '../theme/flicker_palette.dart';
+import 'ring_list_scope.dart';
 
 /// 選択の動き「揺らぎ」（2026-12-12、`SelectionMotion.flicker`）。参考動画（ゲームのメニュー）を、
 /// 30コマ毎秒で測った値から作った。他の選択の動きと違い、選択している間、止まらずに動き続ける。
@@ -26,7 +27,7 @@ import '../theme/flicker_palette.dart';
 /// ・2枚の重なりが、背景の色で、文字・記号は、その全面に載る。黒い塗りも枠も無い。
 /// ・重ならない縁が、ピンクは上と左、水色は下と右にのぞく。のぞく太さが、約0.5〜0.7秒の周期で増減し、
 ///   水色は消える瞬間が有る。
-/// この作りにした。ラベルは、部品の矩形を覆う2枚の四角形で、重なりを背景色で塗る（[FlickerPainter]）。
+/// この作りにした。ラベルは、部品の矩形を覆う2枚の四角形で、重なりは塗らず、下の背景を見せる（[FlickerPainter]）。
 /// 揺らぎの間、選択中の部品は、選択前の見た目（塗り・枠なし、通常の文字色）で描き、ラベルは、その後ろに
 /// 敷く。選択中の箱は、中身ごと、不規則に微かに揺れる（[FlickerPainter.shake]）。
 ///
@@ -109,14 +110,8 @@ Color flickerBaseColor(BuildContext context, WidgetRef ref) =>
     ? ref.watch(gekigaBackgroundColorProvider)
     : Theme.of(context).colorScheme.primary;
 
-/// ラベルの重なりに使う、背景の色。劇画は背景色の設定、他は、画面の下地の色。
-Color flickerBackgroundColor(BuildContext context, WidgetRef ref) =>
-    ref.watch(appUiStyleProvider) == AppUiStyle.gekiga
-    ? ref.watch(gekigaBackgroundColorProvider)
-    : Theme.of(context).scaffoldBackgroundColor;
-
 /// 選択中の[child]の後ろに、ピンクと水色の2枚のラベルを敷き、箱ごと微かに揺らす。揺らぎでない時、
-/// 選択中でない時は、何も足さない（揺れは恒等の変形）。ラベルの重なりは、背景色で、[child]は、その上に載る。
+/// 選択中でない時は、何も足さない（揺れは恒等の変形）。ラベルの重なりは、何も描かず、背景が見える。[child]は、その上に載る。
 /// 呼び出し側は、揺らぎの間、[child]を選択前の見た目で描く（[selectionFlickerProvider]）。
 ///
 /// 木の形は、状態によらず同じ。選択が変わっても、[child]の状態を失わない。
@@ -173,7 +168,6 @@ class _FlickerOverlayState extends ConsumerState<FlickerOverlay> {
     // 基準色は、使う時だけ読む（揺らぎでない時は、劇画の背景色の設定が無い環境でも動かす）。
     final base = active ? flickerBaseColor(context, ref) : null;
     const o = FlickerOverlay.overflow;
-    final background = active ? flickerBackgroundColor(context, ref) : null;
     final stack = Stack(
       fit: StackFit.passthrough,
       clipBehavior: Clip.none,
@@ -190,7 +184,6 @@ class _FlickerOverlayState extends ConsumerState<FlickerOverlay> {
                   painter: FlickerPainter(
                     clock: FlickerClock.instance,
                     palette: FlickerPalette.fromAccent(base!),
-                    background: background!,
                     inset: o,
                     frozen: frozen,
                   ),
@@ -250,12 +243,11 @@ class _NeverChanges implements Listenable {
 ///
 /// 描く層は、部品の外へ[inset]だけ広い。部品の矩形は、層の中の、四辺から[inset]ずつ内側。
 /// ピンクは矩形を上と左へ、水色は下と右へ広げた四角形で、どちらも矩形を覆う。重なりは、矩形を含み、
-/// 背景色で塗る。のぞくのは、ピンクが上と左、水色が下と右。
+/// 塗らない（下の背景が見える）。のぞくのは、ピンクが上と左、水色が下と右。
 class FlickerPainter extends CustomPainter {
   FlickerPainter({
     required this.clock,
     required this.palette,
-    required this.background,
     this.inset = 0,
     this.frozen = false,
   }) : super(repaint: clock);
@@ -263,8 +255,6 @@ class FlickerPainter extends CustomPainter {
   final FlickerClock clock;
   final FlickerPalette palette;
 
-  /// 2枚の重なりを塗る色。
-  final Color background;
   final double inset;
   final bool frozen;
 
@@ -328,10 +318,20 @@ class FlickerPainter extends CustomPainter {
         ..lineTo(rect.left - lean, rect.bottom + down)
         ..close();
 
-  /// 2枚のラベルの重なり。[rect]を覆う。
+  /// 2枚のラベルの重なり。[rect]を覆う。描かない範囲（背景が見える）。
   @visibleForTesting
   static Path overlap(Path pink, Path cyan) =>
       Path.combine(PathOperation.intersect, pink, cyan);
+
+  /// ピンクだけの範囲。重なりを除く。
+  @visibleForTesting
+  static Path pinkOnly(Path pink, Path cyan) =>
+      Path.combine(PathOperation.difference, pink, cyan);
+
+  /// 水色だけの範囲。重なりを除く。
+  @visibleForTesting
+  static Path cyanOnly(Path pink, Path cyan) =>
+      Path.combine(PathOperation.difference, cyan, pink);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -353,23 +353,23 @@ class FlickerPainter extends CustomPainter {
     final pink = pinkLabel(rect, pw * 0.5, pw * 0.7, lean);
     final cyan = cyanLabel(rect, cw * 0.5, cw * 0.7, lean);
 
+    // 重なりは、何も描かない。下の背景（単色・粒子・画像）が、そのまま見える。重なりを背景色で
+    // 塗ると、粒子・意匠・チョークで、スキャフォールドが透明な時に、重なりが塗られない（2026-12-12）。
     canvas.drawPath(
-      pink,
+      pinkOnly(pink, cyan),
       Paint()..color = FlickerPalette.swing(palette.pink, pinkPhase(t)),
     );
     canvas.drawPath(
-      cyan,
+      cyanOnly(pink, cyan),
       Paint()
         ..color = FlickerPalette.swing(palette.cyan, cyanPhase(t + cyanShift)),
     );
-    canvas.drawPath(overlap(pink, cyan), Paint()..color = background);
   }
 
   @override
   bool shouldRepaint(FlickerPainter old) =>
       old.palette.pink != palette.pink ||
       old.palette.cyan != palette.cyan ||
-      old.background != background ||
       old.inset != inset ||
       old.frozen != frozen;
 }
@@ -391,7 +391,13 @@ class FlickerRowOverlay extends ConsumerWidget {
     final flicker = ref.watch(selectionFlickerProvider);
     return FlickerOverlay(
       selected: selected,
-      child: Builder(builder: (inner) => builder(inner, selected && !flicker)),
+      child: Builder(
+        builder: (inner) {
+          final body = builder(inner, selected && !flicker);
+          // 選択中の行は、自分の面（塗り・枠・角丸）を持たない。面が、2枚のラベルの重なりを覆うため。
+          return selected && flicker ? FaceBlock(child: body) : body;
+        },
+      ),
     );
   }
 }

@@ -216,6 +216,24 @@ void main() {
       }
     });
 
+    test('ピンクだけ・水色だけの範囲は、重なりを含まない', () {
+      const rect = Rect.fromLTWH(40, 40, 160, 40);
+      final pink = FlickerPainter.pinkLabel(rect, 8, 12, 8);
+      final cyan = FlickerPainter.cyanLabel(rect, 8, 12, 8);
+      final pinkOnly = FlickerPainter.pinkOnly(pink, cyan);
+      final cyanOnly = FlickerPainter.cyanOnly(pink, cyan);
+      for (final p in [
+        rect.center,
+        rect.topLeft + const Offset(3, 3),
+        rect.bottomRight + const Offset(-3, -3),
+      ]) {
+        expect(pinkOnly.contains(p), isFalse, reason: '$p');
+        expect(cyanOnly.contains(p), isFalse, reason: '$p');
+      }
+      expect(pinkOnly.contains(const Offset(120, 34)), isTrue);
+      expect(cyanOnly.contains(const Offset(120, 86)), isTrue);
+    });
+
     test('ピンクは上と左に、水色は下と右に、のぞく', () {
       const rect = Rect.fromLTWH(40, 40, 160, 40);
       final pink = FlickerPainter.pinkLabel(rect, 8, 12, 10);
@@ -290,11 +308,8 @@ void main() {
       expect(_px(d, 160 + 48, 20, 44), const Color(0x00000000));
     });
 
-    testWidgets('選択中は、ピンクが上へ、水色が下へのぞき、重なりは背景色', (tester) async {
+    testWidgets('選択中は、ピンクが上へ、水色が下へのぞき、重なりは塗らない（背景が見える）', (tester) async {
       final key = await _pump(tester, selected: true);
-      final bg = Theme.of(
-        tester.element(find.byKey(_boxKey)),
-      ).scaffoldBackgroundColor;
       // 水色（遅れて脈打つ）が最大になる時刻。
       var tt = 0.0;
       var best = 0.0;
@@ -320,9 +335,9 @@ void main() {
       expect(bottom.b, greaterThan(0.7), reason: 'cyan below: $bottom');
       expect(bottom.g, greaterThan(0.7), reason: 'cyan below: $bottom');
       expect(bottom.r, lessThan(0.4), reason: 'cyan below: $bottom');
-      // 箱の中は、背景色。ピンクも水色も載らない。
+      // 箱の中は、何も塗らない。背景が見える（ここでは、下に何も無いので、透明）。
       final inside = _px(d, w, 120, 60);
-      expect(inside, bg);
+      expect(inside, const Color(0x00000000));
     });
 
     testWidgets('選択中のラベルは、子の後ろに有り、子は隠れない', (tester) async {
