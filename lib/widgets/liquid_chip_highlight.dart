@@ -202,7 +202,7 @@ class _LiquidChipHighlightState extends ConsumerState<LiquidChipHighlight>
       AppUiStyle.glass => (
         // 不透明な選択色（[glassSelectedChipFill]）。重なっても、色が変わらない。
         glassSelectedChipFill(context),
-        scheme.onSurfaceVariant,
+        scheme.onPrimary,
         false,
         // 縁は、チップと同じ円にそろえる（内側へ収めると、縁が暗くなる）。
         0.0,

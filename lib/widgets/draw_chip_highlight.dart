@@ -129,10 +129,7 @@ class _DrawChipHighlightState extends ConsumerState<DrawChipHighlight>
     final scheme = Theme.of(context).colorScheme;
     final (Color fill, Color iconColor) = switch (style) {
       AppUiStyle.gekiga => (GekigaColors.onPanel, GekigaColors.panel),
-      AppUiStyle.glass => (
-        glassSelectedChipFill(context),
-        scheme.onSurfaceVariant,
-      ),
+      AppUiStyle.glass => (glassSelectedChipFill(context), scheme.onPrimary),
       _ => (scheme.primary, scheme.onPrimary),
     };
     return CustomPaint(

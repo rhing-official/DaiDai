@@ -83,7 +83,9 @@ class StyleChoiceChip extends StatelessWidget {
               customBorder: appInkShape(context, radius),
               onTap: onTap,
               borderRadius: radius,
-              child: _content(colorScheme.onSurfaceVariant),
+              child: _content(
+                selected ? colorScheme.onPrimary : colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
         );

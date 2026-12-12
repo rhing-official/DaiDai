@@ -1426,7 +1426,7 @@ class _CardTile extends ConsumerWidget {
     // 劇画は、黒い列に白い札。選択中は白地に黒字から反転する。
     final Color ink = switch (uiStyle) {
       AppUiStyle.gekiga => selected ? Colors.black : GekigaColors.onPanel,
-      AppUiStyle.glass => scheme.onSurfaceVariant,
+      AppUiStyle.glass => selected ? scheme.onPrimary : scheme.onSurfaceVariant,
       _ => selected ? scheme.onPrimary : scheme.onSurface,
     };
     final radius = uiStyle == AppUiStyle.gekiga ? 2.0 : 12.0;

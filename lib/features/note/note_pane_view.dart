@@ -2370,7 +2370,7 @@ SelectionMenuStyle _insertMenuStyle(ThemeData theme, AppUiStyle ui) {
       bg = Colors.transparent;
       text = scheme.onSurface;
       selectedBg = scheme.primary.withValues(alpha: 0.45);
-      selectedText = scheme.onSurface;
+      selectedText = scheme.onPrimary;
     case AppUiStyle.block:
     case AppUiStyle.kinari:
     case AppUiStyle.flat:

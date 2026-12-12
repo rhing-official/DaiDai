@@ -4246,11 +4246,10 @@ class CategoryTab extends ConsumerWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final isGlass = ref.watch(appUiStyleProvider) == AppUiStyle.glass;
     final background = selected ? colorScheme.primary : colorScheme.surface;
-    // ガラスUIは選択・非選択で文字色を変えない（背景の塗りだけで選択状態を
-    // 表す）。それ以外のスタイルは従来通り選択中に反転させる。
-    final foreground = isGlass
-        ? colorScheme.onSurfaceVariant
-        : (selected ? colorScheme.onPrimary : colorScheme.onSurfaceVariant);
+    // ガラスも、選択中は「アクセント上の文字色」（`onPrimary`）にする（2026-12-12、ユーザー指示）。
+    final foreground = selected
+        ? colorScheme.onPrimary
+        : colorScheme.onSurfaceVariant;
 
     final content = Padding(
       // 劇画側（上の分岐、vertical:6）と同じ「ラベルと件数を1つの
@@ -4931,11 +4930,9 @@ class DirectMessageTile extends ConsumerWidget {
     // 見えなくなる）。他のスタイルは従来どおり。
     final gekigaAwareIconColor = isGekiga
         ? (selected ? GekigaColors.panel : GekigaColors.onPanel)
-        // 選択中の行は、ガラス以外ではアクセントで塗られる為、塗りの反対色にする
-        // （2026-12-12、ユーザー指示）。ガラスは塗りが半透明で、別の分岐が描く。
-        : (selected && !isGlass
-              ? colorScheme.onPrimary
-              : colorScheme.onSurfaceVariant);
+        // 選択中の行は、ガラスも含めて、「アクセント上の文字色」にする
+        // （2026-12-12、ユーザー指示）。
+        : (selected ? colorScheme.onPrimary : colorScheme.onSurfaceVariant);
     final request = pendingRequest;
     final previewLabel = request != null
         ? (request.toUserId == currentUser.userId
@@ -4968,7 +4965,7 @@ class DirectMessageTile extends ConsumerWidget {
             focal: iconFocal,
             fallback: iconUrl != null
                 ? null
-                : Icon(Icons.person, color: colorScheme.onSurfaceVariant),
+                : Icon(Icons.person, color: gekigaAwareIconColor),
           )
         : FocalCircleAvatar(
             blockFrame: true,
@@ -5002,48 +4999,61 @@ class DirectMessageTile extends ConsumerWidget {
       conversationId: request == null ? dm.dmId : null,
     );
 
+    // ガラス・劇画の行も、他のスタイルと同じく[DrawSelectionTile]を通す（2026-12-12、ユーザー指示）。
+    // 通さないと、並び（[LiquidTileGroup]）の選択の動き（衝撃・液体・描き・滑り）が、この行に届かない。
     if (isGekiga) {
       return gestures(
-        GekigaTileContent(
+        DrawSelectionTile(
           selected: selected,
-          leading: leadingWidget,
-          title: _ConversationTitle(
-            text: label,
-            suffix: trailingWidget(selected),
-            shrink: true,
+          builder: (context, sel) => GekigaTileContent(
+            selected: sel,
+            leading: leadingWidget,
+            title: _ConversationTitle(
+              text: label,
+              suffix: trailingWidget(sel),
+              shrink: true,
+            ),
+            subtitle: subtitleWidget,
+            onTap: onTap,
           ),
-          subtitle: subtitleWidget,
-          onTap: onTap,
         ),
       );
     }
 
     if (isGlass) {
-      // 選択・非選択で文字色は変えない（背景の塗りだけで選択状態を表す）。
+      // 選択中は、「アクセント上の文字色」にする（2026-12-12、ユーザー指示）。
       return gestures(
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
-          child: GlassSurface(
-            variant: GlassVariant.card,
-            borderRadius: BorderRadius.circular(12),
-            accentColorOverride: selected ? colorScheme.primary : null,
-            child: Material(
-              color: selected
-                  ? colorScheme.primary.withValues(alpha: 0.45)
-                  : Colors.transparent,
-              child: ListTile(
-                iconColor: colorScheme.onSurfaceVariant,
-                textColor: colorScheme.onSurfaceVariant,
-                leading: leadingWidget,
-                title: _ConversationTitle(
-                  text: label,
-                  suffix: trailingWidget(selected),
+        DrawSelectionTile(
+          selected: selected,
+          builder: (context, sel) {
+            final fg = sel
+                ? colorScheme.onPrimary
+                : colorScheme.onSurfaceVariant;
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: GlassSurface(
+                variant: GlassVariant.card,
+                borderRadius: BorderRadius.circular(12),
+                accentColorOverride: sel ? colorScheme.primary : null,
+                child: Material(
+                  color: sel
+                      ? colorScheme.primary.withValues(alpha: 0.45)
+                      : Colors.transparent,
+                  child: ListTile(
+                    iconColor: fg,
+                    textColor: fg,
+                    leading: leadingWidget,
+                    title: _ConversationTitle(
+                      text: label,
+                      suffix: trailingWidget(sel),
+                    ),
+                    subtitle: subtitleWidget,
+                    onTap: onTap,
+                  ),
                 ),
-                subtitle: subtitleWidget,
-                onTap: onTap,
               ),
-            ),
-          ),
+            );
+          },
         ),
       );
     }
@@ -5173,11 +5183,9 @@ class GroupTile extends ConsumerWidget {
     // 見えなくなる）。他のスタイルは従来どおり。
     final gekigaAwareIconColor = isGekiga
         ? (selected ? GekigaColors.panel : GekigaColors.onPanel)
-        // 選択中の行は、ガラス以外ではアクセントで塗られる為、塗りの反対色にする
-        // （2026-12-12、ユーザー指示）。ガラスは塗りが半透明で、別の分岐が描く。
-        : (selected && !isGlass
-              ? colorScheme.onPrimary
-              : colorScheme.onSurfaceVariant);
+        // 選択中の行は、ガラスも含めて、「アクセント上の文字色」にする
+        // （2026-12-12、ユーザー指示）。
+        : (selected ? colorScheme.onPrimary : colorScheme.onSurfaceVariant);
     final previewLabel = conversationPreviewLabel(
       ref.watch(appStringsProvider),
       ref.watch(vocabularyProvider),
@@ -5196,7 +5204,7 @@ class GroupTile extends ConsumerWidget {
             focal: group.profileCard?.iconFocal,
             fallback: iconUrl != null
                 ? null
-                : Icon(Icons.groups, color: colorScheme.onSurfaceVariant),
+                : Icon(Icons.groups, color: gekigaAwareIconColor),
           )
         : FocalCircleAvatar(
             blockFrame: true,
@@ -5258,50 +5266,61 @@ class GroupTile extends ConsumerWidget {
         userId: currentUserId,
         pinned: pinned,
         muted: muted,
-        child: GekigaTileContent(
+        child: DrawSelectionTile(
           selected: selected,
-          leading: leadingWidget,
-          title: _ConversationTitle(
-            text: displayName,
-            suffix: trailingWidget(selected),
-            shrink: true,
+          builder: (context, sel) => GekigaTileContent(
+            selected: sel,
+            leading: leadingWidget,
+            title: _ConversationTitle(
+              text: displayName,
+              suffix: trailingWidget(sel),
+              shrink: true,
+            ),
+            subtitle: subtitleWidget,
+            onTap: onTap,
           ),
-          subtitle: subtitleWidget,
-          onTap: onTap,
         ),
       );
     }
 
     if (isGlass) {
-      // 選択・非選択で文字色は変えない（背景の塗りだけで選択状態を表す）。
+      // 選択中は、「アクセント上の文字色」にする（2026-12-12、ユーザー指示）。
       return _ConversationGestures(
         conversationId: group.groupId,
         userId: currentUserId,
         pinned: pinned,
         muted: muted,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
-          child: GlassSurface(
-            variant: GlassVariant.card,
-            borderRadius: BorderRadius.circular(12),
-            accentColorOverride: selected ? colorScheme.primary : null,
-            child: Material(
-              color: selected
-                  ? colorScheme.primary.withValues(alpha: 0.45)
-                  : Colors.transparent,
-              child: ListTile(
-                iconColor: colorScheme.onSurfaceVariant,
-                textColor: colorScheme.onSurfaceVariant,
-                leading: leadingWidget,
-                title: _ConversationTitle(
-                  text: displayName,
-                  suffix: trailingWidget(selected),
+        child: DrawSelectionTile(
+          selected: selected,
+          builder: (context, sel) {
+            final fg = sel
+                ? colorScheme.onPrimary
+                : colorScheme.onSurfaceVariant;
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: GlassSurface(
+                variant: GlassVariant.card,
+                borderRadius: BorderRadius.circular(12),
+                accentColorOverride: sel ? colorScheme.primary : null,
+                child: Material(
+                  color: sel
+                      ? colorScheme.primary.withValues(alpha: 0.45)
+                      : Colors.transparent,
+                  child: ListTile(
+                    iconColor: fg,
+                    textColor: fg,
+                    leading: leadingWidget,
+                    title: _ConversationTitle(
+                      text: displayName,
+                      suffix: trailingWidget(sel),
+                    ),
+                    subtitle: subtitleWidget,
+                    onTap: onTap,
+                  ),
                 ),
-                subtitle: subtitleWidget,
-                onTap: onTap,
               ),
-            ),
-          ),
+            );
+          },
         ),
       );
     }
@@ -5404,7 +5423,12 @@ class _DirectMessageIconTile extends ConsumerWidget {
               focal: iconFocal,
               fallback: iconUrl != null
                   ? null
-                  : Icon(Icons.person, color: colorScheme.onSurfaceVariant),
+                  : Icon(
+                      Icons.person,
+                      color: selected
+                          ? colorScheme.onPrimary
+                          : colorScheme.onSurfaceVariant,
+                    ),
             )
           : FocalCircleAvatar(
               blockFrame: true,
@@ -5416,7 +5440,7 @@ class _DirectMessageIconTile extends ConsumerWidget {
               url: iconUrl,
               focal: iconFocal,
               // 選択中でガラス以外は、アクセントの塗りの上なので、塗りの反対色にする。
-              foregroundColor: selected && !isGlass
+              foregroundColor: selected
                   ? colorScheme.onPrimary
                   : colorScheme.onSurfaceVariant,
               fallback: const Icon(Icons.person),
@@ -5479,7 +5503,12 @@ class _GroupIconTile extends ConsumerWidget {
               focal: group.profileCard?.iconFocal,
               fallback: iconUrl != null
                   ? null
-                  : Icon(Icons.groups, color: colorScheme.onSurfaceVariant),
+                  : Icon(
+                      Icons.groups,
+                      color: selected
+                          ? colorScheme.onPrimary
+                          : colorScheme.onSurfaceVariant,
+                    ),
             )
           : FocalCircleAvatar(
               blockFrame: true,
@@ -5490,7 +5519,7 @@ class _GroupIconTile extends ConsumerWidget {
               gekigaInverted: selected,
               url: iconUrl,
               focal: group.profileCard?.iconFocal,
-              foregroundColor: selected && !isGlass
+              foregroundColor: selected
                   ? colorScheme.onPrimary
                   : colorScheme.onSurfaceVariant,
               fallback: const Icon(Icons.groups),
@@ -5945,7 +5974,7 @@ class _ConversationTrailing extends ConsumerWidget {
     // アクセントで塗られた行（囲みの塗りも含む。ガラスは半透明なので除く）の上では、標・ピン・
     // 通知オフを塗りの反対色（`onPrimary`）にする（2026-12-12、ユーザー指示）。
     final scheme = Theme.of(context).colorScheme;
-    final filled = (onAccent && !isGlass) || RingOnPrimary.isActive(context);
+    final filled = onAccent || RingOnPrimary.isActive(context);
     final plainColor = filled ? scheme.onPrimary : scheme.onSurface;
     final indicatorColor = isGekiga
         ? gekigaFg.withValues(alpha: 0.75)
@@ -6108,6 +6137,8 @@ class ConversationSubtitle extends ConsumerWidget {
         ? (selected ? GekigaColors.panel : GekigaColors.onPanel).withValues(
             alpha: 0.75,
           )
+        : isGlass && selected
+        ? Theme.of(context).colorScheme.onPrimary.withValues(alpha: 0.75)
         : resolveTertiaryTextColor(context, isGlass: isGlass);
     if (timeLabel == null && preview == null) return const SizedBox.shrink();
     // 劇画の箱は中身の幅に合わせて変わる（可変幅）。`Expanded`で行いっぱいに広げると

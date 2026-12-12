@@ -521,9 +521,7 @@ class _ForwardTargetDialogState extends ConsumerState<_ForwardTargetDialog> {
         selectedTileColor: isGlass
             ? colorScheme.primary.withValues(alpha: 0.45)
             : colorScheme.primary,
-        selectedColor: isGlass
-            ? colorScheme.onSurfaceVariant
-            : colorScheme.onPrimary,
+        selectedColor: colorScheme.onPrimary,
         shape: appShape(context, 12),
         onTap: onTap,
       );

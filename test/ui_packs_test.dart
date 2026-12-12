@@ -172,6 +172,26 @@ void main() {
     expect(c.read(uiPacksProvider)[1], isNull);
   });
 
+  test('枠を消すと、後ろの枠が前へ詰まる', () async {
+    final c = _container();
+    final n = c.read(uiPacksProvider.notifier);
+    await n.setSlot(0, UiPack(name: 'A', snapshot: _snapshot()));
+    await n.setSlot(1, UiPack(name: 'B', snapshot: _snapshot()));
+
+    await n.removeSlot(0);
+    final packs = c.read(uiPacksProvider);
+    expect(packs, hasLength(kUiPackSlots));
+    expect(packs[0]!.name, 'B');
+    expect(packs[1], isNull);
+    expect(packs[2], isNull);
+
+    final prefs = await SharedPreferences.getInstance();
+    final saved = jsonDecode(prefs.getString('uiPacks')!) as List<dynamic>;
+    expect(saved, hasLength(kUiPackSlots));
+    expect((saved[0] as Map)['name'], 'B');
+    expect(saved[1], isNull);
+  });
+
   test('端末に保存され、アカウントからの値で上書きできる', () async {
     final c = _container();
     final n = c.read(uiPacksProvider.notifier);

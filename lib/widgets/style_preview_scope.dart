@@ -18,11 +18,11 @@ class _FixedStyleNotifier extends AppUiStyleNotifier {
 /// [child]を、[style]自身の見た目で描く（2026-12-12、ユーザー指示）。
 ///
 /// 設定>スタイルの一覧や、見本のように、「選ぶ前に、そのスタイルの見た目を見せる」部品用。
-/// 今のスタイルが斜陽の時、共有の部品（`appBoxDecoration`・`appShape`など）は、
-/// `isSlantTheme(context)`を見て、全ての箱を平行四辺形にする。その為、版画・ガラス・フラットの
-/// 見本まで、斜めに描かれていた。ここで、斜陽の目印を外し、スタイルの値も固定する。
-///
-/// [style]が斜陽の時は、何も変えない。
+/// 共有の部品は、今のスタイルを、`appUiStyleProvider`と`isSlantTheme(context)`から読む。
+/// ラジオも、形と色を今のスタイルから決める。その為、今のスタイルが何であっても、他のスタイルの
+/// 行まで、今のスタイルの形に引きずられていた。ここで、スタイルの値を、[style]に固定する。
+/// 斜陽の目印も、[style]が斜陽の時だけ付け、他のスタイルでは外す（2026-12-12、ユーザー指示。
+/// 各スタイルのラジオは、そのスタイル毎の形で固定して表示する）。
 class StylePreviewScope extends StatelessWidget {
   const StylePreviewScope({
     super.key,
@@ -35,10 +35,8 @@ class StylePreviewScope extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 今のスタイルが形を持つ時（劇画など）も、見本は、そのスタイル自身の形で描く（2026-12-12）。
-    final shaped = StyleShapeScope(kind: styleShapeKindOf(style), child: child);
-    if (style == AppUiStyle.slant || !isSlantTheme(context)) return shaped;
     final theme = Theme.of(context);
+    final slant = style == AppUiStyle.slant;
     return ProviderScope(
       overrides: [
         appUiStyleProvider.overrideWith(() => _FixedStyleNotifier(style)),
@@ -48,9 +46,10 @@ class StylePreviewScope extends StatelessWidget {
           extensions: [
             for (final e in theme.extensions.values)
               if (e is! SlantThemeMarker) e,
+            if (slant) const SlantThemeMarker(),
           ],
         ),
-        child: shaped,
+        child: StyleShapeScope(kind: styleShapeKindOf(style), child: child),
       ),
     );
   }

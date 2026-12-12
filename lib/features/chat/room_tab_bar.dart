@@ -689,7 +689,7 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
       // 囲みの時は、選択中のセルの背面を、並びが塗り潰す（[RingOnPrimary]の中）。その時も、塗りの
       // 反対色にする（ガラスは変えない。`RingOnPrimary`が付くのは、ガラス以外）。
       final ringOn = RingOnPrimary.activeColor(ctx);
-      final onAccent = selected && !isGlass && !ringed;
+      final onAccent = selected && !ringed;
       final fg = ringOn ?? (onAccent ? scheme.onPrimary : foregroundColor);
       final label = isAdd
           ? Icon(Icons.add, size: 20, color: fg)

@@ -660,17 +660,18 @@ class _LiquidTileState extends State<LiquidTile> {
         // 囲みで塗り潰される項目は、ビルダーを、文字色を切り替える層（[RingOnPrimary]）の内側で呼ぶ。
         // 外で呼ぶと、ビルダーが、この`context`の`Theme`から文字色を決める部品（一対・広場の
         // トグルなど）に、塗りの反対色が届かず、白い塗りに白い文字になる（2026-11-27修正）。
-        // 揺らぎの時は、選択中の行の縁に、欠片が明滅し続ける。
+        // 揺らぎの時は、選択中の行を選択前の見た目で描き、後ろに2色のラベルを敷く。
         child: FlickerRowOverlay(
           selected: selected,
-          child: scope.ringSelectedIndex == widget.index
+          builder: (context, visuallySelected) =>
+              scope.ringSelectedIndex == widget.index
               ? RingOnPrimary(
                   color: scope.ringOnColor,
                   child: Builder(
-                    builder: (inner) => widget.builder(inner, selected),
+                    builder: (inner) => widget.builder(inner, visuallySelected),
                   ),
                 )
-              : widget.builder(context, selected),
+              : widget.builder(context, visuallySelected),
         ),
       );
     }

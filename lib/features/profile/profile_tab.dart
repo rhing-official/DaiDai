@@ -1196,7 +1196,9 @@ class _ProfileCategoryTile extends ConsumerWidget {
 
     if (isGlass) {
       // 選択・非選択で文字色は変えない（背景の塗りだけで選択状態を表す）。
-      final foreground = colorScheme.onSurfaceVariant;
+      final foreground = selected
+          ? colorScheme.onPrimary
+          : colorScheme.onSurfaceVariant;
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),
         child: blockFitWidth(

@@ -30,7 +30,7 @@ void main() {
           overrides: [
             initialAppUiStyleProvider.overrideWithValue(style),
             initialSelectionMotionProvider.overrideWithValue(
-              SelectionMotion.none,
+              SelectionMotion.flicker,
             ),
             initialAccentColorProvider.overrideWithValue(accent),
             initialGekigaBackgroundColorProvider.overrideWithValue(accent),
@@ -72,7 +72,7 @@ void main() {
           ),
         ),
       );
-      for (final t in [0.2]) {
+      for (final t in [0.2, 1.6]) {
         FlickerClock.instance.debugSetSeconds(t);
         await tester.pump(const Duration(milliseconds: 600));
         while (tester.takeException() != null) {}

@@ -74,8 +74,14 @@ class NavChip extends ConsumerWidget {
     required this.onTap,
     this.liquid = false,
     this.ringIndex,
+    this.impactLayer = false,
     super.key,
   });
+
+  /// 衝撃の層の中の、1枚の描き（2026-12-12）。衝撃では、チップを、選ばれていない見た目と選ばれた
+  /// 見た目の2枚で描き、選ばれた方を縁が走って満ちる範囲だけに重ねる（ブロックの[ImpactTile]と同じ）。
+  /// この印が付いた描きは、層を重ねて包まず、そのまま描く。
+  final bool impactLayer;
 
   /// 並びの中の番号。囲みの時に、囲みの丸が重なる割合から、アイコンの色を決める。
   final int? ringIndex;
@@ -111,8 +117,37 @@ class NavChip extends ConsumerWidget {
   );
 
   Widget _buildInner(BuildContext context, WidgetRef ref) {
+    // 衝撃: チップ全体（塗り・枠・記号）を、ブロックと同じ減衰する往復で揺らし、選択色を、縁が
+    // 走って満ちる形で出す（2026-12-12、ユーザー指示。記号だけを揺らすのではない）。
+    if (!impactLayer && ref.watch(selectionImpactMotionProvider)) {
+      return ImpactTile(
+        index: 0,
+        selected: selected,
+        kickScale: kChipImpactKickScale,
+        restShift: 0,
+        builder: (context, sel) => NavChip(
+          icon: icon,
+          iconSize: iconSize,
+          label: label,
+          selected: sel,
+          popped: popped,
+          slideActive: slideActive,
+          vertical: vertical,
+          onTap: onTap,
+          liquid: liquid,
+          ringIndex: ringIndex,
+          impactLayer: true,
+        ),
+      );
+    }
     // 塗りを層に任せる時（`liquid`）は、選択の見た目（色・文字色）をここでは出さない。
-    final sel = selected && !(liquid && ref.watch(navFillOverlayProvider));
+    // 揺らぎ: 選択中は、塗りも枠も持たない選択前の見た目で描き、後ろに敷く2色のラベルの重なりを、
+    // 面の代わりにする（2026-12-12、ユーザー指示）。
+    final flickerOn = selected && ref.watch(selectionFlickerProvider);
+    final sel =
+        selected &&
+        !flickerOn &&
+        !(liquid && ref.watch(navFillOverlayProvider));
     final colorScheme = Theme.of(context).colorScheme;
     final uiStyle = ref.watch(appUiStyleProvider);
     final isGekiga = uiStyle == AppUiStyle.gekiga;
@@ -162,7 +197,13 @@ class NavChip extends ConsumerWidget {
     // popped中は帯から浮き出させ、指を離す（popped=falseに戻る）と
     // AnimatedSlideが規定位置までスライドして戻す。
     // 選択の動きが「無し」の時は、飛び出させない（2026-12-05、ユーザー指示）。
-    final noMotion = ref.watch(selectionMotionProvider) == SelectionMotion.none;
+    // 衝撃・揺らぎも浮かせない（2026-12-12、ユーザー報告。この2つだけ、どの条件にも当たらず
+    // 浮いていた。衝撃は選んだ瞬間の揺れ、揺らぎは縁の明滅だけで見せる）。
+    final motion = ref.watch(selectionMotionProvider);
+    final noMotion =
+        motion == SelectionMotion.none ||
+        motion == SelectionMotion.impact ||
+        motion == SelectionMotion.flicker;
     final offset = merged || noMotion
         ? Offset.zero
         : popped && !(liquid && ref.watch(navFillOverlayProvider))
@@ -185,7 +226,7 @@ class NavChip extends ConsumerWidget {
         : (selected ? 1.0 : 0.0);
     final (Color plainIconColor, Color coveredIconColor) = switch (uiStyle) {
       AppUiStyle.flat => (colorScheme.onSurfaceVariant, colorScheme.onPrimary),
-      AppUiStyle.glass => (colorScheme.onSurfaceVariant, colorScheme.onSurface),
+      AppUiStyle.glass => (colorScheme.onSurfaceVariant, colorScheme.onPrimary),
       AppUiStyle.block => (colorScheme.onSurfaceVariant, colorScheme.onPrimary),
       AppUiStyle.gekiga => (GekigaColors.onPanel, GekigaColors.panel),
       AppUiStyle.chalk => (colorScheme.onSurface, colorScheme.onPrimary),
@@ -201,7 +242,21 @@ class NavChip extends ConsumerWidget {
     final ShapeBorder mergedShape = uiStyle == AppUiStyle.slant
         ? const SlantBorder(side: BorderSide.none)
         : appCircle(context);
-    final chip = merged
+    final chip = flickerOn
+        ? Material(
+            // 縁は描かない（斜陽の`appCircle`は、`Material`が描くと白い縁になる）。波紋の形だけに使う。
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: onTap,
+              customBorder: appCircle(context),
+              child: SizedBox(
+                width: kNavChipSize,
+                height: kNavChipSize,
+                child: Icon(icon, size: iconSize, color: foreground),
+              ),
+            ),
+          )
+        : merged
         ? Material(
             color: Colors.transparent,
             shape: mergedShape,
@@ -351,12 +406,15 @@ class NavChip extends ConsumerWidget {
                     child: SizedBox(
                       width: kNavChipSize,
                       height: kNavChipSize,
-                      // 選択・非選択で文字色は変えない（背景の塗りだけで選択状態を
-                      // 表す、2026-08-29変更）。
+                      // 選択中は、「アクセント上の文字色」（`onPrimary`）にする
+                      // （2026-12-12、ユーザー指示）。水で塗る時は`sel`が偽になるので、
+                      // `selected`で決める。
                       child: Icon(
                         icon,
                         size: iconSize,
-                        color: colorScheme.onSurfaceVariant,
+                        color: selected
+                            ? colorScheme.onPrimary
+                            : colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ),
@@ -450,27 +508,17 @@ class NavChip extends ConsumerWidget {
         // 押した時に少し沈み、離すと弾んで戻る（2026-11-05）。
         child: PressableScale(
           pressedOverride: slideActive ? popped : null,
-          // 揺らぎ: 選択中のチップの縁に、水色とピンクの欠片が明滅し続ける。
-          // 衝撃: 選ばれたチップだけが、揺れる（2026-12-12）。
-          child: _maybeImpactShake(
-            ref.watch(selectionImpactMotionProvider),
-            selected,
-            FlickerOverlay(
-              selected: selected,
-              shape: uiStyle == AppUiStyle.gekiga
-                  ? appRoundShape(context, BorderRadius.zero)
-                  : appCircle(context),
-              child: chip,
-            ),
-          ),
+          // 揺らぎ: 選択中のチップの後ろに、ピンクと水色のラベルを敷く。
+          child: FlickerOverlay(selected: selected, child: chip),
         ),
       ),
     );
   }
 }
 
-Widget _maybeImpactShake(bool enabled, bool selected, Widget child) =>
-    enabled ? ImpactShake(selected: selected, child: child) : child;
+/// 衝撃で、メニューチップ全体が蹴られる大きさの倍率（[ImpactTile.kickScale]）。ブロックの蹴り
+/// （右18px・上5px）のままでは、チップの間隔（16px）を越えて、隣のチップに重なる。
+const double kChipImpactKickScale = 0.5;
 
 /// [NavChip]を並べたナビ（広い画面は左端に縦並び、狭い画面は下端に横並び）と
 /// 内容領域を重ねる共通シェル。チップの帯の上でのなぞり操作で、指が乗った

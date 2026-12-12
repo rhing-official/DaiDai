@@ -389,7 +389,7 @@ class _SegmentTile extends ConsumerWidget {
         fill = null;
       case AppUiStyle.glass:
         // ナビチップと同じ: 文字色は選択で変えず、塗りだけで選択を表す。
-        foreground = scheme.onSurfaceVariant;
+        foreground = selected ? scheme.onPrimary : scheme.onSurfaceVariant;
         fill = selected ? scheme.primary.withValues(alpha: 0.45) : null;
       case AppUiStyle.chalk:
       case AppUiStyle.block:

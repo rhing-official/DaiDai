@@ -478,10 +478,11 @@ class _RingOnPrimaryScope extends InheritedWidget {
   bool updateShouldNotify(_RingOnPrimaryScope old) => old.color != color;
 }
 
-/// 囲みで、塗り潰された選択中の項目の文字・アイコンを、塗りの反対色にするか。ガラスは、選択色の上でも
-/// 文字を変えない（他の一覧と同じ）。劇画は、箱が白黒に反転する（項目が選択の見た目になる）。
+/// 囲みで、塗り潰された選択中の項目の文字・アイコンを、「アクセント上の文字色」にするか。ガラスも、
+/// 2026-12-12から対象。劇画は、箱が白黒に反転する（項目が選択の見た目になる）。
 bool ringNeedsOnPrimary(AppUiStyle style) =>
     style == AppUiStyle.gekiga ||
+    style == AppUiStyle.glass ||
     style == AppUiStyle.flat ||
     style == AppUiStyle.slant ||
     style == AppUiStyle.block ||

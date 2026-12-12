@@ -65,6 +65,19 @@ class UiPacksNotifier extends Notifier<List<UiPack?>> {
   Future<void> setSlot(int index, UiPack? pack) async {
     final next = [...state];
     next[index] = pack;
+    await _persist(next);
+  }
+
+  /// [index]の枠を消し、後ろの枠を前へ詰める（2026-12-12、ユーザー指示）。
+  Future<void> removeSlot(int index) async {
+    final next = [...state]..removeAt(index);
+    while (next.length < kUiPackSlots) {
+      next.add(null);
+    }
+    await _persist(next);
+  }
+
+  Future<void> _persist(List<UiPack?> next) async {
     state = next;
     final json = [for (final p in next) p?.toJson()];
     final prefs = await SharedPreferences.getInstance();

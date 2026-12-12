@@ -10,9 +10,10 @@ import 'package:daidai/theme/style_shapes.dart';
 void main() {
   test('形の種類は、4つのスタイルだけが持つ', () {
     expect(styleShapeKindOf(AppUiStyle.gekiga), StyleShapeKind.jagged);
-    expect(styleShapeKindOf(AppUiStyle.block), StyleShapeKind.block);
-    expect(styleShapeKindOf(AppUiStyle.chalk), StyleShapeKind.chalk);
-    expect(styleShapeKindOf(AppUiStyle.kinari), StyleShapeKind.kinari);
+    // 版画・チョーク・紙肌は、多角形をやめて、各スタイル既存のデザインを使う（2026-12-12）。
+    expect(styleShapeKindOf(AppUiStyle.block), isNull);
+    expect(styleShapeKindOf(AppUiStyle.chalk), isNull);
+    expect(styleShapeKindOf(AppUiStyle.kinari), isNull);
     expect(styleShapeKindOf(AppUiStyle.flat), isNull);
     expect(styleShapeKindOf(AppUiStyle.glass), isNull);
     expect(styleShapeKindOf(AppUiStyle.slant), isNull);

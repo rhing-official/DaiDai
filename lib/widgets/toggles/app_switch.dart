@@ -8,7 +8,6 @@ import '../../theme/motion.dart';
 import '../../models/app_ui_style.dart';
 import '../../providers/app_ui_style_provider.dart';
 import '../../providers/selection_motion_provider.dart';
-import '../flicker_motion.dart';
 import '../scribble_paint.dart';
 import '../gekiga/settings_tile.dart';
 import '../../theme/style_shapes.dart';
@@ -163,12 +162,7 @@ class _AppSwitchState extends ConsumerState<AppSwitch>
                 child: appClipRRect(
                   context,
                   borderRadius: radius,
-                  // 揺らぎ: オンの間、トラックの縁に欠片が明滅する。つまみは、この上に描く。
-                  child: FlickerOverlay(
-                    selected: t >= 0.5,
-                    shape: appStadium(context),
-                    child: _fillLayers(motion, colors, t, travel, thumbWidth),
-                  ),
+                  child: _fillLayers(motion, colors, t, travel, thumbWidth),
                 ),
               ),
               // 紙肌: 塗りの上から、溝の内側の影を重ねる。

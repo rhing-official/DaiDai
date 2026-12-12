@@ -140,6 +140,40 @@ class GlassTheme {
       textTertiary: textTertiary,
     );
 
+    // 押した時・ホバーの時だけ出す、薄い面（塗りの無いボタン用）。
+    final glassOverlay = WidgetStateProperty.resolveWith<Color?>((states) {
+      if (states.contains(WidgetState.pressed)) {
+        return colorScheme.onSurface.withValues(alpha: 0.12);
+      }
+      if (states.contains(WidgetState.hovered) ||
+          states.contains(WidgetState.focused)) {
+        return colorScheme.onSurface.withValues(alpha: 0.08);
+      }
+      return null;
+    });
+    // アクセントで塗るボタンの共通の作り（FilledButton・ElevatedButton）。
+    final glassFilledStyle = ButtonStyle(
+      backgroundColor: WidgetStateProperty.resolveWith<Color?>(
+        (states) => states.contains(WidgetState.disabled)
+            ? colorScheme.onSurface.withValues(alpha: 0.12)
+            : accentColor.withValues(alpha: 0.45),
+      ),
+      foregroundColor: WidgetStateProperty.resolveWith<Color?>(
+        (states) => states.contains(WidgetState.disabled)
+            ? colorScheme.onSurface.withValues(alpha: 0.38)
+            : onAccent,
+      ),
+      overlayColor: glassOverlay,
+      elevation: const WidgetStatePropertyAll(0),
+      shadowColor: const WidgetStatePropertyAll(Colors.transparent),
+      surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+      side: WidgetStateProperty.resolveWith<BorderSide?>(
+        (states) => states.contains(WidgetState.disabled)
+            ? null
+            : BorderSide(color: accentColor),
+      ),
+    );
+
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
@@ -189,42 +223,84 @@ class GlassTheme {
         surfaceTintColor: Colors.transparent,
         constraints: const BoxConstraints(maxWidth: 400),
       ),
+      // ボタンは、面（`GlassSurface`）と同じく、半透明にする（2026-12-12、ユーザー指示）。
+      // 塗りは、一覧の選択中の塗り（[glassSelectedChipFill]）と同じ、アクセントの45%。縁は
+      // アクセントそのままの細い線で、輪郭を保つ。文字は、設定の「アクセント上の文字色」
+      // （`onPrimary`）。影は使わない（CLAUDE.mdの方針）。
+      // 妥協: 理想は、面と同じく、背景のぼかしも掛けること。だが`ButtonStyle`はぼかしを持てず、
+      // 約180箇所のボタンを`BackdropFilter`で包むのは、性能と構造の変更が大きい。そのため、
+      // ぼかしは無く、半透明の塗りと縁だけで表す。見える違いは、ボタンの裏の背景がぼけずに透ける
+      // こと。
+      filledButtonTheme: FilledButtonThemeData(style: glassFilledStyle),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: glassFilledStyle.copyWith(
+          minimumSize: const WidgetStatePropertyAll(Size.fromHeight(52)),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: accentColor),
+            ),
+          ),
+        ),
+      ),
       // TextButtonの文字色はMaterial3既定だとcolorScheme.primary（アクセント
       // カラー）になる。確認ダイアログの「キャンセル」等の文字がアクセント
       // カラーになり視認性を欠く問題を避けるため中立色（onSurface）に固定する
-      // （フラットと同じ方針、CLAUDE.md参照）。
+      // （フラットと同じ方針、CLAUDE.md参照）。塗りは持たず、押した時とホバーの時だけ薄い面を出す。
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: colorScheme.onSurface),
+        style: TextButton.styleFrom(
+          foregroundColor: colorScheme.onSurface,
+        ).copyWith(overlayColor: glassOverlay),
       ),
       // OutlinedButtonも同じ理由（CLAUDE.md参照）で中立色に固定する。
       // これが未指定だったため「QRコードを読み取る」ボタン等の文字色が
       // Material3既定のcolorScheme.primary（アクセントカラー）のままになり
       // 視認性を欠いていた（2026-09-14発覚、フラットと同じ修正）。
+      // 2026-12-12: 縁をアクセントにし、背景を薄い半透明にした。
       outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(foregroundColor: colorScheme.onSurface),
-      ),
-      elevatedButtonTheme: ElevatedButtonThemeData(
         style:
-            ElevatedButton.styleFrom(
-              backgroundColor: accentColor,
-              foregroundColor: onAccent,
-              elevation: 6,
-              shadowColor: accentColor.withValues(alpha: 0.5),
-              minimumSize: const Size.fromHeight(52),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
+            OutlinedButton.styleFrom(
+              foregroundColor: colorScheme.onSurface,
+              backgroundColor: colorScheme.surface.withValues(alpha: 0.35),
+              side: BorderSide(color: accentColor),
             ).copyWith(
-              overlayColor: WidgetStatePropertyAll(
-                Colors.white.withValues(alpha: 0.12),
-              ),
+              overlayColor: glassOverlay,
+              // 無効の時も、縁と背景は残し、文字だけ薄くなる。
+              side: WidgetStatePropertyAll(BorderSide(color: accentColor)),
             ),
       ),
+      iconButtonTheme: IconButtonThemeData(
+        style: ButtonStyle(overlayColor: glassOverlay),
+      ),
+      // チップ（`ChoiceChip`など）も、ボタンと同じく半透明にする（2026-12-12、ユーザー指示）。
+      // 選択中は、アクセントの45%の塗りと、アクセントの縁。文字は`onPrimary`。
+      chipTheme: ChipThemeData(
+        backgroundColor: colorScheme.surface.withValues(alpha: 0.35),
+        selectedColor: accentColor.withValues(alpha: 0.45),
+        disabledColor: colorScheme.onSurface.withValues(alpha: 0.08),
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        pressElevation: 0,
+        shadowColor: Colors.transparent,
+        checkmarkColor: onAccent,
+        labelStyle: TextStyle(color: colorScheme.onSurface),
+        secondaryLabelStyle: TextStyle(color: onAccent),
+        side: WidgetStateBorderSide.resolveWith(
+          (states) => BorderSide(
+            color: states.contains(WidgetState.selected)
+                ? accentColor
+                : colorScheme.onSurface.withValues(alpha: 0.28),
+          ),
+        ),
+      ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: accentColor,
+        backgroundColor: accentColor.withValues(alpha: 0.45),
         foregroundColor: onAccent,
-        elevation: 6,
-        highlightElevation: 10,
+        elevation: 0,
+        highlightElevation: 0,
+        focusElevation: 0,
+        hoverElevation: 0,
+        shape: CircleBorder(side: BorderSide(color: accentColor)),
       ),
       // ホバーで文言を出さない方針（CLAUDE.md）をFlutter標準ウィジェット
       // （DatePicker/TimePickerの入力方法切替ボタン等）にも適用する為の

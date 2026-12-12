@@ -547,7 +547,9 @@ void main() {
       return (list.padding! as EdgeInsets).top;
     }
 
-    final account = topOf('settings-account');
+    // アカウントの先頭は見出し（上に16px）。通知は先頭が項目の箱で見出しが無いので、リストの
+    // 上余白に16pxを足して、先頭の上端を揃える（2026-12-12、上の滲みに掛からないようにした）。
+    final account = topOf('settings-account') + 16;
     await tester.tap(find.text('通知').first);
     await tester.pumpAndSettle();
     expect(topOf('settings-notifications'), account);

@@ -8,7 +8,6 @@ import '../../theme/motion.dart';
 import '../../models/app_ui_style.dart';
 import '../../providers/app_ui_style_provider.dart';
 import '../gekiga/settings_tile.dart';
-import '../flicker_motion.dart';
 import '../../theme/style_shapes.dart';
 import 'toggle_style.dart';
 import '../../theme/slant/slant_theme.dart';
@@ -111,32 +110,27 @@ class _AppCheckboxState extends ConsumerState<AppCheckbox>
         );
         return Transform.scale(
           scale: bump,
-          // 揺らぎ: チェックを入れた間、箱の縁に欠片が明滅する。
-          child: FlickerOverlay(
-            selected: widget.value,
-            shape: appRoundShape(context, radius),
-            child: Container(
-              width: 22,
-              height: 22,
-              decoration: colors.recessed
-                  ? appKinariInset(
-                      context,
-                      color: fill,
-                      borderRadius: radius,
-                      border: border,
-                    )
-                  : appBoxDecoration(
-                      context,
-                      color: fill,
-                      borderRadius: radius,
-                      border: border,
-                      keepSmallEdge: true,
-                    ),
-              child: CustomPaint(
-                painter: _CheckPainter(
-                  progress: Curves.easeOut.transform(t),
-                  color: checkColor,
-                ),
+          child: Container(
+            width: 22,
+            height: 22,
+            decoration: colors.recessed
+                ? appKinariInset(
+                    context,
+                    color: fill,
+                    borderRadius: radius,
+                    border: border,
+                  )
+                : appBoxDecoration(
+                    context,
+                    color: fill,
+                    borderRadius: radius,
+                    border: border,
+                    keepSmallEdge: true,
+                  ),
+            child: CustomPaint(
+              painter: _CheckPainter(
+                progress: Curves.easeOut.transform(t),
+                color: checkColor,
               ),
             ),
           ),

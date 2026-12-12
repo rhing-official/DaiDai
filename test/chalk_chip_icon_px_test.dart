@@ -15,7 +15,10 @@ import 'package:daidai/widgets/nav_chip.dart';
 /// 画素で描かれる。塗りの層が、アイコンを薄くしない（クリーム色に見えた）。
 void main() {
   const accent = Color(0xFF4FB6B8);
-  for (final motion in SelectionMotion.values) {
+  // 揺らぎは、塗りを持たず、選択前の見た目で描く（2026-12-12）。アクセント上の色にならないので除く。
+  for (final motion in SelectionMotion.values.where(
+    (m) => m != SelectionMotion.flicker,
+  )) {
     testWidgets('チョーク ${motion.name}: 選択中のアイコンは純白', (tester) async {
       tester.view.physicalSize = const Size(600, 900);
       tester.view.devicePixelRatio = 1;
@@ -53,7 +56,9 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 2));
       await tester.pump(const Duration(seconds: 2));
-      final rect = tester.getRect(find.byType(NavChip).at(2));
+      final rect = tester.getRect(
+        find.byWidgetPredicate((w) => w is NavChip && !w.impactLayer).at(2),
+      );
       await tester.runAsync(() async {
         final b =
             key.currentContext!.findRenderObject() as RenderRepaintBoundary;

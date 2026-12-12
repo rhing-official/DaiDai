@@ -128,7 +128,7 @@ class SettingsTile extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     if (ref.watch(appUiStyleProvider) == AppUiStyle.glass) {
       // 選択・非選択で文字色は変えない（塗りだけで選択を表す）。
-      final fg = scheme.onSurfaceVariant;
+      final fg = selected ? scheme.onPrimary : scheme.onSurfaceVariant;
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),
         // 箱は文字の幅に合わせる（2026-11-26、全スタイルで統一）。

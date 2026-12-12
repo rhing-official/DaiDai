@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/app_ui_style.dart';
+import '../providers/app_ui_style_provider.dart';
 import '../providers/selection_motion_provider.dart';
 import 'chalk_nav_bar.dart' show NavChipBand;
 import 'liquid_chip_highlight.dart' show LiquidChipEntry;
@@ -66,6 +68,20 @@ class SelectionMotionDemo extends StatelessWidget {
                 ),
                 navBandMergedProvider.overrideWithValue(
                   motion == SelectionMotion.ring,
+                ),
+                // 衝撃・揺らぎ・劇画の個別の箱も、設定の値ではなく、この実演の動きから決める。
+                // 入れ子の`ProviderScope`は、差し替えていない派生の値を、親（設定の値）から読む。
+                // 派生の値を足したら、ここにも足す（`selection_motion_demo_test.dart`が検出する）。
+                selectionImpactMotionProvider.overrideWithValue(
+                  motion == SelectionMotion.impact,
+                ),
+                selectionFlickerProvider.overrideWithValue(
+                  motion == SelectionMotion.flicker,
+                ),
+                gekigaBoxedListProvider.overrideWith(
+                  (ref) =>
+                      ref.watch(appUiStyleProvider) == AppUiStyle.gekiga &&
+                      motion != SelectionMotion.ring,
                 ),
               ],
               child: const _DemoChips(),

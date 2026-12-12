@@ -614,13 +614,23 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
                   ? colorScheme.primary.withValues(alpha: 0.45)
                   : Colors.transparent,
               child: ListTile(
-                iconColor: colorScheme.onSurfaceVariant,
-                textColor: colorScheme.onSurfaceVariant,
-                leading: leadingFor(color: colorScheme.onSurface),
+                iconColor: isSelected
+                    ? colorScheme.onPrimary
+                    : colorScheme.onSurfaceVariant,
+                textColor: isSelected
+                    ? colorScheme.onPrimary
+                    : colorScheme.onSurfaceVariant,
+                leading: leadingFor(
+                  color: isSelected
+                      ? colorScheme.onPrimary
+                      : colorScheme.onSurface,
+                ),
                 title: _roomNameText(room.name),
                 trailing: trailingOf(
                   room,
-                  colorScheme.onSurfaceVariant,
+                  isSelected
+                      ? colorScheme.onPrimary
+                      : colorScheme.onSurfaceVariant,
                   onAccent: isSelected,
                 ),
                 onTap: () => selectItem(room),

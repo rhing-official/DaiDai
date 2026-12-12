@@ -8151,12 +8151,12 @@ class _MessageRow extends ConsumerWidget {
       : colorScheme.primary;
 
   Color _noticeHeaderIconColor(ColorScheme colorScheme) =>
-      _isGlassStyle ? colorScheme.onSurfaceVariant : colorScheme.onPrimary;
+      colorScheme.onPrimary;
 
   ButtonStyle? _noticeButtonStyle(ColorScheme colorScheme) => _isGlassStyle
       ? FilledButton.styleFrom(
           backgroundColor: colorScheme.primary.withValues(alpha: 0.45),
-          foregroundColor: colorScheme.onSurfaceVariant,
+          foregroundColor: colorScheme.onPrimary,
         )
       : null;
 

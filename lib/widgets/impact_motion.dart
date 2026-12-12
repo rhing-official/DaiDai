@@ -2,12 +2,18 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../theme/block/block_theme.dart' show isBlockTheme;
+import '../theme/chalk/chalk_paint.dart';
+import '../theme/chalk/chalk_theme.dart' show isChalkTheme;
+import '../theme/kinari/kinari_theme.dart' show isKinariTheme;
+
 /// 選択の動き「衝撃」（2026-12-12追加、`SelectionMotion.impact`）。参考動画（ゲームのメニュー）を、
 /// 30コマ毎秒で測った値から作った。
 ///
 /// - 選択が変わった最初のコマで、新しく選ばれた項目だけが右へ蹴られ、約0.1秒で、指数的に戻る。戻る時の
 ///   行き過ぎは無い。少し右にずれた位置で止まる。外れた項目と近くの項目は、動かさない。
-/// - 選択色は、選ばれる時、斜めの縁を持つ面が、左から右へ約0.11秒で満ちる。外れる時は、上から下へ約0.07秒で消える。
+/// - 選択色は、選ばれる時、面が左から右へ約0.11秒で満ちる。先頭の縁の形は、スタイルごとに変える（[ImpactEdge]）。
+///   外れる時は、上から下へ約0.07秒で消える。
 ///
 /// 理想と違う点（2026-12-12、ユーザーの承認を得て実装、`文書/日記.md`にも記載）:
 /// 0. 参考動画では、外れた項目と選択の近くの項目も蹴られる。だが、列全体が振動して見える為、
@@ -37,6 +43,31 @@ const Offset kImpactSelectedKick = Offset(18, -5);
 
 const Duration kImpactFillIn = Duration(milliseconds: 110);
 const Duration kImpactFillOut = Duration(milliseconds: 70);
+
+/// 選択色が満ちる時の、先頭の縁の形（2026-12-12）。スタイルごとの作りに合わせる。
+/// 斜めの縁は、斜陽（平行四辺形）の作りで、他のスタイルには合わない。
+enum ImpactEdge {
+  /// 斜めの縁（斜陽、フラット、ガラス、劇画）。
+  diagonal,
+
+  /// 垂直の硬い縁。太い黒枠と硬い影の版画に合わせる。
+  straight,
+
+  /// 丸い先頭。へこんだ面へ染み込む紙肌に合わせる。
+  soft,
+
+  /// 手描きの、揺れた縁。チョークの線に合わせ、位置から決まる揺れ（`ChalkPaint.noise`）を使う。
+  rough,
+}
+
+/// 今のスタイルの縁の形。
+ImpactEdge impactEdgeOf(BuildContext context) {
+  // チョークのテーマは、版画の枠の部品を流用する為、版画のマーカーも持つ。先に判定する。
+  if (isChalkTheme(context)) return ImpactEdge.rough;
+  if (isBlockTheme(context)) return ImpactEdge.straight;
+  if (isKinariTheme(context)) return ImpactEdge.soft;
+  return ImpactEdge.diagonal;
+}
 
 /// 選択が変わった知らせ。並び（`LiquidTileGroup`）が出し、項目が受ける。
 class ImpactBus extends ChangeNotifier {
@@ -76,15 +107,25 @@ class ImpactTile extends StatefulWidget {
   const ImpactTile({
     required this.index,
     required this.selected,
-    required this.bus,
     required this.builder,
+    this.bus,
+    this.kickScale = 1.0,
+    this.restShift = kImpactRestShift,
     this.fill = false,
     super.key,
   });
 
   final int index;
   final bool selected;
-  final ImpactBus bus;
+
+  /// 並びの知らせ。無い時（メニューチップ）は、[selected]が偽から真に変わった時に、自分で蹴られる。
+  final ImpactBus? bus;
+
+  /// 蹴りの大きさの倍率。ブロックは1.0。メニューチップは、隣のチップに重ならない大きさにする。
+  final double kickScale;
+
+  /// 選ばれている間に残る、右へのずれ。メニューチップは、帯から浮いて見えない為、0にする。
+  final double restShift;
   final Widget Function(BuildContext context, bool selected) builder;
 
   /// `LiquidTile.fill`と同じ。受けた幅いっぱいに広がる項目の時に真にする。
@@ -114,17 +155,21 @@ class _ImpactTileState extends State<ImpactTile> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    _seenSerial = widget.bus.serial;
-    widget.bus.addListener(_onBus);
+    _seenSerial = widget.bus?.serial ?? 0;
+    widget.bus?.addListener(_onBus);
   }
 
   @override
   void didUpdateWidget(covariant ImpactTile old) {
     super.didUpdateWidget(old);
     if (!identical(old.bus, widget.bus)) {
-      old.bus.removeListener(_onBus);
-      widget.bus.addListener(_onBus);
-      _seenSerial = widget.bus.serial;
+      old.bus?.removeListener(_onBus);
+      widget.bus?.addListener(_onBus);
+      _seenSerial = widget.bus?.serial ?? 0;
+    }
+    if (widget.bus == null && widget.selected && !old.selected) {
+      _start = kImpactSelectedKick * widget.kickScale;
+      _kick.forward(from: 0);
     }
     if (old.selected != widget.selected) {
       _filling = widget.selected;
@@ -137,29 +182,26 @@ class _ImpactTileState extends State<ImpactTile> with TickerProviderStateMixin {
   }
 
   void _onBus() {
-    if (widget.bus.serial == _seenSerial) return;
-    _seenSerial = widget.bus.serial;
-    final kick = impactKickFor(
-      widget.index,
-      widget.bus.previous,
-      widget.bus.next,
-    );
+    final bus = widget.bus!;
+    if (bus.serial == _seenSerial) return;
+    _seenSerial = bus.serial;
+    final kick = impactKickFor(widget.index, bus.previous, bus.next);
     if (kick == Offset.zero) return;
     // 選ばれた項目は、残るずれ（rest）を足した位置から、蹴りの始点へ飛ぶ。
-    _start = kick;
+    _start = kick * widget.kickScale;
     _kick.forward(from: 0);
   }
 
   @override
   void dispose() {
-    widget.bus.removeListener(_onBus);
+    widget.bus?.removeListener(_onBus);
     _kick.dispose();
     _fill.dispose();
     super.dispose();
   }
 
   Offset get _offset {
-    final rest = Offset(widget.selected ? kImpactRestShift : 0, 0);
+    final rest = Offset(widget.selected ? widget.restShift : 0, 0);
     if (_kick.isCompleted) return rest;
     final seconds = _kick.value * kImpactKickDuration.inMilliseconds / 1000;
     return impactOffsetAt(seconds, _start, rest);
@@ -184,7 +226,11 @@ class _ImpactTileState extends State<ImpactTile> with TickerProviderStateMixin {
               Positioned.fill(
                 child: IgnorePointer(
                   child: ClipPath(
-                    clipper: _FillClipper(p, filling: _filling),
+                    clipper: _FillClipper(
+                      p,
+                      filling: _filling,
+                      edge: impactEdgeOf(context),
+                    ),
                     child: widget.builder(context, true),
                   ),
                 ),
@@ -203,10 +249,15 @@ class _ImpactTileState extends State<ImpactTile> with TickerProviderStateMixin {
 
 /// 選択色の面の切り取り。満ちる時は、斜めの縁が左から右へ走り、外れる時は、上から下へ消える。
 class _FillClipper extends CustomClipper<Path> {
-  const _FillClipper(this.p, {required this.filling});
+  const _FillClipper(
+    this.p, {
+    required this.filling,
+    this.edge = ImpactEdge.diagonal,
+  });
 
   final double p;
   final bool filling;
+  final ImpactEdge edge;
 
   @override
   Path getClip(Size size) {
@@ -215,6 +266,34 @@ class _FillClipper extends CustomClipper<Path> {
     if (!filling) {
       // 残る領域は、下から。上から下へ消えていく。
       return Path()..addRect(Rect.fromLTRB(0, h * (1 - p), w, h));
+    }
+    switch (edge) {
+      case ImpactEdge.straight:
+        return Path()..addRect(Rect.fromLTRB(0, 0, p * w, h));
+      case ImpactEdge.soft:
+        // 丸い先頭が、左から染み込む。先頭の丸の半径は、高さの半分。
+        final r = h / 2;
+        final front = p * (w + r);
+        return Path()..addRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTRB(-r, 0, front, h),
+            Radius.circular(r),
+          ),
+        );
+      case ImpactEdge.rough:
+        // 手描きの縁。位置から決まる揺れなので、動かしてもちらつかない。
+        final front = p * (w + 6);
+        final path = Path()..moveTo(0, 0);
+        const steps = 12;
+        for (var i = 0; i <= steps; i++) {
+          final y = h * i / steps;
+          path.lineTo(front + 3 * ChalkPaint.noise(y, 1.7), y);
+        }
+        return path
+          ..lineTo(0, h)
+          ..close();
+      case ImpactEdge.diagonal:
+        break;
     }
     final skew = h * 0.5;
     final xTop = p * (w + skew);
@@ -228,7 +307,7 @@ class _FillClipper extends CustomClipper<Path> {
 
   @override
   bool shouldReclip(covariant _FillClipper old) =>
-      old.p != p || old.filling != filling;
+      old.p != p || old.filling != filling || old.edge != edge;
 }
 
 /// 選ばれた時に、1回、揺れる部品（メニューチップ用、2026-12-12）。[selected]が偽から真に変わった時だけ

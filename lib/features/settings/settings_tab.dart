@@ -976,7 +976,9 @@ class _FolderTile extends ConsumerWidget {
     if (isGlass) {
       // 選択・非選択で文字色は変えない（背景の塗りだけで選択状態を表す、
       // 2026-08-29変更）。
-      final foreground = colorScheme.onSurfaceVariant;
+      final foreground = selected
+          ? colorScheme.onPrimary
+          : colorScheme.onSurfaceVariant;
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),
         child: blockFitWidth(
@@ -1664,9 +1666,7 @@ class _UiPackSlot extends ConsumerWidget {
                   case _PackAction.rename:
                     await _rename(context, ref, strings);
                   case _PackAction.delete:
-                    await ref
-                        .read(uiPacksProvider.notifier)
-                        .setSlot(index, null);
+                    await ref.read(uiPacksProvider.notifier).removeSlot(index);
                 }
               },
               child: const Padding(
@@ -2183,7 +2183,13 @@ class _SupportPage extends ConsumerWidget {
     return ListView(
       // 別のカテゴリへ移って戻っても、スクロール位置を保つ。
       key: const PageStorageKey<String>('settings-support'),
-      padding: withTopInset(context, const EdgeInsets.only(bottom: 24)),
+      // 上は16。先頭が項目の箱で、見出しが無いので、余白が0だと、上端の滲み
+      // （`VerticalEdgeFade`、24px）に項目が掛かる（2026-12-12、ユーザー報告）。他のカテゴリの
+      // 先頭の見出し（`_SectionHeader`）と同じ上余白にする。
+      padding: withTopInset(
+        context,
+        const EdgeInsets.only(top: 16, bottom: 24),
+      ),
       children: [
         _ActionRow(
           label: strings.settingsAnnouncements,
@@ -7440,8 +7446,10 @@ class _NotificationsPage extends ConsumerWidget {
 
     return ListView(
       key: const PageStorageKey<String>('settings-notifications'),
-      // 上は0。他のカテゴリの詳細と、ページの上端を揃える。
-      padding: withTopInset(context, const EdgeInsets.fromLTRB(16, 0, 16, 16)),
+      // 上は16。先頭が項目の箱で、見出しが無いので、0だと、上端の滲み（`VerticalEdgeFade`、
+      // 24px）に項目が掛かる（2026-12-12、ユーザー報告）。他のカテゴリの先頭の見出し
+      // （`_SectionHeader`）と同じ上余白にして、上端を揃える。
+      padding: withTopInset(context, const EdgeInsets.fromLTRB(16, 16, 16, 16)),
       // 全ての行を最初に組み立てる。通知のページは、高さの大きく違う行（音の選択の長い一覧など）が
       // 並ぶ。必要な分だけ組み立てる既定の方式では、下から上へスクロールする時、まだ組み立てて
       // いない行の高さを見積もって、位置が最下部へ戻され続けることが有る（2026-11-27、

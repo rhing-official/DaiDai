@@ -8,7 +8,6 @@ import '../../models/app_ui_style.dart';
 import '../../providers/app_ui_style_provider.dart';
 import '../../theme/gekiga/gekiga_colors.dart';
 import '../gekiga/settings_tile.dart';
-import '../flicker_motion.dart';
 import '../../theme/style_shapes.dart';
 import 'toggle_style.dart';
 import '../../theme/slant/slant_theme.dart';
@@ -304,24 +303,19 @@ class _AppRadioMarkState extends ConsumerState<AppRadioMark>
                   // 外枠: 選ぶと色が変わり、ふくらんで戻る。
                   Transform.scale(
                     scale: 1 + 0.22 * math.sin(math.pi * t),
-                    // 揺らぎ: 選ばれた間、丸の縁に欠片が明滅する。
-                    child: FlickerOverlay(
-                      selected: widget.selected,
-                      shape: appCircle(context),
+                    child: Container(
+                      width: 22,
+                      height: 22,
+                      alignment: Alignment.center,
+                      decoration: _ringDecoration(context, colors, t),
                       child: Container(
-                        width: 22,
-                        height: 22,
-                        alignment: Alignment.center,
-                        decoration: _ringDecoration(context, colors, t),
-                        child: Container(
-                          width: 12 * v.clamp(0.0, 1.6),
-                          height: 12 * v.clamp(0.0, 1.6),
-                          decoration: appBoxDecoration(
-                            context,
-                            shape: BoxShape.circle,
-                            color: colors.onFill.withValues(
-                              alpha: v.clamp(0.0, 1.0),
-                            ),
+                        width: 12 * v.clamp(0.0, 1.6),
+                        height: 12 * v.clamp(0.0, 1.6),
+                        decoration: appBoxDecoration(
+                          context,
+                          shape: BoxShape.circle,
+                          color: colors.onFill.withValues(
+                            alpha: v.clamp(0.0, 1.0),
                           ),
                         ),
                       ),

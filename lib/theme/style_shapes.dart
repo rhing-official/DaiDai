@@ -24,14 +24,24 @@ import '../widgets/kinari_nav_bar.dart' show paintKinariInsetShadows;
 /// 線で表す。`ChalkShapeBorder`は角丸の矩形だけを持ち、多角形に使えない為。
 enum StyleShapeKind { jagged, block, chalk, kinari }
 
-/// このスタイルの形の種類。独特の形を持たないスタイル（フラット・ガラス・斜陽）は`null`。
+/// このスタイルの形の種類。独特の形を持たないスタイルは`null`。
 /// 斜陽は、別の仕組み（テーマの印）で、形を差し替える。
+///
+/// 版画・チョーク・紙肌は、多角形をやめた（2026-12-12、ユーザー指摘）。菱形・六角形・八角形は、
+/// 3つのスタイルの個性に合わなかった。各スタイル既存のデザインを使う。
+/// - 版画: 太い黒枠と硬い影、角丸8の箱。円は正円。
+/// - チョーク: `ChalkShapeBorder`の、手描きで歪んだ丸み。
+/// - 紙肌: 柔らかい角丸の、へこんだ面（`KinariInsetBorder`）。円は正円。
+/// 多角形の作り（[StyleShapeKind.block]・[StyleShapeKind.chalk]・[StyleShapeKind.kinari]）は、
+/// 呼び出し元が無くなったが、将来の意匠で使えるよう、残してある。
 StyleShapeKind? styleShapeKindOf(AppUiStyle style) => switch (style) {
   AppUiStyle.gekiga => StyleShapeKind.jagged,
-  AppUiStyle.block => StyleShapeKind.block,
-  AppUiStyle.chalk => StyleShapeKind.chalk,
-  AppUiStyle.kinari => StyleShapeKind.kinari,
-  AppUiStyle.flat || AppUiStyle.glass || AppUiStyle.slant => null,
+  AppUiStyle.block ||
+  AppUiStyle.chalk ||
+  AppUiStyle.kinari ||
+  AppUiStyle.flat ||
+  AppUiStyle.glass ||
+  AppUiStyle.slant => null,
 };
 
 /// 子孫の箱を、[kind]の形にする。`null`なら、元の丸角（止め口）。
