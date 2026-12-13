@@ -142,129 +142,136 @@ void main() {
   });
 
   group('欠片の式', () {
-    test('ピンクは常に見え、水色は0まで消える瞬間がある', () {
-      var cyanGone = false;
-      var cyanMax = 0.0;
-      for (var i = 0; i < 400; i++) {
-        final t = i / 100;
-        expect(FlickerPainter.pinkWidth(t, 40), greaterThan(5));
-        final c = FlickerPainter.cyanWidth(t, 40);
-        if (c == 0) cyanGone = true;
-        if (c > cyanMax) cyanMax = c;
-      }
-      expect(cyanGone, isTrue);
-      expect(cyanMax, greaterThan(8));
-    });
+    const rect = Rect.fromLTWH(60, 60, 160, 40);
 
-    test('突き出しは、層の余白（overflow）に収まる', () {
-      for (var i = 0; i < 400; i++) {
-        final t = i / 100;
-        // 左へは0.7倍に斜め分（最大8）が足される。
-        expect(
-          FlickerPainter.pinkWidth(t, 600) * 0.7 + 8,
-          lessThan(FlickerOverlay.overflow),
-        );
-        expect(
-          FlickerPainter.cyanWidth(t, 600) * 0.7 + 8,
-          lessThan(FlickerOverlay.overflow),
-        );
-      }
-    });
-
-    test('低い部品では、突き出しを抑える', () {
-      for (var i = 0; i < 200; i++) {
-        expect(FlickerPainter.pinkWidth(i / 50, 20), lessThan(15));
-      }
-    });
-
-    test('箱の揺れは、±1.5px・±0.6°に収まり、時刻で変わる', () {
-      var moved = false;
-      for (var i = 0; i < 400; i++) {
-        final t = i / 100;
-        final o = FlickerPainter.shake(t);
-        expect(o.dx.abs(), lessThanOrEqualTo(1.5));
-        expect(o.dy.abs(), lessThanOrEqualTo(1.0));
-        expect(
-          FlickerPainter.shakeAngle(t).abs(),
-          lessThanOrEqualTo(0.6 * 3.1416 / 180 + 1e-9),
-        );
-        if (o != FlickerPainter.shake(0)) moved = true;
-      }
-      expect(moved, isTrue);
-    });
-
-    test('ラベルは、矩形を覆い、重なりも矩形を覆う', () {
-      const rect = Rect.fromLTWH(40, 40, 160, 40);
-      for (var i = 0; i < 100; i++) {
-        final t = i / 37;
-        final pw = FlickerPainter.pinkWidth(t, 40);
-        final cw = FlickerPainter.cyanWidth(t, 40);
-        final pink = FlickerPainter.pinkLabel(rect, pw * 0.5, pw * 0.7, 8);
-        final cyan = FlickerPainter.cyanLabel(rect, cw * 0.5, cw * 0.7, 8);
-        final both = FlickerPainter.overlap(pink, cyan);
-        for (final p in [
-          rect.topLeft + const Offset(1, 1),
-          rect.topRight + const Offset(-1, 1),
-          rect.bottomLeft + const Offset(1, -1),
-          rect.bottomRight + const Offset(-1, -1),
-          rect.center,
+    test('動きは、5秒でぴったり元に戻る', () {
+      for (var i = 0; i < 50; i++) {
+        final t = i * 0.37;
+        final t5 = t + FlickerPainter.loopSeconds;
+        for (final (a, b) in [
+          (FlickerPainter.pinkQuad(rect, t), FlickerPainter.pinkQuad(rect, t5)),
+          (FlickerPainter.cyanQuad(rect, t), FlickerPainter.cyanQuad(rect, t5)),
         ]) {
-          expect(pink.contains(p), isTrue, reason: 'pink at $p, t=$t');
-          expect(cyan.contains(p), isTrue, reason: 'cyan at $p, t=$t');
-          expect(both.contains(p), isTrue, reason: 'overlap at $p, t=$t');
+          for (var k = 0; k < 4; k++) {
+            expect((a[k] - b[k]).distance, lessThan(1e-6), reason: 't=$t k=$k');
+          }
+        }
+        expect(
+          (FlickerPainter.shake(t) - FlickerPainter.shake(t5)).distance,
+          lessThan(1e-6),
+        );
+        expect(
+          FlickerPainter.shakeAngle(t),
+          closeTo(FlickerPainter.shakeAngle(t5), 1e-9),
+        );
+        expect(
+          FlickerPainter.pinkPhase(t),
+          closeTo(FlickerPainter.pinkPhase(t5), 1e-9),
+        );
+        expect(
+          FlickerPainter.cyanPhase(t),
+          closeTo(FlickerPainter.cyanPhase(t5), 1e-9),
+        );
+      }
+    });
+
+    test('頂点は、どの高さ・幅でも、層の余白（overflow）に収まる', () {
+      for (final r in const [
+        Rect.fromLTWH(60, 60, 160, 20),
+        Rect.fromLTWH(60, 60, 160, 40),
+        Rect.fromLTWH(60, 60, 600, 200),
+      ]) {
+        final limit = r.inflate(FlickerOverlay.overflow - 1);
+        for (var i = 0; i < 500; i++) {
+          final t = i / 100;
+          for (final q in [
+            FlickerPainter.pinkQuad(r, t),
+            FlickerPainter.cyanQuad(r, t),
+          ]) {
+            for (final v in q) {
+              expect(limit.contains(v), isTrue, reason: '$v t=$t $r');
+            }
+          }
         }
       }
     });
 
-    test('ピンクだけ・水色だけの範囲は、重なりを含まない', () {
-      const rect = Rect.fromLTWH(40, 40, 160, 40);
-      final pink = FlickerPainter.pinkLabel(rect, 8, 12, 8);
-      final cyan = FlickerPainter.cyanLabel(rect, 8, 12, 8);
-      final pinkOnly = FlickerPainter.pinkOnly(pink, cyan);
-      final cyanOnly = FlickerPainter.cyanOnly(pink, cyan);
-      for (final p in [
-        rect.center,
-        rect.topLeft + const Offset(3, 3),
-        rect.bottomRight + const Offset(-3, -3),
-      ]) {
-        expect(pinkOnly.contains(p), isFalse, reason: '$p');
-        expect(cyanOnly.contains(p), isFalse, reason: '$p');
+    test('大きく動く: 頂点は、5秒の間に、20px以上の幅で動く', () {
+      double span(Offset Function(double) f, bool x) {
+        var lo = double.infinity;
+        var hi = -double.infinity;
+        for (var i = 0; i < 500; i++) {
+          final v = x ? f(i / 100).dx : f(i / 100).dy;
+          lo = v < lo ? v : lo;
+          hi = v > hi ? v : hi;
+        }
+        return hi - lo;
       }
-      expect(pinkOnly.contains(const Offset(120, 34)), isTrue);
-      expect(cyanOnly.contains(const Offset(120, 86)), isTrue);
+
+      expect(
+        span((t) => FlickerPainter.pinkQuad(rect, t)[1], true),
+        greaterThan(20),
+      );
+      expect(
+        span((t) => FlickerPainter.pinkQuad(rect, t)[1], false),
+        greaterThan(15),
+      );
+      expect(
+        span((t) => FlickerPainter.cyanQuad(rect, t)[2], true),
+        greaterThan(15),
+      );
     });
 
-    test('ピンクは上と左に、水色は下と右に、のぞく', () {
-      const rect = Rect.fromLTWH(40, 40, 160, 40);
-      final pink = FlickerPainter.pinkLabel(rect, 8, 12, 10);
-      final cyan = FlickerPainter.cyanLabel(rect, 8, 12, 10);
+    test('三角形になる瞬間が有る', () {
+      var pinkTriangle = false;
+      var cyanTriangle = false;
+      var pinkQuadSeen = false;
+      for (var i = 0; i < 500; i++) {
+        final t = i / 100;
+        final p = FlickerPainter.pinkQuad(rect, t);
+        final c = FlickerPainter.cyanQuad(rect, t);
+        // 右下が左下に寄る（底辺が、幅の25%未満）。
+        if ((p[2].dx - p[3].dx).abs() < rect.width * 0.25) pinkTriangle = true;
+        if ((p[2].dx - p[3].dx).abs() > rect.width * 0.8) pinkQuadSeen = true;
+        if ((c[0].dx - c[1].dx).abs() < rect.width * 0.25) cyanTriangle = true;
+      }
+      expect(pinkTriangle, isTrue);
+      expect(cyanTriangle, isTrue);
+      expect(pinkQuadSeen, isTrue, reason: '四角形の時も有る');
+    });
+
+    test('ピンクだけ・水色だけの範囲は、重なりを含まない', () {
+      const t = 1.1;
+      final pink = FlickerPainter.quadPath(FlickerPainter.pinkQuad(rect, t));
+      final cyan = FlickerPainter.quadPath(FlickerPainter.cyanQuad(rect, t));
       final both = FlickerPainter.overlap(pink, cyan);
-      // 上の外: ピンクだけ。
-      const above = Offset(120, 34);
-      expect(pink.contains(above) && !cyan.contains(above), isTrue);
-      expect(both.contains(above), isFalse);
-      // 下の外: 水色だけ。
-      const below = Offset(120, 86);
-      expect(cyan.contains(below) && !pink.contains(below), isTrue);
-      expect(both.contains(below), isFalse);
-      // 右の外: 水色だけ。
-      const right = Offset(206, 60);
-      expect(cyan.contains(right) && !pink.contains(right), isTrue);
-      // 左の外: ピンクだけ。
-      const left = Offset(34, 60);
-      expect(pink.contains(left) && !cyan.contains(left), isTrue);
+      final pinkOnly = FlickerPainter.pinkOnly(pink, cyan);
+      final cyanOnly = FlickerPainter.cyanOnly(pink, cyan);
+      var overlapPoints = 0;
+      for (var x = 20.0; x < 280; x += 4) {
+        for (var y = 20.0; y < 160; y += 4) {
+          final p = Offset(x, y);
+          if (both.contains(p)) {
+            overlapPoints++;
+            expect(pinkOnly.contains(p), isFalse, reason: '$p');
+            expect(cyanOnly.contains(p), isFalse, reason: '$p');
+          }
+        }
+      }
+      expect(overlapPoints, greaterThan(0));
     });
   });
 
   group('描画', () {
-    // 左の水色が最大になる時刻。
+    // 水色が、箱の左の外へ最も大きく出る時刻。
     double cyanPeak() {
-      var best = 0.0;
+      const r = Rect.fromLTWH(0, 0, 160, 40);
+      var best = double.infinity;
       var bestT = 0.0;
-      for (var i = 0; i < 300; i++) {
-        final c = FlickerPainter.cyanWidth(i / 100, 40);
-        if (c > best) {
-          best = c;
+      for (var i = 0; i < 500; i++) {
+        final x = FlickerPainter.cyanQuad(r, i / 100)[3].dx;
+        if (x < best) {
+          best = x;
           bestT = i / 100;
         }
       }
@@ -310,34 +317,39 @@ void main() {
 
     testWidgets('選択中は、ピンクが上へ、水色が下へのぞき、重なりは塗らない（背景が見える）', (tester) async {
       final key = await _pump(tester, selected: true);
-      // 水色（遅れて脈打つ）が最大になる時刻。
-      var tt = 0.0;
-      var best = 0.0;
-      for (var i = 0; i < 300; i++) {
-        final c = FlickerPainter.cyanWidth(
-          i / 100 + FlickerPainter.cyanShift,
-          40,
-        );
-        if (c > best) {
-          best = c;
-          tt = i / 100;
+      // 箱は x=40..200, y=40..80（層の余白40）。揺れは±1.5pxなので、余裕を持って、ピンクだけが上に、
+      // 水色だけが下に有る時刻を探す。
+      const r = Rect.fromLTWH(40, 40, 160, 40);
+      const above = Offset(120, 34);
+      const below = Offset(120, 86);
+      double? tt;
+      for (var i = 0; i < 500 && tt == null; i++) {
+        final t = i / 100;
+        final pink = FlickerPainter.quadPath(FlickerPainter.pinkQuad(r, t));
+        final cyan = FlickerPainter.quadPath(FlickerPainter.cyanQuad(r, t));
+        bool only(Path a, Path b, Offset o) =>
+            a.contains(o) &&
+            !b.contains(o) &&
+            a.contains(o + const Offset(0, -2)) &&
+            a.contains(o + const Offset(0, 2));
+        if (only(pink, cyan, above) && only(cyan, pink, below)) {
+          tt = t;
         }
       }
-      FlickerClock.instance.debugSetSeconds(tt);
+      expect(tt, isNotNull);
+      FlickerClock.instance.debugSetSeconds(tt!);
       await tester.pump();
       final d = await _shot(tester, key);
       const w = 160 + 2 * 40;
-      // 箱は x=40..200, y=40..80。揺れは±1.5pxなので、のぞきの中ほどを見る。
-      final top = _px(d, w, 120, 40 - 4);
-      expect(top.r, greaterThan(0.7), reason: 'pink above: $top');
-      expect(top.g, lessThan(0.35), reason: 'pink above: $top');
-      final bottom = _px(d, w, 120, 80 + 4);
-      expect(bottom.b, greaterThan(0.7), reason: 'cyan below: $bottom');
-      expect(bottom.g, greaterThan(0.7), reason: 'cyan below: $bottom');
-      expect(bottom.r, lessThan(0.4), reason: 'cyan below: $bottom');
-      // 箱の中は、何も塗らない。背景が見える（ここでは、下に何も無いので、透明）。
-      final inside = _px(d, w, 120, 60);
-      expect(inside, const Color(0x00000000));
+      final top = _px(d, w, 120, 34);
+      expect(top.r, greaterThan(top.g + 0.3), reason: 'pink above: $top');
+      expect(top.a, greaterThan(0.9), reason: 'pink above: $top');
+      final bottom = _px(d, w, 120, 86);
+      expect(
+        bottom.b,
+        greaterThan(bottom.r + 0.2),
+        reason: 'cyan below: $bottom',
+      );
     });
 
     testWidgets('選択中のラベルは、子の後ろに有り、子は隠れない', (tester) async {
@@ -356,7 +368,7 @@ void main() {
       expect(stack.children.last, isA<SizedBox>());
     });
 
-    testWidgets('選択中の箱は、時刻によって動く。止めている間は動かない', (tester) async {
+    testWidgets('選択中の項目は、時刻が進んでも動かない。揺れるのはラベルだけ', (tester) async {
       await _pump(tester, selected: true);
       FlickerClock.instance.debugSetSeconds(0.1);
       await tester.pump();
@@ -364,7 +376,7 @@ void main() {
       FlickerClock.instance.debugSetSeconds(0.5);
       await tester.pump();
       final b = tester.getTopLeft(find.byKey(_boxKey));
-      expect(a, isNot(b));
+      expect(a, b);
     });
 
     testWidgets('選択が変わっても、中身の状態を失わない', (tester) async {

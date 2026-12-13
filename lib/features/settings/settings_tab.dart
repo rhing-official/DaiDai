@@ -5120,9 +5120,6 @@ class _UiStyleFolderState extends ConsumerState<UiStyleFolder> {
           ? AppUiStyle.block
           : AppUiStyle.fromName(id.substring(6));
       final rowGekiga = rowStyle == AppUiStyle.gekiga;
-      final fg = rowGekiga
-          ? GekigaColors.onPanel
-          : Theme.of(context).colorScheme.onSurface;
       final selected = id == selectedId;
       // 版画の硬い影は、箱の外へ出るので、その分の余白を右と下に足す。
       final shadow = rowStyle == AppUiStyle.block ? 6.0 : 0.0;
@@ -5137,49 +5134,55 @@ class _UiStyleFolderState extends ConsumerState<UiStyleFolder> {
             style: rowStyle,
             // 外した後の`context`で描く。外側の`context`は、斜陽のまま。
             child: Builder(
-              builder: (context) => Stack(
-                children: [
-                  Positioned.fill(
-                    child: ringBlockBackground(context, rowStyle),
-                  ),
-                  Material(
-                    type: MaterialType.transparency,
-                    child: InkWell(
-                      customBorder: appInkShape(
-                        context,
-                        BorderRadius.circular(16),
-                      ),
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        select(id);
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
+              builder: (context) {
+                // 文字色は、行のスタイルの配色（斜陽は黒い地の白）から取る。外側の色だと、地に溶ける。
+                final fg = rowGekiga
+                    ? GekigaColors.onPanel
+                    : Theme.of(context).colorScheme.onSurface;
+                return Stack(
+                  children: [
+                    Positioned.fill(
+                      child: ringBlockBackground(context, rowStyle),
+                    ),
+                    Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        customBorder: appInkShape(
+                          context,
+                          BorderRadius.circular(16),
                         ),
-                        child: Row(
-                          children: [
-                            AppRadioMark(
-                              selected: selected,
-                              color: rowGekiga ? fg : null,
-                            ),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: DefaultTextStyle.merge(
-                                style: TextStyle(color: fg),
-                                child: titleOf(id),
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          select(id);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          child: Row(
+                            children: [
+                              AppRadioMark(
+                                selected: selected,
+                                color: rowGekiga ? fg : null,
                               ),
-                            ),
-                            pinButton(id, color: fg),
-                          ],
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: DefaultTextStyle.merge(
+                                  style: TextStyle(color: fg),
+                                  child: titleOf(id),
+                                ),
+                              ),
+                              pinButton(id, color: fg),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                );
+              },
             ),
           ),
         ),

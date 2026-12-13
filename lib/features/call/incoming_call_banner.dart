@@ -158,7 +158,7 @@ class IncomingCallBannerOverlay extends ConsumerWidget {
         final top = MediaQuery.paddingOf(context).top + 8;
         return Positioned(
           top: top,
-          left: isComputer ? kNavChipSize + kNavChipMargin * 2 + 8 : 8,
+          left: isComputer ? kNavChipRailInset + 8 : 8,
           right: isComputer ? null : 8,
           width: isComputer ? 380 : null,
           child: PointerInterceptor(

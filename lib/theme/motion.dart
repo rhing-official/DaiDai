@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/semantics.dart';
@@ -33,6 +34,35 @@ Duration get slideDuration => activeSlideTransitionStyle.usesSweep
     : activeSlideTransitionStyle.usesDraw
     ? drawSlideDuration
     : popSlideDuration;
+
+/// 速さの基準（2026-12-13、ユーザー指示）。走りは、幅400pxを[sweepSlideDuration]、描きは、対角線894px
+/// （400×800）を[drawSlideDuration]で現す速さ。
+const double kRevealRefWidth = 400;
+const double kRevealRefDiagonal = 894;
+
+/// 再生する領域[area]を現すのに掛ける時間。走り・描きは、速さ（px/秒）を固定し、領域が小さければ早く
+/// 終わり、大きければその分、長く掛かる。走りは縁が横へ走るので幅、描きはペンが領域を往復するので
+/// 対角線の長さで測る。それ以外の種類は、領域によらず[popSlideDuration]。
+Duration revealDurationFor(Size area, [SlideTransitionStyle? style]) {
+  style ??= activeSlideTransitionStyle;
+  if (style.usesSweep) {
+    final ratio = area.width / kRevealRefWidth;
+    return Duration(
+      microseconds: (sweepSlideDuration.inMicroseconds * ratio).round(),
+    );
+  }
+  if (style.usesDraw) {
+    final ratio = area.longestSide == 0
+        ? 0.0
+        : math.sqrt(area.width * area.width + area.height * area.height) /
+              kRevealRefDiagonal;
+    return Duration(
+      microseconds: (drawSlideDuration.inMicroseconds * ratio).round(),
+    );
+  }
+  return popSlideDuration;
+}
+
 const popSlideBeginOffset = Offset(0, 0.06);
 const popSlideBeginScale = 0.97;
 
@@ -239,7 +269,15 @@ Widget buildAwayTransition({
 /// - スライド: 下からスライドして現れる。
 /// - 吸い込み: 右下の角から広がり、液状化しながら現れる（閉じる時は逆）。
 /// 木の形は種類によらず固定する（再マウント防止）。
-Widget buildDialogTransition(Animation<double> animation, Widget child) {
+///
+/// [fitContent]が真（既定）の時、走り・描きは、中の見える箱の範囲だけに掛かる。小さなポップアップで、
+/// 画面全体に縁が走ると目の負担が大きい為。メニューチップの切り替えのように、層が画面そのものの時は、
+/// 偽にして、層の全体に掛ける（2026-12-13、ユーザー指示）。
+Widget buildDialogTransition(
+  Animation<double> animation,
+  Widget child, {
+  bool fitContent = true,
+}) {
   final style = activeSlideTransitionStyle;
   final isSuck = style == SlideTransitionStyle.suck;
   // 吸い込みで開く時は、先に急に大きくならず右下の角から広がる様子が見えるよう、
@@ -290,7 +328,7 @@ Widget buildDialogTransition(Animation<double> animation, Widget child) {
             ? sweepCurved.value
             : (style.usesDraw ? drawCurved.value : 1.0),
         // ダイアログの層は画面全体。中の箱だけを塗る範囲にする。
-        fitContent: true,
+        fitContent: fitContent,
         child: FractionalTranslation(
           translation: Offset(0, isSlide ? away * 0.4 : 0),
           child: Opacity(

@@ -390,7 +390,7 @@ class GroupCallBannerOverlay extends ConsumerWidget {
       top: top,
       // 左端のメニュー（ナビチップ）の列にかからないよう、その幅の分だけ右へ
       // ずらす（コンピューターのみ）。
-      left: isComputer ? kNavChipSize + kNavChipMargin * 2 + 8 : 8,
+      left: isComputer ? kNavChipRailInset + 8 : 8,
       right: isComputer ? null : 8,
       width: isComputer ? 380 : null,
       child: PointerInterceptor(

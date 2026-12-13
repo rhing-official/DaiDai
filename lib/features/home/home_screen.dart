@@ -24,8 +24,12 @@ import '../../providers/icon_split_mirrored_provider.dart';
 import '../../providers/talks_list_layout_style_provider.dart';
 import '../../widgets/liquid_chip_highlight.dart';
 import '../../widgets/chalk_nav_bar.dart';
+import '../../theme/backdrop_base.dart';
+import '../../providers/background_particles_provider.dart';
+import '../../widgets/background_particles.dart';
 import '../../widgets/flicker_motion.dart';
 import '../../widgets/nav_chip.dart';
+import '../../widgets/screen_edge_inset.dart';
 import '../../widgets/overflow_inset.dart';
 import '../../widgets/pane_visibility.dart';
 import '../chat/talks_tab.dart';
@@ -549,6 +553,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     ref.read(homeSelectedTabProvider.notifier).set(index);
   }
 
+  /// 切り替えの動きを始める。現れ方（走り・描き）は、速さを固定し、再生する領域（タブの層）の大きさに
+  /// 時間を合わせる（2026-12-13、ユーザー指示）。横スライドは、従来の長さ。
+  void _startSlide({required bool appear}) {
+    _slide.duration = appear
+        ? revealDurationFor(MediaQuery.sizeOf(context))
+        : popSlideDuration;
+    _slide.forward(from: 0);
+  }
+
   /// メニューチップの操作（タップ・なぞり・横スワイプの確定）によるタブの切り替え（2026-12-12）。
   /// 設定>画面遷移の「メニューチップの切り替えにも使う」がオンなら、ダイアログと同じ現れ方
   /// （`_appear`）で見せる。オフなら、従来どおり即座に替える。`setState`の中から呼ぶこと。
@@ -561,7 +574,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     _slideFrom = _selectedIndex;
     _selectedIndex = index;
     _appear = true;
-    _slide.forward(from: 0);
+    _startSlide(appear: true);
     _syncBackScope();
     // 外部の購読（通話のミニ表示など）へ伝える。`homeSelectedTabProvider`の購読側は、値が既に
     // `_selectedIndex`と同じなので、何もしない。
@@ -618,7 +631,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           _selectedIndex = next;
           _appear = appear;
         });
-        _slide.forward(from: 0);
+        _startSlide(appear: appear);
         _syncBackScope();
       }
     });
@@ -747,10 +760,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               style: ref.watch(talksListLayoutStyleProvider),
             ));
     const bottomInset = _chipSize + _chipMargin * 2;
+    // 広い画面で、縦のチップ列の幅だけ内容を右へ空ける幅。空けるのは各タブの層の中で、
+    // 層そのものは画面の全幅に広げる（2026-12-13、ユーザー指示）。外側を空けて切り抜くと、
+    // 切り替えの動く画面や現れる画面の塗りが、チップ列の右端でぱっきり切れて見える。
+    const leftInset = kNavChipRailInset - kScreenEdgeInset;
     final content = Padding(
-      padding: isWide
-          ? const EdgeInsets.only(left: _chipSize + _chipMargin * 2)
-          : EdgeInsets.zero,
+      padding: EdgeInsets.zero,
       // 戻る・進むはタブ毎の履歴で、タブをまたいで戻らない（2026-10-06変更、
       // 以前は語らい以外のタブで戻ると語らいタブへ戻る`BackEntry`だった）。
       // 現在のタブを`BackStackController.activeScope`へ伝える。
@@ -816,10 +831,46 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                           appearing && i == _selectedIndex
                               ? _slide
                               : const AlwaysStoppedAnimation<double>(1),
-                          PaneVisibility(
-                            visible: i == _selectedIndex,
-                            child: tabs[i],
+                          // 現れる間だけ、切り替え先を不透明に塗る。タブの層は透明（背景の粒子を見せる
+                          // 為）なので、塗らないと、切り替え前のタブが、現れた範囲に透けて重なる
+                          // （2026-12-13、ユーザー報告）。終わったら透明に戻す。木の形は変えない。
+                          //
+                          // この塗りは、最背面の粒子を隠す。塗りの上に、同じ粒子を重ねて描く（全画面の
+                          // メッセージ画面・看板と同じ作り、`OpaqueScreenBackdrop(particles: true)`。
+                          // 2026-12-13、ユーザー報告: 切り替えの間、粒子が消える）。粒子の有無で木の形は
+                          // 変えない。
+                          ColoredBox(
+                            color: appearing && i == _selectedIndex
+                                ? Theme.of(context).opaqueScaffoldBackground
+                                : Colors.transparent,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                appearing &&
+                                        i == _selectedIndex &&
+                                        Theme.of(
+                                              context,
+                                            ).scaffoldBackgroundColor.a <
+                                            1 &&
+                                        ref.read(
+                                          backgroundParticlesEnabledProvider,
+                                        )
+                                    ? const BackgroundParticlesOverlay()
+                                    : const SizedBox.shrink(),
+                                PaneVisibility(
+                                  visible: i == _selectedIndex,
+                                  child: Padding(
+                                    padding: EdgeInsets.only(
+                                      left: isWide ? leftInset : 0,
+                                    ),
+                                    child: tabs[i],
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
+                          // タブの層は画面そのもの。走り・描きは、項目のある範囲ではなく、画面全体に掛ける。
+                          fitContent: false,
                         ),
                       ),
                     ),
@@ -892,103 +943,118 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         // iPhone・iPadは、下の操作バーの余白を詰める。
         body: IosHomeIndicatorInset(
           child: SafeArea(
-            child: Stack(
-              children: [
-                // 劇画スタイル時のハーフトーン柄・ダイアゴナルアクセントの背景装飾
-                // （2026-07-30追加）は、語らいタブ等で中途半端に模様が透けて見える
-                // 見た目が良くないとの指摘を受け廃止した（2026-08-04）。背景は
-                // テーマの`scaffoldBackgroundColor`（`GekigaColors.background`）
-                // による単色の塗り潰しのみにする。
-                content,
-                if (isWide)
-                  Positioned(
-                    left: _chipMargin,
-                    top: 0,
-                    bottom: 0,
-                    // GestureDetectorをCenterの外側に置くことで、当たり判定を
-                    // チップ自体の大きさではなく帯全体（Positionedの領域）に
-                    // 広げる。内側だとCenterの中でChild自身のサイズに縮んで
-                    // しまい、チップとチップの間の余白でスワイプしても
-                    // 反応しなかった。
-                    child: wrapWithSwipe(
-                      vertical: true,
-                      Align(
-                        alignment: switch (chipLayout.wideAlignment) {
-                          NavChipAlignment.start => Alignment.topCenter,
-                          NavChipAlignment.center => Alignment.center,
-                          NavChipAlignment.end => Alignment.bottomCenter,
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: _chipMargin,
-                          ),
-                          child: NavChipBand(
-                            entries: liquidEntries,
-                            selectedIndex: liquidSelected,
-                            slidePosition: _slidePos,
-                            vertical: true,
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                for (var i = 0; i < chips.length; i++) ...[
-                                  if (i > 0) const SizedBox(height: _chipGap),
-                                  chips[i],
+            // メニューチップ列は、アプリ共通の外周の余白（[ScreenEdgeInset]）を打ち消し、画面の
+            // 左端いっぱいに付ける（2026-12-13、ユーザー指示。外周の余白をチップ列に統合する）。
+            // 内容は、外周の余白を足し直して、従来の位置のまま。
+            child: EdgeToEdge(
+              child: Stack(
+                children: [
+                  // 劇画スタイル時のハーフトーン柄・ダイアゴナルアクセントの背景装飾
+                  // （2026-07-30追加）は、語らいタブ等で中途半端に模様が透けて見える
+                  // 見た目が良くないとの指摘を受け廃止した（2026-08-04）。背景は
+                  // テーマの`scaffoldBackgroundColor`（`GekigaColors.background`）
+                  // による単色の塗り潰しのみにする。
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: kScreenEdgeInset,
+                    ),
+                    child: content,
+                  ),
+                  if (isWide)
+                    Positioned(
+                      // 外周の余白を左の余白に統合し、画面の左端から[_chipMargin]に置く
+                      // （2026-12-13、ユーザー指示）。チップは欠けさせない。
+                      left: _chipMargin,
+                      top: 0,
+                      bottom: 0,
+                      // GestureDetectorをCenterの外側に置くことで、当たり判定を
+                      // チップ自体の大きさではなく帯全体（Positionedの領域）に
+                      // 広げる。内側だとCenterの中でChild自身のサイズに縮んで
+                      // しまい、チップとチップの間の余白でスワイプしても
+                      // 反応しなかった。
+                      child: wrapWithSwipe(
+                        vertical: true,
+                        Align(
+                          alignment: switch (chipLayout.wideAlignment) {
+                            NavChipAlignment.start => Alignment.topCenter,
+                            NavChipAlignment.center => Alignment.center,
+                            NavChipAlignment.end => Alignment.bottomCenter,
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: _chipMargin,
+                            ),
+                            child: NavChipBand(
+                              entries: liquidEntries,
+                              selectedIndex: liquidSelected,
+                              slidePosition: _slidePos,
+                              vertical: true,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  for (var i = 0; i < chips.length; i++) ...[
+                                    if (i > 0) const SizedBox(height: _chipGap),
+                                    chips[i],
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  )
-                else
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: _chipMargin,
-                    child: wrapWithSwipe(
-                      vertical: false,
-                      Align(
-                        alignment: switch (chipLayout.alignment) {
-                          NavChipAlignment.start => Alignment.centerLeft,
-                          NavChipAlignment.center => Alignment.center,
-                          NavChipAlignment.end => Alignment.centerRight,
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: _chipMargin,
-                          ),
-                          // Webの横丁（iframe）が帯の裏まで広がるので、帯の上の操作を
-                          // iframeに奪われないようにする（2026-12-08）。
-                          // 揺らぎの2枚のラベルは、チップの外へ広がる。`PointerInterceptor`は、自身の
-                          // 矩形で子を切り抜くので、矩形を、ラベルの広がり（[FlickerOverlay.overflow]）の
-                          // 分だけ広げ、配置は変えない（[OverflowInset]、2026-12-12）。
-                          child: OverflowInset(
-                            inset: FlickerOverlay.overflow,
-                            child: PointerInterceptor(
-                              child: Padding(
-                                padding: const EdgeInsets.all(
-                                  FlickerOverlay.overflow,
-                                ),
-                                child: NavChipBand(
-                                  key: _bandKey,
-                                  entries: liquidEntries,
-                                  selectedIndex: liquidSelected,
-                                  slidePosition: _slidePos,
-                                  vertical: false,
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      for (
-                                        var i = 0;
-                                        i < chips.length;
-                                        i++
-                                      ) ...[
-                                        if (i > 0)
-                                          const SizedBox(width: _chipGap),
-                                        chips[i],
+                    )
+                  else
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: _chipMargin,
+                      child: wrapWithSwipe(
+                        vertical: false,
+                        Align(
+                          alignment: switch (chipLayout.alignment) {
+                            NavChipAlignment.start => Alignment.centerLeft,
+                            NavChipAlignment.center => Alignment.center,
+                            NavChipAlignment.end => Alignment.centerRight,
+                          },
+                          child: Padding(
+                            // 外周の余白を、帯の左右の余白に統合する。帯は画面の左右の端から
+                            // [_chipMargin]（2026-12-13、ユーザー指示）。
+                            padding: EdgeInsets.only(
+                              left: _chipMargin,
+                              right: _chipMargin,
+                            ),
+                            // Webの横丁（iframe）が帯の裏まで広がるので、帯の上の操作を
+                            // iframeに奪われないようにする（2026-12-08）。
+                            // 揺らぎの2枚のラベルは、チップの外へ広がる。`PointerInterceptor`は、自身の
+                            // 矩形で子を切り抜くので、矩形を、ラベルの広がり（[FlickerOverlay.overflow]）の
+                            // 分だけ広げ、配置は変えない（[OverflowInset]、2026-12-12）。
+                            child: OverflowInset(
+                              inset: FlickerOverlay.overflow,
+                              child: PointerInterceptor(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(
+                                    FlickerOverlay.overflow,
+                                  ),
+                                  child: NavChipBand(
+                                    key: _bandKey,
+                                    entries: liquidEntries,
+                                    selectedIndex: liquidSelected,
+                                    slidePosition: _slidePos,
+                                    vertical: false,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        for (
+                                          var i = 0;
+                                          i < chips.length;
+                                          i++
+                                        ) ...[
+                                          if (i > 0)
+                                            const SizedBox(width: _chipGap),
+                                          chips[i],
+                                        ],
                                       ],
-                                    ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -997,8 +1063,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

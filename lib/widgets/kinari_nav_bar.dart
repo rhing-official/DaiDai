@@ -144,9 +144,17 @@ void paintKinariInset(
   double light = 1,
   bool stretchX = false,
 }) {
+  // 暗い面は、黒へ寄せない。背景と同じ暗さに沈み、へこみの輪郭が見えなくなる（2026-12-13、
+  // 暗い背景で紙肌が目立たない不具合）。暗い面は、下と右の縁の明かりで、へこみを見せる。
+  final darkFace = base.computeLuminance() < 0.2;
   canvas.drawRRect(
     rrect,
-    Paint()..color = Color.lerp(base, Colors.black, 0.04)!,
+    // 一覧の行・札は、背景と同じ色を渡す。真っ黒の背景では、黒い面が背景に溶けるので、暗い面は
+    // 白へ10%寄せて、背景から浮かせてから、へこませる。
+    Paint()
+      ..color = darkFace
+          ? Color.lerp(base, Colors.white, 0.1)!
+          : Color.lerp(base, Colors.black, 0.04)!,
   );
   paintKinariInsetShadows(
     canvas,
@@ -311,15 +319,19 @@ void _drawInsetShadows(
   final o = offset * scale;
   canvas.save();
   canvas.clipRRect(rrect);
+  // 暗い面では、黒い影が黒の上で見えない。明かりを、半減せず、強く・広くして、へこみの輪郭を
+  // 出す（2026-12-13）。上と左の影が勝つ作りは変えない。
   canvas.drawPath(
     Path.combine(
       PathOperation.difference,
       Path()..addRRect(rrect),
-      Path()..addRRect(rrect.shift(-o * 0.8)),
+      Path()..addRRect(rrect.shift(-o * (dark ? 1.0 : 0.8))),
     ),
     Paint()
       ..color = Colors.white.withValues(
-        alpha: (0.35 * depth * light).clamp(0.0, 0.45) * (dark ? 0.5 : 1),
+        alpha: dark
+            ? (0.3 * depth * light).clamp(0.0, 0.5)
+            : (0.35 * depth * light).clamp(0.0, 0.45),
       )
       ..maskFilter = MaskFilter.blur(BlurStyle.normal, scale),
   );

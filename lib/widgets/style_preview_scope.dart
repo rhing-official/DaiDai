@@ -35,8 +35,14 @@ class StylePreviewScope extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final base = Theme.of(context);
     final slant = style == AppUiStyle.slant;
+    // 斜陽は、黒い地に白い縁・文字で描く。今のスタイルが他（明るい地）の時、そのテーマの色のままだと、
+    // 白い縁も箱も文字も地に溶けて見えない（2026-12-13、ユーザー報告）。斜陽自身の配色を当てる。
+    // 今のスタイルが斜陽なら、既に斜陽の配色なので、そのまま使う。
+    final theme = slant && base.extension<SlantThemeMarker>() == null
+        ? _slantPreviewTheme(base)
+        : base;
     return ProviderScope(
       overrides: [
         appUiStyleProvider.overrideWith(() => _FixedStyleNotifier(style)),
@@ -53,4 +59,20 @@ class StylePreviewScope extends StatelessWidget {
       ),
     );
   }
+}
+
+// 斜陽の見本のテーマ。アクセントと書体ごとに作り直すと重いので、直近の1つを覚える。
+ThemeData? _slantPreview;
+({Color accent, String? font})? _slantPreviewKey;
+
+ThemeData _slantPreviewTheme(ThemeData base) {
+  final key = (
+    accent: base.colorScheme.primary,
+    font: base.textTheme.bodyMedium?.fontFamily,
+  );
+  if (_slantPreview == null || _slantPreviewKey != key) {
+    _slantPreview = SlantTheme.build(key.accent, key.font);
+    _slantPreviewKey = key;
+  }
+  return _slantPreview!;
 }

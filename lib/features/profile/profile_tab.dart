@@ -2,6 +2,7 @@ import '../../widgets/preserved_motion.dart';
 import '../../utils/media_cache.dart';
 import '../../theme/kinari/kinari_theme.dart';
 import '../../widgets/kinari_surface.dart';
+import '../../theme/backdrop_base.dart';
 import '../../utils/avatar_backdrop.dart';
 import 'dart:async';
 import 'dart:math';
@@ -2432,7 +2433,11 @@ class _WorkshopBlankSlot extends ConsumerWidget {
             ),
           )
         : Material(
-            color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+            // 背景の層（粒子）が透けないよう、画面の塗りへ混ぜた不透明色にする。
+            color: Color.alphaBlend(
+              colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+              Theme.of(context).opaqueScaffoldBackground,
+            ),
             shape: appRoundShape(context, BorderRadius.circular(16)),
             child: InkWell(
               customBorder: appInkShape(context, BorderRadius.circular(16)),

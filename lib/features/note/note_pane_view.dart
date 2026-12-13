@@ -2948,7 +2948,8 @@ class _NoteStatsState extends State<_NoteStats> {
     return DecoratedBox(
       decoration: appBoxDecoration(
         context,
-        color: widget.background.withValues(alpha: 0.85),
+        // 下の文字が透けないよう、常に不透明にする。
+        color: widget.background.withAlpha(0xFF),
         borderRadius: BorderRadius.circular(6),
       ),
       child: Padding(

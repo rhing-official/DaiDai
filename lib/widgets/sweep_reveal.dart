@@ -96,12 +96,26 @@ class SweepLayerReveal extends SingleChildRenderObjectWidget {
 
 /// 縁の頂点。進み具合[p]で、上端の縁の位置（x）と、下端の縁の位置（x）を返す。
 /// 上端は右へ、下端は[skew]の分だけ左にずれる。進み具合0で、縁は完全に画面の外の左、1で右。
+///
+/// [extra]は、縁の後ろに付く帯の幅の合計（2026-12-13）。縁だけが右端に着く距離だと、進み具合1の時に、
+/// 縁の後ろの帯がまだ画面の中に残り、端で止まって突然消えた（ユーザー報告）。その分だけ余計に走り、
+/// 進み具合1で、縁も帯も画面の右外へ抜ける。進み具合0は、縁も帯も画面の左外で、外から入ってくる。
 @visibleForTesting
-({double top, double bottom}) sweepEdge(double p, Size size) {
+({double top, double bottom}) sweepEdge(
+  double p,
+  Size size, {
+  double extra = 0,
+}) {
   final skew = size.height * kSweepSkew;
-  final top = p * (size.width + skew);
+  final top = p * (size.width + skew + extra);
   return (top: top, bottom: top - skew);
 }
+
+/// 縁の後ろに走る、赤い帯と黒い帯の幅（論理ピクセル）。[width]は、掃きを掛ける範囲の幅。
+({double red, double black}) _bandWidths(double width) => (
+  red: math.max(width * kSweepRedBand, kSweepRedBandMin),
+  black: math.max(width * kSweepBlackBand, kSweepBlackBandMin),
+);
 
 class RenderSweepLayerReveal extends RenderProxyBox {
   RenderSweepLayerReveal(this._progress, this._accent, this._fitContent);
@@ -136,7 +150,8 @@ class RenderSweepLayerReveal extends RenderProxyBox {
   }
 
   Path _revealPath(Size size, Offset origin) {
-    final e = sweepEdge(_progress, size);
+    final b = _bandWidths(size.width);
+    final e = sweepEdge(_progress, size, extra: b.red + b.black);
     return (Path()
           ..moveTo(0, 0)
           ..lineTo(e.top, 0)
@@ -148,7 +163,8 @@ class RenderSweepLayerReveal extends RenderProxyBox {
 
   /// 縁に沿った、幅[w]の帯。縁より後ろ（左）に、[offset]だけ離して置く。
   Path _band(Size size, double offset, double w) {
-    final e = sweepEdge(_progress, size);
+    final b = _bandWidths(size.width);
+    final e = sweepEdge(_progress, size, extra: b.red + b.black);
     return Path()
       ..moveTo(e.top - offset - w, 0)
       ..lineTo(e.top - offset, 0)
@@ -187,11 +203,7 @@ class RenderSweepLayerReveal extends RenderProxyBox {
     canvas.clipRect(area);
     canvas.translate(area.left, area.top);
     final bandSize = box.size;
-    final black = math.max(
-      bandSize.width * kSweepBlackBand,
-      kSweepBlackBandMin,
-    );
-    final red = math.max(bandSize.width * kSweepRedBand, kSweepRedBandMin);
+    final (:red, :black) = _bandWidths(bandSize.width);
     canvas.drawPath(_band(bandSize, 0, red), Paint()..color = _accent);
     canvas.drawPath(_band(bandSize, red, black), Paint()..color = kSweepBlack);
     canvas.restore();

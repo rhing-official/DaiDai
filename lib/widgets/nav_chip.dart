@@ -21,12 +21,18 @@ import 'kinari_nav_bar.dart';
 import 'flicker_motion.dart';
 import 'impact_motion.dart';
 import 'liquid_chip_highlight.dart';
+import 'screen_edge_inset.dart';
 
 /// ナビチップの直径と、チップ同士・画面端との間隔（ホーム画面
 /// `lib/features/home/home_screen.dart`と管理画面で共通）。
 const kNavChipSize = 56.0;
 const kNavChipGap = 16.0;
 const kNavChipMargin = 16.0;
+
+/// 広い画面で、縦のチップ列の幅（左の余白・チップ・内容との間の余白）。画面の左端からの距離で、
+/// アプリ共通の外周の余白（[kScreenEdgeInset]）は、この左の余白に統合する（2026-12-13、
+/// ユーザー指示）。チップ列は、外周の余白の外へ出し、画面の左端から[kNavChipMargin]に置く。
+const kNavChipRailInset = kNavChipSize + kNavChipMargin * 2;
 
 /// サイドバー（縦並び）と下部（横並び）を切り替える画面幅のしきい値。
 /// Material Design 3のmedium windowサイズクラス（600dp）を採用する。
@@ -143,13 +149,17 @@ class NavChip extends ConsumerWidget {
     // 塗りを層に任せる時（`liquid`）は、選択の見た目（色・文字色）をここでは出さない。
     // 揺らぎ: 選択中は、塗りも枠も持たない選択前の見た目で描き、後ろに敷く2色のラベルの重なりを、
     // 面の代わりにする（2026-12-12、ユーザー指示）。
-    final flickerOn = selected && ref.watch(selectionFlickerProvider);
+    // 選択中でないチップも、面（塗り・枠）を持たない。ラベルが、隣のチップの面の背面に隠れる為
+    // （2026-12-13、ユーザー指示）。劇画だけは例外で、選択中でないチップは、黒い面を残す。
+    final uiStyle = ref.watch(appUiStyleProvider);
+    final flickerOn =
+        ref.watch(selectionFlickerProvider) &&
+        (selected || uiStyle != AppUiStyle.gekiga);
     final sel =
         selected &&
         !flickerOn &&
         !(liquid && ref.watch(navFillOverlayProvider));
     final colorScheme = Theme.of(context).colorScheme;
-    final uiStyle = ref.watch(appUiStyleProvider);
     final isGekiga = uiStyle == AppUiStyle.gekiga;
     final isGlass = uiStyle == AppUiStyle.glass;
     final isBlock = uiStyle == AppUiStyle.block;
@@ -684,69 +694,81 @@ class _ChipNavShellState extends State<ChipNavShell> {
         ),
     ];
 
+    // 外周の余白（[ScreenEdgeInset]）をチップ列に統合する（ホームと同じ、2026-12-13）。
     final content = Padding(
       padding: isWide
-          ? const EdgeInsets.only(left: kNavChipSize + kNavChipMargin * 2)
-          : const EdgeInsets.only(bottom: kNavChipSize + kNavChipMargin * 2),
+          ? const EdgeInsets.only(
+              left: kNavChipRailInset,
+              right: kScreenEdgeInset,
+            )
+          : const EdgeInsets.only(
+              bottom: kNavChipSize + kNavChipMargin * 2,
+              left: kScreenEdgeInset,
+              right: kScreenEdgeInset,
+            ),
       child: widget.child,
     );
 
-    return Stack(
-      children: [
-        content,
-        if (isWide)
-          Positioned(
-            left: kNavChipMargin,
-            top: 0,
-            bottom: 0,
-            // 当たり判定をチップ自体でなく帯全体に広げる為、
-            // GestureDetectorをCenterの外側に置く（ホーム画面と同じ）。
-            child: _wrapWithSwipe(
-              vertical: true,
-              Center(
-                child: NavChipBand(
-                  entries: liquidEntries,
-                  selectedIndex: widget.selectedIndex,
-                  vertical: true,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (var i = 0; i < chips.length; i++) ...[
-                        if (i > 0) const SizedBox(height: kNavChipGap),
-                        chips[i],
+    return EdgeToEdge(
+      child: Stack(
+        children: [
+          content,
+          if (isWide)
+            Positioned(
+              // 外周の余白を左の余白に統合し、画面の左端から[kNavChipMargin]に置く
+              // （ホームと同じ、2026-12-13、ユーザー指示）。チップは欠けさせない。
+              left: kNavChipMargin,
+              top: 0,
+              bottom: 0,
+              // 当たり判定をチップ自体でなく帯全体に広げる為、
+              // GestureDetectorをCenterの外側に置く（ホーム画面と同じ）。
+              child: _wrapWithSwipe(
+                vertical: true,
+                Center(
+                  child: NavChipBand(
+                    entries: liquidEntries,
+                    selectedIndex: widget.selectedIndex,
+                    vertical: true,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var i = 0; i < chips.length; i++) ...[
+                          if (i > 0) const SizedBox(height: kNavChipGap),
+                          chips[i],
+                        ],
                       ],
-                    ],
+                    ),
+                  ),
+                ),
+              ),
+            )
+          else
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: kNavChipMargin,
+              child: _wrapWithSwipe(
+                vertical: false,
+                Center(
+                  child: NavChipBand(
+                    entries: liquidEntries,
+                    selectedIndex: widget.selectedIndex,
+                    vertical: false,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var i = 0; i < chips.length; i++) ...[
+                          if (i > 0) const SizedBox(width: kNavChipGap),
+                          chips[i],
+                        ],
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          )
-        else
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: kNavChipMargin,
-            child: _wrapWithSwipe(
-              vertical: false,
-              Center(
-                child: NavChipBand(
-                  entries: liquidEntries,
-                  selectedIndex: widget.selectedIndex,
-                  vertical: false,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (var i = 0; i < chips.length; i++) ...[
-                        if (i > 0) const SizedBox(width: kNavChipGap),
-                        chips[i],
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }

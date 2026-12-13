@@ -29,7 +29,12 @@ import 'ring_list_scope.dart';
 ///   水色は消える瞬間が有る。
 /// この作りにした。ラベルは、部品の矩形を覆う2枚の四角形で、重なりは塗らず、下の背景を見せる（[FlickerPainter]）。
 /// 揺らぎの間、選択中の部品は、選択前の見た目（塗り・枠なし、通常の文字色）で描き、ラベルは、その後ろに
-/// 敷く。選択中の箱は、中身ごと、不規則に微かに揺れる（[FlickerPainter.shake]）。
+/// 敷く。ラベルだけが、不規則に微かに揺れる（[FlickerPainter.shake]）。項目は静止する（2026-12-13、ユーザー指示）。
+///
+/// 動きの強化（2026-12-13、ユーザー指示）: 平行四辺形が固定で少し動くだけでは、参考動画より大人しい。
+/// ラベルを、4頂点が別々の周期で大きく動く四角形にし、約2秒に1回、三角形になる。全体は、5秒で元に戻る
+/// ループ（[FlickerPainter.loopSeconds]）。動画は不規則で、ループしていない。5秒に収める為、周期は、5秒の整数分の1の
+/// 正弦波の和に限った（理想は、動画どおりの不規則な動き）。
 ///
 /// 理想と違う点（2026-12-12、`文書/日記.md`にも記載）:
 /// ①動画では、選択中の文字そのものが、ピンクと白の斜めの境で塗り分けられ、境が動く。文字色は、
@@ -110,8 +115,8 @@ Color flickerBaseColor(BuildContext context, WidgetRef ref) =>
     ? ref.watch(gekigaBackgroundColorProvider)
     : Theme.of(context).colorScheme.primary;
 
-/// 選択中の[child]の後ろに、ピンクと水色の2枚のラベルを敷き、箱ごと微かに揺らす。揺らぎでない時、
-/// 選択中でない時は、何も足さない（揺れは恒等の変形）。ラベルの重なりは、何も描かず、背景が見える。[child]は、その上に載る。
+/// 選択中の[child]の後ろに、ピンクと水色の2枚のラベルを敷き、ラベルだけを微かに揺らす。揺らぎでない時、
+/// 選択中でない時は、何も足さない（何も足さない）。ラベルの重なりは、何も描かず、背景が見える。[child]は、その上に載る。
 /// 呼び出し側は、揺らぎの間、[child]を選択前の見た目で描く（[selectionFlickerProvider]）。
 ///
 /// 木の形は、状態によらず同じ。選択が変わっても、[child]の状態を失わない。
@@ -167,6 +172,8 @@ class _FlickerOverlayState extends ConsumerState<FlickerOverlay> {
     _sync(active && !frozen && TickerMode.valuesOf(context).enabled);
     // 基準色は、使う時だけ読む（揺らぎでない時は、劇画の背景色の設定が無い環境でも動かす）。
     final base = active ? flickerBaseColor(context, ref) : null;
+    // 劇画は、2枚のラベルの重なりを黒で塗る。他は、塗らず、背景を見せる。
+    final gekiga = ref.watch(appUiStyleProvider) == AppUiStyle.gekiga;
     const o = FlickerOverlay.overflow;
     final stack = Stack(
       fit: StackFit.passthrough,
@@ -186,6 +193,7 @@ class _FlickerOverlayState extends ConsumerState<FlickerOverlay> {
                     palette: FlickerPalette.fromAccent(base!),
                     inset: o,
                     frozen: frozen,
+                    overlapColor: gekiga ? const Color(0xFF000000) : null,
                   ),
                 ),
               ),
@@ -194,62 +202,27 @@ class _FlickerOverlayState extends ConsumerState<FlickerOverlay> {
         widget.child,
       ],
     );
-    // 木の形を変えない為、揺れの層は常に置く。動かない時は、時計を購読せず、恒等の変形になる。
-    return _Shake(
-      listenable: active && !frozen ? FlickerClock.instance : null,
-      child: stack,
-    );
+    // 揺れるのはラベルだけ（[FlickerPainter.paint]）。項目は静止する（2026-12-13、ユーザー指示）。
+    return stack;
   }
 }
 
-/// 時計に合わせて、子を微かに揺らす。[listenable]が無い間は、揺らさない。
-class _Shake extends StatelessWidget {
-  const _Shake({required this.listenable, required this.child});
-
-  final Listenable? listenable;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = listenable;
-    return ListenableBuilder(
-      listenable: l ?? const _NeverChanges(),
-      child: child,
-      builder: (context, child) {
-        final t = FlickerClock.instance.seconds;
-        final offset = l == null ? Offset.zero : FlickerPainter.shake(t);
-        final angle = l == null ? 0.0 : FlickerPainter.shakeAngle(t);
-        return Transform(
-          alignment: Alignment.center,
-          transform: Matrix4.identity()
-            ..translateByDouble(offset.dx, offset.dy, 0, 1)
-            ..rotateZ(angle),
-          child: child,
-        );
-      },
-    );
-  }
-}
-
-class _NeverChanges implements Listenable {
-  const _NeverChanges();
-  @override
-  void addListener(VoidCallback listener) {}
-  @override
-  void removeListener(VoidCallback listener) {}
-}
-
-/// 2枚のラベルを描く。式は、[pinkWidth]・[cyanWidth]・[shake]などに出して、テストで測る。
+/// 2枚のラベルを描く。式は、[pinkQuad]・[cyanQuad]・[shake]などに出して、テストで測る。
 ///
 /// 描く層は、部品の外へ[inset]だけ広い。部品の矩形は、層の中の、四辺から[inset]ずつ内側。
-/// ピンクは矩形を上と左へ、水色は下と右へ広げた四角形で、どちらも矩形を覆う。重なりは、矩形を含み、
-/// 塗らない（下の背景が見える）。のぞくのは、ピンクが上と左、水色が下と右。
+/// ラベルは、4つの頂点が、それぞれ別の周期で動く四角形（2026-12-13、ユーザー指示「平行四辺形が
+/// 固定で少し動くだけで、お粗末。参考動画は、三角形になったり、大きく動いていた」）。ピンクは上と左へ、
+/// 水色は下と右へ、大きく突き出し、約1.7〜2.5秒に1回、片側の頂点が反対側へ寄って三角形になる。
+/// 重なりは塗らず（劇画は黒）、のぞく部分だけ塗る。
+///
+/// 全ての動きは、5秒（[loopSeconds]）の整数分の1の周期の正弦波だけで作り、5秒でぴったり元に戻る。
 class FlickerPainter extends CustomPainter {
   FlickerPainter({
     required this.clock,
     required this.palette,
     this.inset = 0,
     this.frozen = false,
+    this.overlapColor,
   }) : super(repaint: clock);
 
   final FlickerClock clock;
@@ -258,67 +231,97 @@ class FlickerPainter extends CustomPainter {
   final double inset;
   final bool frozen;
 
+  /// 2枚のラベルの重なりを塗る色。null なら塗らず、下の背景が見える。劇画は黒（2026-12-13）。
+  final Color? overlapColor;
+
+  /// 動きが元に戻るまでの秒数。
+  static const double loopSeconds = 5;
+
   /// 止めている時の時刻。2色が両方のぞく位相にする。
   static const double frozenSeconds = 0.2;
 
-  /// のぞく太さの上限の基準（論理ピクセル）。
-  static const double pinkBase = 14;
-  static const double cyanBase = 12;
+  /// 頂点の突き出しの上限（論理ピクセル）。最大の係数1.5を掛けても、層の余白（[FlickerOverlay.overflow]）に収まる。
+  static const double maxReach = 24;
 
-  /// 水色は、ピンクより、この秒数だけ遅れて脈打つ。
-  static const double cyanShift = 0.31;
+  /// [loopSeconds]に[n]周する正弦波。`n`は整数で、5秒で元に戻る。
+  static double _h(double t, int n, [double phase = 0]) =>
+      math.sin(2 * math.pi * (n * t / loopSeconds + phase));
 
-  static double _sin(double t, double period, [double shift = 0]) =>
-      math.sin(2 * math.pi * t / period + shift);
-
-  /// ピンクののぞく太さ。約0.65秒の周期で±30%、約0.55秒の周期で±10%、息をするように増減する。常に見える。
-  /// [extent]は、部品の高さ。低い部品では、太さを抑える。
-  static double pinkWidth(double t, double extent) {
-    final base = math.min(extent * 0.35, pinkBase);
-    return base * (1 + 0.3 * _sin(t, 0.65) + 0.1 * _sin(t, 0.55, 1.0));
+  /// 0〜1の脈。[n]周のうち、正の半分だけ山になり、2乗で尖らせる。
+  static double _pulse(double t, int n, [double phase = 0]) {
+    final v = math.max(0.0, _h(t, n, phase));
+    return v * v;
   }
 
-  /// 水色ののぞく太さ。2つの周期（0.5秒・0.8秒）の和が正の間だけ、脈打つ。負の間は消える。
-  static double cyanWidth(double t, double extent) {
-    final base = math.min(extent * 0.35, cyanBase);
-    final pulse = (_sin(t, 0.5) + _sin(t, 0.8, 2.0)) / 2;
-    return base * math.max(0.0, 0.5 + 0.65 * pulse) * 1.3;
+  static double pinkPhase(double t) => _h(t, 8);
+  static double cyanPhase(double t) => _h(t, 7, 0.07);
+
+  /// ラベルの突き出しの基準。低い部品では抑える。
+  static double reach(double height) => math.min(height * 0.6, maxReach);
+
+  /// ピンクのラベルの4頂点（左上・右上・右下・左下）。上と左へ大きく突き出し、右下の頂点が、
+  /// 左下へ寄って、三角形になる瞬間が有る。
+  @visibleForTesting
+  static List<Offset> pinkQuad(Rect rect, double t) {
+    final u = reach(rect.height);
+    final k = _pulse(t, 3) * 0.9;
+    final brX = rect.right + u * 0.2 * _h(t, 13, 0.2);
+    final blX = rect.left - u * (1.1 + 0.4 * _h(t, 10, 0.9));
+    return [
+      Offset(
+        rect.left - u * (1.0 + 0.5 * _h(t, 6)),
+        rect.top - u * (0.9 + 0.5 * _h(t, 7, 0.1)),
+      ),
+      Offset(
+        rect.right + u * (0.35 + 0.85 * _h(t, 9, 0.3)),
+        rect.top - u * (0.7 + 0.7 * _h(t, 11, 0.5)),
+      ),
+      Offset(brX + (blX - brX) * k, rect.bottom + u * 0.2 * _h(t, 8, 0.7)),
+      Offset(blX, rect.bottom + u * 0.15 * _h(t, 12, 0.4)),
+    ];
   }
 
-  static double pinkPhase(double t) => _sin(t, 0.65);
-  static double cyanPhase(double t) => _sin(t, 0.7, 0.5);
+  /// 水色のラベルの4頂点。下と右へ大きく突き出し、左上の頂点が、右上へ寄って、三角形になる瞬間が有る。
+  @visibleForTesting
+  static List<Offset> cyanQuad(Rect rect, double t) {
+    final u = reach(rect.height);
+    final k = _pulse(t, 4, 0.25) * 0.9;
+    final tlX = rect.left - u * 0.2 * _h(t, 13, 0.6);
+    final trX = rect.right + u * (1.1 + 0.4 * _h(t, 12, 0.3));
+    return [
+      Offset(tlX + (trX - tlX) * k, rect.top + u * 0.2 * _h(t, 8, 0.1)),
+      Offset(trX, rect.top - u * 0.15 * _h(t, 10, 0.5)),
+      Offset(
+        rect.right + u * (1.0 + 0.5 * _h(t, 7, 0.6)),
+        rect.bottom + u * (0.9 + 0.5 * _h(t, 6, 0.2)),
+      ),
+      Offset(
+        rect.left - u * (0.35 + 0.85 * _h(t, 11, 0.1)),
+        rect.bottom + u * (0.7 + 0.7 * _h(t, 9, 0.8)),
+      ),
+    ];
+  }
 
-  /// 選択中の箱の揺れの平行移動（論理ピクセル）。±1.5px。周期の違う2つの正弦波の和で、不規則に見せる。
+  @visibleForTesting
+  static Path quadPath(List<Offset> points) {
+    final path = Path()..moveTo(points.first.dx, points.first.dy);
+    for (final p in points.skip(1)) {
+      path.lineTo(p.dx, p.dy);
+    }
+    return path..close();
+  }
+
+  /// ラベルだけの揺れの平行移動（論理ピクセル）。±1.5px。
   static Offset shake(double t) => Offset(
-    1.5 * (0.6 * _sin(t, 0.37) + 0.4 * _sin(t, 0.23, 1.0)),
-    1.0 * (0.6 * _sin(t, 0.29, 2.0) + 0.4 * _sin(t, 0.19)),
+    1.5 * (0.6 * _h(t, 13) + 0.4 * _h(t, 22, 0.2)),
+    1.0 * (0.6 * _h(t, 17, 0.3) + 0.4 * _h(t, 26)),
   );
 
-  /// 選択中の箱の揺れの回転（ラジアン）。±0.6°。
+  /// ラベルの揺れの回転（ラジアン）。±0.6°。
   static double shakeAngle(double t) =>
-      0.6 * math.pi / 180 * (0.6 * _sin(t, 0.41, 0.5) + 0.4 * _sin(t, 0.27));
+      0.6 * math.pi / 180 * (0.6 * _h(t, 12, 0.5) + 0.4 * _h(t, 19));
 
-  /// ピンクのラベル。[rect]を、上へ[up]、左へ[left]広げた四角形。左端は、斜め。
-  @visibleForTesting
-  static Path pinkLabel(Rect rect, double up, double left, double lean) =>
-      Path()
-        ..moveTo(rect.left - left, rect.top - up)
-        ..lineTo(rect.right + lean, rect.top - up)
-        ..lineTo(rect.right, rect.bottom)
-        ..lineTo(rect.left - left - lean, rect.bottom)
-        ..close();
-
-  /// 水色のラベル。[rect]を、下へ[down]、右へ[right]広げた四角形。右端は、斜め。
-  @visibleForTesting
-  static Path cyanLabel(Rect rect, double down, double right, double lean) =>
-      Path()
-        ..moveTo(rect.left, rect.top)
-        ..lineTo(rect.right + right + lean, rect.top)
-        ..lineTo(rect.right + right, rect.bottom + down)
-        ..lineTo(rect.left - lean, rect.bottom + down)
-        ..close();
-
-  /// 2枚のラベルの重なり。[rect]を覆う。描かない範囲（背景が見える）。
+  /// 2枚のラベルの重なり。描かない範囲（背景が見える）。
   @visibleForTesting
   static Path overlap(Path pink, Path cyan) =>
       Path.combine(PathOperation.intersect, pink, cyan);
@@ -344,26 +347,33 @@ class FlickerPainter extends CustomPainter {
       size.height - inset,
     );
     if (rect.isEmpty) return;
-    // 傾き。高さに対して横へ0.4倍。上限を付け、背の高い項目でも、細く斜めに見せる。
-    final lean = math.min(rect.height * 0.4, 8.0);
 
-    final pw = pinkWidth(t, rect.height);
-    final cw = cyanWidth(t + cyanShift, rect.height);
-    // 上と左、下と右で、太さを少しずらし、のぞきが一様にならないようにする。
-    final pink = pinkLabel(rect, pw * 0.5, pw * 0.7, lean);
-    final cyan = cyanLabel(rect, cw * 0.5, cw * 0.7, lean);
+    // ラベルだけを、微かに揺らす。項目は動かさない。止めている時は、揺らさない。
+    canvas.save();
+    if (!frozen) {
+      final o = shake(t);
+      canvas.translate(rect.center.dx + o.dx, rect.center.dy + o.dy);
+      canvas.rotate(shakeAngle(t));
+      canvas.translate(-rect.center.dx, -rect.center.dy);
+    }
+    final pink = quadPath(pinkQuad(rect, t));
+    final cyan = quadPath(cyanQuad(rect, t));
 
     // 重なりは、何も描かない。下の背景（単色・粒子・画像）が、そのまま見える。重なりを背景色で
     // 塗ると、粒子・意匠・チョークで、スキャフォールドが透明な時に、重なりが塗られない（2026-12-12）。
+    final fill = overlapColor;
+    if (fill != null) {
+      canvas.drawPath(overlap(pink, cyan), Paint()..color = fill);
+    }
     canvas.drawPath(
       pinkOnly(pink, cyan),
       Paint()..color = FlickerPalette.swing(palette.pink, pinkPhase(t)),
     );
     canvas.drawPath(
       cyanOnly(pink, cyan),
-      Paint()
-        ..color = FlickerPalette.swing(palette.cyan, cyanPhase(t + cyanShift)),
+      Paint()..color = FlickerPalette.swing(palette.cyan, cyanPhase(t)),
     );
+    canvas.restore();
   }
 
   @override
@@ -371,7 +381,8 @@ class FlickerPainter extends CustomPainter {
       old.palette.pink != palette.pink ||
       old.palette.cyan != palette.cyan ||
       old.inset != inset ||
-      old.frozen != frozen;
+      old.frozen != frozen ||
+      old.overlapColor != overlapColor;
 }
 
 /// 一覧の行・矩形の箱用。揺らぎの間は、[builder]へ、選択前の見た目（`false`）を渡す。塗りと枠は、
@@ -394,8 +405,13 @@ class FlickerRowOverlay extends ConsumerWidget {
       child: Builder(
         builder: (inner) {
           final body = builder(inner, selected && !flicker);
-          // 選択中の行は、自分の面（塗り・枠・角丸）を持たない。面が、2枚のラベルの重なりを覆うため。
-          return selected && flicker ? FaceBlock(child: body) : body;
+          // 行は、自分の面（塗り・枠・角丸）を持たない。選択中の面は、2枚のラベルの重なりを覆い、
+          // 選択中でない行の面は、ラベルを背面に隠す為（2026-12-13、ユーザー指示）。劇画だけは例外で、
+          // 選択中でない行は、面を残す。
+          final faceless =
+              flicker &&
+              (selected || ref.watch(appUiStyleProvider) != AppUiStyle.gekiga);
+          return faceless ? FaceBlock(child: body) : body;
         },
       ),
     );

@@ -5,7 +5,11 @@ import 'package:flutter/widgets.dart';
 /// 文字・ボタン・一覧・カードなど、読み取りと操作の対象は、画面の左右の端からこの値より
 /// 外には出さない。背景・粒子、画像・動画の拡大表示、通話の映像、端の滲みは、端いっぱいの
 /// まま残す（[EdgeToEdge]で、外周の余白を打ち消す）。
-const double kScreenEdgeInset = 12;
+///
+/// 2026-12-13、ユーザー指示で、12から0へ変えた。「メニューチップの外側の余白が気になる」ため、
+/// 全画面の左右の余白を無くした。**元へ戻す時は、この値を12にするだけで足りる**。包む部品
+/// （[ScreenEdgeInset]・[EdgeToEdge]）、ホームと[ChipNavShell]の統合は、値に従って動く。
+const double kScreenEdgeInset = 0;
 
 /// 画面の外周の余白（[kScreenEdgeInset]）を、左右に付ける。`MaterialApp.builder`で、
 /// 画面の本体だけを包む。背景の層は、この外側に有るので、端まで描かれる。

@@ -15,6 +15,7 @@ import '../models/sound_preset.dart';
 import '../models/user_invite_preview.dart';
 import '../utils/image_format.dart';
 import '../utils/reserved_rhing_seeds.dart';
+import '../utils/retrying_stream.dart';
 import '../utils/rhing_seed_format.dart';
 import '../utils/sound_upload.dart';
 
@@ -318,10 +319,19 @@ class FirestoreUserRepository implements UserRepository {
 
   @override
   Stream<AppUser?> watchUser(String userId) {
-    return _users
-        .doc(userId)
-        .snapshots()
-        .map((doc) => doc.exists ? AppUser.fromJson(doc.data()!) : null);
+    // 2026-12-13: Play版でメッセージ画面の名前がRhing Seed・頭文字の丸のまま戻らなかった件の対策。
+    // ①キャッシュ由来の「文書なし」を流さない。通信が切れていて相手の文書が端末に無い間は、
+    //   存在しないのではなく未取得なので、サーバーの結果が来るまで何も流さない
+    //   （nullを流すと、Rhing Seedと頭文字の丸が出る）。
+    // ②購読がエラーで終わっても、作り直して購読し直す（[retryingStream]）。
+    // 理想は原因の確定後の修正だが、実機のログでは確かめられていない。仮説に基づく防御である。
+    return retryingStream(
+      () => _users
+          .doc(userId)
+          .snapshots(includeMetadataChanges: true)
+          .where((doc) => doc.exists || !doc.metadata.isFromCache)
+          .map((doc) => doc.exists ? AppUser.fromJson(doc.data()!) : null),
+    );
   }
 
   @override

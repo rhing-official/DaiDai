@@ -5,14 +5,23 @@ import 'package:daidai/models/slide_transition_style.dart';
 import 'package:daidai/widgets/sweep_reveal.dart';
 
 void main() {
-  test('縁は、進み具合0で画面の外の左、1で右へ抜け、上端が下端より常に右', () {
+  test('縁は、進み具合0で画面の外の左、1で帯ごと右の外へ抜け、上端が下端より常に右', () {
     const size = Size(400, 800);
-    final start = sweepEdge(0, size);
+    const extra = 36.8;
+    final start = sweepEdge(0, size, extra: extra);
     expect(start.top, 0);
     expect(start.bottom, lessThan(0));
-    final end = sweepEdge(1, size);
-    expect(end.bottom, closeTo(size.width, 0.001));
+    // 縁の後ろの帯（幅extra）も、進み具合1で、全て画面の右外にある（端で止まって消えない）。
+    final end = sweepEdge(1, size, extra: extra);
+    expect(end.bottom - extra, closeTo(size.width, 0.001));
     expect(end.top, greaterThan(end.bottom));
+    // 進み具合の途中は、縁が単調に右へ進む（閉じる時の逆再生も、同じ式で対称）。
+    var last = -1e9;
+    for (var i = 0; i <= 10; i++) {
+      final e = sweepEdge(i / 10, size, extra: extra);
+      expect(e.top, greaterThan(last));
+      last = e.top;
+    }
   });
 
   test('「掃き」は、動かさず、薄くせず、ぼかさず、切り抜きだけで現れる', () {
@@ -90,4 +99,57 @@ void main() {
     // 画面の左上の隅は、白い地のまま（黒い帯やアクセントの帯が来ない）。
     expect(px(5, 5), 0xFFFFFF);
   });
+
+  // 縁と帯が、始まりは画面の左外から入り、終わりは右外へ抜けること（端で止まって消えない）を、描画後の
+  // 画素で確かめる（2026-12-13、ユーザー報告）。閉じる時は同じ進み具合を逆に辿るので、対称になる。
+  for (final end in [true, false]) {
+    testWidgets('縁と帯は、${end ? "終わりに画面の右外へ抜ける" : "始まりは画面の左外から入る"}', (
+      tester,
+    ) async {
+      final key = GlobalKey();
+      await tester.binding.setSurfaceSize(const Size(400, 400));
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            home: ColoredBox(
+              color: Colors.white,
+              child: SweepLayerReveal(
+                // 終わりの直前と、始まりの直後。
+                progress: end ? 0.999 : 0.001,
+                child: const ColoredBox(color: Colors.blue),
+              ),
+            ),
+          ),
+        ),
+      );
+      final boundary =
+          key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final image = await tester.runAsync(() => boundary.toImage());
+      final data = await tester.runAsync(() => image!.toByteData());
+      final w = image!.width;
+      final h = image.height;
+      var stray = 0;
+      for (var y = 0; y < h; y++) {
+        // 終わり: 青い面は全て現れ、帯だけが右端の外。左の大半は青のまま、帯の色（黒・アクセント）は無い。
+        // 始まり: 左端の数px以外は、何も描かれず白のまま。
+        for (var x = 0; x < w; x++) {
+          final i = (y * w + x) * 4;
+          final rgb =
+              (data!.getUint8(i) << 16) |
+              (data.getUint8(i + 1) << 8) |
+              data.getUint8(i + 2);
+          final isBlue = rgb == 0x2196F3;
+          final isWhite = rgb == 0xFFFFFF;
+          if (end) {
+            if (x < w - 4 && !isBlue) stray++;
+          } else {
+            if (x > 4 && !isWhite) stray++;
+          }
+        }
+      }
+      expect(stray, 0);
+    });
+  }
 }

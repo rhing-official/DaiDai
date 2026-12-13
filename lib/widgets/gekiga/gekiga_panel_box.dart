@@ -2,13 +2,12 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/nav_chip_layout.dart';
-import '../../providers/selection_motion_provider.dart';
 import '../../theme/gekiga/gekiga_colors.dart';
 import '../liquid_sim.dart';
 import '../liquid_tile_group.dart';
+import '../ring_list_scope.dart' show FaceHidden;
 import 'monochrome_box.dart';
 
 /// [GekigaTileContent]で使う「アイコン＋タイトル／サブタイトル＋末尾
@@ -315,24 +314,17 @@ class GekigaJointedTileList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget host(bool faceless) => _JointedRevealHost(
+    // 揺らぎの間、揺らぎの行（[FlickerRowOverlay]の[FaceBlock]）の中の、選択中の箱だけは、面を持たない。
+    // 2枚のラベルの重なりに、背景が見える（2026-12-12）。ラジオなど、選択の動きの対象でない箱は、
+    // 揺らぎの行の外に在るので、選択中でも面を残す（2026-12-13、ユーザー報告）。
+    return _JointedRevealHost(
       axis: axis,
       seeds: seeds,
       selectedFlags: selectedFlags,
       horizontal: horizontal,
       uniform: uniform,
-      // 揺らぎの間、選択中の箱は面を持たない。2枚のラベルの重なりに、背景が見える（2026-12-12）。
-      faceless: faceless,
+      faceless: FaceHidden.of(context),
       children: children,
-    );
-    // `ProviderScope`の無い環境（部品だけを描くテスト）でも描ける。
-    try {
-      ProviderScope.containerOf(context, listen: false);
-    } catch (_) {
-      return host(false);
-    }
-    return Consumer(
-      builder: (context, ref, _) => host(ref.watch(selectionFlickerProvider)),
     );
   }
 }

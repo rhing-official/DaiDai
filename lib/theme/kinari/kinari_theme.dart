@@ -55,7 +55,7 @@ class KinariTheme {
     if (onAccentColor == const Color(0xFFEFEFF1)) {
       onAccentColor = Colors.white;
     }
-    final palette = background == null
+    var palette = background == null
         ? const AppearancePalette(
             background: KinariColors.paper,
             surface: KinariColors.surface,
@@ -63,6 +63,14 @@ class KinariTheme {
             glassSurface: KinariColors.surface,
           )
         : AppearancePalette.fromBackground(background);
+    // 暗い背景では、面を、背景から白へ12%寄せる。標準の7%では、へこみが背景に沈む（2026-12-13）。
+    final darkBg = inkFor(palette.background) != KinariColors.ink;
+    if (background != null && darkBg) {
+      palette = AppearancePalette.fromBackground(
+        background,
+        surface: Color.lerp(palette.background, Colors.white, 0.12),
+      );
+    }
     // アクセントカラーが半透明（8桁の色）だと、塗りが下のへこみ・下のアイコンと混ざり、白い
     // アイコンが灰色（下の濃紺のアイコンが2割透ける）に見える。見た目の色は変えず、紙の面の上に
     // 重ねた不透明な色にする（2026-11-27、原因は、アクセントの透明度が0.8だったこと）。
@@ -89,14 +97,18 @@ class KinariTheme {
     // 面の縁は、濃紺の細い線（1px、少し透かす）。影は使わない。
     RoundedRectangleBorder shape(double radius) => RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(radius),
-      side: BorderSide(color: ink.withValues(alpha: 0.4)),
+      side: BorderSide(color: ink.withValues(alpha: darkBg ? 0.55 : 0.4)),
     );
     OutlineInputBorder field(Color color, double width) =>
         KinariInsetInputBorder(
           borderSide: BorderSide(color: color, width: width),
         );
     // ポップアップは、へこんだ面（少し濃い紙色に、内側の影）。
-    final popupColor = Color.lerp(palette.surface, Colors.black, 0.04);
+    final popupColor = Color.lerp(
+      palette.surface,
+      Colors.black,
+      darkBg ? 0.0 : 0.04,
+    );
     // 線は付けない（既読のポップアップと同じ、へこみだけ、2026-11-27、ユーザー指示）。
     KinariInsetBorder insetShape(double radius) =>
         KinariInsetBorder(borderRadius: BorderRadius.circular(radius));
@@ -228,7 +240,11 @@ class KinariTheme {
       inputDecorationTheme: base.inputDecorationTheme.copyWith(
         // へこんだ面（紙より濃い色）に、細い縁。
         filled: true,
-        fillColor: Color.lerp(palette.surface, Colors.black, 0.06),
+        fillColor: Color.lerp(
+          palette.surface,
+          Colors.black,
+          darkBg ? 0.0 : 0.06,
+        ),
         border: field(ink.withValues(alpha: 0.25), 1),
         enabledBorder: field(ink.withValues(alpha: 0.25), 1),
         focusedBorder: field(ink.withValues(alpha: 0.8), 1.4),
