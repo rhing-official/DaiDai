@@ -327,6 +327,12 @@ class _LiquidTileGroupState extends ConsumerState<LiquidTileGroup>
     final layerAlpha = style == AppUiStyle.glass ? 0.45 : 1.0;
     final draw = widget.enabled && ref.watch(selectionDrawMotionProvider);
     final impact = widget.enabled && ref.watch(selectionImpactMotionProvider);
+    // 劇画は、揺らぎの間、他のスタイルと同じく、全ての行が面（黒い箱・枠）を持たない（2026-12-13、
+    // ユーザー指示「他のスタイルと同様に部品を削除して」）。1つの`GekigaJointedTileList`が全ての行を
+    // 持つ一覧でも、面を描かないよう、一覧に伝える。
+    final gekigaFlicker =
+        gekiga && widget.enabled && ref.watch(selectionFlickerProvider);
+    final body = gekigaFlicker ? FaceHidden(child: widget.child) : widget.child;
     return _LiquidScope(
       draw: draw,
       impact: impact ? _impact : null,
@@ -337,21 +343,30 @@ class _LiquidTileGroupState extends ConsumerState<LiquidTileGroup>
       keyFor: _keyFor,
       selectedIndex: widget.selectedIndex,
       glass: style == AppUiStyle.glass,
-      child: widget.enabled && water
-          ? Stack(
-              clipBehavior: Clip.none,
-              children: [
-                widget.child,
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: CustomPaint(
-                      painter: _StreamPainter(_sim, fill, gekiga, layerAlpha),
+      // 揺らぎ: 2枚のラベルを並びで1組だけ持ち、選択が変わると、項目の間を滑らせる（2026-12-13）。
+      child: FlickerSlideHost(
+        itemCount: widget.itemCount,
+        keyOf: _keyFor,
+        selectedIndex: widget.selectedIndex,
+        enabled: widget.enabled,
+        animate: !widget.suppressMotion,
+        externalPosition: widget.slidePosition,
+        child: widget.enabled && water
+            ? Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  widget.child,
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        painter: _StreamPainter(_sim, fill, gekiga, layerAlpha),
+                      ),
                     ),
                   ),
-                ),
-              ],
-            )
-          : widget.child,
+                ],
+              )
+            : body,
+      ),
     );
   }
 }
@@ -815,11 +830,33 @@ class DrawSelectionTile extends ConsumerWidget {
     if (index != null && LiquidTileGroup.inScope(context)) {
       return LiquidTile(index: index, builder: builder);
     }
-    if (ref.watch(selectionMotionProvider) != SelectionMotion.draw) {
-      return builder(context, selected);
+    // 並びの外の行（劇画の箱の一覧、友達申請の行）。衝撃・揺らぎも、並びの中の行と同じ動きにする
+    // （2026-12-13、ユーザー指示「他の選択の動きが実装されている範囲と相違無いように」）。液体・滑りは、
+    // 並びの水・滑りの層が要るので、ここでは届かない（今回は直さない）。
+    switch (ref.watch(selectionMotionProvider)) {
+      case SelectionMotion.draw:
+        return _DrawTile(selected: selected, builder: builder);
+      case SelectionMotion.impact:
+        return ImpactTile(index: 0, selected: selected, builder: builder);
+      case SelectionMotion.flicker:
+        return FlickerRowOverlay(selected: selected, builder: builder);
+      default:
+        return builder(context, selected);
     }
-    return _DrawTile(selected: selected, builder: builder);
   }
+}
+
+/// 劇画の箱の一覧（`GekigaJointedTileList`）を、揺らぎの間、面を持たない一覧にする（2026-12-13）。
+/// 並び（[LiquidTileGroup]）の外に在る箱の一覧が、他のスタイルと同じく、揺らぎの間は箱の面を描かない。
+/// 揺らぎでない時は、何もしない。
+class FlickerFaceHidden extends ConsumerWidget {
+  const FlickerFaceHidden({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      ref.watch(selectionFlickerProvider) ? FaceHidden(child: child) : child;
 }
 
 /// 一覧の行に、[LiquidTileGroup]の中での番号を伝える（2026-11-27）。行の部品（語らい・寄合の
@@ -979,6 +1016,12 @@ abstract class TileReveal {
   /// 動きが進むたびに、箱を描き直す為の通知元。
   Listenable get listenable;
 
+  /// [index]番目の箱の面を、描く位置からずらす量（衝撃の蹴り。箱自体が動く、2026-12-13）。
+  Offset offsetOf(int index);
+
+  /// 箱の列が、描く範囲を広げる量（蹴りの分が、切れないように）。動かない間は、ゼロ。
+  EdgeInsets get outset;
+
   /// [index]番目の箱（大きさ[size]）の、選ばれた形を、現す範囲だけ[paintSelected]で描く。
   /// [selected]は、その箱が選ばれているか（動きの情報が無い時の既定）。
   void paintRevealed(
@@ -998,6 +1041,12 @@ class _SlideReveal implements TileReveal {
 
   @override
   Listenable get listenable => _sim;
+
+  @override
+  Offset offsetOf(int index) => Offset.zero;
+
+  @override
+  EdgeInsets get outset => EdgeInsets.zero;
 
   @override
   void paintRevealed(
@@ -1043,6 +1092,12 @@ class DrawReveal implements TileReveal {
   Listenable get listenable => _progress;
 
   @override
+  Offset offsetOf(int index) => Offset.zero;
+
+  @override
+  EdgeInsets get outset => EdgeInsets.zero;
+
+  @override
   void paintRevealed(
     Canvas canvas,
     int index,
@@ -1063,6 +1118,51 @@ class DrawReveal implements TileReveal {
     canvas.saveLayer(rect.inflate(2), Paint()..blendMode = BlendMode.dstIn);
     ScribblePen.paint(canvas, rect, Colors.black, p);
     canvas.restore();
+    canvas.restore();
+  }
+}
+
+/// 衝撃: 項目が知らせた蹴りの位置で、箱の面をずらし、満ちる進み具合の分だけ、選ばれた形を、斜めの縁で
+/// 現す。描き（[DrawReveal]）と合成して使う（衝撃の知らせが有る番号だけ、こちらで描く）。
+class ImpactReveal implements TileReveal {
+  ImpactReveal(this.state, this._fallback)
+    : listenable = Listenable.merge([state, _fallback.listenable]);
+
+  final TileImpactState state;
+  final TileReveal _fallback;
+
+  @override
+  final Listenable listenable;
+
+  @override
+  Offset offsetOf(int index) => state.of(index)?.offset ?? Offset.zero;
+
+  @override
+  EdgeInsets get outset =>
+      state.active ? const EdgeInsets.fromLTRB(0, 8, 24, 8) : EdgeInsets.zero;
+
+  @override
+  void paintRevealed(
+    Canvas canvas,
+    int index,
+    Size size,
+    bool selected,
+    VoidCallback paintSelected,
+  ) {
+    final v = state.of(index);
+    if (v == null) {
+      _fallback.paintRevealed(canvas, index, size, selected, paintSelected);
+      return;
+    }
+    if (v.fill <= 0) return;
+    if (v.fill >= 1) {
+      paintSelected();
+      return;
+    }
+    canvas
+      ..save()
+      ..clipPath(ImpactFillClipper(v.fill, filling: v.filling).getClip(size));
+    paintSelected();
     canvas.restore();
   }
 }

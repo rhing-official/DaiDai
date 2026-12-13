@@ -45,11 +45,26 @@ void main() {
     final s = File('lib/features/home/home_screen.dart').readAsStringSync();
     expect(
       RegExp(
-        r'color: appearing && i == _selectedIndex[^;]*?\? Theme\.of\(context\)\.opaqueScaffoldBackground[^;]*?BackgroundParticlesOverlay\(\)',
+        r'color: appearing && i == appearingTab[^;]*?\? Theme\.of\(context\)\.opaqueScaffoldBackground[^;]*?BackgroundParticlesOverlay\(\)',
         dotAll: true,
       ).hasMatch(s),
       isTrue,
       reason: '不透明な塗りが粒子を隠す。同じ粒子を、塗りの上に重ねる',
     );
+  });
+
+  test('縦画面も、層は帯の下まで広げ、下の余白は内容の側で取る（走りが帯の背面を通る、2026-12-13）', () {
+    final s = File('lib/features/home/home_screen.dart').readAsStringSync();
+    final layer = s.substring(
+      s.indexOf('child: buildDialogTransition('),
+      s.indexOf('fitContent: false'),
+    );
+    // 下の余白（bottomInset）は、画面遷移の中（タブの内容を包む側）にあり、層の外には無い。
+    expect(layer, contains('bottomInset'));
+    final before = s.substring(
+      s.indexOf("key: ValueKey('home-tab-\$i')"),
+      s.indexOf('child: buildDialogTransition('),
+    );
+    expect(before, isNot(contains('bottomInset')));
   });
 }

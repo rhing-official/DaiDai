@@ -30,6 +30,7 @@ import '../models/group.dart';
 import '../l10n/strings.dart';
 import '../providers/chat_navigation_providers.dart';
 import '../providers/repository_providers.dart';
+import '../models/slide_transition_style.dart' show kSlideBaseDuration;
 import '../theme/motion.dart';
 import '../widgets/sweep_reveal.dart';
 import '../utils/auto_dismiss_banner.dart';
@@ -222,7 +223,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
     Widget child, {
     Widget Function(Animation<double>, Widget) transition =
         buildSlideInFromRightTransition,
-    Duration transitionDuration = const Duration(milliseconds: 300),
+    Duration transitionDuration = kSlideBaseDuration,
   }) => AppTransitionPage<void>(
     key: state.pageKey,
     opaque: false,

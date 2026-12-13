@@ -1,3 +1,4 @@
+import '../impact_motion.dart' show ImpactReportScope, TileImpactState;
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -314,9 +315,9 @@ class GekigaJointedTileList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 揺らぎの間、揺らぎの行（[FlickerRowOverlay]の[FaceBlock]）の中の、選択中の箱だけは、面を持たない。
-    // 2枚のラベルの重なりに、背景が見える（2026-12-12）。ラジオなど、選択の動きの対象でない箱は、
-    // 揺らぎの行の外に在るので、選択中でも面を残す（2026-12-13、ユーザー報告）。
+    // 揺らぎの間、揺らぎの行（[FlickerRowOverlay]の[FaceBlock]）と、選択の動きの一覧（[LiquidTileGroup]）の
+    // 中の箱は、面を持たない。2枚のラベルの重なりに、背景が見える（2026-12-12）。ラジオなど、選択の動きの
+    // 対象でない箱は、揺らぎの行の外に在るので、選択中でも面を残す（2026-12-13、ユーザー報告）。
     return _JointedRevealHost(
       axis: axis,
       seeds: seeds,
@@ -358,10 +359,16 @@ class _JointedRevealHost extends StatefulWidget {
 
 class _JointedRevealHostState extends State<_JointedRevealHost> {
   final TileDrawProgress _progress = TileDrawProgress();
-  late final TileReveal _ownReveal = DrawReveal(_progress);
+  // 衝撃の項目が、蹴りの位置と満ちる進み具合を知らせる先（箱自体も、文字と同じに動かす為、2026-12-13）。
+  final TileImpactState _impact = TileImpactState();
+  late final TileReveal _ownReveal = ImpactReveal(
+    _impact,
+    DrawReveal(_progress),
+  );
 
   @override
   void dispose() {
+    _impact.dispose();
     _progress.dispose();
     super.dispose();
   }
@@ -389,7 +396,11 @@ class _JointedRevealHostState extends State<_JointedRevealHost> {
                 : widget.children[i].key,
             progress: _progress,
             index: i,
-            child: widget.children[i],
+            child: ImpactReportScope(
+              state: _impact,
+              index: i,
+              child: widget.children[i],
+            ),
           ),
       ],
     );
@@ -422,6 +433,8 @@ class GekigaJointedPair extends StatelessWidget {
       seeds: [leftSeed, rightSeed],
       selectedFlags: [leftSelected, rightSelected],
       horizontal: NavChipAlignment.start,
+      // 揺らぎの間は、箱の面を描かない（[GekigaJointedTileList]と同じ、2026-12-13）。
+      faceless: FaceHidden.of(context),
       children: [left, right],
     );
   }
@@ -635,10 +648,12 @@ class _RenderGekigaJointedList extends RenderBox
     // はみ出した内容が隣接ウィジェット（`RoomTabBar`の「＋」ボタン等）の
     // 上に描画されないよう、常に自身の[size]でクリップする
     // （2026-09-08追加の安全策）。
+    // 衝撃の蹴りの最中は、蹴りの分だけ範囲を広げる（箱自体が動く為、2026-12-13）。
+    final outset = _reveal?.outset ?? EdgeInsets.zero;
     context.pushClipRect(
       needsCompositing,
       offset,
-      Offset.zero & size,
+      outset.inflateRect(Offset.zero & size),
       _paintChildren,
     );
   }
@@ -655,14 +670,17 @@ class _RenderGekigaJointedList extends RenderBox
         Offset(0, box.size.height),
       ];
       final selected = _selectedFlags[i];
-      // 揺らぎ: 選択中の箱は、面を描かない。
-      if (_faceless && selected) continue;
+      // 揺らぎ: 面（外枠・内枠・塗り）を描かない。選択中でない箱も同じ（2026-12-13、ユーザー指示。
+      // 他のスタイルと同じく、部品を削除する）。
+      if (_faceless) continue;
       final water = _water;
+      // 衝撃の蹴りの分、面をずらす（子の中身は、`ImpactTile`の`Transform`が、同じ値で動かす）。
+      final kick = _reveal?.offsetOf(i) ?? Offset.zero;
       context.canvas
         ..save()
         ..translate(
-          offset.dx + childParentData.offset.dx,
-          offset.dy + childParentData.offset.dy,
+          offset.dx + childParentData.offset.dx + kick.dx,
+          offset.dy + childParentData.offset.dy + kick.dy,
         );
       final reveal = _reveal;
       if (water == null && reveal != null) {

@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,8 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../theme/motion.dart';
 import '../../models/app_ui_style.dart';
 import '../../providers/app_ui_style_provider.dart';
-import '../../providers/selection_motion_provider.dart';
-import '../scribble_paint.dart';
 import '../gekiga/settings_tile.dart';
 import '../../theme/style_shapes.dart';
 import 'toggle_style.dart';
@@ -75,59 +71,13 @@ class _AppSwitchState extends ConsumerState<AppSwitch>
     widget.onChanged!(!widget.value);
   }
 
-  /// トラックの塗り。選択の動きに合わせる（液体=水が満ちる、描き=ペンで塗る、滑り=塗りが
-  /// つまみに付いて滑る、囲み・無し=即時。囲みは別に、つまみを線の丸で囲む）。
-  Widget _fillLayers(
-    SelectionMotion motion,
-    ToggleColors colors,
-    double t,
-    double travel,
-    double thumbWidth,
-  ) {
-    final on = ColoredBox(color: colors.onFill, child: const SizedBox.expand());
-    final off = ColoredBox(
-      color: colors.offFill,
+  /// トラックの塗り。選択の動きには従わず、常に即時に切り替える（2026-12-13、ユーザー指示。
+  /// トグルスイッチには、選択の動きを適用しない）。
+  Widget _fillLayers(ToggleColors colors, double t) {
+    return ColoredBox(
+      color: t >= 0.5 ? colors.onFill : colors.offFill,
       child: const SizedBox.expand(),
     );
-    switch (motion) {
-      case SelectionMotion.liquid:
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            off,
-            if (t > 0)
-              ClipPath(clipper: _WaveClipper(t, widget.value), child: on),
-          ],
-        );
-      case SelectionMotion.draw:
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            off,
-            if (t > 0) ScribbleReveal(progress: t, child: on),
-          ],
-        );
-      case SelectionMotion.slide:
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            off,
-            Align(
-              alignment: Alignment.centerLeft,
-              child: SizedBox(
-                // t=0で0、t=1でトラック全幅。つまみの動きに付いて伸びる。
-                width: _trackWidth * t,
-                child: on,
-              ),
-            ),
-          ],
-        );
-      case SelectionMotion.ring:
-      case SelectionMotion.impact:
-      case SelectionMotion.flicker:
-      case SelectionMotion.none:
-        return t >= 0.5 ? on : off;
-    }
   }
 
   @override
@@ -141,8 +91,6 @@ class _AppSwitchState extends ConsumerState<AppSwitch>
     final colors = ToggleColors.of(context, ref, onDark: widget.onDarkSurface);
     final scheme = Theme.of(context).colorScheme;
     final thumbWidth = _pressed ? _thumbPressed : _thumbRest;
-    final motion = ref.watch(selectionMotionProvider);
-
     final control = AnimatedBuilder(
       animation: _position,
       builder: (context, _) {
@@ -162,7 +110,7 @@ class _AppSwitchState extends ConsumerState<AppSwitch>
                 child: appClipRRect(
                   context,
                   borderRadius: radius,
-                  child: _fillLayers(motion, colors, t, travel, thumbWidth),
+                  child: _fillLayers(colors, t),
                 ),
               ),
               // 紙肌: 塗りの上から、溝の内側の影を重ねる。
@@ -189,25 +137,6 @@ class _AppSwitchState extends ConsumerState<AppSwitch>
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      if (motion == SelectionMotion.ring)
-                        Positioned(
-                          left: _inset - colors.borderWidth + travel * v - 3,
-                          top: (_trackHeight - 22) / 2 - colors.borderWidth - 3,
-                          width: thumbWidth + 6,
-                          height: 28,
-                          child: IgnorePointer(
-                            child: DecoratedBox(
-                              decoration: appBoxDecoration(
-                                context,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: colors.check.withValues(alpha: t),
-                                  width: 1.6,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
                       AnimatedPositioned(
                         duration: const Duration(milliseconds: 120),
                         curve: Curves.easeOut,
@@ -377,32 +306,4 @@ class AppSwitchListTile extends ConsumerWidget {
       onTap: onChanged == null ? null : () => onChanged!(!value),
     );
   }
-}
-
-/// 水が左から満ちる形（右の縁が、小さく波打つ）。
-class _WaveClipper extends CustomClipper<Path> {
-  _WaveClipper(this.t, this.rising);
-
-  final double t;
-  final bool rising;
-
-  @override
-  Path getClip(Size size) {
-    final edge = size.width * (t * 1.15 - 0.075);
-    final path = Path()..moveTo(0, 0);
-    path.lineTo(edge, 0);
-    const steps = 6;
-    final amp = t >= 1 ? 0.0 : 3.0;
-    for (var i = 1; i <= steps; i++) {
-      final y = size.height * i / steps;
-      final dx = math.sin(i * 1.7 + t * 9) * amp;
-      path.lineTo(edge + dx, y);
-    }
-    path.lineTo(0, size.height);
-    path.close();
-    return path;
-  }
-
-  @override
-  bool shouldReclip(_WaveClipper old) => old.t != t;
 }

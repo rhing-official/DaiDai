@@ -20,12 +20,12 @@ import '../widgets/sweep_reveal.dart';
 /// 遷移の組み立ては毎フレーム呼ばれるので、その時点の値が使われる。
 SlideTransitionStyle activeSlideTransitionStyle = SlideTransitionStyle.pop;
 
-const popSlideDuration = Duration(milliseconds: 220);
+const popSlideDuration = kSlideBaseDuration;
 const popSlideCurve = Curves.easeOutCubic;
 
 /// 「描き」の遷移・ポップアップの長さと曲線（2026-11-28）。ペンの往復は、通常の動きより
 /// 長く見せないと、塗られる様子が分からない。曲線は、行き過ぎない往復の進み方。
-const drawSlideDuration = Duration(milliseconds: 420);
+const drawSlideDuration = kSlideBaseDuration;
 const drawSlideCurve = Curves.easeInOut;
 
 /// 今の画面遷移の種類に応じた、遷移・ポップアップの長さ。
@@ -35,32 +35,37 @@ Duration get slideDuration => activeSlideTransitionStyle.usesSweep
     ? drawSlideDuration
     : popSlideDuration;
 
-/// 速さの基準（2026-12-13、ユーザー指示）。走りは、幅400pxを[sweepSlideDuration]、描きは、対角線894px
-/// （400×800）を[drawSlideDuration]で現す速さ。
+/// 領域の大きさの基準。走りは幅400px、描きは対角線894px（400×800）の領域を、基準の長さで現す。
 const double kRevealRefWidth = 400;
 const double kRevealRefDiagonal = 894;
 
-/// 再生する領域[area]を現すのに掛ける時間。走り・描きは、速さ（px/秒）を固定し、領域が小さければ早く
-/// 終わり、大きければその分、長く掛かる。走りは縁が横へ走るので幅、描きはペンが領域を往復するので
-/// 対角線の長さで測る。それ以外の種類は、領域によらず[popSlideDuration]。
+/// 領域の大きさによる、長さの伸縮の幅（基準の何倍か）。
+const double kRevealMinScale = 0.8;
+const double kRevealMaxScale = 1.5;
+
+/// 再生する領域[area]を現すのに掛ける時間（2026-12-13、ユーザー指示）。速さ（px/秒）の固定は取り止め、
+/// 基準の長さ[kSlideBaseDuration]を、領域の大きさの平方根で、緩やかに伸縮する。広い画面で、長さが
+/// 固定だと、縁やペンが走る距離だけが伸びて、速すぎて見えなかった。比例させると、広い画面で遅過ぎる
+/// ので、平方根にし、基準の[kRevealMinScale]〜[kRevealMaxScale]倍に収める。走りは縁が横へ走るので幅、
+/// 描きはペンが往復するので対角線の長さで測る。それ以外の種類は、領域によらず基準の長さ。
 Duration revealDurationFor(Size area, [SlideTransitionStyle? style]) {
   style ??= activeSlideTransitionStyle;
+  final double ratio;
   if (style.usesSweep) {
-    final ratio = area.width / kRevealRefWidth;
-    return Duration(
-      microseconds: (sweepSlideDuration.inMicroseconds * ratio).round(),
-    );
+    ratio = area.width / kRevealRefWidth;
+  } else if (style.usesDraw) {
+    ratio =
+        math.sqrt(area.width * area.width + area.height * area.height) /
+        kRevealRefDiagonal;
+  } else {
+    return kSlideBaseDuration;
   }
-  if (style.usesDraw) {
-    final ratio = area.longestSide == 0
-        ? 0.0
-        : math.sqrt(area.width * area.width + area.height * area.height) /
-              kRevealRefDiagonal;
-    return Duration(
-      microseconds: (drawSlideDuration.inMicroseconds * ratio).round(),
-    );
-  }
-  return popSlideDuration;
+  final scale = math
+      .sqrt(math.max(0.0, ratio))
+      .clamp(kRevealMinScale, kRevealMaxScale);
+  return Duration(
+    microseconds: (kSlideBaseDuration.inMicroseconds * scale).round(),
+  );
 }
 
 const popSlideBeginOffset = Offset(0, 0.06);

@@ -16,6 +16,7 @@ import '../theme/chalk/chalk_theme.dart';
 import '../theme/gekiga/gekiga_colors.dart';
 import '../theme/slant/slant_theme.dart';
 import 'draw_chip_highlight.dart';
+import 'flicker_motion.dart' show FlickerSlideHost;
 import 'gekiga/monochrome_box.dart';
 import 'liquid_paint.dart';
 import 'liquid_sim.dart';
@@ -472,44 +473,51 @@ class _LiquidChipStripState extends State<LiquidChipStrip> {
       sim: _sim,
       hub: _hub,
       chipKeys: [for (final e in widget.entries) e.chipKey],
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          if (!chalk) widget.child,
-          Positioned.fill(
-            child: IgnorePointer(
-              child: LiquidChipHighlight(
-                sim: _sim,
-                entries: widget.entries,
-                selectedIndex: widget.selectedIndex,
-                vertical: widget.vertical,
+      // 揺らぎ: 2枚のラベルを1組だけ持ち、選択が変わると、チップの間を滑らせる（2026-12-13）。
+      child: FlickerSlideHost(
+        itemCount: widget.entries.length,
+        keyOf: (i) => widget.entries[i].chipKey,
+        selectedIndex: widget.selectedIndex,
+        externalPosition: widget.slidePosition,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            if (!chalk) widget.child,
+            Positioned.fill(
+              child: IgnorePointer(
+                child: LiquidChipHighlight(
+                  sim: _sim,
+                  entries: widget.entries,
+                  selectedIndex: widget.selectedIndex,
+                  vertical: widget.vertical,
+                ),
               ),
             ),
-          ),
-          // 描き: ペンで塗る層（描きの時だけ描く）。
-          Positioned.fill(
-            child: IgnorePointer(
-              child: DrawChipHighlight(
-                entries: widget.entries,
-                selectedIndex: widget.selectedIndex,
-                vertical: widget.vertical,
+            // 描き: ペンで塗る層（描きの時だけ描く）。
+            Positioned.fill(
+              child: IgnorePointer(
+                child: DrawChipHighlight(
+                  entries: widget.entries,
+                  selectedIndex: widget.selectedIndex,
+                  vertical: widget.vertical,
+                ),
               ),
             ),
-          ),
-          // 滑り: 塗り1枚が滑る層（滑りの時だけ描く）。
-          Positioned.fill(
-            child: IgnorePointer(
-              child: SlideChipHighlight(
-                entries: widget.entries,
-                selectedIndex: widget.selectedIndex,
-                vertical: widget.vertical,
-                externalPosition: widget.slidePosition,
+            // 滑り: 塗り1枚が滑る層（滑りの時だけ描く）。
+            Positioned.fill(
+              child: IgnorePointer(
+                child: SlideChipHighlight(
+                  entries: widget.entries,
+                  selectedIndex: widget.selectedIndex,
+                  vertical: widget.vertical,
+                  externalPosition: widget.slidePosition,
+                ),
               ),
             ),
-          ),
-          // チョーク: チップは、塗りの上に置く。アイコンを、設定の項目と同じく、チップ自身が描く。
-          if (chalk) widget.child,
-        ],
+            // チョーク: チップは、塗りの上に置く。アイコンを、設定の項目と同じく、チップ自身が描く。
+            if (chalk) widget.child,
+          ],
+        ),
       ),
     );
   }

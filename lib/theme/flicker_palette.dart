@@ -25,10 +25,6 @@ class FlickerPalette {
   /// 彩度の下限。無彩色に近いアクセントでも、欠片が見える程度の色味を持たせる。
   static const double _minSaturation = 0.85;
 
-  /// 類似色の揺れの幅。色相±14°、明度±0.06。
-  static const double hueSwing = 14;
-  static const double lightnessSwing = 0.06;
-
   factory FlickerPalette.fromAccent(Color accent) {
     final h = HSLColor.fromColor(accent);
     final s = math.max(h.saturation, _minSaturation);
@@ -44,13 +40,37 @@ class FlickerPalette {
     );
   }
 
-  /// 位相`phase`（-1〜1）で、類似色へ揺らした色。
-  static Color swing(HSLColor base, double phase) {
-    final p = phase.clamp(-1.0, 1.0);
-    return base
-        .withHue(_wrap(base.hue + hueSwing * p))
-        .withLightness((base.lightness + lightnessSwing * p).clamp(0.0, 1.0))
-        .toColor();
+  /// 欠片の下に載る文字・記号の色[foreground]との対比を、[minContrast]以上にした色（2026-12-13、ユーザー指示
+  /// 「文字・記号に重なっても、視認できなくしたくない」）。欠片は文字の後ろに敷き、文字は常に前に出る。
+  /// そのままでは、暗いテーマの白い文字が、明るい水色の上で読めない。明度だけを、文字から遠ざける向きへ
+  /// 動かす。色相は動かさない。色は固定なので（2026-12-13、ユーザー指示）、その色で基準を満たす。
+  FlickerPalette fitTo(Color foreground, {double minContrast = 4.5}) =>
+      FlickerPalette(
+        pink: _fit(pink, foreground, minContrast),
+        cyan: _fit(cyan, foreground, minContrast),
+      );
+
+  static HSLColor _fit(HSLColor base, Color fg, double minContrast) {
+    double worst(HSLColor c) => contrastRatio(c.toColor(), fg);
+
+    // 文字が明るければ暗く、暗ければ明るくする。
+    final step = fg.computeLuminance() > 0.4 ? -0.01 : 0.01;
+    var c = base;
+    while (worst(c) < minContrast) {
+      final l = c.lightness + step;
+      if (l < 0 || l > 1) break;
+      c = c.withLightness(l);
+    }
+    return c;
+  }
+
+  /// 2色の対比（WCAGの比）。不透明な色どうし。
+  static double contrastRatio(Color a, Color b) {
+    final la = a.computeLuminance();
+    final lb = b.computeLuminance();
+    final hi = math.max(la, lb);
+    final lo = math.min(la, lb);
+    return (hi + 0.05) / (lo + 0.05);
   }
 
   static double _wrap(double hue) => ((hue % 360) + 360) % 360;

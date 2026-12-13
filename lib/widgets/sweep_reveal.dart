@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../models/slide_transition_style.dart';
+import '../theme/backdrop_base.dart' show OpaqueScaffoldColor;
 import 'scribble_paint.dart';
 
 /// 画面遷移「掃き」（`SlideTransitionStyle.sweep`、2026-12-12追加）。参考動画4本目の、画面の切り替えを、
@@ -20,7 +21,7 @@ import 'scribble_paint.dart';
 /// 重なる作りで、前の画面を別に描き直す層が無い。新しい画面が縁の後ろから現れる側だけで表した。
 
 /// 画面遷移「掃き」の長さ。動画では、全画面の切り替えが約15コマ、0.5秒。
-const Duration sweepSlideDuration = Duration(milliseconds: 500);
+const Duration sweepSlideDuration = kSlideBaseDuration;
 const Curve sweepSlideCurve = Curves.easeInOutCubic;
 
 /// 縁の傾き。縁は、高さ[h]の間に、横へ[h]×この値だけずれる。
@@ -34,7 +35,15 @@ const double kSweepRedBand = 0.022;
 const double kSweepBlackBandMin = 10;
 const double kSweepRedBandMin = 4;
 
+/// 太い帯の既定の色（背景が不明な時）。
 const Color kSweepBlack = Color(0xFF000000);
+
+/// 太い帯の色。背景の反対の色（背景が明るければ黒、暗ければ白）にする（2026-12-13、ユーザー指示
+/// 「走りの色は黒だが、背景の反対色になるように可変にして」）。暗い背景で、黒の帯が背景に沈んで
+/// 見えなくなるのを防ぐ。黒と白のうち、背景との対比が高いほうを選ぶ。
+Color sweepBandColor(Color background) => background.computeLuminance() > 0.179
+    ? const Color(0xFF000000)
+    : const Color(0xFFFFFFFF);
 
 /// 種類[style]に応じた、現れる動き。「描き」はペンの往復、「掃き」は斜めの縁が走る。
 /// それ以外は、進み具合1の描き（何も切り取らない）を挟み、木の形を種類によらず同じにする。
@@ -80,6 +89,7 @@ class SweepLayerReveal extends SingleChildRenderObjectWidget {
         progress,
         Theme.of(context).colorScheme.primary,
         fitContent,
+        sweepBandColor(Theme.of(context).opaqueScaffoldBackground),
       );
 
   @override
@@ -90,7 +100,8 @@ class SweepLayerReveal extends SingleChildRenderObjectWidget {
     renderObject
       ..progress = progress
       ..fitContent = fitContent
-      ..accent = Theme.of(context).colorScheme.primary;
+      ..accent = Theme.of(context).colorScheme.primary
+      ..bandColor = sweepBandColor(Theme.of(context).opaqueScaffoldBackground);
   }
 }
 
@@ -118,7 +129,19 @@ class SweepLayerReveal extends SingleChildRenderObjectWidget {
 );
 
 class RenderSweepLayerReveal extends RenderProxyBox {
-  RenderSweepLayerReveal(this._progress, this._accent, this._fitContent);
+  RenderSweepLayerReveal(
+    this._progress,
+    this._accent,
+    this._fitContent, [
+    this._bandColor = kSweepBlack,
+  ]);
+
+  Color _bandColor;
+  set bandColor(Color value) {
+    if (value == _bandColor) return;
+    _bandColor = value;
+    markNeedsPaint();
+  }
 
   bool _fitContent;
   set fitContent(bool value) {
@@ -205,7 +228,7 @@ class RenderSweepLayerReveal extends RenderProxyBox {
     final bandSize = box.size;
     final (:red, :black) = _bandWidths(bandSize.width);
     canvas.drawPath(_band(bandSize, 0, red), Paint()..color = _accent);
-    canvas.drawPath(_band(bandSize, red, black), Paint()..color = kSweepBlack);
+    canvas.drawPath(_band(bandSize, red, black), Paint()..color = _bandColor);
     canvas.restore();
   }
 }

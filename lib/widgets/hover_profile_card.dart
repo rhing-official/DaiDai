@@ -81,12 +81,27 @@ class HoverProfileCard extends StatefulWidget {
   final Size designSize;
   final Widget child;
 
+  /// 子孫から、このブロックのカードを操作する窓口を取る。外側に[HoverProfileCard]が
+  /// 無ければnull。
+  static HoverProfileCardHandle? maybeOf(BuildContext context) =>
+      context.findAncestorStateOfType<_HoverProfileCardState>();
+
   @override
   State<HoverProfileCard> createState() => _HoverProfileCardState();
 }
 
-class _HoverProfileCardState extends State<HoverProfileCard> {
+/// [HoverProfileCard.maybeOf]が返す、カードを出し続ける窓口。
+abstract interface class HoverProfileCardHandle {
+  /// 待ち時間なしでカードを出し、返した関数が呼ばれるまで出し続ける
+  /// （右クリックのメニューを出している間、2026-12-13）。ポインターの押下・
+  /// 外れ・スクロールでは消えない。カードが無い・コンピューター以外ならnull。
+  VoidCallback? showUntilClosed();
+}
+
+class _HoverProfileCardState extends State<HoverProfileCard>
+    implements HoverProfileCardHandle {
   Timer? _timer;
+  bool _held = false;
   OverlayEntry? _entry;
   ScrollPosition? _scrollPosition;
 
@@ -132,7 +147,24 @@ class _HoverProfileCardState extends State<HoverProfileCard> {
       ?..addListener(_hide);
   }
 
-  void _hide() {
+  @override
+  VoidCallback? showUntilClosed() {
+    if (widget.cardBuilder == null ||
+        classifyDevice(context) != DeviceClass.computer) {
+      return null;
+    }
+    _hide(force: true);
+    _show();
+    if (_entry == null) return null;
+    _held = true;
+    return () {
+      _held = false;
+      _hide(force: true);
+    };
+  }
+
+  void _hide({bool force = false}) {
+    if (_held && !force) return;
     _timer?.cancel();
     _timer = null;
     _scrollPosition?.removeListener(_hide);

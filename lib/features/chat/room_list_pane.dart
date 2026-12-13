@@ -890,17 +890,19 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
                       16,
                       0,
                     ),
-                    child: GekigaJointedTileList(
-                      seeds: [
-                        for (final room in allItems) room.roomId.hashCode,
-                      ],
-                      selectedFlags: [
-                        for (final room in allItems)
-                          room.roomId == selectedItemId,
-                      ],
-                      children: [
-                        for (final room in allItems) buildRoomTile(room),
-                      ],
+                    child: FlickerFaceHidden(
+                      child: GekigaJointedTileList(
+                        seeds: [
+                          for (final room in allItems) room.roomId.hashCode,
+                        ],
+                        selectedFlags: [
+                          for (final room in allItems)
+                            room.roomId == selectedItemId,
+                        ],
+                        children: [
+                          for (final room in allItems) buildRoomTile(room),
+                        ],
+                      ),
                     ),
                   )
                 : !gekigaBoxed && !reorderEnabled
@@ -991,17 +993,19 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
                             KeyedSubtree(
                               key: ValueKey(room.roomId),
                               child: gekigaBoxed
-                                  ? GekigaJointedTileList(
-                                      seeds: [room.roomId.hashCode],
-                                      selectedFlags: [
-                                        room.roomId == selectedItemId,
-                                      ],
-                                      children: [
-                                        buildRoomTile(
-                                          room,
-                                          index: handleIndexFor(index),
-                                        ),
-                                      ],
+                                  ? FlickerFaceHidden(
+                                      child: GekigaJointedTileList(
+                                        seeds: [room.roomId.hashCode],
+                                        selectedFlags: [
+                                          room.roomId == selectedItemId,
+                                        ],
+                                        children: [
+                                          buildRoomTile(
+                                            room,
+                                            index: handleIndexFor(index),
+                                          ),
+                                        ],
+                                      ),
                                     )
                                   : LiquidRowIndex(
                                       index: index,

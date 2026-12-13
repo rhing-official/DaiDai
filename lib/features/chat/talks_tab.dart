@@ -3505,10 +3505,12 @@ class _TalksTabState extends ConsumerState<TalksTab>
           // ぴったり付いてしまい、ヘッダーのタブより左に飛び出して見える
           // 不具合があった）。
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: GekigaJointedTileList(
-            seeds: seeds,
-            selectedFlags: selectedFlags,
-            children: children,
+          child: FlickerFaceHidden(
+            child: GekigaJointedTileList(
+              seeds: seeds,
+              selectedFlags: selectedFlags,
+              children: children,
+            ),
           ),
         ),
       );
@@ -3636,10 +3638,12 @@ class _TalksTabState extends ConsumerState<TalksTab>
           // ぴったり付いてしまい、ヘッダーのタブより左に飛び出して見える
           // 不具合があった）。
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: GekigaJointedTileList(
-            seeds: seeds,
-            selectedFlags: selectedFlags,
-            children: children,
+          child: FlickerFaceHidden(
+            child: GekigaJointedTileList(
+              seeds: seeds,
+              selectedFlags: selectedFlags,
+              children: children,
+            ),
           ),
         ),
       );
@@ -6244,19 +6248,26 @@ class _ConversationGesturesState extends ConsumerState<_ConversationGestures> {
   /// 右クリック用、従来通りのクリック選択メニュー。
   Future<void> _openMenu(BuildContext context, Offset position) async {
     final items = _buildMenuItems(ref.read(appStringsProvider));
-    final action = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromLTRB(
-        position.dx,
-        position.dy,
-        position.dx,
-        position.dy,
-      ),
-      items: [
-        for (final item in items)
-          PopupMenuItem(value: item.action, child: Text(item.label)),
-      ],
-    );
+    // メニューを出している間、プロフィールカードも出し続ける（2026-12-13）。
+    final closeCard = HoverProfileCard.maybeOf(context)?.showUntilClosed();
+    final String? action;
+    try {
+      action = await showMenu<String>(
+        context: context,
+        position: RelativeRect.fromLTRB(
+          position.dx,
+          position.dy,
+          position.dx,
+          position.dy,
+        ),
+        items: [
+          for (final item in items)
+            PopupMenuItem(value: item.action, child: Text(item.label)),
+        ],
+      );
+    } finally {
+      closeCard?.call();
+    }
     if (!context.mounted) return;
     await _handleAction(action);
   }
@@ -8905,7 +8916,13 @@ class BlockTalkTileWrap extends StatelessWidget {
       // フラット: 1行ずつ、アクセントカラーの線で囲む。
       return Consumer(
         builder: (context, ref, _) {
-          if (ref.watch(appUiStyleProvider) != AppUiStyle.flat) return child;
+          // 斜陽も、フラットと同じ1行ずつの箱にする。寄合一覧（`RoomListPane`）は斜陽もこの作りで、
+          // 縦の余白（3px）と縁の箱を持つ。ここだけ素通しにすると、語らいの行が余白無く詰まる
+          // （2026-12-13、ユーザー指示）。形は`appShape`が斜陽の平行四辺形にする。
+          final style = ref.watch(appUiStyleProvider);
+          if (style != AppUiStyle.flat && style != AppUiStyle.slant) {
+            return child;
+          }
           final scheme = Theme.of(context).colorScheme;
           return Padding(
             padding: const EdgeInsets.symmetric(vertical: 3),

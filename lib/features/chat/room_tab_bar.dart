@@ -18,6 +18,7 @@ import '../../widgets/gekiga/gekiga_icon_badge.dart';
 import '../../widgets/gekiga/gekiga_panel_box.dart';
 import '../../widgets/glass/glass_surface.dart';
 import '../../widgets/kinari_surface.dart';
+import '../../widgets/flicker_motion.dart' show FlickerFaceBlock;
 import '../../widgets/liquid_tile_group.dart';
 import '../../widgets/ring_list_scope.dart';
 import '../../widgets/unread_badge.dart';
@@ -786,7 +787,10 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
 
     Widget flatCell(RoomListEntry? room) {
       if (room == null) {
-        return Builder(builder: (ctx) => cellBody(ctx, null, false));
+        // 「＋」は、選択の動きを受けない独立した箱。揺らぎの間は、行と同じく、面を描かない（2026-12-13）。
+        return FlickerFaceBlock(
+          child: Builder(builder: (ctx) => cellBody(ctx, null, false)),
+        );
       }
       return KeyedSubtree(
         key: _keyFor(room.roomId),
@@ -872,7 +876,14 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
                         ),
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         alignment: Alignment.center,
-                        child: const GekigaIconBadge(icon: Icons.add, size: 28),
+                        // 揺らぎの間は、劇画の黒い面を描かず、記号だけにする（2026-12-13）。
+                        child: ref.watch(selectionFlickerProvider)
+                            ? const Icon(
+                                Icons.add,
+                                size: 17,
+                                color: GekigaColors.onPanel,
+                              )
+                            : const GekigaIconBadge(icon: Icons.add, size: 28),
                       ),
                     ),
                   ),

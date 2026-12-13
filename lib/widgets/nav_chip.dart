@@ -150,11 +150,10 @@ class NavChip extends ConsumerWidget {
     // 揺らぎ: 選択中は、塗りも枠も持たない選択前の見た目で描き、後ろに敷く2色のラベルの重なりを、
     // 面の代わりにする（2026-12-12、ユーザー指示）。
     // 選択中でないチップも、面（塗り・枠）を持たない。ラベルが、隣のチップの面の背面に隠れる為
-    // （2026-12-13、ユーザー指示）。劇画だけは例外で、選択中でないチップは、黒い面を残す。
+    // （2026-12-13、ユーザー指示）。劇画も同じ（同日、ユーザー指示「他のスタイルと同様に部品を削除して」。
+    // 以前は、劇画だけ、選択中でないチップの黒い面を残していた）。
     final uiStyle = ref.watch(appUiStyleProvider);
-    final flickerOn =
-        ref.watch(selectionFlickerProvider) &&
-        (selected || uiStyle != AppUiStyle.gekiga);
+    final flickerOn = ref.watch(selectionFlickerProvider);
     final sel =
         selected &&
         !flickerOn &&
@@ -519,7 +518,11 @@ class NavChip extends ConsumerWidget {
         child: PressableScale(
           pressedOverride: slideActive ? popped : null,
           // 揺らぎ: 選択中のチップの後ろに、ピンクと水色のラベルを敷く。
-          child: FlickerOverlay(selected: selected, child: chip),
+          child: FlickerOverlay(
+            selected: selected,
+            groupAware: true,
+            child: chip,
+          ),
         ),
       ),
     );

@@ -24,6 +24,68 @@ void main() {
     }
   });
 
+  test('太い帯は、背景の反対の色（明るければ黒、暗ければ白）', () {
+    expect(sweepBandColor(Colors.white), const Color(0xFF000000));
+    expect(sweepBandColor(const Color(0xFFF2EBDD)), const Color(0xFF000000));
+    expect(sweepBandColor(Colors.black), const Color(0xFFFFFFFF));
+    expect(sweepBandColor(const Color(0xFF1E1E2E)), const Color(0xFFFFFFFF));
+    // 黒でも白でも、背景との対比は、選んだほうが高い。
+    for (final bg in [
+      Colors.grey.shade400,
+      Colors.grey.shade600,
+      Colors.red,
+      Colors.blue,
+    ]) {
+      double contrast(Color a, Color b) {
+        final la = a.computeLuminance() + 0.05;
+        final lb = b.computeLuminance() + 0.05;
+        return la > lb ? la / lb : lb / la;
+      }
+
+      final chosen = sweepBandColor(bg);
+      final other = chosen == const Color(0xFF000000)
+          ? const Color(0xFFFFFFFF)
+          : const Color(0xFF000000);
+      expect(contrast(bg, chosen), greaterThanOrEqualTo(contrast(bg, other)));
+    }
+  });
+
+  testWidgets('暗い背景では、太い帯が白で描かれる', (tester) async {
+    final key = GlobalKey();
+    await tester.binding.setSurfaceSize(const Size(400, 400));
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(scaffoldBackgroundColor: const Color(0xFF101018)),
+          home: const ColoredBox(
+            color: Color(0xFF101018),
+            child: SweepLayerReveal(
+              progress: 0.5,
+              child: ColoredBox(color: Color(0xFF202030)),
+            ),
+          ),
+        ),
+      ),
+    );
+    final boundary =
+        key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final image = await tester.runAsync(() => boundary.toImage());
+    final data = await tester.runAsync(() => image!.toByteData());
+    var white = 0;
+    var black = 0;
+    for (var i = 0; i < data!.lengthInBytes; i += 4) {
+      final r = data.getUint8(i);
+      final g = data.getUint8(i + 1);
+      final b = data.getUint8(i + 2);
+      if (r > 240 && g > 240 && b > 240) white++;
+      if (r < 5 && g < 5 && b < 5) black++;
+    }
+    expect(white, greaterThan(500), reason: '白い帯が描かれる');
+    expect(black, 0, reason: '黒い帯は描かれない');
+  });
+
   test('「掃き」は、動かさず、薄くせず、ぼかさず、切り抜きだけで現れる', () {
     const s = SlideTransitionStyle.sweep;
     expect(s.usesSweep, isTrue);
@@ -32,7 +94,7 @@ void main() {
     expect(s.usesBlur, isFalse);
     expect(s.usesSlide, isFalse);
     expect(SlideTransitionStyle.draw.usesSweep, isFalse);
-    expect(sweepSlideDuration, const Duration(milliseconds: 500));
+    expect(sweepSlideDuration, kSlideBaseDuration);
   });
 
   testWidgets('進み具合が途中の間は、縁の後ろだけが見え、1で全体が見える', (tester) async {

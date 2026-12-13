@@ -6,7 +6,6 @@ import 'package:daidai/models/app_user.dart';
 import 'package:daidai/widgets/hover_profile_card.dart';
 import 'package:daidai/widgets/user_profile_card_view.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:daidai/providers/contact_alias_providers.dart';
@@ -167,6 +166,90 @@ void main() {
         await gesture.up();
         await tester.pump();
         expect(find.byType(UserProfileCardView), findsNothing);
+      });
+    });
+
+    testWidgets('showUntilClosedで出したカードは、押下・外れでは消えず、閉じる関数で消える', (tester) async {
+      await withPlatform(TargetPlatform.linux, () async {
+        VoidCallback? close;
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              myContactAliasesProvider.overrideWith(
+                (ref) => Stream.value(const <String, String>{}),
+              ),
+            ],
+            child: MaterialApp(
+              home: Scaffold(
+                body: Center(
+                  child: HoverProfileCard(
+                    user: user,
+                    conversationId: 'dm1',
+                    child: Builder(
+                      builder: (context) => GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => close = HoverProfileCard.maybeOf(
+                          context,
+                        )?.showUntilClosed(),
+                        child: const SizedBox(
+                          key: Key('t'),
+                          width: 200,
+                          height: 60,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final center = tester.getCenter(find.byKey(const Key('t')));
+        await tester.tapAt(center);
+        await tester.pump();
+        expect(close, isNotNull);
+        expect(find.byType(UserProfileCardView), findsOneWidget);
+
+        final gesture = await hoverOn(tester);
+        await gesture.down(center);
+        await gesture.up();
+        await gesture.moveTo(const Offset(5, 5));
+        await tester.pump();
+        expect(find.byType(UserProfileCardView), findsOneWidget);
+
+        close!();
+        await tester.pump();
+        expect(find.byType(UserProfileCardView), findsNothing);
+      });
+    });
+
+    testWidgets('カードが無い時のshowUntilClosedはnull', (tester) async {
+      await withPlatform(TargetPlatform.linux, () async {
+        VoidCallback? close = () {};
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: HoverProfileCard.group(
+                card: null,
+                child: Builder(
+                  builder: (context) => GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => close = HoverProfileCard.maybeOf(
+                      context,
+                    )?.showUntilClosed(),
+                    child: const SizedBox(
+                      key: Key('t'),
+                      width: 200,
+                      height: 60,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byKey(const Key('t')));
+        expect(close, isNull);
       });
     });
   });

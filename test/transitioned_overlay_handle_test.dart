@@ -35,7 +35,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 60));
     // 動きの途中は、まだ残っている。
     expect(find.text('popup'), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 400));
+    // 閉じる動きの基準の長さ（400ms）より、十分に長く待つ。
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
     expect(find.text('popup'), findsNothing);
     expect(tester.takeException(), isNull);
   });

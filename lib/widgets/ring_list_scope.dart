@@ -68,14 +68,18 @@ ThemeData _facelessTheme(ThemeData theme, AppUiStyle style) {
 /// 面を描く共通の部品（[blockMaterialBox]・[KinariTileFrame]・[GlassSurface]の行の面・
 /// 平らな行の縁）が読む。レイアウトは変えない（行の余白・大きさは、そのまま）。
 class FaceHidden extends InheritedWidget {
-  const FaceHidden({required super.child, super.key});
+  const FaceHidden({required super.child, this.hidden = true, super.key});
+
+  /// false なら、この下では、面を描く（上の[FaceHidden]を打ち消す、2026-12-13）。行の中の小さな箱
+  /// （未読バッジの札など、内容の飾り）は、行の面を消しても、残す為。
+  final bool hidden;
 
   /// [context]が、面を描かない行の中か。
   static bool of(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<FaceHidden>() != null;
+      context.getInheritedWidgetOfExactType<FaceHidden>()?.hidden ?? false;
 
   @override
-  bool updateShouldNotify(FaceHidden oldWidget) => false;
+  bool updateShouldNotify(FaceHidden oldWidget) => hidden != oldWidget.hidden;
 }
 
 /// [child]（1つの項目）の面（塗り・枠・角丸・影）を取り除く（2026-12-12、揺らぎ）。UIスタイルは

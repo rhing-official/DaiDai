@@ -9,7 +9,6 @@ import '../theme/gekiga/gekiga_theme.dart';
 
 import '../models/slide_transition_style.dart';
 import '../theme/motion.dart';
-import 'sweep_reveal.dart';
 import 'selection_motion_demo.dart';
 
 /// 画面遷移の実演（2026-12-10）。設定の「画面遷移」の各選択肢の横に置き、その種類で、
@@ -42,11 +41,8 @@ class _SlideTransitionDemoState extends State<SlideTransitionDemo>
   late final AnimationController _controller;
   bool _disposed = false;
 
-  Duration get _duration => widget.style.usesSweep
-      ? sweepSlideDuration
-      : widget.style.usesDraw
-      ? drawSlideDuration
-      : popSlideDuration * 1.6; // 実物より少しゆっくり。短いと、動きが分からない。
+  // 全ての種類で、実物と同じ基準の長さ（2026-12-13、ユーザー指示。以前は、見本だけ1.6倍に伸ばしていた）。
+  Duration get _duration => kSlideBaseDuration;
 
   @override
   void initState() {

@@ -8,6 +8,7 @@ import 'package:pointer_interceptor/pointer_interceptor.dart';
 
 import '../../l10n/strings.dart';
 import '../../utils/community_group.dart';
+import '../../utils/tab_scrub.dart';
 import '../../widgets/ios_home_indicator_inset.dart';
 import '../../widgets/app_dialog.dart';
 import '../chat/join_group_screen.dart';
@@ -88,6 +89,71 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   );
   late final HomeTabDragController _dragController;
 
+  /// 指に追従している間の、タブの位置（並びの中の小数の番号、2026-12-13、ユーザー指示）。
+  /// メニューチップをなぞる間と、横スワイプの間に持つ。`null`の間は、従来どおり。
+  /// 画面遷移を使わない設定では、2枚を横に連続でずらす。使う設定では、選んだ画面遷移の動きの
+  /// 進み具合を指から決める（[_scrubProgress]、右スワイプで語らい一覧へ戻る時と同じ結びつき）。
+  /// 区切り（チップごとの再生し直し）は無い。
+  double? _scrub;
+
+  /// 追従中の、現れる層の進み具合（[scrubLayers]の`progress`）。画面遷移を使う設定で、現れる層へ渡す。
+  late final AnimationController _scrubProgress = AnimationController(
+    vsync: this,
+    animationBehavior: AnimationBehavior.preserve,
+  );
+
+  /// 指を離した後、最も近いタブへ寄せる動き。
+  late final AnimationController _scrubSettle = AnimationController(
+    vsync: this,
+    animationBehavior: AnimationBehavior.preserve,
+  );
+  Tween<double>? _scrubTween;
+
+  void _setScrub(double value) {
+    _scrub = value;
+    _scrubProgress.value = (value - value.floor()).clamp(0.0, 1.0);
+    _syncSlidePos();
+  }
+
+  void _scrubSettleTick() {
+    final tween = _scrubTween;
+    if (tween == null || !mounted) return;
+    setState(
+      () => _setScrub(
+        tween.transform(Curves.easeOutCubic.transform(_scrubSettle.value)),
+      ),
+    );
+  }
+
+  /// 追従を、並びの中の[targetPos]番のタブへ寄せて終える。終わったら、そのタブへ確定する
+  /// （画面遷移は再生し直さない）。
+  void _settleScrubTo(int targetPos) {
+    final from = _scrub;
+    if (from == null) return;
+    final order = _displayOrderNow();
+    if (order.isEmpty) {
+      setState(() => _scrub = null);
+      return;
+    }
+    final target = targetPos.clamp(0, order.length - 1);
+    final distance = (target - from).abs();
+    _scrubTween = Tween<double>(begin: from, end: target.toDouble());
+    _scrubSettle
+      ..stop()
+      ..removeListener(_scrubSettleTick)
+      ..addListener(_scrubSettleTick)
+      ..duration = popSlideDuration * distance.clamp(0.2, 1.0);
+    _scrubSettle.forward(from: 0).whenComplete(() {
+      _scrubSettle.removeListener(_scrubSettleTick);
+      if (!mounted) return;
+      setState(() {
+        _scrub = null;
+        _setSelectedIndex(order[target]);
+        _syncSlidePos();
+      });
+    });
+  }
+
   /// 「アカウント」のチップを出すか。保存したアカウントが2つ以上で、縦画面（狭い画面）で、
   /// 設定（端末ごと）でオンの時だけ（2026-11-11）。横表示は、設定を開けば最初からアカウント（切り替え）が開くので
   /// 出さない。
@@ -121,11 +187,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       -(order.length - 1 - pos).toDouble(),
       pos.toDouble(),
     );
-    // 画面遷移の動きを使う時は、指に追従して横にずらさない。量だけを数え、離した時に決める
-    // （理想は追従を残すことだが、追従は2枚を横に並べる作り、画面遷移の動きは重ねて出す作りで、
-    // 両立できない。2026-12-12）。
+    // 画面遷移の動きを使う時は、2枚を横に並べず、現れる層の進み具合を指から決める（2026-12-13）。
     if (useTransition) {
+      // 画面遷移を使う時も、指に追従して、選んだ動きの進み具合を指から決める（2026-12-13、
+      // ユーザー指示。以前は量を数えるだけで追従しなかった）。
       _dragVirtual = next;
+      _scrubSettle.stop();
+      setState(() => _setScrub(pos - next));
       return;
     }
     setState(() => _drag = next);
@@ -138,7 +206,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     if (ref.read(tabSwitchUsesTransitionProvider)) {
       final dragged = _dragVirtual;
       _dragVirtual = 0;
-      if (dragged == 0) return;
+      if (_scrub == null) return;
       final order = _displayOrderNow();
       final pos = order.indexOf(_selectedIndex);
       final towards = dragged < 0 ? -1.0 : 1.0;
@@ -150,7 +218,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         0,
         order.length - 1,
       );
-      if (targetPos != pos) setState(() => _switchTab(order[targetPos]));
+      _settleScrubTo(targetPos);
       return;
     }
     if (_drag == 0) return;
@@ -301,6 +369,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     }
     _settle.dispose();
     _slide.dispose();
+    _scrubProgress.dispose();
+    _scrubSettle.dispose();
     _slidePos.dispose();
     super.dispose();
   }
@@ -497,7 +567,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   /// 塗りの追従位置を更新する。タブの横ドラッグ中は引いた量、帯をなぞっている間は指の位置。
   void _syncSlidePos() {
-    if (_drag != 0) {
+    if (_scrub != null) {
+      _slidePos.value = _scrub;
+    } else if (_drag != 0) {
       final pos = _displayOrderNow().indexOf(_selectedIndex);
       _slidePos.value = pos < 0 ? null : pos - _drag;
     } else {
@@ -525,7 +597,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     // チップの上（隙間を含む）に有る間だけ、追従・選択・飛び出しを行う（2026-12-10）。
     final onStrip = _isOnChipStrip(globalPosition, order);
     _fingerPos = onStrip ? _fractionalChipPos(globalPosition, vertical) : null;
-    _syncSlidePos();
+    // 指の位置から、タブの位置を直接決める。チップごとの切り替え（画面遷移の再生し直し）は
+    // 行わない（2026-12-13、ユーザー指示）。列の外では動かさず、最後の位置で止める。
+    final fingerPos = _fingerPos;
+    if (fingerPos != null) {
+      _scrubSettle.stop();
+      _slide.stop();
+      _slideFrom = null;
+      _appear = false;
+      setState(() => _setScrub(fingerPos));
+    } else {
+      _syncSlidePos();
+    }
     final hit = onStrip
         ? _hitTestChips(globalPosition, vertical, order)
         : (hovered: null, popped: const <int>{});
@@ -535,7 +618,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     if (!selectionChanged && !poppedChanged) return;
     setState(() {
       _poppedIndexes = hit.popped;
-      if (selectionChanged) _switchTab(hit.hovered!.clamp(0, tabCount - 1));
+      // 強調と戻る履歴の範囲を、指が乗ったチップへ移す。画面は、上の追従が決める。
+      if (selectionChanged) {
+        _setSelectedIndex(hit.hovered!.clamp(0, tabCount - 1));
+      }
     });
   }
 
@@ -566,6 +652,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   /// 設定>画面遷移の「メニューチップの切り替えにも使う」がオンなら、ダイアログと同じ現れ方
   /// （`_appear`）で見せる。オフなら、従来どおり即座に替える。`setState`の中から呼ぶこと。
   void _switchTab(int index) {
+    // 指に追従した動きの寄せ戻しの最中のタップは、寄せる先を上書きしない。
+    if (_scrub != null) {
+      _scrubSettle.stop();
+      _scrub = null;
+      _syncSlidePos();
+    }
     if (index == _selectedIndex) return;
     if (!ref.read(tabSwitchUsesTransitionProvider)) {
       _setSelectedIndex(index);
@@ -647,6 +739,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       ref.read(homeSelectedTabProvider.notifier).set(order[target]);
     });
 
+    final tabSwitchUsesTransition = ref.watch(tabSwitchUsesTransitionProvider);
     final strings = ref.watch(appStringsProvider);
     final titles = [
       strings.navTalk,
@@ -779,21 +872,39 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           final from = _slideFrom;
           final t = Curves.easeOutCubic.transform(_slide.value);
           double posOf(int i) => displayOrder.indexOf(i).toDouble();
-          final current =
-              (from == null
-                  ? posOf(_selectedIndex)
-                  : posOf(from) + (posOf(_selectedIndex) - posOf(from)) * t) -
-              _drag;
+          // 指に追従している間（[_scrub]）は、位置を指から直接決める（2026-12-13）。
+          final scrub = _scrub;
+          final scrubbing = scrub != null && displayOrder.isNotEmpty;
+          final scrubAppear = scrubbing && tabSwitchUsesTransition;
+          final layers = scrubbing
+              ? scrubLayers(scrub, displayOrder.length)
+              : null;
+          final loTab = layers == null ? null : displayOrder[layers.lo];
+          final hiTab = layers?.hi == null ? null : displayOrder[layers!.hi!];
+          final current = scrubAppear
+              ? posOf(loTab!)
+              : scrubbing
+              ? scrub
+              : (from == null
+                        ? posOf(_selectedIndex)
+                        : posOf(from) +
+                              (posOf(_selectedIndex) - posOf(from)) * t) -
+                    _drag;
           // 「現れ方」の切り替え（`_appear`）は、横に動かさず、切り替え先を今の画面の上に
           // ダイアログと同じ動き（画面遷移の設定）で出す。木の形は常に同じ（各タブを
           // `buildDialogTransition`で包み、普段は止まった1.0を渡す）にして、タブの状態が
           // 作り直されないようにする。重なりは切り替え先が一番上になるよう並べ替える
           // （キー付きなので状態は保たれる）。
-          final appearing = _appear && from != null;
+          //
+          // 指に追従する間（画面遷移を使う設定）は、現れる層が`hiTab`で、進み具合は[_scrubProgress]。
+          final appearing = scrubAppear
+              ? hiTab != null
+              : (!scrubbing && _appear && from != null);
+          final appearingTab = scrubAppear ? hiTab : _selectedIndex;
           final order = [for (var i = 0; i < tabs.length; i++) i];
           if (appearing) {
-            order.remove(_selectedIndex);
-            order.add(_selectedIndex);
+            order.remove(appearingTab);
+            order.add(appearingTab!);
           }
           return ClipRect(
             child: Stack(
@@ -803,7 +914,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   Visibility(
                     key: ValueKey('home-tab-$i'),
                     // 並びに無いタブ（保存が2つ未満の「アカウント」）は、選ばれている時以外は出さない。
-                    visible: appearing
+                    visible: scrubAppear
+                        ? (i == loTab || i == hiTab)
+                        : appearing
                         ? (i == _selectedIndex || i == from)
                         : (i == _selectedIndex ||
                               i == from ||
@@ -811,25 +924,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                   (posOf(i) - current).abs() < 1)),
                     maintainState: true,
                     child: FractionalTranslation(
+                      // 横画面（縦のチップ列）は、上下にずらす（2026-12-13、ユーザー指示）。
                       translation: appearing
                           ? Offset.zero
-                          : Offset(posOf(i) - current, 0),
+                          : (isWide
+                                ? Offset(0, posOf(i) - current)
+                                : Offset(posOf(i) - current, 0)),
+                      // 層そのものは、下のチップの帯の裏まで広げる（2026-12-13、ユーザー指示「走りは、縦画面で
+                      // メニューチップ列に侵入できていないので、チップの背面を通る形に」）。下を空けて層を
+                      // 縮めると、画面遷移（走りの縁・帯・現れる画面の塗り）が、帯の上端で切れる。下の余白は、
+                      // 各タブの内容の側で取る（横画面の左の余白[leftInset]と同じ作り）。
                       child: Padding(
-                        padding: EdgeInsets.only(
-                          // 横丁は、下のチップの帯の裏まで広げる。帯との境目で、背景が
-                          // 切り替わって見えないようにする為。内容が帯に隠れないよう、
-                          // 下の余白は横丁の中（`main`の下の余白）で取る。
-                          bottom:
-                              isWide ||
-                                  (i == kTalksTabIndex &&
-                                      extendTalksToBottom) ||
-                                  i == HomeTabId.yokocho.index
-                              ? 0
-                              : bottomInset,
-                        ),
+                        padding: EdgeInsets.zero,
                         child: buildDialogTransition(
-                          appearing && i == _selectedIndex
-                              ? _slide
+                          appearing && i == appearingTab
+                              ? (scrubAppear ? _scrubProgress : _slide)
                               : const AlwaysStoppedAnimation<double>(1),
                           // 現れる間だけ、切り替え先を不透明に塗る。タブの層は透明（背景の粒子を見せる
                           // 為）なので、塗らないと、切り替え前のタブが、現れた範囲に透けて重なる
@@ -840,14 +949,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                           // 2026-12-13、ユーザー報告: 切り替えの間、粒子が消える）。粒子の有無で木の形は
                           // 変えない。
                           ColoredBox(
-                            color: appearing && i == _selectedIndex
+                            color: appearing && i == appearingTab
                                 ? Theme.of(context).opaqueScaffoldBackground
                                 : Colors.transparent,
                             child: Stack(
                               fit: StackFit.expand,
                               children: [
                                 appearing &&
-                                        i == _selectedIndex &&
+                                        i == appearingTab &&
                                         Theme.of(
                                               context,
                                             ).scaffoldBackgroundColor.a <
@@ -862,6 +971,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                   child: Padding(
                                     padding: EdgeInsets.only(
                                       left: isWide ? leftInset : 0,
+                                      // 横丁は、帯の裏まで広げ、下の余白は横丁の中（`main`の下の余白）で
+                                      // 取る。語らいの伸ばす並びも、自分で取る。
+                                      bottom:
+                                          isWide ||
+                                              (i == kTalksTabIndex &&
+                                                  extendTalksToBottom) ||
+                                              i == HomeTabId.yokocho.index
+                                          ? 0
+                                          : bottomInset,
                                     ),
                                     child: tabs[i],
                                   ),
@@ -901,7 +1019,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             _poppedIndexes = {};
           });
         }
-        _syncSlidePos();
+        // 離した位置から、最も近いタブへ寄せて確定する（2026-12-13）。
+        final scrub = _scrub;
+        if (scrub != null) {
+          _settleScrubTo(scrubTarget(scrub, _displayOrderNow().length));
+        } else {
+          _syncSlidePos();
+        }
       }
 
       return Listener(

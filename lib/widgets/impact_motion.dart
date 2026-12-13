@@ -69,6 +69,52 @@ ImpactEdge impactEdgeOf(BuildContext context) {
   return ImpactEdge.diagonal;
 }
 
+/// 親が面を描く箱の一覧（劇画の`GekigaJointedTileList`）へ、項目ごとの蹴りの位置と、満ちる進み具合を
+/// 知らせる入れ物（2026-12-13）。親は、同じ値で、面を、項目の文字と同じ位置・同じ切り抜きで描く。
+/// `TileDrawProgress`（描き）と同じ作り。項目が無くなった時は、通知せずに消す。
+class TileImpactState extends ChangeNotifier {
+  final Map<int, ({Offset offset, double fill, bool filling})> _values = {};
+
+  ({Offset offset, double fill, bool filling})? of(int index) => _values[index];
+
+  /// 蹴りの最中か、選択色が満ちている途中の項目が有るか。親は、この間だけ、描く範囲を広げる。
+  bool get active => _values.values.any(
+    (v) => v.offset.distanceSquared > 0.25 || (v.fill > 0 && v.fill < 1),
+  );
+
+  void set(int? index, Offset offset, double fill, bool filling) {
+    if (index == null) return;
+    final next = (offset: offset, fill: fill, filling: filling);
+    if (_values[index] == next) return;
+    _values[index] = next;
+    notifyListeners();
+  }
+
+  void remove(int? index) {
+    if (index != null) _values.remove(index);
+  }
+}
+
+/// 箱の一覧の子（1つの箱）が、蹴りと満ちる進み具合を知らせる先と、並びの中の番号。
+class ImpactReportScope extends InheritedWidget {
+  const ImpactReportScope({
+    required this.state,
+    required this.index,
+    required super.child,
+    super.key,
+  });
+
+  final TileImpactState state;
+  final int index;
+
+  static ImpactReportScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ImpactReportScope>();
+
+  @override
+  bool updateShouldNotify(ImpactReportScope old) =>
+      !identical(state, old.state) || index != old.index;
+}
+
 /// 選択が変わった知らせ。並び（`LiquidTileGroup`）が出し、項目が受ける。
 class ImpactBus extends ChangeNotifier {
   int? previous;
@@ -142,12 +188,12 @@ class _ImpactTileState extends State<ImpactTile> with TickerProviderStateMixin {
     duration: kImpactKickDuration,
     value: 1,
     animationBehavior: AnimationBehavior.preserve,
-  );
+  )..addListener(_report);
   late final AnimationController _fill = AnimationController(
     vsync: this,
     value: widget.selected ? 1 : 0,
     animationBehavior: AnimationBehavior.preserve,
-  );
+  )..addListener(_report);
   Offset _start = Offset.zero;
   int _seenSerial = 0;
   bool _filling = true;
@@ -158,6 +204,27 @@ class _ImpactTileState extends State<ImpactTile> with TickerProviderStateMixin {
     _seenSerial = widget.bus?.serial ?? 0;
     widget.bus?.addListener(_onBus);
   }
+
+  // 親が面を描く箱の一覧の中では、蹴りの位置と満ちる進み具合を、親へ知らせる（箱自体も動かす為）。
+  TileImpactState? _reportTo;
+  int? _reportIndex;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scope = ImpactReportScope.maybeOf(context);
+    final to = scope?.state;
+    final index = scope?.index;
+    if (!identical(to, _reportTo) || index != _reportIndex) {
+      _reportTo?.remove(_reportIndex);
+      _reportTo = to;
+      _reportIndex = index;
+    }
+    _report();
+  }
+
+  void _report() =>
+      _reportTo?.set(_reportIndex, _offset, _fill.value, _filling);
 
   @override
   void didUpdateWidget(covariant ImpactTile old) {
@@ -179,6 +246,7 @@ class _ImpactTileState extends State<ImpactTile> with TickerProviderStateMixin {
         curve: Curves.easeOut,
       );
     }
+    _report();
   }
 
   void _onBus() {
@@ -194,6 +262,7 @@ class _ImpactTileState extends State<ImpactTile> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _reportTo?.remove(_reportIndex);
     widget.bus?.removeListener(_onBus);
     _kick.dispose();
     _fill.dispose();
@@ -226,7 +295,7 @@ class _ImpactTileState extends State<ImpactTile> with TickerProviderStateMixin {
               Positioned.fill(
                 child: IgnorePointer(
                   child: ClipPath(
-                    clipper: _FillClipper(
+                    clipper: ImpactFillClipper(
                       p,
                       filling: _filling,
                       edge: impactEdgeOf(context),
@@ -247,9 +316,9 @@ class _ImpactTileState extends State<ImpactTile> with TickerProviderStateMixin {
   }
 }
 
-/// 選択色の面の切り取り。満ちる時は、斜めの縁が左から右へ走り、外れる時は、上から下へ消える。
-class _FillClipper extends CustomClipper<Path> {
-  const _FillClipper(
+/// 選択色の面の切り取り（トグルのトラックも使う、2026-12-13）。満ちる時は、斜めの縁が左から右へ走り、外れる時は、上から下へ消える。
+class ImpactFillClipper extends CustomClipper<Path> {
+  const ImpactFillClipper(
     this.p, {
     required this.filling,
     this.edge = ImpactEdge.diagonal,
@@ -306,17 +375,25 @@ class _FillClipper extends CustomClipper<Path> {
   }
 
   @override
-  bool shouldReclip(covariant _FillClipper old) =>
+  bool shouldReclip(covariant ImpactFillClipper old) =>
       old.p != p || old.filling != filling || old.edge != edge;
 }
 
 /// 選ばれた時に、1回、揺れる部品（メニューチップ用、2026-12-12）。[selected]が偽から真に変わった時だけ
 /// 揺れる。外れる時と、選択が変わらない再構築では動かない。戻る位置は元の位置。
 class ImpactShake extends StatefulWidget {
-  const ImpactShake({required this.selected, required this.child, super.key});
+  const ImpactShake({
+    required this.selected,
+    required this.child,
+    this.kickScale = 1.0,
+    super.key,
+  });
 
   final bool selected;
   final Widget child;
+
+  /// 蹴りの大きさの倍率（トグルのような小さな部品は、1より小さくする）。
+  final double kickScale;
 
   @override
   State<ImpactShake> createState() => _ImpactShakeState();
@@ -353,7 +430,11 @@ class _ImpactShakeState extends State<ImpactShake>
         if (_kick.isCompleted) return child!;
         final seconds = _kick.value * kImpactKickDuration.inMilliseconds / 1000;
         return Transform.translate(
-          offset: impactOffsetAt(seconds, kImpactSelectedKick, Offset.zero),
+          offset: impactOffsetAt(
+            seconds,
+            kImpactSelectedKick * widget.kickScale,
+            Offset.zero,
+          ),
           child: child,
         );
       },

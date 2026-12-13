@@ -23,6 +23,8 @@ import '../../models/group_role.dart';
 import '../../models/message.dart';
 import '../../providers/app_ui_style_provider.dart';
 import '../../providers/repository_providers.dart';
+import '../../providers/selection_motion_provider.dart'
+    show selectionFlickerProvider;
 import '../../repositories/board_repository.dart';
 import '../../providers/user_providers.dart';
 import '../../utils/board_order.dart';
@@ -49,6 +51,7 @@ import '../chat/button_anchored_menu.dart';
 import '../../widgets/pane_divider_box.dart';
 import '../../widgets/vertical_edge_fade.dart';
 import '../../widgets/liquid_tile_group.dart';
+import '../../widgets/ring_list_scope.dart';
 import '../../widgets/press_drag_menu.dart';
 import '../chat/chat_screen.dart';
 import '../chat/chat_name_line.dart';
@@ -1481,7 +1484,14 @@ class _CardTile extends ConsumerWidget {
         ),
       ),
     );
+    // 揺らぎの選択の動きの間は、全ての面（塗り・枠）を持たない（2026-12-13、ユーザー指示）。ガラス・版画・
+    // チョーク・紙肌の面は、共通の部品が[FaceHidden]を読んで消す。劇画・斜陽・フラットは、ここで自前の
+    // 面を描くので、面を省く。
+    final faceless = RingListScope.styleOf(context) != null;
     final Widget face = switch (uiStyle) {
+      AppUiStyle.gekiga when faceless => inner,
+      AppUiStyle.slant when faceless => inner,
+      AppUiStyle.flat when faceless => inner,
       AppUiStyle.gekiga => Container(
         decoration: appBoxDecoration(
           context,
@@ -2290,7 +2300,25 @@ class _PanelSection extends ConsumerWidget {
     );
     // 劇画の枠は、黒と白の二重線で、箱の内側へ約8.6px食い込む。中身の余白は8pxなので、そのままだと
     // カードの白い枠が箱の枠に触れて重なる。枠の太さの分だけ、中身を内側へ寄せる（2026-12-12）。
-    final box = uiStyle == AppUiStyle.gekiga
+    // 揺らぎの間は、状態の箱の面（塗り・枠）を描かない（2026-12-13、ユーザー指示「揺らぎが看板の裏に
+    // 隠れているから前面に出して」）。揺らぎのラベルは、並び（[LiquidTileGroup]）の後ろに敷くので、
+    // 状態の箱の塗りが上から覆うと、選択中のカードのラベルが隠れる。ラベルをカードの文字より前へ
+    // 出すと文字が読めなくなるため、箱の面の側を省き、ラベルを箱の上に見せる。劇画の枠が内側へ寄せる
+    // 余白は、中身の位置を変えないよう、残す。
+    final flicker = ref.watch(selectionFlickerProvider);
+    final box = flicker
+        ? (uiStyle == AppUiStyle.gekiga
+              ? Padding(
+                  padding: EdgeInsets.all(
+                    MonochromeBoxPainter.fillInsetFor(
+                      kGekigaBoxThicknessBase,
+                      null,
+                    ),
+                  ),
+                  child: body,
+                )
+              : body)
+        : uiStyle == AppUiStyle.gekiga
         ? GekigaRectBox(
             child: Padding(
               padding: EdgeInsets.all(

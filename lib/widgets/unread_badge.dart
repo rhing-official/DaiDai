@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/kinari/kinari_theme.dart';
 import 'kinari_surface.dart';
+import 'ring_list_scope.dart' show FaceHidden;
 import '../theme/slant/slant_theme.dart';
 
 /// 未読件数バッジ。CLAUDE.mdの配色規約（薄い背景色に白文字禁止）に従い、
@@ -37,12 +38,17 @@ class UnreadBadge extends StatelessWidget {
     );
     // 紙肌: アクセントの札も、へこませる。
     if (isKinariTheme(context)) {
-      return KinariInset(
-        color: fill,
-        radius: 10,
-        depth: 2.2,
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        child: label,
+      // 行の面が消えている間（揺らぎ）も、札は残す。札は内容の飾りで、消すと、数字が背景に溶ける
+      // （2026-12-13、ユーザー決定「行の中の小さな箱は消さない」）。
+      return FaceHidden(
+        hidden: false,
+        child: KinariInset(
+          color: fill,
+          radius: 10,
+          depth: 2.2,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          child: label,
+        ),
       );
     }
     return Container(

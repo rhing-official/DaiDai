@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -7,12 +8,18 @@ import 'package:daidai/providers/accent_color_provider.dart';
 import 'package:daidai/providers/app_ui_style_provider.dart';
 import 'package:daidai/providers/gekiga_background_color_provider.dart';
 import 'package:daidai/providers/selection_motion_provider.dart';
+import 'package:daidai/theme/app_theme.dart';
+import 'package:daidai/theme/block/block_theme.dart';
 import 'package:daidai/theme/flicker_palette.dart';
+import 'package:daidai/theme/glass/glass_theme.dart';
+import 'package:daidai/theme/kinari/kinari_theme.dart';
 import 'package:daidai/widgets/flicker_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/settings_harness.dart';
 
 // 選択の動き「揺らぎ」: 色の導き方・欠片の描画・時計の持ち方を測る。
 
@@ -97,6 +104,40 @@ Future<GlobalKey> _pump(
 }
 
 void main() {
+  test('看板の状態の箱は、揺らぎの間、面を描かず、ラベルを隠さない', () {
+    final src = File('lib/features/board/boards_popup.dart').readAsStringSync();
+    expect(
+      src,
+      contains('final flicker = ref.watch(selectionFlickerProvider);'),
+    );
+    expect(src, contains('final box = flicker'));
+  });
+
+  // 揺らぎの範囲の箱を、取りこぼさない（2026-12-13、ユーザー指示「揺らぎが実装されている範囲は、全て
+  // ボックスを削除して」）。箱を描く部品が、揺らぎの判定か、面を消す印を読むことを、ソースで確かめる。
+  test('揺らぎの範囲の箱は、揺らぎの間、描かない', () {
+    String src(String path) => File(path).readAsStringSync();
+    // 劇画の一対／広場の切り替えは、並びと同じく、面を消す印を読む。
+    final box = src('lib/widgets/gekiga/gekiga_panel_box.dart');
+    final pair = box.substring(box.indexOf('class GekigaJointedPair'));
+    expect(
+      pair
+          .substring(0, pair.indexOf('class ', 10))
+          .contains('FaceHidden.of(context)'),
+      isTrue,
+      reason: 'GekigaJointedPairが、faceless: FaceHidden.of(context)を渡す',
+    );
+    // 寄合タブバーの「＋」は、揺らぎの間、面を描かない。
+    final tabs = src('lib/features/chat/room_tab_bar.dart');
+    expect(tabs.contains('FlickerFaceBlock('), isTrue);
+    expect(tabs.contains('selectionFlickerProvider'), isTrue, reason: '劇画の「＋」');
+    // 未読バッジの札（内容の飾り）は、行の面が消えても残す。
+    expect(
+      src('lib/widgets/unread_badge.dart').contains('hidden: false'),
+      isTrue,
+    );
+  });
+
   tearDown(() {
     FlickerClock.instance.debugSetSeconds(0);
   });
@@ -132,12 +173,63 @@ void main() {
       expect(p.pink.saturation, greaterThanOrEqualTo(0.85));
     });
 
-    test('類似色は、色相±14°・明度±0.06の範囲で揺れる', () {
+    test('色は固定で、揺れない（2026-12-13、ユーザー指示）', () {
+      // 位相で色を変える関数は、無い。描画は、パレットの色をそのまま使う。
       final p = FlickerPalette.fromAccent(const Color(0xFFC10010));
-      final hi = HSLColor.fromColor(FlickerPalette.swing(p.pink, 1));
-      final lo = HSLColor.fromColor(FlickerPalette.swing(p.pink, -1));
-      expect((hi.hue - lo.hue).abs(), closeTo(28, 1.5));
-      expect((hi.lightness - lo.lightness).abs(), closeTo(0.12, 0.01));
+      expect(p.pink.toColor(), p.pink.toColor());
+      final src = File('lib/widgets/flicker_motion.dart').readAsStringSync();
+      expect(src.contains('FlickerPalette.swing'), isFalse);
+    });
+  });
+
+  group('文字との対比', () {
+    // 欠片は文字の後ろに敷く。文字の色との対比が、4.5:1以上（色は固定）（2026-12-13、ユーザー指示）。
+    final themes = <String, ThemeData>{};
+    for (final accent in const [
+      Color(0xFFC10010),
+      Color(0xFF3D2EE0),
+      Color(0xFFEE7800),
+      Color(0xFF00A86B),
+    ]) {
+      final tag = accent.toARGB32().toRadixString(16);
+      for (final style in AppUiStyle.values) {
+        themes['${style.name} $tag'] = themeForStyle(style, accent);
+      }
+      themes['flat dark $tag'] = AppTheme.dark(accent);
+      themes['glass dark $tag'] = GlassTheme.dark(accent);
+      themes['block dark $tag'] = BlockTheme.dark(accent);
+      themes['kinari dark $tag'] = KinariTheme.build(
+        accent,
+        null,
+        background: const Color(0xFF000000),
+      );
+    }
+    for (final e in themes.entries) {
+      test('${e.key}: 欠片の色は、文字の色との対比が4.5:1以上', () {
+        final fg = e.value.colorScheme.onSurface;
+        final base = e.key.contains('gekiga')
+            ? const Color(0xFFC1272D)
+            : e.value.colorScheme.primary;
+        final palette = FlickerPalette.fromAccent(base).fitTo(fg);
+        for (final c in [palette.pink, palette.cyan]) {
+          final color = c.toColor();
+          expect(
+            FlickerPalette.contrastRatio(color, fg),
+            greaterThanOrEqualTo(4.5),
+            reason: '${e.key} $color 文字 $fg',
+          );
+        }
+      });
+    }
+
+    test('白い文字の上では、水色が暗く寄る。黒い文字の上では、動画の水色に近いまま', () {
+      final base = FlickerPalette.fromAccent(const Color(0xFFC10010));
+      final onWhite = base.fitTo(const Color(0xFFFFFFFF));
+      final onBlack = base.fitTo(const Color(0xFF000000));
+      expect(onWhite.cyan.lightness, lessThan(base.cyan.lightness));
+      expect(onBlack.cyan.lightness, closeTo(base.cyan.lightness, 0.001));
+      // 色相は動かさない。
+      expect(onWhite.cyan.hue, closeTo(base.cyan.hue, 0.001));
     });
   });
 
@@ -156,32 +248,25 @@ void main() {
             expect((a[k] - b[k]).distance, lessThan(1e-6), reason: 't=$t k=$k');
           }
         }
-        expect(
-          (FlickerPainter.shake(t) - FlickerPainter.shake(t5)).distance,
-          lessThan(1e-6),
-        );
-        expect(
-          FlickerPainter.shakeAngle(t),
-          closeTo(FlickerPainter.shakeAngle(t5), 1e-9),
-        );
-        expect(
-          FlickerPainter.pinkPhase(t),
-          closeTo(FlickerPainter.pinkPhase(t5), 1e-9),
-        );
-        expect(
-          FlickerPainter.cyanPhase(t),
-          closeTo(FlickerPainter.cyanPhase(t5), 1e-9),
-        );
+        for (final pink in [true, false]) {
+          final a = FlickerPainter.labelMotion(rect, t, pink: pink);
+          final b = FlickerPainter.labelMotion(rect, t5, pink: pink);
+          expect((a.offset - b.offset).distance, lessThan(1e-6));
+          expect(a.angle, closeTo(b.angle, 1e-9));
+        }
       }
     });
 
-    test('頂点は、どの高さ・幅でも、層の余白（overflow）に収まる', () {
+    test('頂点は、箱の外へ、maxReach（6px）しか出ない。層の余白に収まる', () {
       for (final r in const [
         Rect.fromLTWH(60, 60, 160, 20),
         Rect.fromLTWH(60, 60, 160, 40),
         Rect.fromLTWH(60, 60, 600, 200),
+        Rect.fromLTWH(60, 60, 48, 48),
       ]) {
-        final limit = r.inflate(FlickerOverlay.overflow - 1);
+        // 動画は、箱の外へほとんど出ず、尖りの先が数pxだけ（2026-12-13、ユーザー指示）。
+        final limit = r.inflate(FlickerPainter.maxReach + 1e-6);
+        expect(FlickerPainter.maxReach, lessThan(FlickerOverlay.overflow));
         for (var i = 0; i < 500; i++) {
           final t = i / 100;
           for (final q in [
@@ -196,7 +281,100 @@ void main() {
       }
     });
 
-    test('大きく動く: 頂点は、5秒の間に、20px以上の幅で動く', () {
+    test('回転しながら移動する: 角度の上限は、部品の大きさから決まり、はみ出しを6px以内に保つ', () {
+      const chip = Rect.fromLTWH(60, 60, 48, 48);
+      const row = Rect.fromLTWH(60, 60, 260, 56);
+      expect(FlickerPainter.maxAngle(chip), greaterThan(8 * math.pi / 180));
+      expect(FlickerPainter.maxAngle(row), lessThan(3 * math.pi / 180));
+      for (final r in [chip, row]) {
+        var maxAngle = 0.0;
+        for (var i = 0; i < 500; i++) {
+          final t = i / 100;
+          for (final pink in [true, false]) {
+            final m = FlickerPainter.labelMotion(r, t, pink: pink);
+            maxAngle = math.max(maxAngle, m.angle.abs());
+            expect(
+              m.angle.abs(),
+              lessThanOrEqualTo(FlickerPainter.maxAngle(r) + 1e-9),
+            );
+            expect(
+              m.offset.dx.abs(),
+              lessThanOrEqualTo(FlickerPainter.maxReach + 1e-9),
+            );
+          }
+        }
+        // 上限の近くまで回る（ほとんど回らない作りではない）。
+        expect(maxAngle, greaterThan(FlickerPainter.maxAngle(r) * 0.6));
+      }
+    });
+
+    test('回転と移動は連動し、ピンクと水色は逆向きに動く', () {
+      for (var i = 0; i < 500; i++) {
+        final t = i / 100;
+        final p = FlickerPainter.labelMotion(rect, t, pink: true);
+        final c = FlickerPainter.labelMotion(rect, t, pink: false);
+        // 右へ動く時は、時計回り（正の角度）。
+        if (p.offset.dx.abs() > 0.5) {
+          expect(p.angle.sign, p.offset.dx.sign, reason: 'pink t=$t');
+        }
+        if (c.offset.dx.abs() > 0.5) {
+          expect(c.angle.sign, c.offset.dx.sign, reason: 'cyan t=$t');
+        }
+      }
+      // 2枚の向きは、同じ時刻に、逆向きになる時刻が有る。
+      var opposite = 0;
+      for (var i = 0; i < 500; i++) {
+        final t = i / 100;
+        final p = FlickerPainter.labelMotion(rect, t, pink: true);
+        final c = FlickerPainter.labelMotion(rect, t, pink: false);
+        if (p.angle * c.angle < 0) opposite++;
+      }
+      expect(opposite, greaterThan(100));
+    });
+
+    test('回転の速さは、元のまま。5秒に5周以内（0.6〜1Hz）', () {
+      // 角度の符号が変わる回数（ゼロ交差）を数える。5周なら、10回以内。
+      for (final pink in [true, false]) {
+        var crossings = 0;
+        double? prev;
+        for (var i = 0; i <= 5000; i++) {
+          final a = FlickerPainter.labelMotion(
+            rect,
+            i / 1000,
+            pink: pink,
+          ).angle;
+          if (prev != null && prev * a < 0) crossings++;
+          prev = a;
+        }
+        expect(crossings, lessThanOrEqualTo(12), reason: 'pink=$pink');
+      }
+    });
+
+    test('内側へ入り込む: 欠片は、箱の縁から、文字の上へ入る（insetX・insetY以内）', () {
+      final ix = FlickerPainter.insetX(rect);
+      final iy = FlickerPainter.insetY(rect);
+      var deepestPinkRight = 0.0;
+      var deepestCyanLeft = 0.0;
+      for (var i = 0; i < 500; i++) {
+        final t = i / 100;
+        final p = FlickerPainter.pinkQuad(rect, t);
+        final c = FlickerPainter.cyanQuad(rect, t);
+        deepestPinkRight = deepestPinkRight < rect.right - p[1].dx
+            ? rect.right - p[1].dx
+            : deepestPinkRight;
+        deepestCyanLeft = deepestCyanLeft < c[3].dx - rect.left
+            ? c[3].dx - rect.left
+            : deepestCyanLeft;
+        expect(rect.bottom - p[3].dy, lessThanOrEqualTo(iy + 1e-6));
+        expect(c[1].dy - rect.top, lessThanOrEqualTo(iy + 1e-6));
+      }
+      expect(deepestPinkRight, greaterThan(ix * 0.9));
+      expect(deepestPinkRight, lessThanOrEqualTo(ix + 1e-6));
+      expect(deepestCyanLeft, greaterThan(ix * 0.9));
+      expect(deepestCyanLeft, lessThanOrEqualTo(ix + 1e-6));
+    });
+
+    test('動く: 頂点は、5秒の間に、幅を持って動く', () {
       double span(Offset Function(double) f, bool x) {
         var lo = double.infinity;
         var hi = -double.infinity;
@@ -210,15 +388,15 @@ void main() {
 
       expect(
         span((t) => FlickerPainter.pinkQuad(rect, t)[1], true),
-        greaterThan(20),
+        greaterThan(8),
       );
       expect(
         span((t) => FlickerPainter.pinkQuad(rect, t)[1], false),
-        greaterThan(15),
+        greaterThan(3),
       );
       expect(
         span((t) => FlickerPainter.cyanQuad(rect, t)[2], true),
-        greaterThan(15),
+        greaterThan(3),
       );
     });
 
@@ -230,10 +408,10 @@ void main() {
         final t = i / 100;
         final p = FlickerPainter.pinkQuad(rect, t);
         final c = FlickerPainter.cyanQuad(rect, t);
-        // 右下が左下に寄る（底辺が、幅の25%未満）。
-        if ((p[2].dx - p[3].dx).abs() < rect.width * 0.25) pinkTriangle = true;
-        if ((p[2].dx - p[3].dx).abs() > rect.width * 0.8) pinkQuadSeen = true;
-        if ((c[0].dx - c[1].dx).abs() < rect.width * 0.25) cyanTriangle = true;
+        // 右下が左下に寄る（底辺が、幅の60%未満）。寄りは、最大45%まで（欠片が箱を覆い過ぎない）。
+        if ((p[2].dx - p[3].dx).abs() < rect.width * 0.6) pinkTriangle = true;
+        if ((p[2].dx - p[3].dx).abs() > rect.width * 0.85) pinkQuadSeen = true;
+        if ((c[0].dx - c[1].dx).abs() < rect.width * 0.6) cyanTriangle = true;
       }
       expect(pinkTriangle, isTrue);
       expect(cyanTriangle, isTrue);
@@ -315,24 +493,36 @@ void main() {
       expect(_px(d, 160 + 48, 20, 44), const Color(0x00000000));
     });
 
-    testWidgets('選択中は、ピンクが上へ、水色が下へのぞき、重なりは塗らない（背景が見える）', (tester) async {
+    testWidgets('選択中は、ピンクが上の縁、水色が下の縁に被り、重なりは塗らない（背景が見える）', (tester) async {
       final key = await _pump(tester, selected: true);
-      // 箱は x=40..200, y=40..80（層の余白40）。揺れは±1.5pxなので、余裕を持って、ピンクだけが上に、
-      // 水色だけが下に有る時刻を探す。
+      // 箱は x=40..200, y=40..80。欠片は、箱の縁の内側から入り込む。揺れは±1.5px程度なので、余裕を持って、
+      // ピンクだけが上の縁に、水色だけが下の縁に有り、中央は重なる時刻を探す。
       const r = Rect.fromLTWH(40, 40, 160, 40);
-      const above = Offset(120, 34);
-      const below = Offset(120, 86);
+      const above = Offset(120, 41);
+      const below = Offset(120, 79);
+      const center = Offset(120, 60);
       double? tt;
       for (var i = 0; i < 500 && tt == null; i++) {
         final t = i / 100;
-        final pink = FlickerPainter.quadPath(FlickerPainter.pinkQuad(r, t));
-        final cyan = FlickerPainter.quadPath(FlickerPainter.cyanQuad(r, t));
+        final pink = FlickerPainter.movedQuad(
+          FlickerPainter.pinkQuad(r, t),
+          FlickerPainter.labelMotion(r, t, pink: true),
+        );
+        final cyan = FlickerPainter.movedQuad(
+          FlickerPainter.cyanQuad(r, t),
+          FlickerPainter.labelMotion(r, t, pink: false),
+        );
         bool only(Path a, Path b, Offset o) =>
             a.contains(o) &&
             !b.contains(o) &&
-            a.contains(o + const Offset(0, -2)) &&
-            a.contains(o + const Offset(0, 2));
-        if (only(pink, cyan, above) && only(cyan, pink, below)) {
+            a.contains(o + const Offset(0, -1.8)) &&
+            a.contains(o + const Offset(0, 1.8)) &&
+            !b.contains(o + const Offset(0, -1.8)) &&
+            !b.contains(o + const Offset(0, 1.8));
+        if (only(pink, cyan, above) &&
+            only(cyan, pink, below) &&
+            pink.contains(center) &&
+            cyan.contains(center)) {
           tt = t;
         }
       }
@@ -341,18 +531,20 @@ void main() {
       await tester.pump();
       final d = await _shot(tester, key);
       const w = 160 + 2 * 40;
-      final top = _px(d, w, 120, 34);
+      final top = _px(d, w, 120, 41);
       expect(top.r, greaterThan(top.g + 0.3), reason: 'pink above: $top');
       expect(top.a, greaterThan(0.9), reason: 'pink above: $top');
-      final bottom = _px(d, w, 120, 86);
+      final bottom = _px(d, w, 120, 79);
       expect(
         bottom.b,
         greaterThan(bottom.r + 0.2),
         reason: 'cyan below: $bottom',
       );
+      // 重なりの中央は、何も描かない。
+      expect(_px(d, w, 120, 60).a, 0, reason: 'overlap is not painted');
     });
 
-    testWidgets('選択中のラベルは、子の後ろに有り、子は隠れない', (tester) async {
+    testWidgets('選択中のラベルは、子の後ろに敷く。文字・記号は欠片の前に出る', (tester) async {
       await _pump(tester, selected: true);
       FlickerClock.instance.debugSetSeconds(0.2);
       await tester.pump();
@@ -364,7 +556,9 @@ void main() {
             )
             .first,
       );
+      // 欠片の層が先（後ろ）、子が後（前）。文字・記号は、常に欠片の前に出る。
       expect(stack.children.length, 2);
+      expect(stack.children.first, isA<Positioned>());
       expect(stack.children.last, isA<SizedBox>());
     });
 
@@ -417,7 +611,8 @@ void main() {
   });
 
   test('スイッチ・ラジオ・チェックボックスには、揺らぎを付けない', () {
-    // 実装範囲は、他の選択の動きと同様（2026-12-12、ユーザー指示）。
+    // 2026-12-13、ユーザー指示「トグルスイッチに選択の動きを適用するのをやめて」で、スイッチも
+    // 対象外に戻した（別の会話で実施）。
     for (final f in ['app_switch', 'app_radio', 'app_checkbox']) {
       final src = File('lib/widgets/toggles/$f.dart').readAsStringSync();
       expect(src.contains('Flicker'), isFalse, reason: f);
