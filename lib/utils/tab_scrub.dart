@@ -52,3 +52,10 @@ int scrubTarget(
   }
   return target.clamp(0, last);
 }
+
+/// タップ・外部からの切り替えで、今の画面が退く（めくれる）か（2026-12-14、ユーザー指示）。
+/// 並びの番号が減る向きでは、今の画面が上に載ったまま退き、下の行き先が見える。増える向きでは、
+/// 行き先が上に重なって現れる。指に追従する切り替え（[scrubLayers]が、番号の大きいほうを上の層
+/// にする）と、同じ規則。どちらかが並びに無い時（`-1`）は、重ねて現す。
+bool tabSwitchPeels({required int fromPos, required int toPos}) =>
+    fromPos >= 0 && toPos >= 0 && toPos < fromPos;

@@ -900,7 +900,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           final appearing = scrubAppear
               ? hiTab != null
               : (!scrubbing && _appear && from != null);
-          final appearingTab = scrubAppear ? hiTab : _selectedIndex;
+          // タップ・外部からの切り替えも、指に追従する時と同じ規則で、並びの番号が減る向きでは、
+          // 今の画面が上に載ったまま退き（めくれ）、下の行き先が見える（2026-12-14、ユーザー指示）。
+          final peeling =
+              !scrubbing &&
+              appearing &&
+              tabSwitchPeels(
+                fromPos: displayOrder.indexOf(from!),
+                toPos: displayOrder.indexOf(_selectedIndex),
+              );
+          final appearingTab = scrubAppear
+              ? hiTab
+              : (peeling ? from : _selectedIndex);
           final order = [for (var i = 0; i < tabs.length; i++) i];
           if (appearing) {
             order.remove(appearingTab);
@@ -938,7 +949,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         padding: EdgeInsets.zero,
                         child: buildDialogTransition(
                           appearing && i == appearingTab
-                              ? (scrubAppear ? _scrubProgress : _slide)
+                              ? (scrubAppear
+                                    ? _scrubProgress
+                                    : (peeling
+                                          ? ReverseAnimation(_slide)
+                                          : _slide))
                               : const AlwaysStoppedAnimation<double>(1),
                           // 現れる間だけ、切り替え先を不透明に塗る。タブの層は透明（背景の粒子を見せる
                           // 為）なので、塗らないと、切り替え前のタブが、現れた範囲に透けて重なる

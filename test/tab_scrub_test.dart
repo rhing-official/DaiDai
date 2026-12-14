@@ -83,4 +83,32 @@ void main() {
     // 離したら、最も近いタブへ寄せて確定する。
     expect(src, contains('_settleScrubTo('));
   });
+
+  group('tabSwitchPeels', () {
+    test('番号が減る向きは、今の画面がめくれる。増える向きは、行き先が重なる', () {
+      expect(tabSwitchPeels(fromPos: 2, toPos: 1), isTrue);
+      expect(tabSwitchPeels(fromPos: 4, toPos: 0), isTrue);
+      expect(tabSwitchPeels(fromPos: 1, toPos: 2), isFalse);
+      expect(tabSwitchPeels(fromPos: 0, toPos: 3), isFalse);
+    });
+
+    test('並びに無いタブが絡む時は、重ねて現す', () {
+      expect(tabSwitchPeels(fromPos: -1, toPos: 0), isFalse);
+      expect(tabSwitchPeels(fromPos: 2, toPos: -1), isFalse);
+    });
+
+    test('指に追従する切り替えと同じ向き（大きいほうが上の層）', () {
+      // 3から2へなぞる間、上の層は3（今の画面）で、退く。
+      final l = scrubLayers(2.5, 5)!;
+      expect(l.hi, 3);
+      expect(tabSwitchPeels(fromPos: 3, toPos: 2), isTrue);
+    });
+
+    test('ホームは、今の画面が退く時、今の画面を上にして、逆再生で動かす', () {
+      final src = File('lib/features/home/home_screen.dart').readAsStringSync();
+      expect(src, contains('tabSwitchPeels('));
+      expect(src, contains('ReverseAnimation(_slide)'));
+      expect(src, contains('peeling ? from : _selectedIndex'));
+    });
+  });
 }

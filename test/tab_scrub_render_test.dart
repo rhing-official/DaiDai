@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 const _size = Size(300, 400);
 final _key = GlobalKey();
 
-Widget _layers(AnimationController progress) => MaterialApp(
+Widget _layers(Animation<double> progress) => MaterialApp(
   home: Center(
     child: RepaintBoundary(
       key: _key,
@@ -80,6 +80,36 @@ void main() {
         expect(
           shares[i],
           greaterThanOrEqualTo(shares[i - 1] - 0.02),
+          reason: '$i',
+        );
+      }
+    });
+  }
+
+  // タップで、番号が減る向きに切り替える時は、今の画面が退く（2026-12-14）。再生中の動きの
+  // 逆再生（`ReverseAnimation`）で、全面から、途切れず減って、無くなる。
+  for (final style in SlideTransitionStyle.values) {
+    testWidgets('$style: 退く向きは、全面から、途切れず減って無くなる', (tester) async {
+      activeSlideTransitionStyle = style;
+      final controller = AnimationController(
+        vsync: const TestVSync(),
+        animationBehavior: AnimationBehavior.preserve,
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_layers(ReverseAnimation(controller)));
+      // 再生する側の値を0から1へ。退く側は、全面から無くなる（状態は「逆向き」になる）。
+      final shares = <double>[];
+      for (var i = 0; i <= 10; i++) {
+        controller.value = i / 10;
+        await tester.pump();
+        shares.add(await _blueShare(tester));
+      }
+      expect(shares.first, greaterThan(0.95), reason: '始め');
+      expect(shares.last, lessThan(0.05), reason: '終わり');
+      for (var i = 1; i < shares.length; i++) {
+        expect(
+          shares[i],
+          lessThanOrEqualTo(shares[i - 1] + 0.02),
           reason: '$i',
         );
       }

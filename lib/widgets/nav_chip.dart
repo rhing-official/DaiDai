@@ -258,6 +258,11 @@ class NavChip extends ConsumerWidget {
             child: InkWell(
               onTap: onTap,
               customBorder: appCircle(context),
+              // 揺らぎのチップは面を持たず、ラベルは平行四辺形に近い欠片。丸い波紋・ホバー・
+              // フォーカスの薄い色は、面の無い所に半透明の丸として残り、ラベルと合わない
+              // （2026-12-14、ユーザー報告）。全て出さない。
+              overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+              splashFactory: NoSplash.splashFactory,
               child: SizedBox(
                 width: kNavChipSize,
                 height: kNavChipSize,
