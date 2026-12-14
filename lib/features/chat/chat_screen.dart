@@ -28,7 +28,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart'
-    show LongPressGestureRecognizer, kTouchSlop;
+    show LongPressGestureRecognizer, kSecondaryButton, kTouchSlop;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugPrint, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
@@ -10072,6 +10072,9 @@ class _MessageBubbleTapAreaState extends State<_MessageBubbleTapArea> {
   TransitionedOverlayHandle? _overlay;
   DragMenuGeometry? _dragMenuGeometry;
   Offset? _pressStart;
+
+  /// 動き無しで開いたメニューか。閉じる時も、動き無しで直ちに外す（2026-12-14）。
+  bool _overlayInstant = false;
   List<({_MessageMenuAction action, String label, IconData icon})>
   _dragMenuItems = const [];
 
@@ -10086,7 +10089,7 @@ class _MessageBubbleTapAreaState extends State<_MessageBubbleTapArea> {
   /// 再生してから取り除く。`dispose`の中など、動きを待てない時は[immediate]で直ちに外す。
   void _removeOverlay({bool immediate = false}) {
     _dragMenuGeometry = null;
-    if (immediate) {
+    if (immediate || _overlayInstant) {
       // 動き中のメニューが、破棄した強調の通知を触らないよう、直ちに外す。
       _overlay?.removeNow();
       _overlay = null;
@@ -10245,8 +10248,10 @@ class _MessageBubbleTapAreaState extends State<_MessageBubbleTapArea> {
     BuildContext context,
     Offset globalPosition, {
     bool atPointer = false,
+    bool instant = false,
   }) {
     _pressStart = globalPosition;
+    _overlayInstant = instant;
     final items = _buildMenuItems();
     final brightness = Theme.of(context).brightness;
     // 他のポップアップ（アルバム・＋ボタン・語らいの長押しメニュー）と同じ、UIスタイルに
@@ -10305,8 +10310,13 @@ class _MessageBubbleTapAreaState extends State<_MessageBubbleTapArea> {
     _dragMenuGeometry = geometry;
     _highlightIndex.value = -1;
 
+    // 右クリックで開く時は、出現の動きを付けない（2026-12-14）。押したまま項目へなぞる
+    // 操作では、動きの間、項目が拡大・半透明で、当たり判定は有効なのに見えず、ポインターも
+    // 指の形にならない（ポップで約0.2秒）。長押しは約0.5秒待つ間に動きが終わっているので、
+    // 動きを残す。
     _overlay = showTransitionedOverlayHandle(
       Overlay.of(context),
+      transitionBuilder: instant ? (animation, child) => child : null,
       builder: (_, _) => Stack(
         children: [
           // メニュー表示中、下のメッセージ一覧が誤って反応しないようにする
@@ -10336,41 +10346,47 @@ class _MessageBubbleTapAreaState extends State<_MessageBubbleTapArea> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       for (var i = 0; i < items.length; i++)
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () {
-                            _removeOverlay();
-                            _handleAction(
-                              context,
-                              items[i].action,
-                              globalPosition,
-                            );
-                          },
-                          child: Container(
-                            height: kDragMenuItemHeight,
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            decoration: appBoxDecoration(
-                              context,
-                              borderRadius: BorderRadius.circular(8),
-                              color: i == highlighted
-                                  ? accent.withValues(alpha: 0.18)
-                                  : Colors.transparent,
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(items[i].icon, color: foreground),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    items[i].label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: textStyle.copyWith(
-                                      color: foreground,
+                        // 押したまま項目へなぞる間も、指の形にする（2026-12-14）。
+                        MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              _removeOverlay(immediate: true);
+                              _handleAction(
+                                context,
+                                items[i].action,
+                                globalPosition,
+                              );
+                            },
+                            child: Container(
+                              height: kDragMenuItemHeight,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
+                              decoration: appBoxDecoration(
+                                context,
+                                borderRadius: BorderRadius.circular(8),
+                                color: i == highlighted
+                                    ? accent.withValues(alpha: 0.18)
+                                    : Colors.transparent,
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(items[i].icon, color: foreground),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      items[i].label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: textStyle.copyWith(
+                                        color: foreground,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -10391,36 +10407,69 @@ class _MessageBubbleTapAreaState extends State<_MessageBubbleTapArea> {
     _highlightIndex.value = geometry.hitTest(details.globalPosition);
   }
 
-  void _onLongPressEnd(BuildContext context, LongPressEndDetails details) {
+  void _onLongPressEnd(BuildContext context, LongPressEndDetails details) =>
+      _finishDragMenu(context, details.globalPosition);
+
+  /// 指（またはマウスのボタン）を離した位置で、項目を選ぶか、開いたままにするかを決める。
+  /// 長押しと右クリックの押したまま選択で共通。
+  void _finishDragMenu(BuildContext context, Offset position) {
     final geometry = _dragMenuGeometry;
     final items = _dragMenuItems;
     if (geometry == null) return;
     final start = _pressStart;
     // ほとんど動かさずに離した時は、開いたままにして、項目のタップを待つ。
-    if (start != null && (details.globalPosition - start).distance < 12) {
+    if (start != null && (position - start).distance < 12) {
       _highlightIndex.value = -1;
       return;
     }
-    final index = geometry.hitTest(details.globalPosition);
+    final index = geometry.hitTest(position);
     _highlightIndex.value = -1;
     // 項目の外で離した時も、開いたままにする。
     if (index < 0) return;
-    _removeOverlay();
-    _handleAction(context, items[index].action, details.globalPosition);
+    _removeOverlay(immediate: true);
+    _handleAction(context, items[index].action, position);
+  }
+
+  /// 右ボタンを押している間（2026-12-14）。長押しと同じく、押したまま項目へなぞって
+  /// 離すと選べる。ほとんど動かさずに離した時は開いたままで、項目をクリックして選ぶ。
+  /// 長押しのジェスチャーは右ボタンを扱えないので、ポインターを直接見る。
+  bool _secondaryHeld = false;
+
+  void _onPointerDown(BuildContext context, PointerDownEvent event) {
+    if (event.buttons != kSecondaryButton) return;
+    _secondaryHeld = true;
+    _openDragMenu(context, event.position, atPointer: true, instant: true);
+  }
+
+  void _onPointerMove(PointerMoveEvent event) {
+    if (!_secondaryHeld) return;
+    final geometry = _dragMenuGeometry;
+    if (geometry == null) return;
+    _highlightIndex.value = geometry.hitTest(event.position);
+  }
+
+  void _onPointerUp(BuildContext context, PointerUpEvent event) {
+    if (!_secondaryHeld) return;
+    _secondaryHeld = false;
+    _finishDragMenu(context, event.position);
   }
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onLongPressStart: (details) =>
-          _openDragMenu(context, details.globalPosition, atPointer: true),
-      onLongPressMoveUpdate: _onLongPressMoveUpdate,
-      onLongPressEnd: (details) => _onLongPressEnd(context, details),
-      onLongPressCancel: _removeOverlay,
-      onSecondaryTapDown: (details) =>
-          _openDragMenu(context, details.globalPosition, atPointer: true),
-      child: widget.child,
+    return Listener(
+      onPointerDown: (event) => _onPointerDown(context, event),
+      onPointerMove: _onPointerMove,
+      onPointerUp: (event) => _onPointerUp(context, event),
+      onPointerCancel: (_) => _secondaryHeld = false,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onLongPressStart: (details) =>
+            _openDragMenu(context, details.globalPosition, atPointer: true),
+        onLongPressMoveUpdate: _onLongPressMoveUpdate,
+        onLongPressEnd: (details) => _onLongPressEnd(context, details),
+        onLongPressCancel: _removeOverlay,
+        child: widget.child,
+      ),
     );
   }
 }

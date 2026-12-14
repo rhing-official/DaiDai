@@ -145,6 +145,9 @@ class _PressDragMenuButtonState<T>
                     children: [
                       for (var i = 0; i < widget.items.length; i++)
                         InkWell(
+                          // 押したまま項目へなぞる間も、指の形にする（2026-12-14）。
+                          // InkWell自身の形が、外側の指定より優先されるので、ここで指定する。
+                          mouseCursor: SystemMouseCursors.click,
                           customBorder: appInkShape(
                             context,
                             BorderRadius.circular(8),

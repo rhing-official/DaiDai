@@ -5596,7 +5596,7 @@ class SlideTransitionFolder extends ConsumerWidget {
   }
 }
 
-/// メニューチップの切り替えにも、画面遷移の動きを使うかのオン/オフ（2026-12-12、標準オフ）。
+/// タブの切り替えに、画面遷移の動きを使うかのオン/オフ（2026-12-12、標準オフ）。
 /// 作りは`_SlidePickSwitch`と同じ。
 class _TabSwitchTransitionSwitch extends ConsumerWidget {
   const _TabSwitchTransitionSwitch({required this.strings});

@@ -3409,7 +3409,7 @@ class Strings {
     settingsSlidePickTitle: '押したまま滑らせて選ぶ',
     settingsSlidePickSubtitle:
         'メニューチップや語らいのボタンを押したまま指を滑らせ、離した所を選びます。\nオフにすると、1回ずつタップして操作します。',
-    settingsTabSwitchTransitionTitle: 'メニューチップの切り替えにも使う',
+    settingsTabSwitchTransitionTitle: 'タブの切り替えに使う',
     settingsTabSwitchTransitionSubtitle:
         'オンにすると、メニューチップのタップや、なぞり・横スワイプによる切り替えも、上で選んだ動きで見せます。',
     settingsWaterMotionTitle: '選択の動き',
@@ -4959,7 +4959,7 @@ class Strings {
     settingsSlidePickTitle: 'Press and slide to choose',
     settingsSlidePickSubtitle:
         'Press a menu chip or a talks button and slide your finger, then lift it over your choice. Turn this off to tap once at a time.',
-    settingsTabSwitchTransitionTitle: 'Use for menu chip switching too',
+    settingsTabSwitchTransitionTitle: 'Use for tab switching',
     settingsTabSwitchTransitionSubtitle:
         'When on, switching with the menu chips, by tapping, sliding or swiping, also uses the motion chosen above.',
     settingsWaterMotionTitle: 'Selection motion',

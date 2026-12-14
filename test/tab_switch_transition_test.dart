@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-// 「メニューチップの切り替えにも使う」の保存（2026-12-12）。標準はオフ。
+// 「タブの切り替えに使う」の保存（2026-12-12）。標準はオフ。
 void main() {
   test('標準はオフで、保存した値を次の起動で読み込む', () async {
     SharedPreferences.setMockInitialValues({});

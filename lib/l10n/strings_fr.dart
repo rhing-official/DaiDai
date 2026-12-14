@@ -195,8 +195,7 @@ final Strings _stringsFr = Strings._(
   settingsSlidePickTitle: 'Appuyer et glisser pour choisir',
   settingsSlidePickSubtitle:
       'Appuyez sur une pastille du menu ou un bouton des discussions, faites glisser le doigt, puis relâchez sur votre choix. Désactivez pour toucher une fois à la fois.',
-  settingsTabSwitchTransitionTitle:
-      'Aussi pour le changement par les pastilles du menu',
+  settingsTabSwitchTransitionTitle: 'Pour le changement d\'onglet',
   settingsTabSwitchTransitionSubtitle:
       'Activé, le changement par les pastilles du menu, au toucher, au glissement ou au balayage, utilise aussi le mouvement choisi ci-dessus.',
   settingsWaterMotionTitle: 'Mouvement de sélection',

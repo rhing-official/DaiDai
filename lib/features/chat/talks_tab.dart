@@ -6195,6 +6195,14 @@ class _ConversationGesturesState extends ConsumerState<_ConversationGestures> {
   DragMenuGeometry? _dragMenuGeometry;
   List<({String action, String label})> _dragMenuItems = const [];
 
+  /// 右ボタンを押している間（2026-12-14）。長押しと同じく、押したまま項目へなぞって
+  /// 離すと選べる。ほとんど動かさずに離した時は開いたままで、項目をクリックして選ぶ。
+  bool _secondaryHeld = false;
+  Offset? _pressStart;
+
+  /// 右クリックでメニューを出している間、プロフィールカードも出し続ける（2026-12-13）。
+  VoidCallback? _closeCard;
+
   @override
   void dispose() {
     _removeOverlay();
@@ -6202,10 +6210,19 @@ class _ConversationGesturesState extends ConsumerState<_ConversationGestures> {
     super.dispose();
   }
 
-  void _removeOverlay() {
+  /// メニューだけを取り除く。右ボタンで出し続けているプロフィールカードは残す（2026-12-14。
+  /// 開く前に`_removeOverlay`を呼ぶと、先に出したカードを直ちに閉じてしまい、右クリックで
+  /// カードが出なかった）。
+  void _removeMenu() {
     _overlayEntry?.remove();
     _overlayEntry = null;
     _dragMenuGeometry = null;
+  }
+
+  void _removeOverlay() {
+    _removeMenu();
+    _closeCard?.call();
+    _closeCard = null;
   }
 
   List<({String action, String label})> _buildMenuItems(Strings strings) {
@@ -6245,34 +6262,14 @@ class _ConversationGesturesState extends ConsumerState<_ConversationGestures> {
     }
   }
 
-  /// 右クリック用、従来通りのクリック選択メニュー。
-  Future<void> _openMenu(BuildContext context, Offset position) async {
-    final items = _buildMenuItems(ref.read(appStringsProvider));
-    // メニューを出している間、プロフィールカードも出し続ける（2026-12-13）。
-    final closeCard = HoverProfileCard.maybeOf(context)?.showUntilClosed();
-    final String? action;
-    try {
-      action = await showMenu<String>(
-        context: context,
-        position: RelativeRect.fromLTRB(
-          position.dx,
-          position.dy,
-          position.dx,
-          position.dy,
-        ),
-        items: [
-          for (final item in items)
-            PopupMenuItem(value: item.action, child: Text(item.label)),
-        ],
-      );
-    } finally {
-      closeCard?.call();
-    }
-    if (!context.mounted) return;
-    await _handleAction(action);
-  }
-
-  void _onLongPressStart(LongPressStartDetails details) {
+  /// 長押し・右クリックのメニューを開く。[position]は押した位置。
+  void _openDragMenu(Offset position) {
+    _removeMenu();
+    // 長押しと右クリックは区別しない（2026-12-14）。メニューを出している間、プロフィール
+    // カードも出し続ける。メニューを閉じる時に、一緒に閉じる。
+    _closeCard?.call();
+    _closeCard = HoverProfileCard.maybeOf(context)?.showUntilClosed();
+    _pressStart = position;
     final items = _buildMenuItems(ref.read(appStringsProvider));
     final colorScheme = Theme.of(context).colorScheme;
     final overlayBox =
@@ -6296,7 +6293,7 @@ class _ConversationGesturesState extends ConsumerState<_ConversationGestures> {
     final menuHeight = kDragMenuItemHeight * items.length;
 
     const screenPad = 8.0;
-    final left = details.globalPosition.dx.clamp(
+    final left = position.dx.clamp(
       screenPad,
       screenSize.width - menuWidth - screenPad,
     );
@@ -6329,7 +6326,15 @@ class _ConversationGesturesState extends ConsumerState<_ConversationGestures> {
     _overlayEntry = OverlayEntry(
       builder: (_) => Stack(
         children: [
-          const Positioned.fill(child: ColoredBox(color: Colors.transparent)),
+          // 開いたままの間は、外側を押すと閉じる（右クリックでほとんど動かさずに離した時）。
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _removeOverlay,
+              onSecondaryTap: _removeOverlay,
+              child: const ColoredBox(color: Colors.transparent),
+            ),
+          ),
           Positioned(
             left: geometry.left,
             top: geometry.top,
@@ -6343,39 +6348,53 @@ class _ConversationGesturesState extends ConsumerState<_ConversationGestures> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       for (var i = 0; i < items.length; i++)
-                        Container(
-                          height: kDragMenuItemHeight,
-                          alignment: AlignmentDirectional.centerStart,
-                          padding: const EdgeInsets.symmetric(horizontal: hPad),
-                          color: i == highlighted
-                              ? fg.withValues(alpha: 0.12)
-                              : Colors.transparent,
-                          child: Row(
-                            children: [
-                              Icon(
-                                switch (items[i].action) {
-                                  'pin' =>
-                                    widget.pinned
-                                        ? Icons.push_pin
-                                        : Icons.push_pin_outlined,
-                                  _ =>
-                                    widget.muted
-                                        ? Icons.notifications_active_outlined
-                                        : Icons.notifications_off_outlined,
-                                },
-                                size: 18,
-                                color: fg,
+                        // 押したまま項目へなぞる間も、指の形にする（2026-12-14）。
+                        MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              _removeOverlay();
+                              _handleAction(items[i].action);
+                            },
+                            child: Container(
+                              height: kDragMenuItemHeight,
+                              alignment: AlignmentDirectional.centerStart,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: hPad,
                               ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  items[i].label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: textStyle.copyWith(color: fg),
-                                ),
+                              color: i == highlighted
+                                  ? fg.withValues(alpha: 0.12)
+                                  : Colors.transparent,
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    switch (items[i].action) {
+                                      'pin' =>
+                                        widget.pinned
+                                            ? Icons.push_pin
+                                            : Icons.push_pin_outlined,
+                                      _ =>
+                                        widget.muted
+                                            ? Icons
+                                                  .notifications_active_outlined
+                                            : Icons.notifications_off_outlined,
+                                    },
+                                    size: 18,
+                                    color: fg,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      items[i].label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: textStyle.copyWith(color: fg),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
                         ),
                     ],
@@ -6461,16 +6480,53 @@ class _ConversationGesturesState extends ConsumerState<_ConversationGestures> {
     _handleAction(items[index].action);
   }
 
+  void _onPointerDown(PointerDownEvent event) {
+    if (event.buttons != kSecondaryButton) return;
+    _secondaryHeld = true;
+    _openDragMenu(event.position);
+  }
+
+  void _onPointerMove(PointerMoveEvent event) {
+    if (!_secondaryHeld) return;
+    final geometry = _dragMenuGeometry;
+    if (geometry == null) return;
+    _highlightIndex.value = geometry.hitTest(event.position);
+  }
+
+  void _onPointerUp(PointerUpEvent event) {
+    if (!_secondaryHeld) return;
+    _secondaryHeld = false;
+    final geometry = _dragMenuGeometry;
+    final items = _dragMenuItems;
+    if (geometry == null) return;
+    final start = _pressStart;
+    // ほとんど動かさずに離した時は、開いたままにして、項目のクリックを待つ。
+    if (start != null && (event.position - start).distance < 12) {
+      _highlightIndex.value = -1;
+      return;
+    }
+    final index = geometry.hitTest(event.position);
+    _highlightIndex.value = -1;
+    // 項目の外で離した時も、開いたままにする。
+    if (index < 0) return;
+    _removeOverlay();
+    _handleAction(items[index].action);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onSecondaryTapDown: (details) =>
-          _openMenu(context, details.globalPosition),
-      onLongPressStart: _onLongPressStart,
-      onLongPressMoveUpdate: _onLongPressMoveUpdate,
-      onLongPressEnd: _onLongPressEnd,
-      onLongPressCancel: _removeOverlay,
-      child: widget.child,
+    return Listener(
+      onPointerDown: _onPointerDown,
+      onPointerMove: _onPointerMove,
+      onPointerUp: _onPointerUp,
+      onPointerCancel: (_) => _secondaryHeld = false,
+      child: GestureDetector(
+        onLongPressStart: (details) => _openDragMenu(details.globalPosition),
+        onLongPressMoveUpdate: _onLongPressMoveUpdate,
+        onLongPressEnd: _onLongPressEnd,
+        onLongPressCancel: _removeOverlay,
+        child: widget.child,
+      ),
     );
   }
 }

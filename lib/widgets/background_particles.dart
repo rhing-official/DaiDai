@@ -152,19 +152,97 @@ final particleField = ParticleField();
 /// 触れる操作は通す。粒子の座標は画面全体のものなので、この部品の画面上の位置の分だけずらして描く。
 /// 位置は描くたびに調べる（2026-12-07）。組み立てた時に1回だけ測る作りは、画面の外で組み立てた
 /// タブが、画面外の位置を覚えたままになり、粒子が全て範囲の外に出ていた。
-class BackgroundParticlesOverlay extends StatelessWidget {
+///
+/// 画面遷移に粒子を巻き込まない（2026-12-14、ユーザー指示）。祖先の`Transform`（スライド・縮小・
+/// 拡大）を受けても、粒子が画面に固定されて見えるよう、平行移動だけでなく、画面までの変換の
+/// 逆行列を掛けて描く。変換が変わった時は、粒子の更新を待たずに、その場で描き直す。
+/// 妥協点: 不透明度・切り抜き・ぼかしは、複製の外側の部品が掛けるので、打ち消せない。
+/// 複製と、下の画面の複製と、本物の粒子は同じ座標に在り、どれも固定なので、フェードと切り抜きでは
+/// 粒子の位置は変わらない。ぼかしだけは、動く側の粒子がぼける。
+class BackgroundParticlesOverlay extends StatefulWidget {
   const BackgroundParticlesOverlay({super.key});
+
+  @override
+  State<BackgroundParticlesOverlay> createState() =>
+      _BackgroundParticlesOverlayState();
+}
+
+class _BackgroundParticlesOverlayState extends State<BackgroundParticlesOverlay>
+    with SingleTickerProviderStateMixin {
+  final _repaint = _RepaintSignal();
+  late final Ticker _ticker;
+  List<double>? _lastTransform;
+  int _stableFrames = 0;
+  bool _disposed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // 動いている間（遷移中）だけ、毎フレーム、画面までの変換を比べて描き直す。変換が3フレーム
+    // 続けて変わらなければ止める。止まったままの画面で、フレームを要求し続けない為。
+    _ticker = createTicker((_) {
+      if (_changed()) {
+        _stableFrames = 0;
+        _repaint.signal();
+      } else if (++_stableFrames >= 3) {
+        _ticker.stop();
+      }
+    });
+    _watch();
+  }
+
+  /// 実際にフレームが有る度に、変換が変わっていないかを調べる。変わっていたら、描き直しの
+  /// 列（[_ticker]）を始める。フレームを要求しないので、動きの無い画面では何も走らない。
+  void _watch() {
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (_disposed) return;
+      if (!_ticker.isActive && _changed()) {
+        _stableFrames = 0;
+        _ticker.start();
+        _repaint.signal();
+      }
+      _watch();
+    });
+  }
+
+  /// 前回から変換が変わったか。変わっていれば、今の値を覚える。
+  bool _changed() {
+    final next = _globalToLocal()?.storage;
+    final last = _lastTransform;
+    final changed = next == null
+        ? last != null
+        : last == null || !_same(next, last);
+    if (changed) _lastTransform = next == null ? null : List.of(next);
+    return changed;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _ticker.dispose();
+    _repaint.dispose();
+    super.dispose();
+  }
+
+  static bool _same(List<double> a, List<double> b) {
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  /// 画面の座標から、この部品の座標への変換。測れない時と、つぶれている時はnull。
+  Matrix4? _globalToLocal() {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return null;
+    final m = box.getTransformTo(null);
+    if (m.determinant().abs() < 1e-9) return null;
+    return m..invert();
+  }
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    Offset originOf() {
-      final box = context.findRenderObject();
-      return box is RenderBox && box.hasSize
-          ? box.localToGlobal(Offset.zero)
-          : Offset.zero;
-    }
-
     final colors = ParticleColors.of(context);
     return IgnorePointer(
       child: RepaintBoundary(
@@ -175,12 +253,17 @@ class BackgroundParticlesOverlay extends StatelessWidget {
             dark,
             colors.palette,
             colors.link,
-            originOf: originOf,
+            globalToLocal: _globalToLocal,
+            extraRepaint: _repaint,
           ),
         ),
       ),
     );
   }
+}
+
+class _RepaintSignal extends ChangeNotifier {
+  void signal() => notifyListeners();
 }
 
 class _BackgroundParticlesState extends State<BackgroundParticles>
@@ -258,14 +341,19 @@ class _ParticlePainter extends CustomPainter {
     this.dark,
     this.palette,
     this.linkColor, {
-    this.originOf,
-  }) : super(repaint: sim);
+    this.globalToLocal,
+    Listenable? extraRepaint,
+  }) : super(
+         repaint: extraRepaint == null
+             ? sim
+             : Listenable.merge([sim, extraRepaint]),
+       );
 
   final ParticleField sim;
   final bool dark;
   final List<Color> palette;
   final Color linkColor;
-  final Offset Function()? originOf;
+  final Matrix4? Function()? globalToLocal;
 
   static const _linkDistance = 150.0;
   static const _grabDistance = 180.0;
@@ -273,8 +361,18 @@ class _ParticlePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.clipRect(Offset.zero & size);
-    final origin = originOf?.call() ?? Offset.zero;
-    canvas.translate(-origin.dx, -origin.dy);
+    if (globalToLocal != null) {
+      final m = globalToLocal!.call();
+      if (m == null) return;
+      final v = m.storage;
+      final translateOnly =
+          v[0] == 1 && v[5] == 1 && v[10] == 1 && v[1] == 0 && v[4] == 0;
+      if (translateOnly) {
+        canvas.translate(v[12], v[13]);
+      } else {
+        canvas.transform(v);
+      }
+    }
     final ps = sim.particles;
     // 点は色の一覧から、線は今のアクセントカラー（2026-12-10。以前はロゴの4色と淡い緑灰）。ライトは白い背景で
     // 見えるよう、濃さを上げる。登録色は利用者が自由に選べるので、見えにくい色でも補正しない（装飾の為）。
@@ -325,7 +423,7 @@ class _ParticlePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _ParticlePainter old) =>
       old.dark != dark ||
-      old.originOf != originOf ||
+      old.globalToLocal != globalToLocal ||
       old.linkColor != linkColor ||
       !listEquals(old.palette, palette);
 }

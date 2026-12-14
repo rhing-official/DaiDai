@@ -382,8 +382,10 @@ class _AttachmentPopupButtonState extends State<AttachmentPopupButton> {
                         children: [
                           for (var i = 0; i < items.length; i++)
                             InkWell(
+                              // 押したまま項目へなぞる間も、指の形にする（2026-12-14）。
+                              mouseCursor: SystemMouseCursors.click,
                               onTap: () {
-                                _removeOverlay();
+                                _removeOverlay(immediate: true);
                                 _handleSelection(items[i].item);
                               },
                               child: Container(
@@ -444,7 +446,7 @@ class _AttachmentPopupButtonState extends State<AttachmentPopupButton> {
 
     final geometry = _geometry;
     final items = _items;
-    _removeOverlay();
+    _removeOverlay(immediate: true);
     if (geometry == null) return;
     final index = geometry.hitTest(event.position);
     if (index < 0) return;

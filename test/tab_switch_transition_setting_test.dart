@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/settings_harness.dart';
 
-// 設定>使い心地の画面遷移に、「メニューチップの切り替えにも使う」のトグルが出る（2026-12-12）。
+// 設定>使い心地の画面遷移に、「タブの切り替えに使う」のトグルが出る（2026-12-12）。
 void main() {
   setUpAll(() => SlideTransitionDemo.autoplay = false);
 
@@ -24,7 +24,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 150));
       }
       while (tester.takeException() != null) {}
-      expect(find.text('メニューチップの切り替えにも使う'), findsOneWidget);
+      expect(find.text('タブの切り替えに使う'), findsOneWidget);
     });
   }
 }
