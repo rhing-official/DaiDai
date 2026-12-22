@@ -2816,7 +2816,20 @@ class _TalksTabState extends ConsumerState<TalksTab>
           _LiveWidth(
             base: splitWidths.rail,
             isRail: true,
-            builder: (w, child) => SizedBox(width: w, child: child),
+            // 列の右端（反転では左端）は、縦の区切り線の位置まで、つかみ代の半分だけ広げる。
+            // 上端の`Divider`の端、ページ送りのタイルが収まる位置、縦の線が、同じ位置に揃う
+            // （2026-12-22）。区切りの箱は後ろの子なので、重なる側のつかみ代が先に当たる。
+            builder: (w, child) => SizedBox(
+              width: w,
+              child: OverflowBox(
+                alignment: mirrored
+                    ? Alignment.centerRight
+                    : Alignment.centerLeft,
+                minWidth: w + kIconSplitHandleWidth / 2,
+                maxWidth: w + kIconSplitHandleWidth / 2,
+                child: child,
+              ),
+            ),
             // 列が下端まで伸びてチップの下へ潜り込む時だけ、チップの周りを滲ませる。
             // 木の形が変わらないよう、常に`NavChipHalo`で包む（伸ばさない時は帯をnullと同じ扱い）。
             child: NavChipHalo(enabled: extend, child: iconRail),
@@ -2854,6 +2867,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
               progress: _iconSplitCollapse,
               width: w,
               mirrored: mirrored,
+              overflow: kIconSplitHandleWidth / 2,
               child: child,
             ),
             child: iconRail,
@@ -7028,6 +7042,7 @@ class _CollapsibleWidthPanel extends StatelessWidget {
     required this.width,
     required this.child,
     this.mirrored = false,
+    this.overflow = 0,
   });
 
   final ValueListenable<double> progress;
@@ -7037,20 +7052,49 @@ class _CollapsibleWidthPanel extends StatelessWidget {
   /// 左右反転（右端に置く）の時は、右へ畳む（2026-11-01）。
   final bool mirrored;
 
+  /// 区切り線の側へ、[width]の外にはみ出して描く幅（2026-12-22）。アイコン列の右端を、縦の
+  /// 区切り線の位置まで広げる為に使う。中身は`width + overflow`で並べるが、占める幅は
+  /// 従来どおり`width * (1 - 進行度)`で、はみ出す分も畳むにつれて0へ縮む。
+  final double overflow;
+
   @override
   Widget build(BuildContext context) {
+    final total = width + overflow;
     return ValueListenableBuilder<double>(
       valueListenable: progress,
       child: child,
-      builder: (context, value, child) => ClipRect(
-        child: Align(
-          alignment: mirrored ? Alignment.centerRight : Alignment.centerLeft,
-          widthFactor: (1 - value).clamp(0.0, 1.0),
-          child: SizedBox(width: width, child: child),
-        ),
-      ),
+      builder: (context, value, child) {
+        final open = (1 - value).clamp(0.0, 1.0);
+        return ClipRect(
+          clipper: overflow == 0
+              ? null
+              : _SideExtendClipper(extra: overflow * open, left: mirrored),
+          child: Align(
+            alignment: mirrored ? Alignment.centerRight : Alignment.centerLeft,
+            widthFactor: total == 0 ? 0 : open * width / total,
+            child: SizedBox(width: total, child: child),
+          ),
+        );
+      },
     );
   }
+}
+
+/// 切り抜きの矩形を、片側へ[extra]だけ広げる（[_CollapsibleWidthPanel.overflow]用）。
+class _SideExtendClipper extends CustomClipper<Rect> {
+  const _SideExtendClipper({required this.extra, required this.left});
+
+  final double extra;
+  final bool left;
+
+  @override
+  Rect getClip(Size size) => left
+      ? Rect.fromLTRB(-extra, 0, size.width, size.height)
+      : Rect.fromLTRB(0, 0, size.width + extra, size.height);
+
+  @override
+  bool shouldReclip(_SideExtendClipper old) =>
+      old.extra != extra || old.left != left;
 }
 
 /// [_CollapsibleWidthPanel]の右隣に置く区切り線。完全に畳み切った
