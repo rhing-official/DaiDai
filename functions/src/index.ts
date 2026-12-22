@@ -7753,6 +7753,8 @@ export const onCallEnded = onDocumentUpdated(
     // 終了が書かれずに残り、`sweepStaleCalls`が片付けた通話には記録を書かない
     // （通話時間が分からず、途中で落ちた・過去の残骸のため）。
     if (after.staleEnded === true) return;
+    // 双方が同時に発信し、負けた側が取り下げた通話は、1つの通話に寄せたので記録しない。
+    if (typeof after.mergedInto === "string" && after.mergedInto) return;
     const callerId = after.callerId as string | undefined;
     const calleeId = after.calleeId as string | undefined;
     const dmId = after.dmId as string | undefined;

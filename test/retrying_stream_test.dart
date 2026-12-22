@@ -63,4 +63,35 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(calls, after);
   });
+
+  test('値もエラーも来ない間は、指定の時間の後に1度だけ、止まりを知らせる', () async {
+    var stalls = 0;
+    final controller = StreamController<int>();
+    final stream = retryingStream<int>(
+      () => controller.stream,
+      stallAfter: const Duration(milliseconds: 30),
+      onStall: () => stalls++,
+    );
+    final sub = stream.listen((_) {});
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(stalls, 1);
+    controller.add(1);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(stalls, 1);
+    await sub.cancel();
+    await controller.close();
+  });
+
+  test('値が先に来れば、止まりは知らせない', () async {
+    var stalls = 0;
+    final stream = retryingStream<int>(
+      () => Stream<int>.value(1),
+      stallAfter: const Duration(milliseconds: 30),
+      onStall: () => stalls++,
+    );
+    final sub = stream.listen((_) {});
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(stalls, 0);
+    await sub.cancel();
+  });
 }

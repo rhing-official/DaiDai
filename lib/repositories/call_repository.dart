@@ -45,6 +45,10 @@ abstract class CallRepository {
   /// `declined`に理由[kDeclineReasonBusy]を添える。古い端末は、普通の拒否として扱う。
   Future<void> declineBusy(String callId);
 
+  /// 双方が同時に発信した時に負けた側が、自分の通話を取り下げる前に、勝った通話の
+  /// idを書く（2026-12-22）。サーバーは、これが有る通話の取消・不在の記録を語らいへ残さない。
+  Future<void> markMerged(String callId, String winnerCallId);
+
   /// 応答する端末を1台に決める。まだ誰も応答していなければ[sessionId]を記録してtrue、
   /// 既に別の端末が応答していればfalseを返す（同時応答の競合を避ける）。
   Future<bool> claimAnswer(String callId, String sessionId);
@@ -284,6 +288,10 @@ class FirestoreCallRepository implements CallRepository {
     'declineReason': kDeclineReasonBusy,
     'endedAt': FieldValue.serverTimestamp(),
   });
+
+  @override
+  Future<void> markMerged(String callId, String winnerCallId) =>
+      _calls.doc(callId).update({'mergedInto': winnerCallId});
 
   @override
   Future<void> addCandidate({

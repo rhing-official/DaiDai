@@ -22,6 +22,7 @@ import 'package:flutter/foundation.dart'
     show ValueListenable, kDebugMode, visibleForTesting;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import '../../utils/user_watch_log.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import '../../theme/backdrop_base.dart';
 import '../../theme/block/block_theme.dart';
@@ -4860,9 +4861,25 @@ String dmSearchLabel(
 /// 文書が確定し、呼び名が本当に無い時だけ出す。**読み込み中・取得の失敗では、Seedへ落とさず、
 /// 覚えた名前、無ければ空欄にする（相手の文書が無く、何も分からない時だけ、最後の手段としてSeed）。
 /// 端末に覚えるのは呼び名だけで、Seedは覚えない。
+var _labelDiagCount = 0;
+
 String watchDmListLabel(WidgetRef ref, DirectMessage dm, String currentUserId) {
   final otherUserId = dm.otherUserId(currentUserId);
   final user = ref.watch(watchedUserProvider(otherUserId));
+  // 診断（2026-12-22）: 一覧の行が名前を決める呼び出しの、最初の数件を記録する。
+  if (_labelDiagCount < 8) {
+    _labelDiagCount++;
+    UserWatchLog.instance.record(
+      'row label',
+      detail:
+          'user=${user.isLoading
+              ? 'loading'
+              : user.hasError
+              ? 'error'
+              : 'value'}'
+          '${user.hasError ? ' type=${user.error.runtimeType} msg=${user.error.toString().replaceAll(RegExp(r'\\s+'), ' ').substring(0, user.error.toString().length.clamp(0, 200))} stack=${(user.stackTrace ?? StackTrace.empty).toString().split('\\n').take(6).map((l) => l.replaceAll(RegExp(r'\\s+'), ' ').trim()).join(' < ')}' : ''}',
+    );
+  }
   final aliases = ref.watch(myContactAliasesProvider);
   final cache = ref.watch(talkNameCacheProvider);
   final seed = '@${dm.otherRhingSeed(currentUserId)}';

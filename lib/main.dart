@@ -34,6 +34,7 @@ import 'features/call/group_incoming_call_listener.dart';
 import 'features/call/pip_controller.dart';
 import 'firebase_options.dart';
 import 'utils/perf_probe.dart';
+import 'utils/user_watch_log.dart';
 import 'push_notifications.dart';
 import 'l10n/app_locale.dart';
 import 'models/app_ui_style.dart';
@@ -189,6 +190,11 @@ Future<void> main() async {
     cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
     webPersistentTabManager: WebPersistentMultipleTabManager(),
   );
+  // 診断用のビルドだけ、Firestoreの内部のログを出す（`--dart-define=DAIDAI_DIAG=true`）。
+  // 名前・アイコンが出なくなる件の調査用で、通常のビルドでは出さない（2026-12-22）。
+  if (const bool.fromEnvironment('DAIDAI_DIAG')) {
+    FirebaseFirestore.setLoggingEnabled(true);
+  }
   // プッシュ通知（Web + Androidのみ、lib/push_notifications.dart参照）。
   // バックグラウンドハンドラの登録・ローカル通知チャンネルの初期化は
   // 認証状態に関わらず一度だけ行う（実際のトークン登録・権限リクエストは
@@ -254,6 +260,8 @@ Future<void> _launchApp({required bool firstLaunch}) async {
   final initialMessageTimeFormat = await loadInitialMessageTimeFormat();
   final initialCalendarWeekStart = await loadInitialCalendarWeekStart();
   final initialCalendarSystem = await loadInitialCalendarSystem();
+  // 名前・アイコンの購読の失敗の記録。再起動で直る不具合の為、前回までの記録を引き継ぐ。
+  await UserWatchLog.instance.load();
   final initialHolidaySettings = await loadInitialHolidaySettings();
   final initialChatLayoutStyle = await loadInitialChatLayoutStyle();
   final initialSlideTransitionStyle = await loadInitialSlideTransitionStyle();

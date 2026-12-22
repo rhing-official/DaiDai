@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/app_user.dart';
+import '../utils/user_watch_log.dart';
 import 'repository_providers.dart';
 
 /// 他人のプロフィール（アクティブなニックネームなど）をリアルタイムに参照する。
@@ -10,6 +11,13 @@ final watchedUserProvider = StreamProvider.family<AppUser?, String>((
   ref,
   userId,
 ) {
+  // 診断（2026-12-22）: 一覧の行が相手の購読を作ったのに、購読が始まらない起動が有る。
+  // 部品が作られたか、一時停止・再開・破棄されたかを、最初の数件だけ記録する（idは残さない）。
+  final log = UserWatchLog.instance;
+  log.record('provider create');
+  ref.onCancel(() => log.record('provider cancel'));
+  ref.onResume(() => log.record('provider resume'));
+  ref.onDispose(() => log.record('provider dispose'));
   return ref.watch(userRepositoryProvider).watchUser(userId);
 });
 

@@ -577,7 +577,7 @@ html,body{overscroll-behavior:none!important}
 html,body{background:transparent!important}
 main{padding-top:4.5rem!important}
 main{padding-bottom:var(--embed-bottom-inset,0px)!important}
-main{-webkit-mask-image:linear-gradient(to bottom,#000 var(--daidai-fade-a,100%),transparent var(--daidai-fade-b,100%));mask-image:linear-gradient(to bottom,#000 var(--daidai-fade-a,100%),transparent var(--daidai-fade-b,100%))}
+main{-webkit-mask-image:linear-gradient(to bottom,transparent var(--daidai-fade-t0,0px),#000 var(--daidai-fade-t1,0px),#000 var(--daidai-fade-a,100%),transparent var(--daidai-fade-b,100%));mask-image:linear-gradient(to bottom,transparent var(--daidai-fade-t0,0px),#000 var(--daidai-fade-t1,0px),#000 var(--daidai-fade-a,100%),transparent var(--daidai-fade-b,100%))}
 html[data-embed] .embed-hide:has(#account-chips-slot){display:block!important}
 nav:has(>#account-chips-slot){flex-direction:row!important;background:color-mix(in srgb,var(--color-surface) 80%,transparent)!important;border:1px solid color-mix(in srgb,var(--color-outline-variant) 60%,transparent)!important;box-shadow:var(--shadow-elevation-3)!important;-webkit-backdrop-filter:blur(12px)!important;backdrop-filter:blur(12px)!important;border-radius:9999px!important}
 nav:has(>#account-chips-slot) span[aria-hidden].block{width:1px!important;height:1.5rem!important}
@@ -862,8 +862,12 @@ button[role="switch"][data-daidai-kind="petan"]>span:nth-child(3),button[role="s
       fadeQueued=false;
       var m=document.querySelector("main");
       if(!m)return;
-      var edge=window.innerHeight-m.getBoundingClientRect().top;
-      m.style.setProperty("--daidai-fade-a",(edge-12)+"px");
+      var top=m.getBoundingClientRect().top;
+      var edge=window.innerHeight-top;
+      var t0=Math.max(0,-top);
+      m.style.setProperty("--daidai-fade-t0",t0+"px");
+      m.style.setProperty("--daidai-fade-t1",(t0+24)+"px");
+      m.style.setProperty("--daidai-fade-a",(edge-24)+"px");
       m.style.setProperty("--daidai-fade-b",edge+"px");
     };
     var fadeSchedule=function(){

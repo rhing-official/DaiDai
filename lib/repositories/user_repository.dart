@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuth;
 import '../services/app_functions.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -17,6 +18,7 @@ import '../utils/image_format.dart';
 import '../utils/reserved_rhing_seeds.dart';
 import '../utils/retrying_stream.dart';
 import '../utils/rhing_seed_format.dart';
+import '../utils/user_watch_log.dart';
 import '../utils/sound_upload.dart';
 
 /// 一括停止/解除（[UserRepository.setAccountsSuspended]）の結果。
@@ -325,12 +327,63 @@ class FirestoreUserRepository implements UserRepository {
     //   （nullを流すと、Rhing Seedと頭文字の丸が出る）。
     // ②購読がエラーで終わっても、作り直して購読し直す（[retryingStream]）。
     // 理想は原因の確定後の修正だが、実機のログでは確かめられていない。仮説に基づく防御である。
+    // 失敗の引き金を、実機で見分ける為の記録（`UserWatchLog`、2026-12-22）。idは残さない。
+    final log = UserWatchLog.instance;
+    var attempts = 0;
+    var recoveredLogged = false;
     return retryingStream(
-      () => _users
-          .doc(userId)
-          .snapshots(includeMetadataChanges: true)
-          .where((doc) => doc.exists || !doc.metadata.isFromCache)
-          .map((doc) => doc.exists ? AppUser.fromJson(doc.data()!) : null),
+      () {
+        attempts++;
+        log.record(
+          'listen',
+          detail:
+              'attempt=$attempts from=${StackTrace.current.toString().split('\n').take(26).map((l) => l.replaceAll(RegExp(r'\s+'), ' ').trim().replaceFirst(RegExp(r'^#\\d+ '), '')).join(' < ')}',
+          signedIn: FirebaseAuth.instance.currentUser != null,
+        );
+        final startedAt = DateTime.now();
+        var seen = 0;
+        return _users
+            .doc(userId)
+            .snapshots(includeMetadataChanges: true)
+            .map((doc) {
+              // 届いた全ての通知の、最初の数件を記録する（キャッシュ由来か、文書が有るか、何ミリ秒後か）。
+              // 後段の絞り込みで捨てられる「文書なし」も、ここで見える。
+              if (seen < 4) {
+                seen++;
+                log.record(
+                  'snapshot',
+                  detail:
+                      'exists=${doc.exists} '
+                      'fromCache=${doc.metadata.isFromCache} '
+                      'pendingWrites=${doc.metadata.hasPendingWrites} '
+                      'afterMs=${DateTime.now().difference(startedAt).inMilliseconds}',
+                );
+              }
+              return doc;
+            })
+            .where((doc) => doc.exists || !doc.metadata.isFromCache)
+            .map((doc) {
+              // 再購読の後に、初めて値が流れた時だけ記録する（戻った印）。
+              if (attempts > 1 && !recoveredLogged) {
+                recoveredLogged = true;
+                log.record('recovered', detail: 'attempt=$attempts');
+              }
+              return doc.exists ? AppUser.fromJson(doc.data()!) : null;
+            });
+      },
+      onError: (error) => log.record(
+        'error',
+        detail: error is FirebaseException
+            ? 'code=${error.code}'
+            : 'type=${error.runtimeType}',
+        signedIn: FirebaseAuth.instance.currentUser != null,
+      ),
+      stallAfter: const Duration(seconds: 10),
+      onStall: () => log.record(
+        'stall',
+        detail: 'no value or error for 10s',
+        signedIn: FirebaseAuth.instance.currentUser != null,
+      ),
     );
   }
 

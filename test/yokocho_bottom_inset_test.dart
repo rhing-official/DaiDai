@@ -21,5 +21,8 @@ void main() {
     expect(css, contains('mask-image:linear-gradient'));
     expect(css, contains('--daidai-fade-a'));
     expect(css, contains('--daidai-fade-b'));
+    // 上端も、他のタブと同じく透明から始まる。
+    expect(css, contains('--daidai-fade-t0'));
+    expect(css, contains('--daidai-fade-t1'));
   });
 }

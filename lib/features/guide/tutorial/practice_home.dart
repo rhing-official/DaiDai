@@ -17,6 +17,7 @@ import '../../../providers/direct_message_providers.dart';
 import '../../../providers/friend_providers.dart';
 import '../../../providers/group_join_request_providers.dart';
 import '../../../providers/user_providers.dart';
+import '../../../repositories/user_repository.dart';
 import '../../../providers/avatar_palette_provider.dart';
 import 'practice_repositories.dart';
 import 'tutorial_controller.dart';
@@ -65,13 +66,28 @@ const practiceAvatarPalette = <Color>[
 
 class _PracticeHomeState extends ConsumerState<PracticeHome> {
   // 外側（本物）のリポジトリ。入れ子の差し替えより前の、アプリ全体の値。
-  late final _realUserRepository = ref.read(userRepositoryProvider);
+  //
+  // 2026-12-22: `ref.read`を、使う時に初めて呼ぶ形にしない。差し替え（`watchedUserProvider`）は、
+  // 実在の住人のidで、この画面が外れた後に初めて評価されることが有り、その時の`ref.read`は
+  // `StateError`になる。エラーはその住人の部品の状態として残り、メッセージ画面の名前が
+  // Rhing Seedのまま、アイコンが出ないまま戻らなかった。外側のコンテナだけを、作られた時に
+  // 持っておき、リポジトリは使う時に、そのコンテナから読む（外れた後でも安全）。
+  late final ProviderContainer _outerContainer;
+
+  UserRepository get _realUserRepository =>
+      _outerContainer.read(userRepositoryProvider);
   late final _dmRepository = PracticeDirectMessageRepository(
     greeting: practiceGreeting.of(ref.read(appLocaleProvider)),
   );
   late final _noteRepository = PracticeNoteRepository(
     title: practiceNoteTitle.of(ref.read(appLocaleProvider)),
   );
+
+  @override
+  void initState() {
+    super.initState();
+    _outerContainer = ProviderScope.containerOf(context, listen: false);
+  }
 
   @override
   Widget build(BuildContext context) {

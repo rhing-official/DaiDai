@@ -11,6 +11,7 @@ import 'active_call_session.dart';
 import 'call_log.dart';
 import 'call_ring_timeout.dart';
 import 'incoming_call_banner.dart';
+import 'webrtc_call_controller.dart' show CallConnectionState;
 
 /// アプリ全体で、自分宛の着信（呼び出し中の通話）を監視する。
 /// モバイル実機では検知したら自動でCallScreenを開く。PC/Webでは
@@ -84,6 +85,8 @@ class _IncomingCallListenerState extends ConsumerState<IncomingCallListener> {
         callLog('incoming: stale ring, marked missed');
         return;
       }
+      // 双方が同時に発信した時は、片方の通話に寄せる（2026-12-22）。
+      if (_resolveCollision(call)) return;
       // 別の会話で通話中なら、その通話を切らずに着信は受けない（発信側は呼び出しの
       // タイムアウトで不在着信になる）。同じ相手の古い通話は終了して受ける（2026-11-13）。
       if (!ref
@@ -116,6 +119,49 @@ class _IncomingCallListenerState extends ConsumerState<IncomingCallListener> {
     });
 
     return widget.child;
+  }
+
+  /// 自分が同じ相手へ発信して応答待ちの間に、その相手からの着信が来た時の調停。
+  /// 同時に発信した2つの通話のうち、発信側のidの辞書順で小さい側だけを残す。
+  /// 負けた側は、自分の通話を取り下げ、勝った側の通話へ呼び出し音無しで応答する。
+  /// 勝った側は、相手の着信を無視する（相手が取り下げるのを待つ）。寄合が違っても同じ。
+  /// 調停した時は`true`を返し、呼び出し側は通常の着信処理をしない。
+  bool _resolveCollision(Call incoming) {
+    final session = ref.read(activeCallSessionProvider);
+    if (session is! OneToOneCallSession ||
+        !session.isCaller ||
+        session.hasEnded ||
+        session.controller.state != CallConnectionState.connecting ||
+        session.call.calleeId != incoming.callerId ||
+        session.call.callId == incoming.callId) {
+      return false;
+    }
+    final incomingWins = incomingCallWinsCollision(
+      ownCallerId: session.call.callerId,
+      incomingCallerId: incoming.callerId,
+    );
+    callLog('incoming: collision, incomingWins=$incomingWins');
+    if (!incomingWins) return true;
+    final repository = ref.read(callRepositoryProvider);
+    _handledCallId = incoming.callId;
+    unawaited(() async {
+      try {
+        await repository.markMerged(session.call.callId, incoming.callId);
+      } catch (_) {}
+      if (!mounted) return;
+      // 自分の通話は、`startOneToOne`が先に終了させる。その後に応答の指示を出す。
+      ref
+          .read(activeCallSessionProvider.notifier)
+          .startOneToOne(
+            call: incoming,
+            isCaller: false,
+            callRepository: repository,
+          );
+      ref
+          .read(pendingCallAnswerProvider.notifier)
+          .set(PendingCallAnswer(kind: 'dm', callId: incoming.callId));
+    }());
+    return true;
   }
 }
 

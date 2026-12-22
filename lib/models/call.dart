@@ -4,6 +4,14 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 /// ringing: 発信中・着信中（まだ応答されていない）
 /// active: 通話中
 /// ended / declined / missed: 終了状態
+/// 双方が同時に発信した時、どちらの通話を残すか。[callerId]の辞書順で小さい側の通話が残る。
+/// 時計や`createdAt`の到着順に依らず、双方が同じ結果になる（自分の通話の`createdAt`は
+/// 書き込み直後に端末へ届かない為、使わない）。2026-12-22。
+bool incomingCallWinsCollision({
+  required String ownCallerId,
+  required String incomingCallerId,
+}) => incomingCallerId.compareTo(ownCallerId) < 0;
+
 enum CallStatus {
   ringing,
   active,

@@ -12,19 +12,30 @@ Stream<T> retryingStream<T>(
   Duration initialDelay = const Duration(seconds: 2),
   Duration maxDelay = const Duration(seconds: 30),
   void Function(Object error)? onError,
+  Duration? stallAfter,
+  void Function()? onStall,
 }) {
   late final StreamController<T> controller;
   StreamSubscription<T>? sub;
   Timer? timer;
+  Timer? stallTimer;
   var delay = initialDelay;
 
   void subscribe() {
+    // 購読してから[stallAfter]の間、値もエラーも来なければ、止まっているとみなして知らせる。
+    // エラーで終わらず、値も流れないまま止まる失敗（回線の切り替えなど）を、記録で見分ける為。
+    stallTimer?.cancel();
+    if (stallAfter != null && onStall != null) {
+      stallTimer = Timer(stallAfter, onStall);
+    }
     sub = source().listen(
       (value) {
+        stallTimer?.cancel();
         delay = initialDelay;
         controller.add(value);
       },
       onError: (Object error) {
+        stallTimer?.cancel();
         onError?.call(error);
         sub?.cancel();
         sub = null;
@@ -40,6 +51,7 @@ Stream<T> retryingStream<T>(
     onListen: subscribe,
     onCancel: () {
       timer?.cancel();
+      stallTimer?.cancel();
       return sub?.cancel();
     },
   );

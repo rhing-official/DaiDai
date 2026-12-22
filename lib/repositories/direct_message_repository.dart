@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'pending_last_message_at.dart';
+import '../utils/user_watch_log.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart' show ValueChanged;
 
@@ -522,10 +523,23 @@ class FirestoreDirectMessageRepository implements DirectMessageRepository {
     // メッセージを1件も送っていない作成直後の一対はlastMessageAtが
     // 常にnullのままの為、orderByを付けるとFirestoreのクエリ結果から
     // 恒久的に除外され、一対の一覧に一切表示されなくなってしまっていた。
+    // 診断（2026-12-22）: 一覧の通知が届いたかを、最初の4件だけ残す。
+    // 相手の名前・アイコンが出ない件で、一覧そのものが届いていないのかを見分ける為。
+    final startedAt = DateTime.now();
+    var seen = 0;
+    UserWatchLog.instance.record('dmList listen');
     return _directMessages
         .where('participants', arrayContains: userId)
         .snapshots()
         .map((snapshot) {
+          if (seen < 4) {
+            seen++;
+            UserWatchLog.instance.record(
+              'dmList snapshot',
+              detail:
+                  'docs=${snapshot.docs.length} fromCache=${snapshot.metadata.isFromCache} afterMs=${DateTime.now().difference(startedAt).inMilliseconds}',
+            );
+          }
           final dms = <DirectMessage>[];
           for (final doc in snapshot.docs) {
             try {
