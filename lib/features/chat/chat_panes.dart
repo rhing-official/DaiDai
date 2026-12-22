@@ -42,6 +42,8 @@ import '../../providers/chat_room_message_cache.dart';
 import '../../providers/conversation_prefs_providers.dart';
 import '../../providers/last_opened_room_provider.dart';
 import '../../providers/group_emoji_providers.dart';
+import '../../providers/group_providers.dart';
+import '../../l10n/public_plaza_strings.dart';
 import '../../providers/repository_providers.dart';
 import '../../providers/user_providers.dart';
 import '../../repositories/group_repository.dart';
@@ -77,6 +79,7 @@ import 'chat_screen.dart';
 import 'dm_settings_popup.dart';
 import 'group_leave_dialog.dart';
 import 'group_role_priority_dialog.dart';
+import 'group_room_post_override_dialog.dart';
 import 'group_settings_popup.dart';
 import '../../l10n/board_strings.dart';
 import '../../widgets/header_menu_parts.dart';
@@ -100,6 +103,7 @@ import '../../widgets/clearable_text_field.dart';
 enum _GroupMenuAction {
   openGroupSettings,
   roomRolePriority,
+  roomPostOverride,
   renameRoom,
   editRoomMembers,
   deleteRoom,
@@ -2608,10 +2612,28 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
   @override
   void dispose() {
     Future.microtask(() => _openChat.close(this));
+    _timeoutTimer?.cancel();
     _cacheEntry.removeListener(_onCacheEntryChanged);
     _cacheManager.detach(_cacheKey, _cacheEntry);
     _messagesController.close();
     super.dispose();
+  }
+
+  /// タイムアウトの期限が来た時に、送信欄を戻す為に作り直すタイマー（2026-12-22）。
+  Timer? _timeoutTimer;
+  DateTime? _timeoutTimerUntil;
+
+  /// [until]に合わせて、期限の少し後に再描画するタイマーを張る。同じ期限では張り直さない。
+  void _scheduleTimeoutExpiry(DateTime? until) {
+    if (until == _timeoutTimerUntil) return;
+    _timeoutTimer?.cancel();
+    _timeoutTimerUntil = until;
+    if (until == null) return;
+    final wait = until.difference(DateTime.now());
+    if (wait <= Duration.zero) return;
+    _timeoutTimer = Timer(wait + const Duration(seconds: 1), () {
+      if (mounted) setState(() {});
+    });
   }
 
   /// メッセージの送信者アイコン・呼び名をタップした時に、相手のプロフィール
@@ -3084,6 +3106,25 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
           .read(roomMemberMemoryProvider)
           .recall(group.groupId, roomId),
     );
+    // 寄合ごとの投稿の上書き（2026-12-22）。禁止されている人は、送信欄の代わりに案内を出す。
+    // メンバーのタイムアウト（2026-12-22）。期限まで、広場の全寄合で送信できない。
+    final timeoutUntil = ref
+        .watch(
+          memberTimeoutProvider((
+            groupId: group.groupId,
+            userId: currentUser.userId,
+          )),
+        )
+        .value;
+    _scheduleTimeoutExpiry(timeoutUntil);
+    final timedOut = isTimedOut(timeoutUntil, DateTime.now());
+    final canPost =
+        !timedOut &&
+        canPostInRoom(
+          group: group,
+          room: currentRoom,
+          userId: currentUser.userId,
+        );
     final chatScreenCore = ChatScreen(
       key: ValueKey('group-${group.groupId}-$roomId'),
       title: roomName,
@@ -3128,6 +3169,18 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
             onJoin: (isVideo) => _handleCallPressed(context, isVideo: isVideo),
           ),
           JoinRequestBanner(group: group, currentUser: currentUser),
+          if (!canPost)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Text(
+                timedOut
+                    ? ref
+                          .watch(publicPlazaStringsProvider)
+                          .timedOutUntil(timeoutUntil!)
+                    : ref.watch(appStringsProvider).groupRoomPostDenied,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
           ChatTaskBanner(
             isDm: false,
             conversationId: group.groupId,
@@ -3143,72 +3196,77 @@ class _GroupChatPaneState extends ConsumerState<GroupChatPane> {
       onLoadOlderMessages: _loadOlderMessages,
       isLoadingOlderMessages: _cacheEntry.isLoadingOlder,
       hasMoreHistory: _cacheEntry.hasMoreHistory,
-      onSend:
-          (
-            content, {
-            silent = false,
-            replyTo,
-            mentions = MessageMentions.none,
-            sendAt,
-          }) => groupRepository.sendRoomMessage(
-            groupId: group.groupId,
-            roomId: roomId,
-            senderId: currentUser.userId,
-            senderRhingSeed: currentUser.rhingSeed,
-            content: content,
-            silent: silent,
-            replyTo: replyTo,
-            mentions: mentions,
-            sendAt: sendAt,
-          ),
-      onSendAttachment: (attachment, {onProgress, caption, replyTo, sendAt}) =>
-          groupRepository.sendAttachmentMessage(
-            groupId: group.groupId,
-            roomId: roomId,
-            senderId: currentUser.userId,
-            senderRhingSeed: currentUser.rhingSeed,
-            bytes: attachment.bytes,
-            fileName: attachment.fileName,
-            contentType: attachment.contentType,
-            quality: attachment.quality,
-            onProgress: onProgress,
-            caption: caption,
-            replyTo: replyTo,
-            sendAt: sendAt,
-          ),
-      onSendMultiAttachment:
-          (attachments, {onProgress, caption, replyTo, sendAt}) =>
-              groupRepository.sendMultiAttachmentMessage(
-                groupId: group.groupId,
-                roomId: roomId,
-                senderId: currentUser.userId,
-                senderRhingSeed: currentUser.rhingSeed,
-                items: [
-                  for (final a in attachments)
-                    AttachmentUploadInput(
-                      bytes: a.bytes,
-                      fileName: a.fileName,
-                      contentType: a.contentType,
-                      quality: a.quality,
-                    ),
-                ],
-                onProgress: onProgress,
-                caption: caption,
-                replyTo: replyTo,
-                sendAt: sendAt,
-              ),
-      onSendSticker: (sticker, {sendAt, replyTo}) =>
-          groupRepository.sendStickerMessage(
-            groupId: group.groupId,
-            roomId: roomId,
-            senderId: currentUser.userId,
-            senderRhingSeed: currentUser.rhingSeed,
-            stickerId: sticker.stickerId,
-            stickerName: sticker.name,
-            stickerUrl: sticker.imageUrl,
-            sendAt: sendAt,
-            replyTo: replyTo,
-          ),
+      onSend: !canPost
+          ? null
+          : (
+              content, {
+              silent = false,
+              replyTo,
+              mentions = MessageMentions.none,
+              sendAt,
+            }) => groupRepository.sendRoomMessage(
+              groupId: group.groupId,
+              roomId: roomId,
+              senderId: currentUser.userId,
+              senderRhingSeed: currentUser.rhingSeed,
+              content: content,
+              silent: silent,
+              replyTo: replyTo,
+              mentions: mentions,
+              sendAt: sendAt,
+            ),
+      onSendAttachment: !canPost
+          ? null
+          : (attachment, {onProgress, caption, replyTo, sendAt}) =>
+                groupRepository.sendAttachmentMessage(
+                  groupId: group.groupId,
+                  roomId: roomId,
+                  senderId: currentUser.userId,
+                  senderRhingSeed: currentUser.rhingSeed,
+                  bytes: attachment.bytes,
+                  fileName: attachment.fileName,
+                  contentType: attachment.contentType,
+                  quality: attachment.quality,
+                  onProgress: onProgress,
+                  caption: caption,
+                  replyTo: replyTo,
+                  sendAt: sendAt,
+                ),
+      onSendMultiAttachment: !canPost
+          ? null
+          : (attachments, {onProgress, caption, replyTo, sendAt}) =>
+                groupRepository.sendMultiAttachmentMessage(
+                  groupId: group.groupId,
+                  roomId: roomId,
+                  senderId: currentUser.userId,
+                  senderRhingSeed: currentUser.rhingSeed,
+                  items: [
+                    for (final a in attachments)
+                      AttachmentUploadInput(
+                        bytes: a.bytes,
+                        fileName: a.fileName,
+                        contentType: a.contentType,
+                        quality: a.quality,
+                      ),
+                  ],
+                  onProgress: onProgress,
+                  caption: caption,
+                  replyTo: replyTo,
+                  sendAt: sendAt,
+                ),
+      onSendSticker: !canPost
+          ? null
+          : (sticker, {sendAt, replyTo}) => groupRepository.sendStickerMessage(
+              groupId: group.groupId,
+              roomId: roomId,
+              senderId: currentUser.userId,
+              senderRhingSeed: currentUser.rhingSeed,
+              stickerId: sticker.stickerId,
+              stickerName: sticker.name,
+              stickerUrl: sticker.imageUrl,
+              sendAt: sendAt,
+              replyTo: replyTo,
+            ),
       // 進行中の通話がある間は、音声・ビデオの2つのボタンを「参加」の1つにまとめ、
       // 参加人数を出す（2026-10-21）。映像のオン・オフは参加者毎に独立で、通話の
       // 種別を選ぶ意味が無く、人数をどちらに出すか迷うため。通話が無い時は、
@@ -3623,6 +3681,11 @@ class _GroupMenuButtonState extends ConsumerState<_GroupMenuButton> {
       userId: userId,
       permission: GroupPermission.manageRoles,
     );
+    final canManagePermissions = hasGroupPermission(
+      group: widget.group,
+      userId: userId,
+      permission: GroupPermission.managePermissions,
+    );
     final canManageReadReceipts = hasGroupPermission(
       group: widget.group,
       userId: userId,
@@ -3783,6 +3846,46 @@ class _GroupMenuButtonState extends ConsumerState<_GroupMenuButton> {
                         groupId: widget.group.groupId,
                         roomId: widget.roomId,
                         roleIds: null,
+                      ),
+          );
+        case _GroupMenuAction.roomPostOverride:
+          if (!canManagePermissions) return;
+          final everyone = widget.roles.where((r) => r.isEveryone);
+          final regular = widget.roles.where((r) => !r.isEveryone).toList();
+          final order = widget.group.rolePriority;
+          final ordered = [
+            ...everyone,
+            for (final roleId in order)
+              ...regular.where((r) => r.roleId == roleId),
+            for (final role in regular)
+              if (!order.contains(role.roleId)) role,
+          ];
+          final room = widget.currentRoom;
+          final hasOverride =
+              (room?.postDenyRoleIds.isNotEmpty ?? false) ||
+              (room?.postAllowRoleIds.isNotEmpty ?? false);
+          GroupRoomPostOverrideDialog.show(
+            context,
+            roles: ordered,
+            denyRoleIds: room?.postDenyRoleIds ?? const [],
+            allowRoleIds: room?.postAllowRoleIds ?? const [],
+            onSave: (deny, allow) => ref
+                .read(groupRepositoryProvider)
+                .setRoomPostOverrides(
+                  groupId: widget.group.groupId,
+                  roomId: widget.roomId,
+                  denyRoleIds: deny,
+                  allowRoleIds: allow,
+                ),
+            onReset: !hasOverride
+                ? null
+                : () => ref
+                      .read(groupRepositoryProvider)
+                      .setRoomPostOverrides(
+                        groupId: widget.group.groupId,
+                        roomId: widget.roomId,
+                        denyRoleIds: const [],
+                        allowRoleIds: const [],
                       ),
           );
         case _GroupMenuAction.toggleMute:
@@ -3951,6 +4054,12 @@ class _GroupMenuButtonState extends ConsumerState<_GroupMenuButton> {
                       foreground: foreground,
                       enabled: canManageRoles,
                       value: _GroupMenuAction.roomRolePriority,
+                    ),
+                    HeaderMenuTile(
+                      label: strings.groupRoomPostOverrideMenuItem,
+                      foreground: foreground,
+                      enabled: canManagePermissions,
+                      value: _GroupMenuAction.roomPostOverride,
                     ),
                     // 通知・既読・既読の人数だけ・加入前のメッセージは、切り替えをスイッチにする
                     // （2026-11-15）。押した値はメニュー内で即座に反映し、保存は従来の処理

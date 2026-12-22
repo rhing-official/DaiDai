@@ -146,6 +146,15 @@ Future<Size?> resolveImageSize(ImageProvider provider) {
 /// 分かった時に焦点の位置へ跳ぶ（焦点を調整した広場のアイコンだけが跳ねた不具合）。
 final _sizeCache = <String, Size>{};
 
+/// 画像の大きさを、起動の前に覚えておいた値で埋める（2026-12-22）。焦点付きのアイコンは、
+/// 大きさが分かるまで何も描かない為、起動直後の語らい一覧で、行より遅れて出ていた。
+void rememberFocalImageSize(String url, Size size) {
+  _sizeCache.putIfAbsent(url, () => size);
+}
+
+/// [rememberFocalImageSize]・実際の読み込みで分かった、画像の大きさ。まだ分からなければnull。
+Size? focalImageSizeOf(String url) => _sizeCache[url];
+
 /// テスト用: 画像の大きさが既に分かっている状態にする（作り直した直後のフレームの確認）。
 @visibleForTesting
 void debugSeedFocalImageSize(String url, Size size) => _sizeCache[url] = size;

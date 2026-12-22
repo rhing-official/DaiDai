@@ -1,3 +1,4 @@
+import 'call_reaction_popup.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -37,6 +38,9 @@ class CallControlBar extends ConsumerWidget {
     required this.switchingCamera,
     required this.onSwitchCamera,
     required this.onHangUp,
+    this.handRaised = false,
+    this.onToggleHand,
+    this.onReaction,
     this.bgmBinding,
     this.soundboardBinding,
     this.screenShare,
@@ -86,6 +90,14 @@ class CallControlBar extends ConsumerWidget {
 
   final VoidCallback onHangUp;
 
+  /// 手を挙げている間はtrue。[onToggleHand]がnullなら、手を挙げるボタンを出さない
+  /// （広場の通話だけ、2026-12-22）。
+  final bool handRaised;
+  final VoidCallback? onToggleHand;
+
+  /// リアクションの絵文字を送る。nullなら、リアクションのボタンを出さない（広場の通話だけ）。
+  final void Function(String emoji)? onReaction;
+
   /// 通話のBGM（2026-11-03、Webのみ）。nullなら、BGMを流す権限が無い（Web以外は
   /// ボタンの枠も出さない）。権限が無くても枠は残し、他のボタンの位置を動かさない。
   final CallBgmBinding? bgmBinding;
@@ -123,7 +135,9 @@ class CallControlBar extends ConsumerWidget {
         360.0 +
         (CallBgm.isSupported ? 60 : 0) +
         (CallBgm.isSoundboardSupported ? 60 : 0) +
-        (screenShare != null ? 100 : 0);
+        (screenShare != null ? 100 : 0) +
+        (onToggleHand != null ? 60 : 0) +
+        (onReaction != null ? 60 : 0);
     final bar = Center(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
@@ -179,6 +193,40 @@ class CallControlBar extends ConsumerWidget {
                       enabled: enabled,
                       isGekiga: isGekiga,
                       isGlass: isGlass,
+                    ),
+                  if (onToggleHand != null)
+                    CallRoundButton(
+                      icon: handRaised
+                          ? Icons.back_hand
+                          : Icons.back_hand_outlined,
+                      color: Colors.grey[700]!,
+                      isGekiga: isGekiga,
+                      isGlass: isGlass,
+                      onPressed: enabled ? onToggleHand : null,
+                    ),
+                  if (onReaction != null)
+                    Builder(
+                      builder: (buttonContext) => CallRoundButton(
+                        icon: Icons.add_reaction_outlined,
+                        color: Colors.grey[700]!,
+                        isGekiga: isGekiga,
+                        isGlass: isGlass,
+                        onPressed: enabled
+                            ? () {
+                                // ポップアップは、このボタンの真上に出す。
+                                final box =
+                                    buttonContext.findRenderObject()
+                                        as RenderBox;
+                                final rect =
+                                    box.localToGlobal(Offset.zero) & box.size;
+                                showCallReactionPopup(
+                                  buttonContext,
+                                  anchorRect: rect,
+                                  onSelected: onReaction!,
+                                );
+                              }
+                            : null,
+                      ),
                     ),
                   if (CallBgm.isSupported)
                     _maybeHidden(

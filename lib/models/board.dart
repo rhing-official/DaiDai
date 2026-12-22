@@ -91,6 +91,10 @@ class BoardCard {
     this.createdAt,
     this.lastReplyAt,
     this.replyCount = 0,
+    this.dueAt,
+    this.done = false,
+    this.dueNotifiedFor,
+    this.assigneeIds = const [],
   });
 
   final String cardId;
@@ -107,6 +111,21 @@ class BoardCard {
   final Timestamp? lastReplyAt;
   final int replyCount;
 
+  /// 期限（日付と時刻、2026-12-22追加）。無ければnull。期限の日付の前日の朝9時（日本時間）に、
+  /// 作成者と返信した人へ通知する（Cloud Functions `notifyBoardCardDue`）。
+  final Timestamp? dueAt;
+
+  /// 完了の印（2026-12-22追加）。付いたカードは通知しない。列の移動とは連動しない。
+  final bool done;
+
+  /// 通知済みの期限。サーバーだけが書く。`dueAt`と同じなら、もう通知した。
+  final Timestamp? dueNotifiedFor;
+
+  /// 担当者（2026-12-22追加）。談論のメンバーから選ぶ。担当者がいれば、期限の通知は担当者
+  /// だけへ送る。いなければ、作成者と返信した人。選ばれた時にも通知する。`assignedBy`
+  /// （最後に変えた人）は、書き込みの時だけ使うので、モデルには持たない。
+  final List<String> assigneeIds;
+
   factory BoardCard.fromJson(
     String cardId,
     String boardId,
@@ -122,6 +141,13 @@ class BoardCard {
       createdAt: json['createdAt'] as Timestamp?,
       lastReplyAt: json['lastReplyAt'] as Timestamp?,
       replyCount: json['replyCount'] as int? ?? 0,
+      dueAt: json['dueAt'] as Timestamp?,
+      done: json['done'] as bool? ?? false,
+      dueNotifiedFor: json['dueNotifiedFor'] as Timestamp?,
+      assigneeIds: [
+        for (final id in json['assigneeIds'] as List<dynamic>? ?? const [])
+          if (id is String) id,
+      ],
     );
   }
 
@@ -133,5 +159,8 @@ class BoardCard {
     'createdAt': createdAt ?? FieldValue.serverTimestamp(),
     'lastReplyAt': lastReplyAt,
     'replyCount': replyCount,
+    'dueAt': dueAt,
+    'done': done,
+    'assigneeIds': assigneeIds,
   };
 }

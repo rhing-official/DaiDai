@@ -48,6 +48,13 @@ class PublicPlazaStrings {
     required this.bannedList,
     required this.unban,
     required this.noBanned,
+    required this.timeoutMember,
+    required this.timeoutTenMinutes,
+    required this.timeoutOneHour,
+    required this.timeoutOneDay,
+    required this.timeoutOneWeek,
+    required this.clearTimeout,
+    required this.timedOutUntil,
   });
 
   /// 一覧画面の見出し。引数は広場の語。
@@ -96,6 +103,15 @@ class PublicPlazaStrings {
   final String bannedList;
   final String unban;
   final String noBanned;
+  final String timeoutMember;
+  final String timeoutTenMinutes;
+  final String timeoutOneHour;
+  final String timeoutOneDay;
+  final String timeoutOneWeek;
+  final String clearTimeout;
+
+  /// タイムアウト中の本人に、送信欄の代わりに出す案内。[until]は期限（端末の時刻）。
+  final String Function(DateTime until) timedOutUntil;
 
   static final japanese = PublicPlazaStrings(
     browseTitle: (plaza) => '$plazaを探す',
@@ -141,6 +157,13 @@ class PublicPlazaStrings {
     bannedList: '再参加を禁じた人',
     unban: '解除',
     noBanned: '再参加を禁じた人は、いません',
+    timeoutMember: 'タイムアウトにする',
+    timeoutTenMinutes: '10分',
+    timeoutOneHour: '1時間',
+    timeoutOneDay: '1日',
+    timeoutOneWeek: '1週間',
+    clearTimeout: 'タイムアウトを解除',
+    timedOutUntil: (until) => '${_fmt(until)}まで、この広場には送信できません',
   );
 
   static final english = PublicPlazaStrings(
@@ -191,6 +214,14 @@ class PublicPlazaStrings {
     bannedList: 'Barred from rejoining',
     unban: 'Lift',
     noBanned: 'No one is barred from rejoining',
+    timeoutMember: 'Time out',
+    timeoutTenMinutes: '10 minutes',
+    timeoutOneHour: '1 hour',
+    timeoutOneDay: '1 day',
+    timeoutOneWeek: '1 week',
+    clearTimeout: 'End the timeout',
+    timedOutUntil: (until) =>
+        'You can\'t send messages in this plaza until ${_fmt(until)}',
   );
 
   static final french = PublicPlazaStrings(
@@ -243,6 +274,14 @@ class PublicPlazaStrings {
     bannedList: 'Retour interdit',
     unban: 'Lever',
     noBanned: 'Aucun retour interdit',
+    timeoutMember: 'Mettre en sourdine temporaire',
+    timeoutTenMinutes: '10 minutes',
+    timeoutOneHour: '1 heure',
+    timeoutOneDay: '1 jour',
+    timeoutOneWeek: '1 semaine',
+    clearTimeout: 'Lever la sourdine temporaire',
+    timedOutUntil: (until) =>
+        'Vous ne pouvez pas envoyer de messages sur cette place avant ${_fmt(until)}',
   );
 }
 
@@ -253,3 +292,9 @@ final publicPlazaStringsProvider = Provider<PublicPlazaStrings>((ref) {
     AppLocale.french => PublicPlazaStrings.french,
   };
 });
+
+/// 期限の表示。「12/22 14:30」の形。
+String _fmt(DateTime t) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${t.month}/${t.day} ${two(t.hour)}:${two(t.minute)}';
+}

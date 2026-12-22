@@ -39,6 +39,46 @@ bool canPostNotice({required Group group, required String userId}) =>
       permission: GroupPermission.postNotices,
     );
 
+/// [userId]が寄合[room]へ投稿できるか（2026-12-22追加）。長は常に投稿できる。
+/// [Room.customSettingsEnabled]がfalseの間、又は上書きが無い間は、全員が投稿できる。
+/// 規則はDiscordの上書きと同じ順で、土台は「投稿できる」。
+/// 1. 基準ロール（全員）が禁止されていれば、土台は「投稿できない」。許可されていれば「できる」。
+/// 2. 付与されたロールのどれかが禁止していれば、「できない」にする。
+/// 3. 付与されたロールのどれかが許可していれば、「できる」にする。禁止より後に適用する為、
+///    同じ階層では許可が禁止に勝つ。
+/// firestore.rulesの`canPostToRoom`と同じ規則にしておくこと。
+bool canPostInRoom({
+  required Group group,
+  required Room? room,
+  required String userId,
+}) {
+  if (group.ownerId == userId) return true;
+  if (room == null || !room.customSettingsEnabled) return true;
+  final deny = room.postDenyRoleIds;
+  final allow = room.postAllowRoleIds;
+  if (deny.isEmpty && allow.isEmpty) return true;
+  final assigned = group.roleAssignments[userId] ?? const <String>[];
+  final base =
+      !deny.contains(kEveryonePostOverrideId) ||
+      allow.contains(kEveryonePostOverrideId);
+  final denied = assigned.any(deny.contains);
+  final allowed = assigned.any(allow.contains);
+  return (base && !denied) || allowed;
+}
+
+/// メンバーのタイムアウトで選べる期間（2026-12-22追加）。最長は1週間。
+/// firestore.rulesの`timeouts`の上限（7日）と合わせておくこと。
+const kMemberTimeoutChoices = <Duration>[
+  Duration(minutes: 10),
+  Duration(hours: 1),
+  Duration(days: 1),
+  Duration(days: 7),
+];
+
+/// タイムアウトの期限[until]が、[now]の時点でまだ効いているか。
+bool isTimedOut(DateTime? until, DateTime now) =>
+    until != null && until.isAfter(now);
+
 /// この寄合で実際に使う既読機能のオン/オフを解決する。[room]の
 /// `customSettingsEnabled`がtrueかつ`readReceiptsEnabledOverride`が
 /// 設定されていればそちらを、それ以外は[group]全体の`readReceiptsEnabled`

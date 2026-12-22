@@ -827,6 +827,7 @@ final Strings _stringsFr = Strings._(
     'manageBots' => 'Gérer les bots',
     'managePermissions' =>
       'Gérer les autorisations (modifier les autorisations des rôles)',
+    'moderateMembers' => 'Mettre des membres en sourdine temporaire',
     'playBgm' => 'Diffuser de la musique de fond dans les appels',
     'manageEmojis' => 'Créer et gérer les émojis',
     'manageNotices' => 'Gérer les salons d’avis',
@@ -1030,11 +1031,22 @@ final Strings _stringsFr = Strings._(
   groupRolePickerTitle: 'Sélectionner un rôle',
   groupRoleMembersLabel: 'Membres',
   groupRoleAssignAllLabel: 'Attribuer à tout le monde',
+  groupRoleJoinLabel: 'Attribuer ce rôle aux nouveaux membres dès leur arrivée',
   groupRolePriorityTitle: 'Priorité des rôles',
   groupRolePriorityHint:
       'Les rôles placés plus haut ont la priorité pour la couleur du nom affiché',
   groupRoomRolePriorityMenuItem: 'Définir la priorité des couleurs de ce salon',
   groupRoomRolePriorityResetButton: 'Rétablir la valeur par défaut de la place',
+  groupRoomPostOverrideMenuItem:
+      'Définir qui peut envoyer des messages dans ce salon',
+  groupRoomPostOverrideTitle: 'Droits d\'envoi',
+  groupRoomPostOverrideHint:
+      'Autorisez ou interdisez l\'envoi de messages dans ce salon pour chaque rôle. Si les deux s\'appliquent, l\'autorisation l\'emporte. Le propriétaire peut toujours envoyer des messages.',
+  groupRoomPostOverrideInherit: 'Non défini',
+  groupRoomPostOverrideAllow: 'Autoriser',
+  groupRoomPostOverrideDeny: 'Interdire',
+  groupRoomPostDenied:
+      'Votre rôle ne peut pas envoyer de messages dans ce salon',
   groupMenuEnableMultipleRooms: 'Activer les salons',
   dmMenuEnableMultipleRooms: 'Activer plusieurs salons',
   groupSettingsDefaultMuteLabel: 'Sourdine',

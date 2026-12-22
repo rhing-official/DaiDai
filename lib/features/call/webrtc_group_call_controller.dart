@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
@@ -8,6 +9,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import '../../models/app_user.dart';
 import '../../models/group_call.dart';
 import '../../repositories/group_call_repository.dart';
+import 'call_hand_raise.dart';
 import 'call_log.dart';
 import 'camera_mirror_sync.dart';
 import 'ice_diagnostics.dart';
@@ -50,6 +52,15 @@ const _presenceStaleAfter = kGroupCallPresenceStaleAfter;
 /// 画面のマウント状態から寿命を切り離した）。破棄は`state`が
 /// `GroupCallConnectionState.ended`になったことを検知した
 /// `activeCallSessionProvider`側でのみ行う。
+/// タイルの上へ浮かせている、リアクション1回分。[id]は、続けて送った時に、動きを最初から
+/// やり直すための通し番号。
+class CallReactionEvent {
+  const CallReactionEvent({required this.emoji, required this.id});
+
+  final String emoji;
+  final int id;
+}
+
 class WebrtcGroupCallController extends ChangeNotifier {
   WebrtcGroupCallController({
     required this.groupCallId,
@@ -399,6 +410,50 @@ class WebrtcGroupCallController extends ChangeNotifier {
   CallParticipant? get bgmPlayer =>
       remoteParticipants.firstWhereOrNull((p) => p.bgmTitle != null);
 
+  // ---- 手を挙げる・リアクション（2026-12-22） ----
+
+  /// 自分が手を挙げている時刻。挙げていなければnull。
+  Timestamp? get myHandRaisedAt => _participants
+      .firstWhereOrNull((p) => p.userId == currentUser.userId)
+      ?.handRaisedAt;
+
+  bool get handRaised => myHandRaisedAt != null;
+
+  /// 今、タイルの上に浮かせているリアクション（参加者のid別）。[kCallReactionDuration]で消える。
+  final Map<String, CallReactionEvent> reactions = {};
+  final Map<String, Timer> _reactionTimers = {};
+  int _reactionSeq = 0;
+
+  /// 手を挙げる・下げるを切り替える。
+  void toggleHand() {
+    _repository.updateParticipantState(
+      groupCallId: groupCallId,
+      userId: currentUser.userId,
+      handRaised: !handRaised,
+    );
+  }
+
+  /// リアクションを送る。浮かせるのは、自分の分も含めて、参加者の更新を受けた時。
+  void sendReaction(String emoji) {
+    _repository.updateParticipantState(
+      groupCallId: groupCallId,
+      userId: currentUser.userId,
+      reaction: emoji,
+    );
+  }
+
+  void _showReaction(String userId, String emoji) {
+    final event = CallReactionEvent(emoji: emoji, id: ++_reactionSeq);
+    reactions[userId] = event;
+    _reactionTimers[userId]?.cancel();
+    _reactionTimers[userId] = Timer(kCallReactionDuration, () {
+      if (reactions[userId]?.id == event.id) {
+        reactions.remove(userId);
+        notifyListeners();
+      }
+    });
+  }
+
   /// 自分以外の参加者（ハートビートが途絶えている＝離脱扱いの相手は除く）。
   List<CallParticipant> get remoteParticipants => _participants
       .where((p) => p.userId != currentUser.userId && !_isStale(p))
@@ -722,7 +777,26 @@ class WebrtcGroupCallController extends ChangeNotifier {
         break;
       }
     }
+    // 新しく届いたリアクションを、そのタイルの上へ浮かせる（自分の分も）。
+    final nowTime = DateTime.now();
+    var reacted = false;
+    for (final p in participants) {
+      final emoji = p.reactionEmoji;
+      if (emoji == null) continue;
+      final before = _participants.firstWhereOrNull(
+        (o) => o.userId == p.userId,
+      );
+      if (isNewReaction(
+        before: before?.reactionAt,
+        current: p.reactionAt,
+        now: nowTime,
+      )) {
+        _showReaction(p.userId, emoji);
+        reacted = true;
+      }
+    }
     _participants = participants;
+    if (reacted) notifyListeners();
 
     final liveOtherIds = participants
         .where((p) => p.userId != currentUser.userId && !_isStale(p))
@@ -2135,6 +2209,9 @@ class WebrtcGroupCallController extends ChangeNotifier {
     localRenderer.onResize = null;
     localRenderer.onFirstFrameRendered = null;
     for (final timer in _screenTimeouts.values) {
+      timer.cancel();
+    }
+    for (final timer in _reactionTimers.values) {
       timer.cancel();
     }
     unawaited(_micGain?.dispose());

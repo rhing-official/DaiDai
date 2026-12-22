@@ -14,6 +14,7 @@ import '../../utils/system_overlay.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/board_strings.dart';
+import '../calendar/date_time_pick.dart';
 import '../../l10n/vocabulary.dart';
 import '../../models/app_ui_style.dart';
 import '../../models/app_user.dart';
@@ -1334,6 +1335,7 @@ typedef BoardRepositoryRef = (BoardRepository, bool, String, String);
 
 class _DraggableCard extends StatelessWidget {
   const _DraggableCard({
+    required this.conversationId,
     required this.card,
     required this.s,
     required this.highlight,
@@ -1344,6 +1346,7 @@ class _DraggableCard extends StatelessWidget {
   /// 開いているカード。アクセントカラーで塗り潰す。
   final bool selected;
 
+  final String conversationId;
   final BoardCard card;
   final BoardStrings s;
   final bool highlight;
@@ -1352,6 +1355,7 @@ class _DraggableCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tile = _CardTile(
+      conversationId: conversationId,
       card: card,
       s: s,
       highlight: highlight,
@@ -1368,6 +1372,7 @@ class _DraggableCard extends StatelessWidget {
           child: Opacity(
             opacity: 0.9,
             child: _CardTile(
+              conversationId: conversationId,
               card: card,
               s: s,
               highlight: false,
@@ -1402,6 +1407,7 @@ class _CardUnreadScope extends InheritedWidget {
 
 class _CardTile extends ConsumerWidget {
   const _CardTile({
+    required this.conversationId,
     required this.card,
     required this.s,
     required this.highlight,
@@ -1409,6 +1415,7 @@ class _CardTile extends ConsumerWidget {
     this.selected = false,
   });
 
+  final String conversationId;
   final BoardCard card;
   final BoardStrings s;
   final bool highlight;
@@ -1464,6 +1471,18 @@ class _CardTile extends ConsumerWidget {
                   ],
                 ],
               ),
+              if (card.dueAt != null ||
+                  card.done ||
+                  card.assigneeIds.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                _CardDueLine(
+                  card: card,
+                  s: s,
+                  ink: ink,
+                  selected: selected,
+                  conversationId: conversationId,
+                ),
+              ],
               if (card.replyCount > 0) ...[
                 const SizedBox(height: 6),
                 Row(
@@ -1557,6 +1576,108 @@ class _CardTile extends ConsumerWidget {
           child: face,
         ),
       ),
+    );
+  }
+}
+
+/// 担当者のアイコンの並び。多い時は、先頭の[max]人と、残りの人数。
+class _AssigneeAvatars extends ConsumerWidget {
+  const _AssigneeAvatars({
+    required this.userIds,
+    required this.conversationId,
+    this.max = 3,
+    this.size = 24,
+  });
+
+  final List<String> userIds;
+  final String conversationId;
+  final int max;
+  final double size;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shown = userIds.take(max).toList();
+    final rest = userIds.length - shown.length;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final id in shown)
+          Padding(
+            padding: const EdgeInsets.only(right: 2),
+            child: MemberAvatar(
+              userId: id,
+              rhingSeed: ref.watch(watchedUserProvider(id)).value?.rhingSeed,
+              conversationId: conversationId,
+              size: size,
+            ),
+          ),
+        if (rest > 0)
+          Padding(
+            padding: const EdgeInsets.only(left: 2),
+            child: Text('+$rest'),
+          ),
+      ],
+    );
+  }
+}
+
+/// 期限を過ぎていて、完了していないか。一覧の赤い表示に使う。
+bool isCardOverdue(BoardCard card, DateTime now) {
+  final due = card.dueAt;
+  return due != null && !card.done && due.toDate().isBefore(now);
+}
+
+/// カードの一覧の1枚に出す、期限と完了の行。期限切れで未完了なら、固定の濃い赤。選択中は、
+/// アクセントカラーの上で読めるよう、文字色のまま出す。
+class _CardDueLine extends StatelessWidget {
+  const _CardDueLine({
+    required this.card,
+    required this.s,
+    required this.ink,
+    required this.selected,
+    required this.conversationId,
+  });
+
+  final String conversationId;
+
+  final BoardCard card;
+  final BoardStrings s;
+  final Color ink;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final overdue = isCardOverdue(card, DateTime.now());
+    final color = overdue && !selected ? Colors.red.shade700 : ink;
+    return Row(
+      children: [
+        Icon(
+          card.done ? Icons.check_circle_outline : Icons.event_outlined,
+          size: 14,
+          color: color,
+        ),
+        if (card.dueAt != null) ...[
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              s.dueLabel(card.dueAt!.toDate()),
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: color),
+            ),
+          ),
+        ],
+        if (card.assigneeIds.isNotEmpty) ...[
+          const Spacer(),
+          _AssigneeAvatars(
+            userIds: card.assigneeIds,
+            conversationId: conversationId,
+            max: 2,
+            size: 18,
+          ),
+        ],
+      ],
     );
   }
 }
@@ -1675,6 +1796,125 @@ class BoardCardView extends ConsumerWidget {
             order: card.order,
           ),
         ),
+      // 担当者のアイコンと、選ぶボタン。選ぶ一覧は、談論の閲覧者を選ぶ一覧（`ViewerPicker`）を
+      // そのまま使う（2026-12-22）。談論から外れた人は、アイコンに出さない。
+      if (card.assigneeIds.any(board.memberIds.contains))
+        Center(
+          child: _AssigneeAvatars(
+            userIds: [
+              for (final id in card.assigneeIds)
+                if (board.memberIds.contains(id)) id,
+            ],
+            conversationId: board.parentId,
+          ),
+        ),
+      BoardHeaderIconButton(
+        icon: Icons.person_add_alt_outlined,
+        onPressed: () async {
+          final selected = Set<String>.of(
+            card.assigneeIds.where(board.memberIds.contains),
+          );
+          final ok = await showBoardDialog<bool>(
+            context,
+            isGlass: isGlass,
+            title: Text(s.assigneesTitle),
+            content: StatefulBuilder(
+              builder: (context, setLocal) => SizedBox(
+                width: 360,
+                child: ViewerPicker(
+                  groupId: isDm ? null : board.parentId,
+                  memberIds: board.memberIds,
+                  selected: selected,
+                  onChanged: () => setLocal(() {}),
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: Text(s.cancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: Text(s.save),
+              ),
+            ],
+          );
+          if (ok != true) return;
+          await repo.setCardAssignees(
+            isDm: isDm,
+            parentId: board.parentId,
+            boardId: board.boardId,
+            cardId: card.cardId,
+            // 並びは、談論のメンバーの並びに揃える。
+            assigneeIds: [
+              for (final id in board.memberIds)
+                if (selected.contains(id)) id,
+            ],
+            assignedBy: currentUser.userId,
+          );
+        },
+      ),
+      if (card.dueAt != null)
+        Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              s.dueLabel(card.dueAt!.toDate()),
+              style: TextStyle(
+                color: isCardOverdue(card, DateTime.now())
+                    ? Colors.red.shade700
+                    : null,
+              ),
+            ),
+          ),
+        ),
+      // 期限。付ける・付け直すは、日付と時刻を選ぶポップアップ（標準の時刻ピッカーは直接
+      // 呼ばない、`pickDateAndTime`、2026-12-22）。外すボタンは、期限が有る時だけ。
+      BoardHeaderIconButton(
+        icon: Icons.event_outlined,
+        onPressed: () async {
+          final now = DateTime.now();
+          final picked = await pickDateAndTime(
+            context,
+            conversationId: board.parentId,
+            initial: card.dueAt?.toDate() ?? now.add(const Duration(days: 1)),
+            firstDate: DateTime(now.year, now.month, now.day),
+            lastDate: DateTime(now.year + 5, 12, 31),
+            title: s.dueTitle,
+          );
+          if (picked == null) return;
+          await repo.setCardDue(
+            isDm: isDm,
+            parentId: board.parentId,
+            boardId: board.boardId,
+            cardId: card.cardId,
+            dueAt: picked,
+          );
+        },
+      ),
+      if (card.dueAt != null)
+        BoardHeaderIconButton(
+          icon: Icons.event_busy_outlined,
+          onPressed: () => repo.setCardDue(
+            isDm: isDm,
+            parentId: board.parentId,
+            boardId: board.boardId,
+            cardId: card.cardId,
+            dueAt: null,
+          ),
+        ),
+      // 完了の印。1つのボタンで、押すたびに切り替える。列の移動とは連動しない。
+      BoardHeaderIconButton(
+        icon: card.done ? Icons.check_circle : Icons.radio_button_unchecked,
+        onPressed: () => repo.setCardDone(
+          isDm: isDm,
+          parentId: board.parentId,
+          boardId: board.boardId,
+          cardId: card.cardId,
+          done: !card.done,
+        ),
+      ),
       if (canDelete)
         BoardHeaderIconButton(
           icon: Icons.delete_outline,
@@ -2129,6 +2369,7 @@ class _BoardStatusPanelState extends ConsumerState<BoardStatusPanel> {
                     children: [
                       for (final column in widget.board.columns)
                         _PanelSection(
+                          conversationId: widget.board.parentId,
                           column: column,
                           cards: grouped[column.id] ?? const [],
                           indexOf: indexOf,
@@ -2163,6 +2404,7 @@ class _BoardStatusPanelState extends ConsumerState<BoardStatusPanel> {
 /// 滑らかに伸び縮みする。箱の面は、看板の列と同じ（UIスタイルごと）。
 class _PanelSection extends ConsumerWidget {
   const _PanelSection({
+    required this.conversationId,
     required this.column,
     required this.cards,
     required this.expanded,
@@ -2176,6 +2418,8 @@ class _PanelSection extends ConsumerWidget {
     required this.onAction,
   });
 
+  /// 担当者のアイコンを、会話用のカードで引くための、親の会話のid。
+  final String conversationId;
   final BoardColumn column;
   final List<BoardCard> cards;
   final bool expanded;
@@ -2276,6 +2520,7 @@ class _PanelSection extends ConsumerWidget {
                             fill: true,
                             index: indexOf[card.cardId] ?? i,
                             builder: (context, sel) => _DraggableCard(
+                              conversationId: conversationId,
                               card: card,
                               s: s,
                               highlight: candidate.isNotEmpty,

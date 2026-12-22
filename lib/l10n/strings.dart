@@ -843,10 +843,18 @@ class Strings {
     required this.groupRolePickerTitle,
     required this.groupRoleMembersLabel,
     required this.groupRoleAssignAllLabel,
+    required this.groupRoleJoinLabel,
     required this.groupRolePriorityTitle,
     required this.groupRolePriorityHint,
     required this.groupRoomRolePriorityMenuItem,
     required this.groupRoomRolePriorityResetButton,
+    required this.groupRoomPostOverrideMenuItem,
+    required this.groupRoomPostOverrideTitle,
+    required this.groupRoomPostOverrideHint,
+    required this.groupRoomPostOverrideInherit,
+    required this.groupRoomPostOverrideAllow,
+    required this.groupRoomPostOverrideDeny,
+    required this.groupRoomPostDenied,
     required this.groupMenuEnableMultipleRooms,
     required this.dmMenuEnableMultipleRooms,
     required this.groupSettingsDefaultMuteLabel,
@@ -2432,6 +2440,9 @@ class Strings {
   /// メンバー選択セクションの「全員に付与」一括選択チェックボックス。
   final String groupRoleAssignAllLabel;
 
+  /// 参加した人へ自動で付けるロールにする、のチェック（2026-12-22）。
+  final String groupRoleJoinLabel;
+
   /// ロールの優先順位（呼び名の色を決める順序）並べ替え画面のタイトル。
   final String groupRolePriorityTitle;
   final String groupRolePriorityHint;
@@ -2441,6 +2452,27 @@ class Strings {
 
   /// 寄合毎の優先順位上書きを解除し、広場全体の設定に戻すボタン。
   final String groupRoomRolePriorityResetButton;
+
+  /// 寄合ハンバーガーメニューの「この寄合の投稿権限を設定」項目。
+  final String groupRoomPostOverrideMenuItem;
+
+  /// 寄合ごとの投稿の上書きダイアログの見出し。
+  final String groupRoomPostOverrideTitle;
+
+  /// 投稿の上書きダイアログの説明。
+  final String groupRoomPostOverrideHint;
+
+  /// 投稿の上書きで、そのロールに何も指定しない選択肢。
+  final String groupRoomPostOverrideInherit;
+
+  /// 投稿の上書きの「許可」。
+  final String groupRoomPostOverrideAllow;
+
+  /// 投稿の上書きの「禁止」。
+  final String groupRoomPostOverrideDeny;
+
+  /// 投稿が禁止されている人に、送信欄の代わりに出す案内。
+  final String groupRoomPostDenied;
 
   /// 広場のハンバーガーメニュー、単一モードから複数モードへの切り替え項目
   /// （`Group.roomsEnabled`、2026-07-29追加）。
@@ -3968,6 +4000,7 @@ class Strings {
       'createInvite' => '招待リンクの作成',
       'manageBots' => 'BOTの管理',
       'managePermissions' => '権限の管理',
+      'moderateMembers' => 'メンバーのタイムアウト',
       'playBgm' => '通話にBGMを流す',
       'manageEmojis' => '絵文字の作成・管理',
       'manageNotices' => 'お触れの管理',
@@ -4150,10 +4183,19 @@ class Strings {
     groupRolePickerTitle: 'ロールを選択',
     groupRoleMembersLabel: 'メンバー',
     groupRoleAssignAllLabel: '全員に付与',
+    groupRoleJoinLabel: '新しく参加した人に、自動で付ける',
     groupRolePriorityTitle: 'ロールの優先順位',
     groupRolePriorityHint: '上にあるロールほど呼び名の色が優先されます',
     groupRoomRolePriorityMenuItem: 'この寄合の色優先順位を設定',
     groupRoomRolePriorityResetButton: '広場全体の設定に戻す',
+    groupRoomPostOverrideMenuItem: 'この寄合の送信権限を設定',
+    groupRoomPostOverrideTitle: '送信の権限',
+    groupRoomPostOverrideHint:
+        'ロールごとに、この寄合へのメッセージの送信を許可・禁止します。許可と禁止が重なった時は、許可が優先されます。長は常に送信できます。',
+    groupRoomPostOverrideInherit: '指定なし',
+    groupRoomPostOverrideAllow: '許可',
+    groupRoomPostOverrideDeny: '禁止',
+    groupRoomPostDenied: 'この寄合には、あなたのロールでは送信できません',
     groupMenuEnableMultipleRooms: '寄合機能をオン',
     dmMenuEnableMultipleRooms: '寄合機能をオン',
     groupSettingsDefaultMuteLabel: '通知オフ',
@@ -5586,6 +5628,7 @@ class Strings {
       'createInvite' => 'Create invite links',
       'manageBots' => 'Manage bots',
       'managePermissions' => 'Manage permissions (edit role permissions)',
+      'moderateMembers' => 'Time out members',
       'editProfileCard' => 'Edit the profile card',
       'playBgm' => 'Play background music in calls',
       'manageEmojis' => 'Create and manage emoji',
@@ -5786,11 +5829,20 @@ class Strings {
     groupRolePickerTitle: 'Select a role',
     groupRoleMembersLabel: 'Members',
     groupRoleAssignAllLabel: 'Assign to everyone',
+    groupRoleJoinLabel: 'Give this role to people when they join',
     groupRolePriorityTitle: 'Role priority',
     groupRolePriorityHint:
         'Roles higher up take priority for the display name colour',
     groupRoomRolePriorityMenuItem: 'Set this room\'s colour priority',
     groupRoomRolePriorityResetButton: 'Reset to plaza default',
+    groupRoomPostOverrideMenuItem: 'Set who can send messages in this room',
+    groupRoomPostOverrideTitle: 'Sending permissions',
+    groupRoomPostOverrideHint:
+        'Allow or deny sending messages in this room for each role. If both apply, allow wins. The plaza owner can always send.',
+    groupRoomPostOverrideInherit: 'Not set',
+    groupRoomPostOverrideAllow: 'Allow',
+    groupRoomPostOverrideDeny: 'Deny',
+    groupRoomPostDenied: 'Your role can\'t send messages in this room',
     groupMenuEnableMultipleRooms: 'Turn on rooms',
     dmMenuEnableMultipleRooms: 'Enable multiple rooms',
     groupSettingsDefaultMuteLabel: 'Mute',

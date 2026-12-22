@@ -84,6 +84,9 @@ class GroupRoleListPopup extends ConsumerWidget {
                 member.userId,
           };
     final selectedMemberIds = {...initiallyAssignedIds};
+    // 参加時に付けるロールか（2026-12-22）。基準ロールは指定できない。
+    final wasJoinRole = existing != null && group.joinRoleId == existing.roleId;
+    var isJoinRole = wasJoinRole;
 
     if (!context.mounted) return;
     final result = await showAppDialog<bool>(
@@ -245,6 +248,14 @@ class GroupRoleListPopup extends ConsumerWidget {
                           }),
                   ),
                 if (!isEveryone) ...[
+                  AppCheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: isJoinRole,
+                    title: Text(strings.groupRoleJoinLabel),
+                    onChanged: (checked) =>
+                        setState(() => isJoinRole = checked ?? false),
+                  ),
                   const SizedBox(height: 8),
                   Text(
                     strings.groupRoleMembersLabel,
@@ -368,6 +379,14 @@ class GroupRoleListPopup extends ConsumerWidget {
         permissions: permissions,
       );
       roleId = existing.roleId;
+    }
+
+    // 参加時に付けるロールの指定を、変えた時だけ書く（2026-12-22）。
+    if (isJoinRole != wasJoinRole) {
+      await repository.setJoinRole(
+        groupId: group.groupId,
+        roleId: isJoinRole ? roleId : null,
+      );
     }
 
     // 権限の有無に関わらず、選んだメンバーには付与する（色だけの見た目専用

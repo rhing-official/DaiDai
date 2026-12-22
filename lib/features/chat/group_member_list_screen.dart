@@ -129,6 +129,57 @@ class GroupMemberListPopup extends ConsumerWidget {
     );
   }
 
+  /// メンバーの行のメニューの選択を処理する（2026-12-22）。
+  Future<void> _handleMemberAction(
+    BuildContext context,
+    WidgetRef ref,
+    AppUser member,
+    MemberAction action,
+  ) async {
+    switch (action) {
+      case MemberAction.remove:
+        return _confirmRemoveMember(context, ref, member, ban: false);
+      case MemberAction.ban:
+        return _confirmRemoveMember(context, ref, member, ban: true);
+      case MemberAction.timeout10Minutes:
+      case MemberAction.timeout1Hour:
+      case MemberAction.timeout1Day:
+      case MemberAction.timeout1Week:
+        return _setTimeout(context, ref, member, action.timeoutDuration!);
+      case MemberAction.clearTimeout:
+        return _setTimeout(context, ref, member, null);
+    }
+  }
+
+  /// [duration]の間、タイムアウトにする。nullなら解除する。
+  Future<void> _setTimeout(
+    BuildContext context,
+    WidgetRef ref,
+    AppUser member,
+    Duration? duration,
+  ) async {
+    final publicStrings = ref.read(publicPlazaStringsProvider);
+    final repo = ref.read(groupRepositoryProvider);
+    try {
+      if (duration == null) {
+        await repo.clearMemberTimeout(
+          groupId: group.groupId,
+          userId: member.userId,
+        );
+      } else {
+        await repo.setMemberTimeout(
+          groupId: group.groupId,
+          userId: member.userId,
+          byUserId: currentUser.userId,
+          duration: duration,
+        );
+      }
+    } catch (e) {
+      if (!context.mounted) return;
+      showAutoDismissBanner(context, message: publicStrings.failed);
+    }
+  }
+
   /// メンバーを外す（[ban]なら再参加も禁じる、2026-12-02）。長だけが呼べる。
   Future<void> _confirmRemoveMember(
     BuildContext context,
@@ -239,6 +290,11 @@ class GroupMemberListPopup extends ConsumerWidget {
       userId: currentUser.userId,
       permission: GroupPermission.manageRoles,
     );
+    final canModerateMembers = hasGroupPermission(
+      group: liveGroup,
+      userId: currentUser.userId,
+      permission: GroupPermission.moderateMembers,
+    );
     final canManageJoinRequests = hasGroupPermission(
       group: liveGroup,
       userId: currentUser.userId,
@@ -322,15 +378,15 @@ class GroupMemberListPopup extends ConsumerWidget {
                             strings,
                             member,
                           ),
-                          onRemoveMember:
-                              isOwner && member.userId != currentUser.userId
-                              ? (ban) => _confirmRemoveMember(
-                                  context,
-                                  ref,
-                                  member,
-                                  ban: ban,
-                                )
-                              : null,
+                          canRemoveMember:
+                              isOwner && member.userId != currentUser.userId,
+                          // タイムアウトは、`moderateMembers`を持つ人（長を含む）が、長と自分以外へ行う。
+                          canTimeoutMember:
+                              canModerateMembers &&
+                              member.userId != liveGroup.ownerId &&
+                              member.userId != currentUser.userId,
+                          onMemberAction: (action) =>
+                              _handleMemberAction(context, ref, member, action),
                         ),
                     ],
                   );
@@ -527,6 +583,27 @@ class _JoinRequestTile extends ConsumerWidget {
   }
 }
 
+/// メンバーの行のメニューで選べる操作（2026-12-22）。
+enum MemberAction {
+  remove,
+  ban,
+  timeout10Minutes,
+  timeout1Hour,
+  timeout1Day,
+  timeout1Week,
+  clearTimeout;
+
+  /// タイムアウトの期間。タイムアウト以外はnull。
+  /// `kMemberTimeoutChoices`の並びと同じ順にしておくこと。
+  Duration? get timeoutDuration => switch (this) {
+    timeout10Minutes => kMemberTimeoutChoices[0],
+    timeout1Hour => kMemberTimeoutChoices[1],
+    timeout1Day => kMemberTimeoutChoices[2],
+    timeout1Week => kMemberTimeoutChoices[3],
+    _ => null,
+  };
+}
+
 class _MemberTile extends ConsumerWidget {
   const _MemberTile({
     required this.currentUser,
@@ -541,7 +618,9 @@ class _MemberTile extends ConsumerWidget {
     required this.onEditRoles,
     required this.canTransferOwnership,
     required this.onTransferOwnership,
-    this.onRemoveMember,
+    this.canRemoveMember = false,
+    this.canTimeoutMember = false,
+    this.onMemberAction,
   });
 
   final AppUser currentUser;
@@ -575,9 +654,12 @@ class _MemberTile extends ConsumerWidget {
   final bool canTransferOwnership;
   final VoidCallback onTransferOwnership;
 
-  /// 長が、他のメンバーを外す・再参加を禁じる（引数がBANするか、2026-12-02）。
-  /// nullなら操作を出さない。
-  final void Function(bool ban)? onRemoveMember;
+  /// 長が、他のメンバーを外す・再参加を禁じる（2026-12-02）。
+  final bool canRemoveMember;
+
+  /// `moderateMembers`を持つ人が、メンバーをタイムアウトにする・解除する（2026-12-22）。
+  final bool canTimeoutMember;
+  final void Function(MemberAction action)? onMemberAction;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -640,23 +722,56 @@ class _MemberTile extends ConsumerWidget {
       ),
       trailing: isOwner
           ? const Icon(Icons.workspace_premium, color: Colors.amber)
-          : onRemoveMember == null
+          : (!canRemoveMember && !canTimeoutMember) || onMemberAction == null
           ? null
-          : PressDragMenuButton<bool>(
+          : PressDragMenuButton<MemberAction>(
               menuWidth: 260,
               items: [
-                PressDragMenuItem(
-                  value: false,
-                  icon: Icons.person_remove_outlined,
-                  label: publicStrings.removeMember,
-                ),
-                PressDragMenuItem(
-                  value: true,
-                  icon: Icons.block,
-                  label: publicStrings.banMember,
-                ),
+                if (canTimeoutMember) ...[
+                  PressDragMenuItem(
+                    value: MemberAction.timeout10Minutes,
+                    icon: Icons.timer_outlined,
+                    label:
+                        '${publicStrings.timeoutMember}: ${publicStrings.timeoutTenMinutes}',
+                  ),
+                  PressDragMenuItem(
+                    value: MemberAction.timeout1Hour,
+                    icon: Icons.timer_outlined,
+                    label:
+                        '${publicStrings.timeoutMember}: ${publicStrings.timeoutOneHour}',
+                  ),
+                  PressDragMenuItem(
+                    value: MemberAction.timeout1Day,
+                    icon: Icons.timer_outlined,
+                    label:
+                        '${publicStrings.timeoutMember}: ${publicStrings.timeoutOneDay}',
+                  ),
+                  PressDragMenuItem(
+                    value: MemberAction.timeout1Week,
+                    icon: Icons.timer_outlined,
+                    label:
+                        '${publicStrings.timeoutMember}: ${publicStrings.timeoutOneWeek}',
+                  ),
+                  PressDragMenuItem(
+                    value: MemberAction.clearTimeout,
+                    icon: Icons.timer_off_outlined,
+                    label: publicStrings.clearTimeout,
+                  ),
+                ],
+                if (canRemoveMember) ...[
+                  PressDragMenuItem(
+                    value: MemberAction.remove,
+                    icon: Icons.person_remove_outlined,
+                    label: publicStrings.removeMember,
+                  ),
+                  PressDragMenuItem(
+                    value: MemberAction.ban,
+                    icon: Icons.block,
+                    label: publicStrings.banMember,
+                  ),
+                ],
               ],
-              onSelected: onRemoveMember!,
+              onSelected: onMemberAction!,
               child: const Padding(
                 padding: EdgeInsets.all(8),
                 child: Icon(Icons.more_vert),

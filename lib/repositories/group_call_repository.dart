@@ -121,6 +121,12 @@ abstract class GroupCallRepository {
     /// 画面が届かなかった配信者の追加・解除（自分の参加者ドキュメントの`screenFailedFor`）。
     String? screenFailedAdd,
     String? screenFailedRemove,
+
+    /// 手を挙げる・下げる（2026-12-22）。
+    bool? handRaised,
+
+    /// リアクションの絵文字を送る。送った時刻を一緒に書く。
+    String? reaction,
   });
 
   /// 2人ぶんのペアリンクを作成する（offer/answerのやり取りを始める前に、
@@ -465,8 +471,18 @@ class FirestoreGroupCallRepository implements GroupCallRepository {
     bool clearScreen = false,
     String? screenFailedAdd,
     String? screenFailedRemove,
+    bool? handRaised,
+    String? reaction,
   }) async {
     final data = <String, dynamic>{};
+    // 端末の時刻で書く。サーバー時刻だと、書いた直後の自分の画面で一瞬nullになる。
+    if (handRaised != null) {
+      data['handRaisedAt'] = handRaised ? Timestamp.now() : FieldValue.delete();
+    }
+    if (reaction != null) {
+      data['reactionEmoji'] = reaction;
+      data['reactionAt'] = Timestamp.now();
+    }
     if (micMuted != null) data['micMuted'] = micMuted;
     if (micUnavailable != null) data['micUnavailable'] = micUnavailable;
     if (isVideo != null) data['isVideo'] = isVideo;

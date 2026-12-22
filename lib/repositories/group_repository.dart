@@ -186,6 +186,10 @@ abstract class GroupRepository {
     required String roleId,
   });
 
+  /// 参加した人に自動で付けるロールを設定する。[roleId]がnullなら、付けない（2026-12-22。
+  /// `GroupPermission.manageRoles`が必要）。基準ロールは指定できない。
+  Future<void> setJoinRole({required String groupId, required String? roleId});
+
   /// 広場全体でのロール優先順位（呼び名の色を決める順序、先頭が最優先）を
   /// 設定する（`GroupPermission.manageRoles`が必要）。基準ロールは含めない。
   Future<void> setRolePriority({
@@ -522,6 +526,16 @@ abstract class GroupRepository {
     required bool? enabled,
   });
 
+  /// この寄合への投稿を、ロール単位で禁止・許可する上書きを設定する（2026-12-22追加）。
+  /// 基準ロール（全員）は[kEveryonePostOverrideId]で表す。`GroupPermission.managePermissions`
+  /// が必要で、`Room.customSettingsEnabled`がtrueの間だけ効く。同じロールを両方に入れない。
+  Future<void> setRoomPostOverrides({
+    required String groupId,
+    required String roomId,
+    required List<String> denyRoleIds,
+    required List<String> allowRoleIds,
+  });
+
   /// 広場のプロフィールカードを作成・更新する。メンバー全員が実行出来る。
   Future<void> updateProfileCard({
     required String groupId,
@@ -650,6 +664,28 @@ abstract class GroupRepository {
 
   /// BANされた住人のid（長だけが読める）。
   Stream<List<String>> watchBannedUserIds(String groupId);
+
+  /// メンバーのタイムアウトの期限（無ければnull、2026-12-22追加）。期限を過ぎても
+  /// 書類は残るので、呼び出し側が`isTimedOut`で判定する。
+  Stream<DateTime?> watchMemberTimeout({
+    required String groupId,
+    required String userId,
+  });
+
+  /// メンバーを、[duration]の間、広場の全寄合で送信できなくする
+  /// （`GroupPermission.moderateMembers`が必要。長と自分自身は対象外。最長7日）。
+  Future<void> setMemberTimeout({
+    required String groupId,
+    required String userId,
+    required String byUserId,
+    required Duration duration,
+  });
+
+  /// メンバーのタイムアウトを解除する（`GroupPermission.moderateMembers`が必要）。
+  Future<void> clearMemberTimeout({
+    required String groupId,
+    required String userId,
+  });
 }
 
 class FirestoreGroupRepository implements GroupRepository {
@@ -2166,6 +2202,16 @@ class FirestoreGroupRepository implements GroupRepository {
         .where('memberIds', arrayContains: respondedBy)
         .get();
 
+    // 参加時に付けるロールが有り、まだ有効（消されておらず、基準ロールでもない）なら、
+    // 承認と同じ書き込みで付ける（2026-12-22）。
+    String? joinRoleId = group.joinRoleId;
+    if (joinRoleId != null) {
+      final roleDoc = await _rolesOf(request.groupId).doc(joinRoleId).get();
+      if (!roleDoc.exists || roleDoc.data()?['isEveryone'] == true) {
+        joinRoleId = null;
+      }
+    }
+
     final batch = _firestore.batch();
     batch.update(requestRef, {
       'status': GroupJoinRequestStatus.accepted.name,
@@ -2177,6 +2223,8 @@ class FirestoreGroupRepository implements GroupRepository {
       // 加入前のメッセージを見せない設定の根拠になる加入時刻（2026-10-08追加、
       // firestore.rulesが`sentAt >= この値`でメッセージの読み取りを制限する）。
       'memberJoinedAt.${request.requesterId}': FieldValue.serverTimestamp(),
+      if (joinRoleId != null)
+        'roleAssignments.${request.requesterId}': [joinRoleId],
     });
     for (final roomDoc in roomsSnapshot.docs) {
       // 内寄合は、長が選んだ人だけが見られる為、新しいメンバーは足さない（2026-12-02）。
@@ -2340,6 +2388,44 @@ class FirestoreGroupRepository implements GroupRepository {
         .map((snapshot) => [for (final doc in snapshot.docs) doc.id]);
   }
 
+  DocumentReference<Map<String, dynamic>> _timeoutRef(
+    String groupId,
+    String userId,
+  ) => _groups.doc(groupId).collection('timeouts').doc(userId);
+
+  @override
+  Stream<DateTime?> watchMemberTimeout({
+    required String groupId,
+    required String userId,
+  }) {
+    return _timeoutRef(groupId, userId).snapshots().map((doc) {
+      final until = doc.data()?['until'];
+      return until is Timestamp ? until.toDate() : null;
+    });
+  }
+
+  @override
+  Future<void> setMemberTimeout({
+    required String groupId,
+    required String userId,
+    required String byUserId,
+    required Duration duration,
+  }) async {
+    await _timeoutRef(groupId, userId).set({
+      'until': Timestamp.fromDate(DateTime.now().add(duration)),
+      'by': byUserId,
+      'at': FieldValue.serverTimestamp(),
+    });
+  }
+
+  @override
+  Future<void> clearMemberTimeout({
+    required String groupId,
+    required String userId,
+  }) async {
+    await _timeoutRef(groupId, userId).delete();
+  }
+
   CollectionReference<Map<String, dynamic>> _rolesOf(String groupId) =>
       _groups.doc(groupId).collection('roles');
 
@@ -2419,6 +2505,8 @@ class FirestoreGroupRepository implements GroupRepository {
     // このロールを付与されていたメンバーから外し、広場全体の優先順位からも除去する。
     final groupUpdate = <String, dynamic>{
       'rolePriority': FieldValue.arrayRemove([roleId]),
+      // 参加時に付けるロールだった時は、指定も外す（2026-12-22）。
+      if (group.joinRoleId == roleId) 'joinRoleId': FieldValue.delete(),
     };
     for (final entry in group.roleAssignments.entries) {
       if (entry.value.contains(roleId)) {
@@ -2470,6 +2558,14 @@ class FirestoreGroupRepository implements GroupRepository {
     });
     await _recomputeMemberPermissions(groupId);
   }
+
+  @override
+  Future<void> setJoinRole({
+    required String groupId,
+    required String? roleId,
+  }) => _groups.doc(groupId).update({
+    'joinRoleId': roleId ?? FieldValue.delete(),
+  });
 
   @override
   Future<void> setRolePriority({
@@ -2550,6 +2646,24 @@ class FirestoreGroupRepository implements GroupRepository {
     required bool? enabled,
   }) async {
     await _roomRef(groupId, roomId).update({'historyVisibleOverride': enabled});
+  }
+
+  @override
+  Future<void> setRoomPostOverrides({
+    required String groupId,
+    required String roomId,
+    required List<String> denyRoleIds,
+    required List<String> allowRoleIds,
+  }) async {
+    // 同じロールが両方に入っていたら、許可を残す（許可が禁止に勝つ規則と同じ）。
+    final deny = [
+      for (final id in denyRoleIds.toSet())
+        if (!allowRoleIds.contains(id)) id,
+    ];
+    await _roomRef(groupId, roomId).update({
+      'postDenyRoleIds': deny,
+      'postAllowRoleIds': allowRoleIds.toSet().toList(),
+    });
   }
 
   @override

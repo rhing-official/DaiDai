@@ -88,6 +88,35 @@ abstract class BoardRepository {
     required String title,
   });
 
+  /// カードの期限を設定する。[dueAt]がnullなら外す（2026-12-22）。
+  Future<void> setCardDue({
+    required bool isDm,
+    required String parentId,
+    required String boardId,
+    required String cardId,
+    required DateTime? dueAt,
+  });
+
+  /// カードの完了の印を付ける・外す（2026-12-22）。列の移動とは連動しない。
+  Future<void> setCardDone({
+    required bool isDm,
+    required String parentId,
+    required String boardId,
+    required String cardId,
+    required bool done,
+  });
+
+  /// カードの担当者を、まとめて置き換える（2026-12-22）。[assignedBy]は、変えた本人のuidで、
+  /// サーバーが、選ばれた人へ通知する時に、本人を除くために使う。
+  Future<void> setCardAssignees({
+    required bool isDm,
+    required String parentId,
+    required String boardId,
+    required String cardId,
+    required List<String> assigneeIds,
+    required String assignedBy,
+  });
+
   /// カードを別の列・別の位置へ動かす。
   Future<void> moveCard({
     required bool isDm,
@@ -381,6 +410,40 @@ class FirestoreBoardRepository implements BoardRepository {
     required String cardId,
     required String title,
   }) => _cards(isDm, parentId, boardId).doc(cardId).update({'title': title});
+
+  @override
+  Future<void> setCardDue({
+    required bool isDm,
+    required String parentId,
+    required String boardId,
+    required String cardId,
+    required DateTime? dueAt,
+  }) => _cards(isDm, parentId, boardId).doc(cardId).update({
+    'dueAt': dueAt == null ? null : Timestamp.fromDate(dueAt),
+  });
+
+  @override
+  Future<void> setCardDone({
+    required bool isDm,
+    required String parentId,
+    required String boardId,
+    required String cardId,
+    required bool done,
+  }) => _cards(isDm, parentId, boardId).doc(cardId).update({'done': done});
+
+  @override
+  Future<void> setCardAssignees({
+    required bool isDm,
+    required String parentId,
+    required String boardId,
+    required String cardId,
+    required List<String> assigneeIds,
+    required String assignedBy,
+  }) => _cards(
+    isDm,
+    parentId,
+    boardId,
+  ).doc(cardId).update({'assigneeIds': assigneeIds, 'assignedBy': assignedBy});
 
   @override
   Future<void> moveCard({

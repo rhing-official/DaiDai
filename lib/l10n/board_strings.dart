@@ -44,6 +44,10 @@ class BoardStrings {
     required this.editBoard,
     required this.replyLabel,
     required this.lastColumnCannotDelete,
+    required this.dueTitle,
+    required this.assigneesTitle,
+    required this.dueClear,
+    required this.dueLabel,
   });
 
   final String empty;
@@ -99,6 +103,18 @@ class BoardStrings {
   final String replyLabel;
   final String lastColumnCannotDelete;
 
+  /// 期限を選ぶポップアップの題（2026-12-22）。
+  final String dueTitle;
+
+  /// 担当者を選ぶポップアップの題（2026-12-22）。
+  final String assigneesTitle;
+
+  /// 付けた期限を外す操作の文言。
+  final String dueClear;
+
+  /// 期限の表示。日付と時刻を、その言語の並びで整える。
+  final String Function(DateTime due) dueLabel;
+
   static const japanese = BoardStrings(
     empty: 'まだ有りません。「＋」から作れます',
     createButton: '作る',
@@ -136,6 +152,10 @@ class BoardStrings {
     editBoard: '設定',
     replyLabel: '返信',
     lastColumnCannotDelete: '最後の状態は削除できません',
+    dueTitle: '期限',
+    assigneesTitle: '担当者',
+    dueClear: '期限を外す',
+    dueLabel: _jaDue,
   );
 
   static const english = BoardStrings(
@@ -177,6 +197,10 @@ class BoardStrings {
     editBoard: 'Settings',
     replyLabel: 'Replies',
     lastColumnCannotDelete: 'The last status cannot be deleted',
+    dueTitle: 'Due date',
+    assigneesTitle: 'Assignees',
+    dueClear: 'Remove the due date',
+    dueLabel: _enDue,
   );
 
   static const french = BoardStrings(
@@ -219,6 +243,10 @@ class BoardStrings {
     editBoard: 'Réglages',
     replyLabel: 'Réponses',
     lastColumnCannotDelete: 'Le dernier statut ne peut pas être supprimé',
+    dueTitle: 'Échéance',
+    assigneesTitle: 'Responsables',
+    dueClear: "Retirer l'échéance",
+    dueLabel: _frDue,
   );
 }
 
@@ -228,6 +256,17 @@ String _frDeleteNotice(String name) =>
     'Supprimer « $name » et toutes ses publications ?';
 String _jaDeleteBoard(String name) => '「$name」を、話題と返信ごと削除しますか？';
 String _jaDeleteColumn(String name) => '状態「$name」を削除しますか？ 中の話題は、先頭の状態に移ります';
+String _two(int n) => n.toString().padLeft(2, '0');
+
+String _jaDue(DateTime d) =>
+    '期限 ${d.month}/${d.day} ${_two(d.hour)}:${_two(d.minute)}';
+
+String _enDue(DateTime d) =>
+    'Due ${d.day}/${d.month} ${_two(d.hour)}:${_two(d.minute)}';
+
+String _frDue(DateTime d) =>
+    'Échéance ${d.day}/${d.month} ${_two(d.hour)}:${_two(d.minute)}';
+
 String _jaReplies(int n) => '返信$n件';
 String _enDeleteBoard(String name) =>
     'Delete "$name" with all its topics and replies?';

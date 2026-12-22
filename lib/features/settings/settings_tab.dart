@@ -128,6 +128,8 @@ import '../../services/google_calendar_link_coordinator.dart';
 import '../../theme/gekiga/gekiga_colors.dart';
 import '../../theme/glass/glass_colors.dart';
 import '../../utils/auto_dismiss_banner.dart';
+import '../../l10n/unread_reminder_strings.dart';
+import 'unread_reminder_section.dart';
 import 'background_preset_dialog.dart';
 import 'background_schedule_section.dart';
 import '../../repositories/auth_repository.dart' show isAppleReauthCancelled;
@@ -7494,6 +7496,19 @@ class _NotificationsPage extends ConsumerWidget {
           _buildDeviceReceivingTile(context, ref, isGekiga),
         _buildSuccessBannerTile(ref, isGekiga),
         const Divider(height: 24),
+        // 未読の再通知（アカウントごと、2026-12-22）。読まないまま設定の時間が過ぎたら、1回だけ
+        // もう一度通知する。通知を拒む時間帯は、この再通知にだけ効く。
+        _SettingsGroup(
+          groupKey: 'notifications.reminder',
+          title: ref.watch(unreadReminderStringsProvider).groupTitle,
+          first: true,
+          children: [
+            UnreadReminderSection(
+              userId: currentUser.userId,
+              pushEnabled: enabled,
+            ),
+          ],
+        ),
         // 通話画面を出た後のミニ表示と、アプリを離れた時のPiP（端末ごと、2026-11-18）。
         _SettingsGroup(
           groupKey: 'notifications.call',

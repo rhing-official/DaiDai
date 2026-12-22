@@ -1,3 +1,7 @@
+import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
+import 'call_hand_raise.dart';
+import 'call_hand_raise_widgets.dart';
+import 'webrtc_group_call_controller.dart' show CallReactionEvent;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -592,11 +596,14 @@ class _GroupStageState extends ConsumerState<_GroupStage> {
       required bool micMuted,
       bool micUnavailable = false,
       CallTileVolume? volume,
+      Timestamp? handRaisedAt,
     }) {
       return CallTileSpec(
         key: userId,
         volume: volume,
         build: (pinned) => _tile(
+          handRaisedAt: handRaisedAt,
+          reaction: controller.reactions[userId],
           userId: userId,
           rhingSeed: rhingSeed,
           renderer: renderer,
@@ -638,36 +645,48 @@ class _GroupStageState extends ConsumerState<_GroupStage> {
               onChanged: (v) => controller.setScreenVolumeOf(p.userId, v),
             ),
           ),
-      personSpec(
-        userId: selfId,
-        rhingSeed: controller.currentUser.rhingSeed,
-        renderer: controller.isVideo ? controller.localRenderer : null,
-        mirror: controller.isFrontCamera,
-        videoEnabled: controller.isVideo,
-        micMuted: controller.muted,
-        micUnavailable: controller.micUnavailable,
-        // 自分のマイクの音量（相手へ送る音。Webのみ）。
-        volume: SendGain.isSupported
-            ? CallTileVolume(
-                value: controller.micVolume,
-                onChanged: controller.setMicVolume,
-              )
-            : null,
-      ),
-      for (final p in remotes)
-        personSpec(
-          userId: p.userId,
-          rhingSeed: p.rhingSeed,
-          renderer: controller.remoteRenderers[p.userId],
-          mirror: false,
-          videoEnabled: controller.remoteVideoShown(p),
-          micMuted: p.micMuted,
-          micUnavailable: p.micUnavailable,
-          volume: CallTileVolume(
-            value: controller.voiceVolumeOf(p.userId),
-            onChanged: (v) => controller.setVoiceVolumeOf(p.userId, v),
+      // 手を挙げた人を、挙げた順に先頭へ（2026-12-22）。
+      for (final entry in orderByRaisedHand(<(Timestamp?, CallTileSpec)>[
+        (
+          controller.myHandRaisedAt,
+          personSpec(
+            userId: selfId,
+            rhingSeed: controller.currentUser.rhingSeed,
+            renderer: controller.isVideo ? controller.localRenderer : null,
+            mirror: controller.isFrontCamera,
+            videoEnabled: controller.isVideo,
+            micMuted: controller.muted,
+            micUnavailable: controller.micUnavailable,
+            handRaisedAt: controller.myHandRaisedAt,
+            // 自分のマイクの音量（相手へ送る音。Webのみ）。
+            volume: SendGain.isSupported
+                ? CallTileVolume(
+                    value: controller.micVolume,
+                    onChanged: controller.setMicVolume,
+                  )
+                : null,
           ),
         ),
+        for (final p in remotes)
+          (
+            p.handRaisedAt,
+            personSpec(
+              userId: p.userId,
+              rhingSeed: p.rhingSeed,
+              renderer: controller.remoteRenderers[p.userId],
+              mirror: false,
+              videoEnabled: controller.remoteVideoShown(p),
+              micMuted: p.micMuted,
+              micUnavailable: p.micUnavailable,
+              handRaisedAt: p.handRaisedAt,
+              volume: CallTileVolume(
+                value: controller.voiceVolumeOf(p.userId),
+                onChanged: (v) => controller.setVoiceVolumeOf(p.userId, v),
+              ),
+            ),
+          ),
+      ], raisedAt: (e) => e.$1))
+        entry.$2,
     ];
 
     // 映像のタイルを画面に出していない参加者の音声を鳴らす、見えない動画要素
@@ -706,6 +725,8 @@ class _GroupStageState extends ConsumerState<_GroupStage> {
     required bool micMuted,
     bool micUnavailable = false,
     required bool focused,
+    Timestamp? handRaisedAt,
+    CallReactionEvent? reaction,
   }) {
     return appClipRRect(
       context,
@@ -756,6 +777,15 @@ class _GroupStageState extends ConsumerState<_GroupStage> {
             ),
             if (session.controller.speakingUserIds.contains(userId))
               Positioned.fill(child: SpeakingFrame()),
+            if (handRaisedAt != null)
+              const Positioned(top: 8, left: 8, child: CallHandBadge()),
+            if (reaction != null)
+              Positioned.fill(
+                child: CallReactionFloat(
+                  key: ValueKey(reaction.id),
+                  emoji: reaction.emoji,
+                ),
+              ),
           ],
         ),
       ),
@@ -827,6 +857,9 @@ class _EmbeddedControls extends ConsumerWidget {
         switchingCamera: controller.switchingCamera,
         onSwitchCamera: controller.switchCamera,
         onHangUp: () => controller.leave(),
+        handRaised: controller.handRaised,
+        onToggleHand: controller.toggleHand,
+        onReaction: controller.sendReaction,
         videoFailed: controller.videoFailed,
         micUnavailable: controller.micUnavailable,
         micBusyAtJoin: controller.micBusyAtJoin,

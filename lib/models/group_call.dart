@@ -125,6 +125,9 @@ class CallParticipant {
     this.bgmListenVolume,
     this.screenLabel,
     this.screenFailedFor = const [],
+    this.handRaisedAt,
+    this.reactionEmoji,
+    this.reactionAt,
   });
 
   final String userId;
@@ -152,6 +155,15 @@ class CallParticipant {
   /// この参加者が、画面が届かなかった（20秒待っても映像が来なかった）配信者のuserId（2026-11-17）。
   /// 配信者は自分のidがここにあれば、「相手に届いていない」とお知らせする。
   final List<String> screenFailedFor;
+
+  /// 手を挙げた時刻（2026-12-22追加）。挙げていなければnull。挙げた順に、タイルの並びの先頭へ
+  /// 寄せる。自分で下げるか、通話を抜けると消える。
+  final Timestamp? handRaisedAt;
+
+  /// 最後に送ったリアクションの絵文字と、送った時刻（2026-12-22追加）。時刻が前と変わった時に、
+  /// 受け取った側が、そのタイルの上へ数秒だけ浮かせる。履歴は残さない。
+  final String? reactionEmoji;
+  final Timestamp? reactionAt;
 
   /// この参加（端末1台ぶん）を区別するランダムな文字列（2026-10-21追加）。
   /// 参加者ドキュメントのIDはuserIdで端末の区別が無い為、同じ人が別の端末から
@@ -190,6 +202,9 @@ class CallParticipant {
         for (final v in (json['screenFailedFor'] as List? ?? const []))
           v as String,
       ],
+      handRaisedAt: json['handRaisedAt'] as Timestamp?,
+      reactionEmoji: json['reactionEmoji'] as String?,
+      reactionAt: json['reactionAt'] as Timestamp?,
     );
   }
 

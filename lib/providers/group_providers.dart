@@ -13,3 +13,15 @@ final watchedGroupProvider = StreamProvider.family<Group?, String>((
 ) {
   return ref.watch(groupRepositoryProvider).watchGroup(groupId);
 });
+
+/// 広場でのメンバーのタイムアウトの期限（無ければnull、2026-12-22追加）。期限を過ぎても
+/// 値は残るので、`isTimedOut`（lib/utils/group_permissions.dart）で判定する。
+final memberTimeoutProvider =
+    StreamProvider.family<DateTime?, ({String groupId, String userId})>((
+      ref,
+      key,
+    ) {
+      return ref
+          .watch(groupRepositoryProvider)
+          .watchMemberTimeout(groupId: key.groupId, userId: key.userId);
+    });

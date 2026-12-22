@@ -53,6 +53,21 @@ import {
 } from "./playBilling";
 import { parseKiwamiReference } from "./kiwamiReference";
 import {
+  assignedNotificationBody,
+  dueNotificationBody,
+  dueRecipients,
+  jstTomorrowWindow,
+  newlyAssigned,
+  shouldNotifyDue,
+} from "./boardDue";
+import {
+  inQuietWindow,
+  minuteOfDay,
+  reminderBody,
+  reminderDue,
+  reminderHours,
+} from "./unreadReminder";
+import {
   ACTIVE_STATUSES,
   SubmitError,
   type SubmissionStore,
@@ -202,7 +217,7 @@ import {
   groupCallNotificationBody,
   groupCallRecipients,
 } from "./groupCallNotify";
-import { decideJoin, newMemberPermissions } from "./joinGroup";
+import { decideJoin, newMemberPermissions, pickJoinRole } from "./joinGroup";
 import {
   canCreateInviteLink,
   canRevokeInviteLink,
@@ -6072,8 +6087,14 @@ export const joinGroup = onCall(
         groupRef.collection("boards").get(),
         groupRef.collection("notices").get(),
       ]);
+    // 参加時に付けるロール（2026-12-22）。入口（招待リンク・公開の広場）によらず付ける。
+    const joinRole = pickJoinRole(
+      groupDoc.data()!.joinRoleId,
+      rolesSnapshot.docs.map((d) => ({ id: d.id, ...d.data() })),
+    );
     const permissions = newMemberPermissions(
       rolesSnapshot.docs.map((d) => d.data()),
+      joinRole,
     );
 
     await reserveInviteLinkUse(linkRef);
@@ -6084,6 +6105,7 @@ export const joinGroup = onCall(
       [`memberRoles.${uid}`]: "member",
       [`memberJoinedAt.${uid}`]: FieldValue.serverTimestamp(),
       [`memberPermissions.${uid}`]: permissions,
+      ...(joinRole ? { [`roleAssignments.${uid}`]: [joinRole.id] } : {}),
     });
     for (const room of roomsSnapshot.docs) {
       // 内寄合は、長が選んだ人だけが見られる為、新しいメンバーは足さない（2026-12-02）。
@@ -6490,6 +6512,8 @@ async function incrementUnreadCounts(params: {
       {
         unreadCount: FieldValue.increment(1),
         unreadByRoom: { [unreadKey]: FieldValue.increment(1) },
+        // 未読の再通知（`sendUnreadReminders`）が、最後の未読からの経過を測る為の時刻（2026-12-22）。
+        lastUnreadAt: FieldValue.serverTimestamp(),
       },
       { merge: true },
     );
@@ -6520,6 +6544,144 @@ export const onDmMessageCreated = onDocumentCreated(
         message,
       }),
     ]);
+  },
+);
+
+// ---------------------------------------------------------------------------
+// 未読の再通知（2026-12-22追加）
+//
+// 受け取った側が、読まないまま設定した時間が過ぎたら、1回だけ、もう一度プッシュ通知する。
+// 設定は`unreadReminderSettings/{uid}`（本人だけが読み書きできる最上位の収集。`users`は誰でも
+// 読める為、就寝の時間帯を置かない）。未読は`conversationPrefs`の`unreadCount`で見て、
+// 寄合を開くとクライアントが0に戻す。通知を拒む時間帯は、この再通知にだけ効く。時間帯の間に
+// 時間が来たものは、時間帯が終わった後の実行で自然に送られる。
+// ---------------------------------------------------------------------------
+
+/** 再通知の対象にする寄合の印。談論のカード（`board:`始まり）は対象にしない。 */
+function isReminderRoomKey(key: string): boolean {
+  return !key.startsWith(BOARD_ROOM_PREFIX);
+}
+
+/**
+ * 1人分の再通知。送った会話の数を返す。時間帯の中、または送るものが無い時は0。
+ */
+async function sendUnreadRemindersTo(
+  uid: string,
+  settings: FirebaseFirestore.DocumentData,
+  nowMs: number,
+): Promise<number> {
+  const hours = reminderHours(settings.hours);
+  if (hours === null) return 0;
+  const utcOffsetMinutes =
+    typeof settings.utcOffsetMinutes === "number" &&
+    Number.isFinite(settings.utcOffsetMinutes)
+      ? settings.utcOffsetMinutes
+      : 0;
+  if (
+    inQuietWindow({
+      nowMs,
+      utcOffsetMinutes,
+      startMin: minuteOfDay(settings.quietStartMin),
+      endMin: minuteOfDay(settings.quietEndMin),
+    })
+  ) {
+    return 0;
+  }
+  const userDoc = await db.doc(`users/${uid}`).get();
+  if (!userDoc.exists || userDoc.data()?.accountStatus !== "active") return 0;
+
+  const prefsSnap = await db
+    .collection(`users/${uid}/conversationPrefs`)
+    .where("unreadCount", ">", 0)
+    .get();
+  let sent = 0;
+  for (const prefsDoc of prefsSnap.docs) {
+    const prefs = prefsDoc.data();
+    const conversationId = prefsDoc.id;
+    const lastUnreadAt = prefs.lastUnreadAt as Timestamp | undefined;
+    const remindedFor = prefs.remindedFor as Timestamp | undefined;
+    if (
+      !reminderDue({
+        unreadCount: Number(prefs.unreadCount ?? 0),
+        lastUnreadAtMs: lastUnreadAt ? lastUnreadAt.toMillis() : null,
+        remindedForMs: remindedFor ? remindedFor.toMillis() : null,
+        hours,
+        nowMs,
+      })
+    ) {
+      continue;
+    }
+    // 未読が有る寄合のうち、ミュートでなく、いま開いていないものだけを数える。
+    const unreadByRoom = (prefs.unreadByRoom ?? {}) as Record<string, unknown>;
+    let roomId: string | null = null;
+    let count = 0;
+    for (const [key, value] of Object.entries(unreadByRoom)) {
+      const n = Number(value);
+      if (!(n > 0) || !isReminderRoomKey(key)) continue;
+      if (await isConversationMuted(uid, conversationId, key)) continue;
+      if (await isViewingRoom(uid, conversationId, key)) continue;
+      roomId ??= key;
+      count += n;
+    }
+    if (roomId === null || count === 0) continue;
+
+    const dmDoc = await db.doc(`directMessages/${conversationId}`).get();
+    const isDm = dmDoc.exists;
+    let title = "";
+    let iconUrl: string | null = null;
+    if (isDm) {
+      const participants: string[] = dmDoc.data()?.participants ?? [];
+      const otherId = participants.find((id) => id !== uid);
+      if (!otherId) continue;
+      if (await isBlockedBy(uid, otherId)) continue;
+      const other = (await db.doc(`users/${otherId}`).get()).data();
+      if (!other) continue;
+      const identity = resolveSenderIdentity(other, conversationId);
+      title = identity.name;
+      iconUrl = identity.iconUrl;
+    } else {
+      const groupDoc = await db.doc(`groups/${conversationId}`).get();
+      if (!groupDoc.exists) continue;
+      const inviteDoc = await db.doc(`groupInvites/${conversationId}`).get();
+      title =
+        (inviteDoc.data()?.name as string) ??
+        (groupDoc.data()?.name as string) ??
+        "";
+      iconUrl = (inviteDoc.data()?.iconUrl as string) ?? null;
+    }
+    await sendPushToUsers({
+      recipientIds: [uid],
+      title,
+      body: reminderBody(count),
+      iconUrl,
+      isDm,
+      conversationId,
+      roomId,
+    });
+    // 同じ未読に2回送らない。新しい未読が付けば`lastUnreadAt`が進み、また対象になる。
+    await prefsDoc.ref.set({ remindedFor: lastUnreadAt }, { merge: true });
+    sent++;
+  }
+  return sent;
+}
+
+export const sendUnreadReminders = onSchedule(
+  { schedule: "every 5 minutes", region: "asia-northeast1" },
+  async () => {
+    const nowMs = Date.now();
+    // 設定した人だけを引く。単一フィールドの索引（自動）で足りる。
+    const settingsSnap = await db
+      .collection("unreadReminderSettings")
+      .where("hours", ">", 0)
+      .limit(2000)
+      .get();
+    for (const settingsDoc of settingsSnap.docs) {
+      try {
+        await sendUnreadRemindersTo(settingsDoc.id, settingsDoc.data(), nowMs);
+      } catch (error) {
+        logger.error("未読の再通知に失敗", { uid: settingsDoc.id, error });
+      }
+    }
   },
 );
 
@@ -7021,6 +7183,173 @@ export const onDmBoardReplyCreated = onDocumentCreated(
         message,
       }),
     ]);
+  },
+);
+
+/**
+ * 看板のカードの期限通知（2026-12-22）。毎朝9時（日本時間）に、期限が翌日のカードの
+ * 作成者と、返信した人へ、1回だけプッシュ通知する。完了の印が付いたカードは送らない。
+ * 同じ期限へは、通知済みの印（`dueNotifiedFor`）で二重に送らない。期限を付け直せば、
+ * 値が変わるので、もう一度送る。広場と一対の両方の談論を、1回の問い合わせで拾う。
+ */
+export const notifyBoardCardDue = onSchedule(
+  {
+    schedule: "0 9 * * *",
+    timeZone: "Asia/Tokyo",
+    region: "asia-northeast1",
+  },
+  async () => {
+    const window = jstTomorrowWindow(new Date());
+    const snap = await db
+      .collectionGroup("cards")
+      .where("dueAt", ">=", Timestamp.fromMillis(window.startMs))
+      .where("dueAt", "<", Timestamp.fromMillis(window.endMs))
+      .get();
+    for (const cardDoc of snap.docs) {
+      try {
+        const card = cardDoc.data();
+        const dueAt = card.dueAt as Timestamp | undefined;
+        if (!dueAt) continue;
+        const notified = card.dueNotifiedFor as Timestamp | undefined;
+        if (
+          !shouldNotifyDue(
+            {
+              dueAtMs: dueAt.toMillis(),
+              done: card.done === true,
+              dueNotifiedForMs: notified ? notified.toMillis() : null,
+            },
+            window,
+          )
+        ) {
+          continue;
+        }
+        // `groups/{id}/boards/{id}/cards/{id}`か、`directMessages/{id}/boards/{id}/cards/{id}`。
+        const boardRef = cardDoc.ref.parent.parent;
+        const conversationRef = boardRef?.parent.parent;
+        if (!boardRef || !conversationRef) continue;
+        const isDm = conversationRef.parent.id === "directMessages";
+        if (!isDm && conversationRef.parent.id !== "groups") continue;
+        const boardDoc = await boardRef.get();
+        if (!boardDoc.exists) continue;
+        const board = boardDoc.data()!;
+        const replies = await cardDoc.ref.collection("replies").get();
+        const recipients = dueRecipients({
+          createdBy: (card.createdBy as string | undefined) ?? "",
+          replySenderIds: replies.docs
+            .map((d) => d.data().senderId)
+            .filter((id): id is string => typeof id === "string"),
+          boardMemberIds: Array.isArray(board.memberIds)
+            ? (board.memberIds as string[])
+            : [],
+          assigneeIds: Array.isArray(card.assigneeIds)
+            ? (card.assigneeIds as string[])
+            : [],
+        });
+        const roomId = `${BOARD_ROOM_PREFIX}${boardRef.id}`;
+        const audible: string[] = [];
+        for (const id of recipients) {
+          if (await isConversationMuted(id, conversationRef.id, roomId)) continue;
+          audible.push(id);
+        }
+        if (audible.length > 0) {
+          await sendPushToUsers({
+            recipientIds: audible,
+            title: (board.name as string | undefined) ?? "",
+            body: dueNotificationBody(
+              (card.title as string | undefined) ?? "",
+              dueAt.toMillis(),
+            ),
+            iconUrl: null,
+            isDm,
+            conversationId: conversationRef.id,
+            roomId,
+          });
+        }
+        // 宛先が全員ミュートでも、同じ期限へ何度も調べ直さないよう、通知済みにする。
+        await cardDoc.ref.update({ dueNotifiedFor: dueAt });
+      } catch (error) {
+        // 1枚の失敗で、他のカードの通知を止めない。次の日は、期限が過ぎているので、再送しない。
+        logger.error("看板の期限通知に失敗", { path: cardDoc.ref.path, error });
+      }
+    }
+  },
+);
+
+/**
+ * カードの担当に選ばれた人への通知（2026-12-22）。担当者が増えた時に、増えた人へ送る。
+ * 選んだ本人（`assignedBy`）は除く。知らないまま過ぎることを防ぐため、会話のミュートは
+ * 見ない。広場と一対で、同じ処理を使う。
+ */
+async function notifyCardAssigned(params: {
+  isDm: boolean;
+  conversationId: string;
+  boardId: string;
+  before: FirebaseFirestore.DocumentData | undefined;
+  after: FirebaseFirestore.DocumentData | undefined;
+}): Promise<void> {
+  const { isDm, conversationId, boardId, before, after } = params;
+  if (!after) return;
+  const toIds = (v: unknown): string[] =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  const afterIds = toIds(after.assigneeIds);
+  if (afterIds.length === 0) return;
+  // 返信の数の更新など、担当者が増えていない更新では、談論を読まずに終える。
+  const beforeSet = new Set(toIds(before?.assigneeIds));
+  if (afterIds.every((id) => beforeSet.has(id))) return;
+  const boardDoc = await db
+    .doc(`${isDm ? "directMessages" : "groups"}/${conversationId}/boards/${boardId}`)
+    .get();
+  if (!boardDoc.exists) return;
+  const board = boardDoc.data()!;
+  const recipients = newlyAssigned({
+    before: toIds(before?.assigneeIds),
+    after: afterIds,
+    assignedBy: typeof after.assignedBy === "string" ? after.assignedBy : null,
+    boardMemberIds: toIds(board.memberIds),
+  });
+  if (recipients.length === 0) return;
+  await sendPushToUsers({
+    recipientIds: recipients,
+    title: (board.name as string | undefined) ?? "",
+    body: assignedNotificationBody((after.title as string | undefined) ?? ""),
+    iconUrl: null,
+    isDm,
+    conversationId,
+    roomId: `${BOARD_ROOM_PREFIX}${boardId}`,
+  });
+}
+
+/** 広場の談論のカードの、担当者の変更の通知。 */
+export const onBoardCardAssigned = onDocumentUpdated(
+  {
+    document: "groups/{groupId}/boards/{boardId}/cards/{cardId}",
+    region: "asia-northeast1",
+  },
+  async (event) => {
+    await notifyCardAssigned({
+      isDm: false,
+      conversationId: event.params.groupId,
+      boardId: event.params.boardId,
+      before: event.data?.before.data(),
+      after: event.data?.after.data(),
+    });
+  },
+);
+
+/** 一対の談論のカードの、担当者の変更の通知。 */
+export const onDmBoardCardAssigned = onDocumentUpdated(
+  {
+    document: "directMessages/{dmId}/boards/{boardId}/cards/{cardId}",
+    region: "asia-northeast1",
+  },
+  async (event) => {
+    await notifyCardAssigned({
+      isDm: true,
+      conversationId: event.params.dmId,
+      boardId: event.params.boardId,
+      before: event.data?.before.data(),
+      after: event.data?.after.data(),
+    });
   },
 );
 

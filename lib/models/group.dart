@@ -20,6 +20,7 @@ class Group {
     this.readReceiptsCountOnly = false,
     this.roleAssignments = const {},
     this.rolePriority = const [],
+    this.joinRoleId,
     this.memberPermissions = const {},
     this.roomsEnabled = true,
     this.roomOrder = const [],
@@ -57,6 +58,11 @@ class Group {
   /// 基準ロール（`isEveryone`）は含めない＝常に最下位。寄合毎に
   /// `Room.rolePriorityOverride`で上書き出来る。
   final List<String> rolePriority;
+
+  /// 参加した人に、自動で付けるロールのid（2026-12-22追加）。招待リンク・公開の広場・承認の
+  /// どれで入っても付く。外すのは、長などが、メンバーからロールを外す操作で個別に行う。
+  /// 基準ロールは指定できない。無ければ、何も付けない。
+  final String? joinRoleId;
 
   /// userId -> 有効な権限文字列のリスト（[GroupPermission]、基準ロール込みで
   /// 解決済み）。firestore.rulesがロールドキュメントを跨いで動的に権限を
@@ -183,6 +189,7 @@ class Group {
       rolePriority: List<String>.from(
         json['rolePriority'] as List? ?? const [],
       ),
+      joinRoleId: json['joinRoleId'] as String?,
       memberPermissions: (json['memberPermissions'] as Map? ?? const {}).map(
         (key, value) =>
             MapEntry(key as String, List<String>.from(value as List)),
@@ -222,6 +229,7 @@ class Group {
       'readReceiptsCountOnly': readReceiptsCountOnly,
       'roleAssignments': roleAssignments,
       'rolePriority': rolePriority,
+      if (joinRoleId != null) 'joinRoleId': joinRoleId,
       'memberPermissions': memberPermissions,
       'roomsEnabled': roomsEnabled,
       'roomOrder': roomOrder,
@@ -252,6 +260,10 @@ Map<String, List<String>> _decodeRoleAssignments(Object? json) {
 }
 
 /// お部屋（Room） - 広場内の実際に会話する場所。
+/// 寄合の投稿の上書き（[Room.postDenyRoleIds]・[Room.postAllowRoleIds]）で、
+/// 基準ロール（全員）を表す印。基準ロールのidは広場ごとに違う為、固定の印にする。
+const kEveryonePostOverrideId = '@everyone';
+
 /// フェーズ1では節（カテゴリ）機能は使わず、広場作成時に1つだけ自動生成する。
 class Room {
   const Room({
@@ -269,6 +281,8 @@ class Room {
     this.historyVisibleOverride,
     this.pinnedMessageIds = const [],
     this.isPrivate = false,
+    this.postDenyRoleIds = const [],
+    this.postAllowRoleIds = const [],
   });
 
   final String roomId;
@@ -313,6 +327,14 @@ class Room {
   /// [Group.historyVisibleToNewMembers]を使う、2026-10-08追加）。
   final bool? historyVisibleOverride;
 
+  /// この寄合への投稿を、ロール単位で禁止・許可する上書き（2026-12-22追加）。
+  /// [customSettingsEnabled]がtrueの間だけ有効。要素はロールid。基準ロール（全員）は
+  /// [kEveryonePostOverrideId]で表す。何も設定しなければ、全員が投稿できる。
+  /// 判定は`canPostInRoom`（lib/utils/group_permissions.dart）で、firestore.rulesの
+  /// `canPostToRoom`と同じ規則にしておく。
+  final List<String> postDenyRoleIds;
+  final List<String> postAllowRoleIds;
+
   /// 寄合一覧の並び順（作成順）に使う。
   final Timestamp? createdAt;
 
@@ -350,6 +372,12 @@ class Room {
           json['readReceiptsCountOnlyOverride'] as bool?,
       historyVisibleOverride: json['historyVisibleOverride'] as bool?,
       isPrivate: json['isPrivate'] as bool? ?? false,
+      postDenyRoleIds: json['postDenyRoleIds'] is List
+          ? List<String>.from(json['postDenyRoleIds'] as List)
+          : const [],
+      postAllowRoleIds: json['postAllowRoleIds'] is List
+          ? List<String>.from(json['postAllowRoleIds'] as List)
+          : const [],
       pinnedMessageIds: pinnedJson is List
           ? List<String>.from(pinnedJson)
           : const [],
@@ -371,6 +399,8 @@ class Room {
       'historyVisibleOverride': historyVisibleOverride,
       'pinnedMessageIds': pinnedMessageIds,
       'isPrivate': isPrivate,
+      'postDenyRoleIds': postDenyRoleIds,
+      'postAllowRoleIds': postAllowRoleIds,
     };
   }
 }

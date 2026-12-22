@@ -32,6 +32,7 @@ import '../repositories/poll_repository.dart';
 import '../repositories/push_notification_repository.dart';
 import '../repositories/schedule_coordination_repository.dart';
 import '../repositories/sticker_repository.dart';
+import '../repositories/unread_reminder_repository.dart';
 import '../repositories/user_repository.dart';
 import '../repositories/bot_repository.dart';
 import '../repositories/scheduled_message_repository.dart';
@@ -92,6 +93,12 @@ final conversationPrefsRepositoryProvider =
     Provider<ConversationPrefsRepository>((ref) {
       return FirestoreConversationPrefsRepository();
     });
+
+final unreadReminderRepositoryProvider = Provider<UnreadReminderRepository>((
+  ref,
+) {
+  return FirestoreUnreadReminderRepository();
+});
 
 final draftFileRepositoryProvider = Provider<DraftFileRepository>((ref) {
   return FirebaseDraftFileRepository();

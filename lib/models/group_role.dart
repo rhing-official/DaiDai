@@ -56,6 +56,11 @@ class GroupPermission {
   /// お触れへの投稿だけ（2026-12-02追加）。基準ロールには含めない。
   static const postNotices = 'postNotices';
 
+  /// メンバーのタイムアウト（広場の全寄合で、メッセージとぺったんの送信を、期限まで止める）
+  /// と、その解除（2026-12-22追加）。基準ロール（全員）には含めず、長が信頼するロールに
+  /// だけ付ける。メンバーを外す・BANは、従来どおり長だけ。
+  static const moderateMembers = 'moderateMembers';
+
   static const all = {
     manageRooms,
     manageRoles,
@@ -70,6 +75,7 @@ class GroupPermission {
     manageBoards,
     manageNotices,
     postNotices,
+    moderateMembers,
   };
 }
 

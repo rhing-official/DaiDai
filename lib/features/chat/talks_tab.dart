@@ -7,6 +7,7 @@ import '../call/urgent_call.dart';
 import '../call/pinned_call_overlay.dart';
 import '../../utils/avatar_backdrop.dart';
 import '../../utils/contact_alias.dart';
+import '../../providers/talk_icon_cache_provider.dart';
 import '../../providers/talk_name_cache_provider.dart';
 import '../../providers/contact_alias_providers.dart';
 import '../../providers/talks_resume_provider.dart';
@@ -123,6 +124,7 @@ import '../board/boards_popup.dart';
 import 'room_member_memory.dart';
 import '../../models/board.dart';
 import '../../models/notice.dart';
+import '../../models/profile_card.dart' show ImageFocal;
 import '../notice/notice_pane.dart';
 import '../../models/group_emoji.dart' show kEmojiTokenPattern;
 import '../../models/standard_emoji.dart' show kStandardEmojiPaths;
@@ -4861,6 +4863,32 @@ String dmSearchLabel(
 /// 文書が確定し、呼び名が本当に無い時だけ出す。**読み込み中・取得の失敗では、Seedへ落とさず、
 /// 覚えた名前、無ければ空欄にする（相手の文書が無く、何も分からない時だけ、最後の手段としてSeed）。
 /// 端末に覚えるのは呼び名だけで、Seedは覚えない。
+/// 語らい一覧の、一対の相手のアイコン（2026-12-22）。[watchDmListLabel]の、アイコン版。
+/// 相手の文書が届いていれば、その値を使い、端末に覚える。届く前は、覚えた値を返す。これで、起動直後も、
+/// 行ができた最初のフレームから、アイコンを描ける（覚えた画像は[warmUpTalkIcons]が先に読み込む）。
+/// 相手の文書が確定して、アイコンが無い時だけ、アイコン無しにする。
+({String? url, ImageFocal? focal}) watchDmListIcon(
+  WidgetRef ref,
+  DirectMessage dm,
+  String currentUserId,
+) {
+  final user = ref.watch(watchedUserProvider(dm.otherUserId(currentUserId)));
+  final cache = ref.watch(talkIconCacheProvider);
+  final other = user.value;
+  if (other != null) {
+    final url = other.effectiveIconFor(dm.dmId)?.url;
+    if (url == null) {
+      cache.forget(currentUserId, dm.dmId);
+      return (url: null, focal: null);
+    }
+    final focal = other.effectiveIconFocalFor(dm.dmId);
+    cache.remember(currentUserId, dm.dmId, url, focal);
+    return (url: url, focal: focal);
+  }
+  final cached = cache.read(currentUserId, dm.dmId);
+  return (url: cached?.url, focal: cached?.focal);
+}
+
 var _labelDiagCount = 0;
 
 String watchDmListLabel(WidgetRef ref, DirectMessage dm, String currentUserId) {
@@ -4991,11 +5019,10 @@ class DirectMessageTile extends ConsumerWidget {
   }
 
   Widget _buildTile(BuildContext context, WidgetRef ref) {
-    final otherUserId = dm.otherUserId(currentUser.userId);
-    final otherUser = ref.watch(watchedUserProvider(otherUserId)).value;
     final label = watchDmListLabel(ref, dm, currentUser.userId);
-    final iconUrl = otherUser?.effectiveIconFor(dm.dmId)?.url;
-    final iconFocal = otherUser?.effectiveIconFocalFor(dm.dmId);
+    final icon = watchDmListIcon(ref, dm, currentUser.userId);
+    final iconUrl = icon.url;
+    final iconFocal = icon.focal;
     final uiStyle = ref.watch(appUiStyleProvider);
     final isGekiga = uiStyle == AppUiStyle.gekiga;
     final isGlass = uiStyle == AppUiStyle.glass;
@@ -5248,6 +5275,17 @@ class GroupTile extends ConsumerWidget {
 
   Widget _buildTile(BuildContext context, WidgetRef ref) {
     final iconUrl = group.profileCard?.iconUrl;
+    // 起動の直後に、一覧の通知を待つ間、画像を先に読み込めるよう、端末に覚える（2026-12-22）。
+    if (iconUrl != null) {
+      ref
+          .read(talkIconCacheProvider)
+          .remember(
+            currentUserId,
+            group.groupId,
+            iconUrl,
+            group.profileCard?.iconFocal,
+          );
+    }
     final uiStyle = ref.watch(appUiStyleProvider);
     final isGekiga = uiStyle == AppUiStyle.gekiga;
     final isGlass = uiStyle == AppUiStyle.glass;
@@ -5480,11 +5518,10 @@ class _DirectMessageIconTile extends ConsumerWidget {
   }
 
   Widget _buildTile(BuildContext context, WidgetRef ref) {
-    final otherUserId = dm.otherUserId(currentUser.userId);
-    final otherUser = ref.watch(watchedUserProvider(otherUserId)).value;
     final label = watchDmListLabel(ref, dm, currentUser.userId);
-    final iconUrl = otherUser?.effectiveIconFor(dm.dmId)?.url;
-    final iconFocal = otherUser?.effectiveIconFocalFor(dm.dmId);
+    final icon = watchDmListIcon(ref, dm, currentUser.userId);
+    final iconUrl = icon.url;
+    final iconFocal = icon.focal;
     final isGlass = ref.watch(appUiStyleProvider) == AppUiStyle.glass;
     final isGekigaStyle = ref.watch(appUiStyleProvider) == AppUiStyle.gekiga;
     final colorScheme = Theme.of(context).colorScheme;
@@ -5565,6 +5602,17 @@ class _GroupIconTile extends ConsumerWidget {
 
   Widget _buildTile(BuildContext context, WidgetRef ref) {
     final iconUrl = group.profileCard?.iconUrl;
+    // 起動の直後に、一覧の通知を待つ間、画像を先に読み込めるよう、端末に覚える（2026-12-22）。
+    if (iconUrl != null) {
+      ref
+          .read(talkIconCacheProvider)
+          .remember(
+            currentUserId,
+            group.groupId,
+            iconUrl,
+            group.profileCard?.iconFocal,
+          );
+    }
     final isGlass = ref.watch(appUiStyleProvider) == AppUiStyle.glass;
     final isGekigaStyle = ref.watch(appUiStyleProvider) == AppUiStyle.gekiga;
     final colorScheme = Theme.of(context).colorScheme;

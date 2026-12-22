@@ -1,3 +1,6 @@
+import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
+import 'call_hand_raise.dart';
+import 'call_hand_raise_widgets.dart';
 import 'call_status_decoration.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -274,6 +277,8 @@ class _GroupCallScreenState extends ConsumerState<GroupCallScreen> {
                   videoEnabled: _controller.isVideo,
                   connectionIssue: false,
                   placeholderColor: placeholderColor,
+                  handRaisedAt: _controller.myHandRaisedAt,
+                  reaction: _controller.reactions[widget.currentUser.userId],
                 ),
               ),
               Positioned(
@@ -362,10 +367,13 @@ class _GroupCallScreenState extends ConsumerState<GroupCallScreen> {
       required bool connectionIssue,
       bool connecting = false,
       CallTileVolume? volume,
+      Timestamp? handRaisedAt,
     }) => CallTileSpec(
       key: userId,
       volume: volume,
       build: (_) => _videoTile(
+        handRaisedAt: handRaisedAt,
+        reaction: _controller.reactions[userId],
         userId: userId,
         rhingSeed: rhingSeed,
         renderer: renderer,
@@ -402,36 +410,48 @@ class _GroupCallScreenState extends ConsumerState<GroupCallScreen> {
                   _controller.setScreenVolumeOf(participant.userId, v),
             ),
           ),
-      personSpec(
-        userId: widget.currentUser.userId,
-        rhingSeed: widget.currentUser.rhingSeed,
-        renderer: _controller.isVideo ? _controller.localRenderer : null,
-        mirror: _controller.isFrontCamera,
-        micMuted: _controller.muted,
-        micUnavailable: _controller.micUnavailable,
-        videoEnabled: _controller.isVideo,
-        connectionIssue: false,
-      ),
-      for (final participant in remoteParticipants)
-        personSpec(
-          userId: participant.userId,
-          rhingSeed: participant.rhingSeed,
-          renderer: _controller.remoteRenderers[participant.userId],
-          mirror: false,
-          micMuted: participant.micMuted,
-          micUnavailable: participant.micUnavailable,
-          videoEnabled: _controller.remoteVideoShown(participant),
-          volume: CallTileVolume(
-            value: _controller.voiceVolumeOf(participant.userId),
-            onChanged: (v) =>
-                _controller.setVoiceVolumeOf(participant.userId, v),
+      // 手を挙げた人を、挙げた順に先頭へ（2026-12-22）。
+      for (final entry in orderByRaisedHand(<(Timestamp?, CallTileSpec)>[
+        (
+          _controller.myHandRaisedAt,
+          personSpec(
+            userId: widget.currentUser.userId,
+            rhingSeed: widget.currentUser.rhingSeed,
+            renderer: _controller.isVideo ? _controller.localRenderer : null,
+            mirror: _controller.isFrontCamera,
+            micMuted: _controller.muted,
+            micUnavailable: _controller.micUnavailable,
+            videoEnabled: _controller.isVideo,
+            connectionIssue: false,
+            handRaisedAt: _controller.myHandRaisedAt,
           ),
-          connectionIssue:
-              _controller.peerConnectionIssues[participant.userId] ?? false,
-          connecting:
-              _controller.state == GroupCallConnectionState.active &&
-              !_controller.isPeerEstablished(participant.userId),
         ),
+        for (final participant in remoteParticipants)
+          (
+            participant.handRaisedAt,
+            personSpec(
+              userId: participant.userId,
+              rhingSeed: participant.rhingSeed,
+              renderer: _controller.remoteRenderers[participant.userId],
+              mirror: false,
+              micMuted: participant.micMuted,
+              micUnavailable: participant.micUnavailable,
+              videoEnabled: _controller.remoteVideoShown(participant),
+              volume: CallTileVolume(
+                value: _controller.voiceVolumeOf(participant.userId),
+                onChanged: (v) =>
+                    _controller.setVoiceVolumeOf(participant.userId, v),
+              ),
+              connectionIssue:
+                  _controller.peerConnectionIssues[participant.userId] ?? false,
+              connecting:
+                  _controller.state == GroupCallConnectionState.active &&
+                  !_controller.isPeerEstablished(participant.userId),
+              handRaisedAt: participant.handRaisedAt,
+            ),
+          ),
+      ], raisedAt: (e) => e.$1))
+        entry.$2,
     ];
 
     return _dockable(
@@ -460,6 +480,8 @@ class _GroupCallScreenState extends ConsumerState<GroupCallScreen> {
     required bool connectionIssue,
     bool connecting = false,
     required Color placeholderColor,
+    Timestamp? handRaisedAt,
+    CallReactionEvent? reaction,
   }) {
     return appClipRRect(
       context,
@@ -507,6 +529,15 @@ class _GroupCallScreenState extends ConsumerState<GroupCallScreen> {
             ),
             if (_controller.speakingUserIds.contains(userId))
               Positioned.fill(child: SpeakingFrame()),
+            if (handRaisedAt != null)
+              const Positioned(top: 8, left: 8, child: CallHandBadge()),
+            if (reaction != null)
+              Positioned.fill(
+                child: CallReactionFloat(
+                  key: ValueKey(reaction.id),
+                  emoji: reaction.emoji,
+                ),
+              ),
             if (connectionIssue || connecting)
               Positioned(
                 top: 8,
@@ -557,6 +588,9 @@ class _GroupCallScreenState extends ConsumerState<GroupCallScreen> {
       switchingCamera: _controller.switchingCamera,
       onSwitchCamera: _controller.switchCamera,
       onHangUp: () => _controller.leave(),
+      handRaised: _controller.handRaised,
+      onToggleHand: _controller.toggleHand,
+      onReaction: _controller.sendReaction,
       videoFailed: _controller.videoFailed,
       micUnavailable: _controller.micUnavailable,
       micBusyAtJoin: _controller.micBusyAtJoin,
