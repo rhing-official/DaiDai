@@ -188,7 +188,7 @@ final Strings _stringsFr = Strings._(
   settingsIconSplitAdjustTitle: 'Ajuster les largeurs',
   settingsIconSplitAdjustButton: 'Ajuster les largeurs',
   settingsIconSplitAdjustNote:
-      'Appuyez sur le bloc ci-dessous, puis faites glisser les lignes de séparation pour changer la largeur (double appui pour réinitialiser, appui simple pour terminer). Enregistré sur cet appareil uniquement.',
+      'Maintenez appuyée une ligne de séparation, ou appuyez sur le bloc ci-dessous, puis faites glisser les lignes de séparation pour changer la largeur (double appui pour réinitialiser, nouvel appui long pour terminer). Enregistré sur cet appareil uniquement.',
   settingsBackgroundParticlesTitle: 'Particules en arrière-plan',
   settingsBackgroundParticlesSubtitle:
       'Affiche des particules et des lignes en arrière-plan. Les lignes s’étirent vers votre pointeur ou votre doigt. Enregistré dans votre compte et appliqué aussi sur vos autres appareils.',

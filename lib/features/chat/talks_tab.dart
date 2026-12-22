@@ -22,6 +22,7 @@ import 'package:flutter/foundation.dart'
     show ValueListenable, kDebugMode, visibleForTesting;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import '../../theme/backdrop_base.dart';
 import '../../theme/block/block_theme.dart';
 import '../../theme/chalk/chalk_paint.dart';
@@ -303,16 +304,48 @@ class _SplitDividerState extends ConsumerState<SplitDivider> {
   double _start = 0;
   double _total = 0;
 
+  /// 長押しで調整モードに入った、今の押下の間だけtrue。離さずに指を動かすと、そのまま幅を
+  /// 変えられる（2026-12-22）。
+  bool _dragViaPress = false;
+
+  void _onLongPressStart() {
+    final notifier = ref.read(iconSplitAdjustingProvider.notifier);
+    HapticFeedback.mediumImpact();
+    if (ref.read(iconSplitAdjustingProvider)) {
+      // 調整中の長押しは、調整を終える。
+      _dragViaPress = false;
+      notifier.set(false);
+      return;
+    }
+    // 普段の長押しは、調整を始める。そのまま動かせば、離さずにドラッグへ移る。
+    _dragViaPress = true;
+    _start = widget.width;
+    _total = 0;
+    notifier.set(true);
+  }
+
   @override
   Widget build(BuildContext context) {
     final adjusting = ref.watch(iconSplitAdjustingProvider);
     return MouseRegion(
       cursor: adjusting ? SystemMouseCursors.resizeColumn : MouseCursor.defer,
       child: GestureDetector(
+        // 普段は、背後の一覧のスクロールなどを妨げないよう、半透明にする。長押しだけを受ける。
         behavior: adjusting
             ? HitTestBehavior.opaque
-            : HitTestBehavior.deferToChild,
+            : HitTestBehavior.translucent,
         dragStartBehavior: DragStartBehavior.down,
+        onLongPressStart: (_) => _onLongPressStart(),
+        onLongPressMoveUpdate: (d) {
+          if (!_dragViaPress) return;
+          _total = d.offsetFromOrigin.dx;
+          widget.onChanged(_start + (widget.mirrored ? -_total : _total));
+        },
+        onLongPressEnd: (_) {
+          if (!_dragViaPress) return;
+          _dragViaPress = false;
+          if (_total != 0) widget.onDragEnd();
+        },
         onHorizontalDragStart: adjusting
             ? (_) {
                 _start = widget.width;
@@ -328,9 +361,6 @@ class _SplitDividerState extends ConsumerState<SplitDivider> {
         onHorizontalDragEnd: adjusting ? (_) => widget.onDragEnd() : null,
         onHorizontalDragCancel: adjusting ? widget.onDragEnd : null,
         onDoubleTap: adjusting ? widget.onReset : null,
-        onTap: adjusting
-            ? () => ref.read(iconSplitAdjustingProvider.notifier).set(false)
-            : null,
         child: adjusting
             ? SizedBox(
                 width: kIconSplitHandleWidth,
@@ -749,6 +779,8 @@ class _TalksTabState extends ConsumerState<TalksTab>
       return;
     }
     final router = ref.read(goRouterProvider);
+    // 全画面のメッセージ画面へ入る時は、区切り線の幅の調整を終える（2026-12-22）。
+    ref.read(iconSplitAdjustingProvider.notifier).set(false);
     if (dm != null) {
       _selectCategory(_TalksCategory.dm);
       router.push(
@@ -1613,6 +1645,8 @@ class _TalksTabState extends ConsumerState<TalksTab>
       override(dm, targetRoomId, roomName);
       return;
     }
+    // 全画面のメッセージ画面へ入る時は、区切り線の幅の調整を終える（2026-12-22）。
+    ref.read(iconSplitAdjustingProvider.notifier).set(false);
     ref
         .read(goRouterProvider)
         .push(
@@ -1699,6 +1733,8 @@ class _TalksTabState extends ConsumerState<TalksTab>
     final roomName =
         rooms.firstWhereOrNull((r) => r.roomId == targetRoomId)?.name ??
         ref.read(appStringsProvider).roomDefaultName;
+    // 全画面のメッセージ画面へ入る時は、区切り線の幅の調整を終える（2026-12-22）。
+    ref.read(iconSplitAdjustingProvider.notifier).set(false);
     ref
         .read(goRouterProvider)
         .push(
@@ -1766,6 +1802,8 @@ class _TalksTabState extends ConsumerState<TalksTab>
       final roomName =
           rooms.firstWhereOrNull((r) => r.roomId == hit.roomId)?.name ??
           ref.read(appStringsProvider).roomDefaultName;
+      // 全画面のメッセージ画面へ入る時は、区切り線の幅の調整を終える（2026-12-22）。
+      ref.read(iconSplitAdjustingProvider.notifier).set(false);
       ref
           .read(goRouterProvider)
           .push(
@@ -1787,6 +1825,8 @@ class _TalksTabState extends ConsumerState<TalksTab>
       final roomName =
           rooms.firstWhereOrNull((r) => r.roomId == hit.roomId)?.name ??
           ref.read(appStringsProvider).roomDefaultName;
+      // 全画面のメッセージ画面へ入る時は、区切り線の幅の調整を終える（2026-12-22）。
+      ref.read(iconSplitAdjustingProvider.notifier).set(false);
       ref
           .read(goRouterProvider)
           .push(
@@ -7536,6 +7576,8 @@ class _DmDetailWithRoomsState extends ConsumerState<_DmDetailWithRooms> {
                 ref
                     .read(lastOpenedRoomProvider.notifier)
                     .setLastRoom(ViewedDm(dm.dmId), targetRoomId);
+                // 全画面のメッセージ画面へ入る時は、区切り線の幅の調整を終える（2026-12-22）。
+                ref.read(iconSplitAdjustingProvider.notifier).set(false);
                 ref
                     .read(goRouterProvider)
                     .push(
@@ -8202,6 +8244,8 @@ class _GroupDetailWithRoomsState extends ConsumerState<_GroupDetailWithRooms> {
                   ref
                       .read(lastOpenedRoomProvider.notifier)
                       .setLastRoom(ViewedGroup(group.groupId), targetRoomId);
+                  // 全画面のメッセージ画面へ入る時は、区切り線の幅の調整を終える（2026-12-22）。
+                  ref.read(iconSplitAdjustingProvider.notifier).set(false);
                   ref
                       .read(goRouterProvider)
                       .push(

@@ -113,7 +113,9 @@ final iconSplitLayoutProvider =
 
 /// 区切り線の幅調整モード（2026-11-05）。普段はオフで、区切り線はドラッグもダブルタップも
 /// 効かない（指が触れただけで幅が動くのを防ぐ）。設定の「幅を調整する」で入り、
-/// 語らいタブ以外へ移ると自動で終わる。保存しない。
+/// 語らいタブ以外へ移ると自動で終わる。
+/// 全画面のメッセージ画面へ入った時も終わる（2026-12-22、`talks_tab.dart`）。広い画面で、隣の
+/// ペインに寄合を表示するだけの時は終わらない。保存しない。
 class IconSplitAdjustingNotifier extends Notifier<bool> {
   @override
   bool build() {

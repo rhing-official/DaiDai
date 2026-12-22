@@ -3402,7 +3402,7 @@ class Strings {
     settingsIconSplitAdjustTitle: '幅を調整',
     settingsIconSplitAdjustButton: '幅を調整する',
     settingsIconSplitAdjustNote:
-        '語らい一覧の幅は、下のブロックを押すと区切り線をドラッグして変えられます（ダブルタップで元の幅、タップで終了）。\nこの端末だけに保存されます。',
+        '語らい一覧の幅は、区切り線を長押しするか、下のブロックを押すと、ドラッグして変えられます（ダブルタップで元の幅、もう一度長押しで終了）。\nこの端末だけに保存されます。',
     settingsBackgroundParticlesTitle: '背景の粒子',
     settingsBackgroundParticlesSubtitle:
         '背景に、粒子と線を表示します。マウスや指の近くで、線が伸びます。\nアカウントに保存され、他の端末にも反映されます。',
@@ -4952,7 +4952,7 @@ class Strings {
     settingsIconSplitAdjustTitle: 'Adjust widths',
     settingsIconSplitAdjustButton: 'Adjust widths',
     settingsIconSplitAdjustNote:
-        'Press the block below, then drag the divider lines in the talks list to change its width (double-tap to reset, tap to finish). Saved on this device only.',
+        'Press and hold a divider line, or press the block below, then drag the divider lines in the talks list to change its width (double-tap to reset, press and hold again to finish). Saved on this device only.',
     settingsBackgroundParticlesTitle: 'Background particles',
     settingsBackgroundParticlesSubtitle:
         'Shows drifting particles and lines in the background. Lines reach out towards your pointer or finger. Saved to your account and applied on your other devices too.',
