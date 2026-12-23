@@ -22,6 +22,7 @@ import '../../widgets/gekiga/gekiga_panel_box.dart';
 import '../../widgets/glass/glass_surface.dart';
 import '../../widgets/kinari_surface.dart';
 import '../../widgets/kiwami_only_dialog.dart';
+import '../../theme/gekiga/gekiga_theme.dart';
 
 /// 画面に出す、切り替えの失敗の説明（表示言語に合わせる。サーバーの文言は使わない）。
 String switchAccountFailureMessage(
@@ -254,7 +255,7 @@ class _AccountToggleState extends ConsumerState<AccountToggle> {
     // それ以外はテーマの既定（CLAUDE.mdの方針: アクセントカラーにしない）。
     final noteStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
       color: isGekiga
-          ? GekigaColors.onPanel
+          ? gekigaTextColor(context)
           : (uiStyle == AppUiStyle.glass ? scheme.onSurfaceVariant : null),
     );
 
@@ -385,7 +386,7 @@ class _SegmentTile extends ConsumerWidget {
     switch (uiStyle) {
       case AppUiStyle.gekiga:
         // 箱は親（`GekigaJointedTileList`）が描く。選択中=白地黒字、非選択=黒地白字。
-        foreground = selected ? GekigaColors.panel : GekigaColors.onPanel;
+        foreground = selected ? GekigaColors.panel : gekigaTextColor(context);
         fill = null;
       case AppUiStyle.glass:
         // ナビチップと同じ: 文字色は選択で変えず、塗りだけで選択を表す。

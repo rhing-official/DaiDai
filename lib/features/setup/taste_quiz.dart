@@ -164,8 +164,8 @@ bool tasteStyleFixesBrightness(AppUiStyle style) =>
     style == AppUiStyle.kinari ||
     style == AppUiStyle.slant;
 
-/// フォントカラーと背景の色味が効くスタイル。チョークと紙肌は、文字色の設定を使わない
-/// （紙肌は読まず、チョークは黒板の明るさで区分が決まる）。劇画は専用の配色。
+/// この質問で、フォントカラーと背景の色味を決めるスタイル。チョーク・紙肌・斜陽・劇画は、
+/// 明暗がスタイルで決まるので、ここでは尋ねない。設定>アプリケーションでは変えられる。
 bool tasteStyleUsesTextColor(AppUiStyle style) =>
     style == AppUiStyle.flat ||
     style == AppUiStyle.glass ||

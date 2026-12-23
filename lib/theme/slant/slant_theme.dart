@@ -65,6 +65,7 @@ class SlantTheme {
     Color accentColor,
     String? fontFamily, {
     Color? background,
+    Color? textColor,
     Color? onAccentColor,
   }) {
     // 背景は、設定>背景で選んだ色。無ければ、斜陽の黒。明るさで、文字・線を白か黒にする。
@@ -81,17 +82,19 @@ class SlantTheme {
         Brightness.dark;
     final ink = isDark ? SlantColors.ink : SlantColors.inkOnLight;
     SlantColors.edge = ink;
+    // 設定のフォントカラー（適用済みのものだけ）。線と縁は[ink]のまま、文字だけを変える。
+    final textInk = textColor ?? ink;
     final base = isDark
         ? AppTheme.dark(
             accentColor,
-            textColor: ink,
+            textColor: textInk,
             onAccentColor: onAccentColor,
             fontFamily: fontFamily,
             palette: palette,
           )
         : AppTheme.light(
             accentColor,
-            textColor: ink,
+            textColor: textInk,
             onAccentColor: onAccentColor,
             fontFamily: fontFamily,
             palette: palette,
@@ -159,13 +162,13 @@ class SlantTheme {
       // 他の箱と同じ、白い縁の平行四辺形（2026-12-12）。テーマに無く、既定の角丸のままだった。
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: ink,
+          foregroundColor: textInk,
           shape: SlantBorder(side: edge),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: ink,
+          foregroundColor: textInk,
           side: edge,
           shape: SlantBorder(side: edge),
         ),

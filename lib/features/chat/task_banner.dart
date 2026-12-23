@@ -25,6 +25,7 @@ import '../calendar/schedule_coordination_detail_dialog.dart';
 import '../poll/poll_detail_dialog.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
+import '../../theme/gekiga/gekiga_theme.dart';
 
 /// 語らい上部に常時表示するタスクバナー（2026-09-04追加、2026-09-05に
 /// 日程調整の未回答も統合表示するよう拡張）。「予定への参加確認が未回答」
@@ -523,7 +524,7 @@ class _ChatTaskBannerState extends ConsumerState<ChatTaskBanner> {
     // チョークは、塗らず、チョークの線の枠で囲む。文字はチョークの色（onSurface）。
     final isChalk = uiStyle == AppUiStyle.chalk;
     final foreground = isGekiga
-        ? GekigaColors.onPanel
+        ? gekigaTextColor(context)
         : isChalk
         ? colorScheme.onSurface
         : colorScheme.onPrimary;

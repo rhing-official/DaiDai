@@ -31,6 +31,7 @@ import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/clearable_text_field.dart';
 import '../../widgets/vertical_edge_fade.dart';
+import '../../theme/gekiga/gekiga_theme.dart';
 
 /// 寄合（テキストチャンネル）1件分の一覧表示用の軽量データ。
 /// 広場の`Room`・一対の`DmRoom`どちらもこの形にマッピングして渡す。
@@ -555,12 +556,12 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
               vertical: 16,
             ),
             leading: leadingFor(
-              color: isSelected ? GekigaColors.panel : GekigaColors.onPanel,
+              color: isSelected ? GekigaColors.panel : gekigaTextColor(context),
             ),
             title: _roomNameText(room.name),
             trailing: trailingOf(
               room,
-              isSelected ? GekigaColors.panel : GekigaColors.onPanel,
+              isSelected ? GekigaColors.panel : gekigaTextColor(context),
               onAccent: isSelected,
             ),
             onTap: () => selectItem(room),

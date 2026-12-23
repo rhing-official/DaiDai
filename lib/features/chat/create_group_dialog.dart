@@ -21,7 +21,6 @@ import '../../utils/auto_dismiss_banner.dart';
 import '../../providers/repository_providers.dart';
 import '../../providers/user_providers.dart';
 import '../../utils/open_conversation.dart';
-import '../../theme/gekiga/gekiga_colors.dart';
 import '../../theme/text_prominence_colors.dart';
 import '../../widgets/gekiga/gekiga_text_field.dart';
 import '../../widgets/glass/glass_avatar.dart';
@@ -30,6 +29,7 @@ import '../../widgets/toggles/app_switch.dart';
 import '../../widgets/toggles/app_checkbox.dart';
 import '../../widgets/clearable_text_field.dart';
 import '../../theme/slant/slant_theme.dart';
+import '../../theme/gekiga/gekiga_theme.dart';
 
 /// 友達一覧をプルダウン選択出来るよう、Rhing Seedではなく呼び名（未設定ならRhing Seed）で表示する。
 String _displayName(AppUser user) {
@@ -425,7 +425,7 @@ class _CreateGroupDialogContentState
           ? GekigaTextField(
               controller: _searchController,
               labelText: strings.createGroupSearchLabel,
-              prefixIcon: const Icon(Icons.search, color: GekigaColors.onPanel),
+              prefixIcon: Icon(Icons.search, color: gekigaTextColor(context)),
               onChanged: (_) => setState(() {}),
             )
           : ClearableTextField(
@@ -445,7 +445,7 @@ class _CreateGroupDialogContentState
           );
           final isGlass = ref.watch(appUiStyleProvider) == AppUiStyle.glass;
           final emptyStateColor = isGekiga
-              ? GekigaColors.onPanel.withValues(alpha: 0.75)
+              ? gekigaTextColor(context).withValues(alpha: 0.75)
               : resolveTertiaryTextColor(context, isGlass: isGlass);
           return friendsAsync.when(
             data: (friends) {

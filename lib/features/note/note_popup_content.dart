@@ -221,7 +221,7 @@ class _NotePopupContentState extends ConsumerState<_NotePopupContent> {
     final strings = ref.watch(appStringsProvider);
     final brightness = Theme.of(context).brightness;
     final uiStyle = ref.watch(appUiStyleProvider);
-    final onInverse = popupCardForeground(brightness, uiStyle);
+    final onInverse = popupCardForeground(context, brightness, uiStyle);
 
     final content = Column(
       mainAxisSize: MainAxisSize.min,
@@ -366,7 +366,7 @@ class _NotePopupCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isGlass = uiStyle == AppUiStyle.glass;
     final brightness = Theme.of(context).brightness;
-    final onInverse = popupCardForeground(brightness, uiStyle);
+    final onInverse = popupCardForeground(context, brightness, uiStyle);
     final title = resolveNoteDisplayTitle(
       note,
       fallback: strings.noteUntitledLabel,

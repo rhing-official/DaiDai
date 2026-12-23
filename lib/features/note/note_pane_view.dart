@@ -67,6 +67,7 @@ import '../../widgets/app_dialog.dart';
 import '../../widgets/pane_title_row_app_bar.dart';
 import '../../widgets/press_drag_menu.dart';
 import '../../widgets/clearable_text_field.dart';
+import '../../theme/gekiga/gekiga_theme.dart';
 
 /// Obsidianの既定テーマに寄せた固定パレット（2026-09-26追加、ユーザー指示。
 /// アクセントカラーに依存しない固定値という点で劇画UIの`GekigaColors`と
@@ -2363,7 +2364,7 @@ SelectionMenuStyle _insertMenuStyle(ThemeData theme, AppUiStyle ui) {
   switch (ui) {
     case AppUiStyle.gekiga:
       bg = GekigaColors.panel;
-      text = GekigaColors.onPanel;
+      text = scheme.onSurface;
       selectedBg = GekigaColors.onPanel;
       selectedText = GekigaColors.panel;
     case AppUiStyle.glass:
@@ -2541,7 +2542,7 @@ class _CursorLineAddButtonState extends ConsumerState<_CursorLineAddButton> {
         return GekigaBadgeShape(
           color: GekigaColors.panel,
           seed: 7,
-          child: const Icon(Icons.add, size: 18, color: GekigaColors.onPanel),
+          child: Icon(Icons.add, size: 18, color: gekigaTextColor(context)),
         );
       case AppUiStyle.glass:
         return GlassSurface(

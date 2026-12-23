@@ -31,7 +31,6 @@ import '../../providers/block_providers.dart';
 import '../../providers/repository_providers.dart';
 import '../../providers/user_providers.dart';
 import '../../theme/block/block_theme.dart';
-import '../../theme/gekiga/gekiga_colors.dart';
 import '../../utils/forward_message.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/focal_circle_avatar.dart';
@@ -42,6 +41,7 @@ import '../../widgets/sticker_image.dart';
 import '../../widgets/delayed_spinner.dart';
 import 'talks_tab.dart' show BlockTalkTileWrap, watchDmListLabel;
 import '../../widgets/clearable_text_field.dart';
+import '../../theme/gekiga/gekiga_theme.dart';
 
 /// この幅以上の画面では、右に転送内容のプレビューを置く2ペインにする。
 const double _kForwardWideBreakpoint = 760;
@@ -542,7 +542,9 @@ class _ForwardTargetDialogState extends ConsumerState<_ForwardTargetDialog> {
             label,
             style: Theme.of(context).textTheme.titleSmall?.copyWith(
               fontWeight: FontWeight.bold,
-              color: isGekiga ? GekigaColors.onPanel : colorScheme.onSurface,
+              color: isGekiga
+                  ? gekigaTextColor(context)
+                  : colorScheme.onSurface,
             ),
           ),
         ),
@@ -757,7 +759,7 @@ class _ForwardTargetDialogState extends ConsumerState<_ForwardTargetDialog> {
           GekigaTextField(
             controller: _searchController,
             hintText: strings.forwardSearchHint,
-            prefixIcon: const Icon(Icons.search, color: GekigaColors.onPanel),
+            prefixIcon: Icon(Icons.search, color: gekigaTextColor(context)),
             onChanged: (value) => setState(() => _query = value),
           )
         else
@@ -869,7 +871,7 @@ class _ForwardTargetDialogState extends ConsumerState<_ForwardTargetDialog> {
             url: url,
             focal: focal,
             foregroundColor: isGekiga
-                ? GekigaColors.onPanel
+                ? gekigaTextColor(context)
                 : colorScheme.onSurfaceVariant,
             fallback: Icon(fallbackIcon),
           );
@@ -908,7 +910,7 @@ class _PreviewPane extends StatelessWidget {
   Widget _content(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final fg = uiStyle == AppUiStyle.gekiga
-        ? GekigaColors.onPanel
+        ? gekigaTextColor(context)
         : scheme.onSurface;
     final text = preview.text;
     return Column(
@@ -1033,7 +1035,7 @@ class _PreviewPane extends StatelessWidget {
   Widget build(BuildContext context) {
     final hint = Theme.of(context).textTheme.bodySmall?.copyWith(
       color: uiStyle == AppUiStyle.gekiga
-          ? GekigaColors.onPanel.withValues(alpha: 0.75)
+          ? gekigaTextColor(context).withValues(alpha: 0.75)
           : Theme.of(context).colorScheme.onSurfaceVariant,
     );
     return Column(

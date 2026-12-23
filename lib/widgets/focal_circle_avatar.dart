@@ -10,6 +10,7 @@ import '../utils/avatar_backdrop.dart';
 import 'focal_image.dart';
 import 'kinari_surface.dart';
 import '../theme/slant/slant_theme.dart';
+import '../theme/gekiga/gekiga_theme.dart';
 
 /// 一覧・メッセージ画面等の円形アイコン（`CircleAvatar`相当）。工房で編集した
 /// アイコンの表示領域（[focal]）を反映する（2026-10-11追加）。焦点が未設定・
@@ -111,7 +112,7 @@ class FocalCircleAvatar extends StatelessWidget {
                             ? foregroundColor
                             : (gekigaInverted
                                   ? GekigaColors.panel
-                                  : GekigaColors.onPanel),
+                                  : gekigaTextColor(context)),
                       ),
                       child: fallback,
                     ),

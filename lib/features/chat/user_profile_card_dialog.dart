@@ -24,7 +24,6 @@ import '../../router/back_stack.dart' show backStackControllerProvider;
 import '../../router/app_router.dart' show goRouterProvider;
 import '../../providers/last_opened_room_provider.dart';
 import '../../theme/block/block_theme.dart';
-import '../../theme/gekiga/gekiga_colors.dart';
 import '../../theme/kinari/kinari_theme.dart';
 import '../../utils/contact_alias.dart';
 import '../../widgets/media_preview_frame.dart'
@@ -37,6 +36,7 @@ import '../../widgets/profile_card_composer.dart';
 import '../../widgets/user_profile_card_view.dart';
 import '../../widgets/sns_link_list.dart';
 import '../../widgets/app_dialog.dart';
+import '../../theme/gekiga/gekiga_theme.dart';
 
 /// 広場（グループ）・一対（DM）どちらのメッセージ画面・メンバー一覧からも、
 /// 相手のプロフィールカード（適用中の工房カード）を見られるダイアログ。
@@ -288,7 +288,9 @@ class _UserProfileCardDialogState extends ConsumerState<UserProfileCardDialog> {
     _roomMenuOpen = true;
     _hoveredRoom.value = null;
     final isGekiga = ui == AppUiStyle.gekiga;
-    final fg = isGekiga ? GekigaColors.onPanel : theme.colorScheme.onSurface;
+    final fg = isGekiga
+        ? gekigaTextColor(context)
+        : theme.colorScheme.onSurface;
     final picked = await showMenu<String>(
       context: context,
       position: position,

@@ -5,12 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/app_ui_style.dart';
 import '../../providers/app_ui_style_provider.dart';
 import '../../theme/block/block_theme.dart';
-import '../../theme/gekiga/gekiga_colors.dart';
 import '../../widgets/gekiga/gekiga_panel_box.dart';
 import '../../widgets/gekiga/gekiga_text_field.dart';
 import '../../widgets/glass/glass_surface.dart';
 import '../../widgets/kinari_surface.dart';
 import '../../widgets/app_text_context_menu.dart';
+import '../../theme/gekiga/gekiga_theme.dart';
 
 /// 語らいの検索欄。語らい一覧と、アイコン＋寄合一覧の検索画面で、同じ作りを使う
 /// （2026-12-07）。見た目はUIスタイルごと。
@@ -61,8 +61,8 @@ class TalksSearchField extends ConsumerWidget {
           readOnly: onTapOpen != null,
           onTap: onTapOpen,
           hintText: hintText,
-          prefixIcon: const Icon(Icons.search, color: GekigaColors.onPanel),
-          suffixIcon: clearButton(GekigaColors.onPanel),
+          prefixIcon: Icon(Icons.search, color: gekigaTextColor(context)),
+          suffixIcon: clearButton(gekigaTextColor(context)),
           onChanged: (_) => onChanged(),
           onSubmitted: onSubmitted == null ? null : (_) => onSubmitted!(),
         );

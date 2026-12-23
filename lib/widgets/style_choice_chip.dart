@@ -9,6 +9,7 @@ import 'gekiga/gekiga_panel_box.dart';
 import 'glass/glass_surface.dart';
 import 'kinari_surface.dart';
 import '../theme/slant/slant_theme.dart';
+import '../theme/gekiga/gekiga_theme.dart';
 
 /// 選択式のチップ（権限管理のロール選択、管理画面の状態絞り込み等で共通）。
 /// 素の`ChoiceChip`はM3既定の青緑系の選択色が出てしまうため、UIスタイル毎に既存の選択表現へ揃える
@@ -58,7 +59,7 @@ class StyleChoiceChip extends StatelessWidget {
     switch (uiStyle) {
       case AppUiStyle.gekiga:
         // 他の画面の劇画のチップ（[GekigaChoiceChipRow]）と同じ、手描き風のモノクロボックス。
-        final fg = selected ? GekigaColors.panel : GekigaColors.onPanel;
+        final fg = selected ? GekigaColors.panel : gekigaTextColor(context);
         return GekigaJointedTileList(
           axis: Axis.horizontal,
           seeds: [selected.hashCode, uiStyle.hashCode],
@@ -276,7 +277,7 @@ class GekigaChoiceChipRow extends StatelessWidget {
                       style: TextStyle(
                         color: selected[i]
                             ? GekigaColors.panel
-                            : GekigaColors.onPanel,
+                            : gekigaTextColor(context),
                         fontSize: 16,
                         fontWeight: selected[i]
                             ? FontWeight.bold

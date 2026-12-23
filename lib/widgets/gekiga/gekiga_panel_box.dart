@@ -10,6 +10,7 @@ import '../liquid_sim.dart';
 import '../liquid_tile_group.dart';
 import '../ring_list_scope.dart' show FaceHidden;
 import 'monochrome_box.dart';
+import '../../theme/gekiga/gekiga_theme.dart';
 
 /// [GekigaTileContent]で使う「アイコン＋タイトル／サブタイトル＋末尾
 /// ウィジェット」のタップ可能なRow。外枠（手描き風ジグザグ矩形）は
@@ -49,7 +50,7 @@ class GekigaTileContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = selected ? GekigaColors.panel : GekigaColors.onPanel;
+    final fg = selected ? GekigaColors.panel : gekigaTextColor(context);
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -174,7 +175,7 @@ class GekigaButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // 押せない間（[onPressed]がnull）は、文字を薄くしてグレーアウトに見せる（2026-11-08）。
-    final base = selected ? GekigaColors.panel : GekigaColors.onPanel;
+    final base = selected ? GekigaColors.panel : gekigaTextColor(context);
     final fg = onPressed == null ? base.withValues(alpha: 0.4) : base;
     return Material(
       color: Colors.transparent,

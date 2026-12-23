@@ -170,6 +170,7 @@ import '../../widgets/keyboard_stable_body.dart';
 import '../../widgets/transitioned_overlay.dart';
 import '../../utils/system_overlay.dart';
 import '../../widgets/app_text_context_menu.dart';
+import '../../theme/gekiga/gekiga_theme.dart';
 
 /// 劇画UIの吹き出し・入力欄の枠取りの太さ（[MonochromeBoxPainter]の
 /// thicknessBase）。以前は`size.shortestSide`（箱の短辺）に比例させて
@@ -560,7 +561,7 @@ class _UploadingBubble extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = ref.watch(appStringsProvider);
     final brightness = Theme.of(context).brightness;
-    final foreground = popupCardForeground(brightness, uiStyle);
+    final foreground = popupCardForeground(context, brightness, uiStyle);
     final more = upload.fileNames.length - 1;
     final caption = upload.caption;
     return Align(
@@ -5800,7 +5801,7 @@ class _DateSeparator extends StatelessWidget {
       formatMessageDate(date, locale),
       style: TextStyle(
         fontSize: 12,
-        color: _foreground(colorScheme),
+        color: _foreground(context, colorScheme),
         fontWeight: uiStyle == AppUiStyle.gekiga ? FontWeight.w900 : null,
         letterSpacing: uiStyle == AppUiStyle.gekiga ? 1.2 : null,
       ),
@@ -5864,16 +5865,17 @@ class _DateSeparator extends StatelessWidget {
     );
   }
 
-  Color _foreground(ColorScheme colorScheme) => switch (uiStyle) {
-    AppUiStyle.gekiga => GekigaColors.onPanel,
-    // 選択状態を持たないため常時同じ色にする（アクセントカラーは使わない）。
-    AppUiStyle.glass => colorScheme.onSurfaceVariant,
-    AppUiStyle.flat ||
-    AppUiStyle.slant ||
-    AppUiStyle.kinari ||
-    AppUiStyle.chalk ||
-    AppUiStyle.block => colorScheme.onPrimary,
-  };
+  Color _foreground(BuildContext context, ColorScheme colorScheme) =>
+      switch (uiStyle) {
+        AppUiStyle.gekiga => gekigaTextColor(context),
+        // 選択状態を持たないため常時同じ色にする（アクセントカラーは使わない）。
+        AppUiStyle.glass => colorScheme.onSurfaceVariant,
+        AppUiStyle.flat ||
+        AppUiStyle.slant ||
+        AppUiStyle.kinari ||
+        AppUiStyle.chalk ||
+        AppUiStyle.block => colorScheme.onPrimary,
+      };
 }
 
 /// メッセージ1件分の表示。設定（[ChatLayoutStyle]、設定＞アプリケーションから
@@ -6040,7 +6042,7 @@ class _PinnedMessagesPopupContentState
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
-    final foreground = popupCardForeground(brightness, widget.uiStyle);
+    final foreground = popupCardForeground(context, brightness, widget.uiStyle);
 
     final content = Column(
       mainAxisSize: MainAxisSize.min,
@@ -6143,7 +6145,7 @@ class _PinnedMessageCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isGlass = uiStyle == AppUiStyle.glass;
     final brightness = Theme.of(context).brightness;
-    final foreground = popupCardForeground(brightness, uiStyle);
+    final foreground = popupCardForeground(context, brightness, uiStyle);
     final sentAt = message.sentAt?.toDate();
 
     final body = Padding(
@@ -7179,7 +7181,7 @@ class _MessageRow extends ConsumerWidget {
     // 変える（2026-08-04追加。`colorScheme.surface`は劇画テーマだと背景と
     // 同じ赤になっており、そのままでは背景に溶け込んでほぼ見えなかった）。
     final readBadgeFg = switch (uiStyle) {
-      AppUiStyle.gekiga => GekigaColors.onPanel,
+      AppUiStyle.gekiga => gekigaTextColor(context),
       AppUiStyle.flat ||
       AppUiStyle.slant ||
       AppUiStyle.kinari ||
@@ -8178,7 +8180,7 @@ class _MessageRow extends ConsumerWidget {
         ? null
         : () => onOpenCalendarEvent?.call(message);
 
-    final gekigaFg = isMe ? GekigaColors.panel : GekigaColors.onPanel;
+    final gekigaFg = isMe ? GekigaColors.panel : gekigaTextColor(context);
 
     final content = isGekiga
         ? Column(
@@ -8331,7 +8333,7 @@ class _MessageRow extends ConsumerWidget {
         ? null
         : () => onOpenScheduleCoordination?.call(message);
 
-    final gekigaFg = isMe ? GekigaColors.panel : GekigaColors.onPanel;
+    final gekigaFg = isMe ? GekigaColors.panel : gekigaTextColor(context);
 
     final content = isGekiga
         ? Column(
@@ -8480,7 +8482,7 @@ class _MessageRow extends ConsumerWidget {
         ? null
         : () => onOpenPoll?.call(message);
 
-    final gekigaFg = isMe ? GekigaColors.panel : GekigaColors.onPanel;
+    final gekigaFg = isMe ? GekigaColors.panel : gekigaTextColor(context);
 
     final content = isGekiga
         ? Column(
@@ -8723,7 +8725,7 @@ class _MessageRow extends ConsumerWidget {
         ? null
         : () => onOpenNote?.call(message);
 
-    final gekigaFg = isMe ? GekigaColors.panel : GekigaColors.onPanel;
+    final gekigaFg = isMe ? GekigaColors.panel : gekigaTextColor(context);
 
     final content = isGekiga
         ? Column(
@@ -9603,7 +9605,7 @@ class _MessageRow extends ConsumerWidget {
                 final count = reactorsOf(message.reactions, emoji).length;
                 final gekigaForeground = isMine
                     ? GekigaColors.panel
-                    : GekigaColors.onPanel;
+                    : gekigaTextColor(context);
                 void showList() => _showReactionListPopup(
                   context,
                   chipContext,
@@ -9706,7 +9708,7 @@ class _MessageRow extends ConsumerWidget {
                     child: Icon(
                       Icons.add_reaction_outlined,
                       size: 14,
-                      color: isGekiga ? GekigaColors.onPanel : null,
+                      color: isGekiga ? gekigaTextColor(context) : null,
                     ),
                   ),
                 ),
@@ -10257,7 +10259,7 @@ class _MessageBubbleTapAreaState extends State<_MessageBubbleTapArea> {
     // 他のポップアップ（アルバム・＋ボタン・語らいの長押しメニュー）と同じ、UIスタイルに
     // 沿った見た目にする（2026-11-14）。
     final uiStyle = ProviderScope.containerOf(context).read(appUiStyleProvider);
-    final foreground = popupCardForeground(brightness, uiStyle);
+    final foreground = popupCardForeground(context, brightness, uiStyle);
     final accent = Theme.of(context).colorScheme.primary;
     final border = uiStyle == AppUiStyle.block ? BlockTheme.borderWidth : 1.0;
     const hPad = 8.0;
@@ -10884,10 +10886,13 @@ class _SenderAvatar extends ConsumerWidget {
           gekigaFrameColor: GekigaColors.onPanel,
           url: iconUrl,
           focal: iconFocal,
-          foregroundColor: GekigaColors.onPanel,
+          foregroundColor: gekigaTextColor(context),
           fallback: Text(
             id[0].toUpperCase(),
-            style: TextStyle(color: GekigaColors.onPanel, fontSize: fontSize),
+            style: TextStyle(
+              color: gekigaTextColor(context),
+              fontSize: fontSize,
+            ),
           ),
         ),
       );
@@ -11357,7 +11362,9 @@ class _FileAttachmentBlockState extends ConsumerState<_FileAttachmentBlock>
   Widget _buildPdfBlock(BuildContext context) {
     final showIcon = _hovering || _alwaysShowDownload;
     final colorScheme = Theme.of(context).colorScheme;
-    final gekigaFg = widget.isMe ? GekigaColors.panel : GekigaColors.onPanel;
+    final gekigaFg = widget.isMe
+        ? GekigaColors.panel
+        : gekigaTextColor(context);
     final fg = widget.isGekiga ? gekigaFg : colorScheme.onSurface;
     final subFg = widget.isGekiga
         ? gekigaFg.withValues(alpha: 0.75)
@@ -11735,7 +11742,9 @@ class _FileAttachmentBlockState extends ConsumerState<_FileAttachmentBlock>
 
   Widget _buildMarkdownCard(BuildContext context, String markdownText) {
     final colorScheme = Theme.of(context).colorScheme;
-    final gekigaFg = widget.isMe ? GekigaColors.panel : GekigaColors.onPanel;
+    final gekigaFg = widget.isMe
+        ? GekigaColors.panel
+        : gekigaTextColor(context);
     final fg = widget.isGekiga ? gekigaFg : colorScheme.onSurface;
     final subFg = widget.isGekiga
         ? gekigaFg.withValues(alpha: 0.75)
@@ -12212,7 +12221,7 @@ class _ReturnToMessageBlockBody extends StatelessWidget {
     switch (uiStyle) {
       case AppUiStyle.gekiga:
         fill = GekigaColors.panel;
-        fg = GekigaColors.onPanel;
+        fg = gekigaTextColor(context);
         shape = const RoundedRectangleBorder();
       case AppUiStyle.glass:
         fill = colorScheme.surfaceContainerHighest;

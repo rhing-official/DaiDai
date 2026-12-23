@@ -44,7 +44,7 @@ class AppTextSelectionToolbar extends ConsumerWidget {
     if (buttonItems.isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final uiStyle = ref.watch(appUiStyleProvider);
-    final foreground = popupCardForeground(theme.brightness, uiStyle);
+    final foreground = popupCardForeground(context, theme.brightness, uiStyle);
 
     Widget item(ContextMenuButtonItem data, {required bool horizontal}) {
       return InkWell(

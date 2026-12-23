@@ -87,6 +87,7 @@ import '../../widgets/copy_link_row.dart';
 import '../../widgets/clearable_text_field.dart';
 import '../../widgets/app_text_context_menu.dart';
 import '../../theme/slant/slant_theme.dart';
+import '../../theme/gekiga/gekiga_theme.dart';
 
 enum _ProfileSection { kura, koubou, enmusubi }
 
@@ -3349,7 +3350,7 @@ class _NicknameSection extends ConsumerWidget {
           style: TextStyle(
             fontSize: 12,
             color: isGekiga
-                ? GekigaColors.onPanel.withValues(alpha: 0.75)
+                ? gekigaTextColor(context).withValues(alpha: 0.75)
                 : resolveTertiaryTextColor(context, isGlass: isGlass),
           ),
         ),

@@ -863,7 +863,7 @@ class _FeelSample extends StatelessWidget {
       AppUiStyle.gekiga => GekigaRectBox(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          child: label(GekigaColors.onPanel, bold: true),
+          child: label(gekigaTextColor(context), bold: true),
         ),
       ),
       _ => Card(

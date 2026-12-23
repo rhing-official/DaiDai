@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/app_ui_style.dart';
 import '../providers/app_ui_style_provider.dart';
 import '../theme/block/block_theme.dart';
-import '../theme/gekiga/gekiga_colors.dart';
 import '../theme/kinari/kinari_theme.dart';
 import '../utils/color_hex.dart';
 import 'clearable_text_field.dart';
@@ -14,6 +13,7 @@ import 'copy_link_row.dart';
 import 'gekiga/gekiga_icon_badge.dart';
 import 'gekiga/gekiga_panel_box.dart';
 import 'honeycomb_color_picker.dart';
+import '../theme/gekiga/gekiga_theme.dart';
 
 /// カラーコード欄の横幅（設定>外観・アクセントカラーと同じ）。
 const double kColorCodeFieldWidth = 296;
@@ -79,14 +79,14 @@ class ColorCodeField extends ConsumerWidget {
                     controller: controller,
                     textCapitalization: TextCapitalization.characters,
                     inputFormatters: formatters,
-                    style: const TextStyle(color: GekigaColors.onPanel),
-                    cursorColor: GekigaColors.onPanel,
+                    style: TextStyle(color: gekigaTextColor(context)),
+                    cursorColor: gekigaTextColor(context),
                     decoration: InputDecoration(
                       prefixText: '#',
-                      prefixStyle: const TextStyle(color: GekigaColors.onPanel),
+                      prefixStyle: TextStyle(color: gekigaTextColor(context)),
                       hintText: hintText,
                       hintStyle: TextStyle(
-                        color: GekigaColors.onPanel.withValues(alpha: 0.5),
+                        color: gekigaTextColor(context).withValues(alpha: 0.5),
                       ),
                       errorText: errorText,
                       isDense: true,

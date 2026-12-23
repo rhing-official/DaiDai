@@ -57,6 +57,7 @@ import '../../widgets/press_drag_menu.dart';
 import '../chat/chat_screen.dart';
 import '../chat/chat_name_line.dart';
 import '../../widgets/app_text_context_menu.dart';
+import '../../theme/gekiga/gekiga_theme.dart';
 
 /// 談論（プロジェクトボード）の一覧と中身を、画面に重なるポップアップで出す（2026-12-02）。
 /// アルバム・ノートと同じ[showAlbumDetailPopup]で、広場・一対のどちらからも、単一モード・
@@ -1032,6 +1033,7 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
     if (position == null) return;
     final s = ref.read(boardStringsProvider);
     final foreground = popupCardForeground(
+      context,
       Theme.of(context).brightness,
       ref.read(appUiStyleProvider),
     );
@@ -1425,7 +1427,7 @@ class _CardTile extends ConsumerWidget {
     // 面と文字の色は、寄合一覧のブロック（`room_list_pane.dart`）と同じ作りに揃える（2026-12-05）。
     // 劇画は、黒い列に白い札。選択中は白地に黒字から反転する。
     final Color ink = switch (uiStyle) {
-      AppUiStyle.gekiga => selected ? Colors.black : GekigaColors.onPanel,
+      AppUiStyle.gekiga => selected ? Colors.black : gekigaTextColor(context),
       AppUiStyle.glass => selected ? scheme.onPrimary : scheme.onSurfaceVariant,
       _ => selected ? scheme.onPrimary : scheme.onSurface,
     };
@@ -1681,7 +1683,7 @@ class _StatusPullDown extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final uiStyle = ref.watch(appUiStyleProvider);
     final brightness = Theme.of(context).brightness;
-    final foreground = popupCardForeground(brightness, uiStyle);
+    final foreground = popupCardForeground(context, brightness, uiStyle);
     return PressDragMenuButton<String>(
       items: [
         for (final c in columns)
@@ -2620,7 +2622,7 @@ class _PanelSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final uiStyle = ref.watch(appUiStyleProvider);
     final brightness = Theme.of(context).brightness;
-    final foreground = popupCardForeground(brightness, uiStyle);
+    final foreground = popupCardForeground(context, brightness, uiStyle);
     final body = DefaultTextStyle.merge(
       style: TextStyle(color: foreground),
       child: IconTheme.merge(

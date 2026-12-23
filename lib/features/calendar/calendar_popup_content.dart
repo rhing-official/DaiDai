@@ -166,7 +166,7 @@ class _CalendarPopupContentState extends ConsumerState<_CalendarPopupContent> {
     final localeCode = ref.watch(appLocaleProvider).languageCode;
     final brightness = Theme.of(context).brightness;
     final uiStyle = ref.watch(appUiStyleProvider);
-    final onInverse = popupCardForeground(brightness, uiStyle);
+    final onInverse = popupCardForeground(context, brightness, uiStyle);
 
     final content = Column(
       mainAxisSize: MainAxisSize.min,
@@ -302,7 +302,7 @@ class _CalendarPopupCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isGlass = uiStyle == AppUiStyle.glass;
     final brightness = Theme.of(context).brightness;
-    final onInverse = popupCardForeground(brightness, uiStyle);
+    final onInverse = popupCardForeground(context, brightness, uiStyle);
     final categoryColor = category == null
         ? null
         : Color(0xFF000000 | category!.color);

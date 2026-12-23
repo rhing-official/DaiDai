@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/strings.dart';
-import '../../theme/gekiga/gekiga_colors.dart';
 import '../../utils/mention_suggestion.dart';
 import '../../widgets/glass/glass_surface.dart';
 import '../../widgets/media_preview_frame.dart';
 import '../../theme/slant/slant_theme.dart';
+import '../../theme/gekiga/gekiga_theme.dart';
 
 /// `@`入力時に入力欄のすぐ上へ出すメンション候補の縦リスト（2026-10-11追加）。
 /// 「メンバー／その他／ロール」の区分見出しで分け、キーボード（↑↓/Enter/Tab）
@@ -93,9 +93,11 @@ class _MentionSuggestionListState extends State<MentionSuggestionList> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final foreground = isGekiga ? GekigaColors.onPanel : colorScheme.onSurface;
+    final foreground = isGekiga
+        ? gekigaTextColor(context)
+        : colorScheme.onSurface;
     final mutedForeground = isGekiga
-        ? GekigaColors.onPanel.withValues(alpha: 0.7)
+        ? gekigaTextColor(context).withValues(alpha: 0.7)
         : colorScheme.onSurfaceVariant;
     // `@everyone`は「メンバー」区分の末尾に含める（2026-10-11、ユーザー指示）。
     final sections = <(String, Set<MentionKind>)>[

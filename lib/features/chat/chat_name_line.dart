@@ -14,7 +14,6 @@ import '../../widgets/app_dialog.dart';
 import '../../models/app_ui_style.dart';
 import '../../providers/app_ui_style_provider.dart';
 import '../../theme/block/block_theme.dart';
-import '../../theme/gekiga/gekiga_colors.dart';
 import '../../widgets/gekiga/gekiga_rect_box.dart';
 import '../../widgets/gekiga/gekiga_icon_badge.dart';
 import '../../widgets/glass/glass_surface.dart';
@@ -22,6 +21,7 @@ import '../../widgets/kinari_surface.dart';
 import '../call/call_avatar.dart';
 import 'chat_screen.dart' show MemberAvatar;
 import 'user_profile_card_dialog.dart';
+import '../../theme/gekiga/gekiga_theme.dart';
 
 /// 縦画面のメッセージ画面の上に出す、名前の行の中身（2026-12-07）。
 /// 名前（人数）と、メンバーのアイコン。メンバーは、呼び名の並び（[compareMemberName]）。
@@ -301,7 +301,10 @@ class ChatNameLine extends ConsumerWidget {
             height: plateHeight,
             child: Center(
               widthFactor: 1,
-              child: Padding(padding: pad, child: text(GekigaColors.onPanel)),
+              child: Padding(
+                padding: pad,
+                child: text(gekigaTextColor(context)),
+              ),
             ),
           ),
         );

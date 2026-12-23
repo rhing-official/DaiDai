@@ -184,6 +184,7 @@ import '../../widgets/toggles/app_radio.dart';
 import '../../widgets/delayed_spinner.dart';
 import '../../widgets/clearable_text_field.dart';
 import '../../theme/slant/slant_theme.dart';
+import '../../theme/gekiga/gekiga_theme.dart';
 
 /// 画面幅がこれ以上あれば、左にカテゴリ一覧（サイドバー）、右にそのカテゴリの
 /// 内容を1ページにまとめて表示するDiscord設定風の2ペイン表示にする。
@@ -3839,19 +3840,20 @@ class _CustomAppearanceEditorState
                                         ),
                                         LengthLimitingTextInputFormatter(6),
                                       ],
-                                      style: const TextStyle(
-                                        color: GekigaColors.onPanel,
+                                      style: TextStyle(
+                                        color: gekigaTextColor(context),
                                       ),
-                                      cursorColor: GekigaColors.onPanel,
+                                      cursorColor: gekigaTextColor(context),
                                       decoration: InputDecoration(
                                         prefixText: '#',
-                                        prefixStyle: const TextStyle(
-                                          color: GekigaColors.onPanel,
+                                        prefixStyle: TextStyle(
+                                          color: gekigaTextColor(context),
                                         ),
                                         hintText: _hex(current),
                                         hintStyle: TextStyle(
-                                          color: GekigaColors.onPanel
-                                              .withValues(alpha: 0.5),
+                                          color: gekigaTextColor(
+                                            context,
+                                          ).withValues(alpha: 0.5),
                                         ),
                                         errorText: _error,
                                         isDense: true,
@@ -4275,16 +4277,18 @@ class _AccentColorFolderState extends ConsumerState<AccentColorFolder> {
                           ),
                           LengthLimitingTextInputFormatter(opaqueOnly ? 6 : 8),
                         ],
-                        style: const TextStyle(color: GekigaColors.onPanel),
-                        cursorColor: GekigaColors.onPanel,
+                        style: TextStyle(color: gekigaTextColor(context)),
+                        cursorColor: gekigaTextColor(context),
                         decoration: InputDecoration(
                           prefixText: '#',
-                          prefixStyle: const TextStyle(
-                            color: GekigaColors.onPanel,
+                          prefixStyle: TextStyle(
+                            color: gekigaTextColor(context),
                           ),
                           hintText: 'F08300',
                           hintStyle: TextStyle(
-                            color: GekigaColors.onPanel.withValues(alpha: 0.5),
+                            color: gekigaTextColor(
+                              context,
+                            ).withValues(alpha: 0.5),
                           ),
                           errorText: _errorText,
                           isDense: true,
@@ -4585,7 +4589,7 @@ class _AppearanceColorEditorState
     super.initState();
     _controller = TextEditingController(
       text: _hexOf(
-        ref.read(effectiveAppearanceColorProvider((_slot, widget.kind))),
+        ref.read(shownAppearanceColorProvider((_slot, widget.kind))),
       ),
     );
   }
@@ -4626,7 +4630,7 @@ class _AppearanceColorEditorState
   Widget build(BuildContext context) {
     final slot = ref.watch(currentAppearanceSlotProvider);
     final effective = ref.watch(
-      effectiveAppearanceColorProvider((slot, widget.kind)),
+      shownAppearanceColorProvider((slot, widget.kind)),
     );
     final kindColors = ref.watch(
       appearanceColorsProvider.select(
@@ -4634,7 +4638,7 @@ class _AppearanceColorEditorState
       ),
     );
     // 外観の切り替え・端末間の同期などで実効値が変わったら、入力欄の文字も合わせる。
-    ref.listen<Color>(effectiveAppearanceColorProvider((slot, widget.kind)), (
+    ref.listen<Color>(shownAppearanceColorProvider((slot, widget.kind)), (
       _,
       next,
     ) {
@@ -4647,7 +4651,7 @@ class _AppearanceColorEditorState
     // 外観の区分そのものが変わった時（実効値が同じでも別の外観）に、欄を合わせる。
     ref.listen<AppearanceSlot>(currentAppearanceSlotProvider, (_, next) {
       _controller.text = _hexOf(
-        ref.read(effectiveAppearanceColorProvider((next, widget.kind))),
+        ref.read(shownAppearanceColorProvider((next, widget.kind))),
       );
     });
 
@@ -5139,7 +5143,7 @@ class _UiStyleFolderState extends ConsumerState<UiStyleFolder> {
               builder: (context) {
                 // 文字色は、行のスタイルの配色（斜陽は黒い地の白）から取る。外側の色だと、地に溶ける。
                 final fg = rowGekiga
-                    ? GekigaColors.onPanel
+                    ? gekigaTextColor(context)
                     : Theme.of(context).colorScheme.onSurface;
                 return Stack(
                   children: [
@@ -5386,7 +5390,7 @@ class _FontDesignFolderState extends ConsumerState<FontDesignFolder> {
                 value,
                 color: design == value
                     ? GekigaColors.panel
-                    : GekigaColors.onPanel,
+                    : gekigaTextColor(context),
               ),
               onTap: () => select(value),
             ),
@@ -6042,7 +6046,7 @@ class NavChipLayoutFolder extends ConsumerWidget {
               // `ListTile`は枠の高さが足りない（劇画の箱の内側など）と中身が下へはみ出し、
               // 文字が縦に中央からずれる為、`Row`で縦中央に揃えて自前で組む。
               final contentColor = isGekiga
-                  ? GekigaColors.onPanel
+                  ? gekigaTextColor(context)
                   : colorScheme.onSurface;
               // 表示のトグルを持つタブ（アカウント・横丁）。切った行は、中身を薄くして残す。
               final bool? shown = switch (tab) {
@@ -6066,7 +6070,7 @@ class NavChipLayoutFolder extends ConsumerWidget {
                   Icon(
                     Icons.drag_handle,
                     color: isGekiga
-                        ? GekigaColors.onPanel
+                        ? gekigaTextColor(context)
                         : colorScheme.onSurfaceVariant,
                   ),
                   const SizedBox(width: 12),

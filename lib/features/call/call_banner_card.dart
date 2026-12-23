@@ -12,6 +12,7 @@ import '../../widgets/chalk_banner.dart';
 import '../../widgets/glass/glass_surface.dart';
 import '../../widgets/kinari_surface.dart';
 import '../../theme/slant/slant_theme.dart';
+import '../../theme/gekiga/gekiga_theme.dart';
 
 /// 通話の着信バナー（広場の通話開始・一対の着信）の共通の見た目（2026-10-23）。
 /// 左に丸いアイコン（右下に通話/ビデオの小さなバッジ）、右に広場名・相手の呼び名、
@@ -61,7 +62,7 @@ class CallBannerCard extends ConsumerWidget {
         ? colorScheme.surface
         : colorScheme.primary;
     final foreground = isGekiga
-        ? GekigaColors.onPanel
+        ? gekigaTextColor(context)
         : chalk
         ? colorScheme.onSurface
         : colorScheme.onPrimary;

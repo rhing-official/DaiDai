@@ -15,6 +15,7 @@ import '../../widgets/glass/glass_surface.dart';
 import '../../providers/conversation_call_providers.dart';
 import '../call/active_call_session.dart';
 import '../call/call_participants_strip.dart';
+import '../../theme/gekiga/gekiga_theme.dart';
 
 /// 広場の語らい上部に出す「通話中です。タップして参加」バナー（2026-10-21追加）。
 /// その広場に進行中の通話があり、自分がまだ参加していない時、語らいを開くたびに
@@ -73,7 +74,7 @@ class GroupCallJoinBanner extends ConsumerWidget {
     // チョークは、塗らず、チョークの線の枠で囲む。文字はチョークの色（onSurface）。
     final isChalk = uiStyle == AppUiStyle.chalk;
     final foreground = isGekiga
-        ? GekigaColors.onPanel
+        ? gekigaTextColor(context)
         : isChalk
         ? colorScheme.onSurface
         : colorScheme.onPrimary;

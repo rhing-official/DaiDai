@@ -2127,6 +2127,7 @@ class _DmMenuButtonState extends ConsumerState<_DmMenuButton> {
     final vocabulary = ref.read(vocabularyProvider);
     final brightness = Theme.of(context).brightness;
     final foreground = popupCardForeground(
+      context,
       brightness,
       ref.read(appUiStyleProvider),
     );
@@ -3719,6 +3720,7 @@ class _GroupMenuButtonState extends ConsumerState<_GroupMenuButton> {
         widget.currentRoom?.historyVisibleOverride ??
         widget.group.historyVisibleToNewMembers;
     final foreground = popupCardForeground(
+      context,
       Theme.of(context).brightness,
       ref.read(appUiStyleProvider),
     );

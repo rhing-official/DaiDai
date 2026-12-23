@@ -2,6 +2,7 @@ import '../theme/slant/slant_theme.dart';
 import 'package:flutter/material.dart';
 
 import '../models/app_ui_style.dart';
+import 'gekiga/gekiga_theme.dart';
 import 'block/block_theme.dart';
 import 'chalk/chalk_paint.dart';
 import 'chalk/chalk_theme.dart';
@@ -35,8 +36,12 @@ Color popupCardBackground(Brightness brightness, AppUiStyle uiStyle) {
       : const Color(0xFFE7E7EC);
 }
 
-Color popupCardForeground(Brightness brightness, AppUiStyle uiStyle) {
-  if (uiStyle == AppUiStyle.gekiga) return GekigaColors.onPanel;
+Color popupCardForeground(
+  BuildContext context,
+  Brightness brightness,
+  AppUiStyle uiStyle,
+) {
+  if (uiStyle == AppUiStyle.gekiga) return gekigaTextColor(context);
   return brightness == Brightness.dark
       ? GlassColors.darkForeground
       : GlassColors.lightForeground;

@@ -32,6 +32,7 @@ import 'room_list_pane.dart'
         promptForRoomName;
 import '../../widgets/press_drag_menu.dart';
 import '../../theme/slant/slant_theme.dart';
+import '../../theme/gekiga/gekiga_theme.dart';
 
 /// 狭い画面（縦表示）のチャット画面上部に表示する、寄合の一覧タブバー
 /// （2026-08-03追加、2026-09-07に複数行折り返し対応）。広い画面のサイドバー
@@ -407,7 +408,7 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
   /// （選択中=黒文字/未選択=白文字のテキスト）のみを組み立てる
   /// （2026-08-06追加）。
   Widget _gekigaCell(RoomListEntry room, bool selected) {
-    final fg = selected ? GekigaColors.panel : GekigaColors.onPanel;
+    final fg = selected ? GekigaColors.panel : gekigaTextColor(context);
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -878,10 +879,10 @@ class _RoomTabBarState extends ConsumerState<RoomTabBar> {
                         alignment: Alignment.center,
                         // 揺らぎの間は、劇画の黒い面を描かず、記号だけにする（2026-12-13）。
                         child: ref.watch(selectionFlickerProvider)
-                            ? const Icon(
+                            ? Icon(
                                 Icons.add,
                                 size: 17,
-                                color: GekigaColors.onPanel,
+                                color: gekigaTextColor(context),
                               )
                             : const GekigaIconBadge(icon: Icons.add, size: 28),
                       ),

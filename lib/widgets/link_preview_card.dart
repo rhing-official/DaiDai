@@ -17,6 +17,7 @@ import 'profile_card_view.dart'
 import 'media_preview_frame.dart';
 import 'user_profile_card_view.dart';
 import '../theme/slant/slant_theme.dart';
+import '../theme/gekiga/gekiga_theme.dart';
 
 /// 動画リンクと判定するホスト名（サムネイルに再生アイコンを重ねる対象）。
 /// OGPからは`og:type`等を取得していない為、簡易的にホスト名で判定する。
@@ -210,7 +211,7 @@ class LinkPreviewCard extends ConsumerWidget {
             ),
             child: Icon(
               Icons.play_arrow,
-              color: isGekiga ? GekigaColors.onPanel : Colors.white,
+              color: isGekiga ? gekigaTextColor(context) : Colors.white,
               size: isGekiga ? 26 : 28,
             ),
           ),
@@ -323,7 +324,7 @@ class LinkPreviewCard extends ConsumerWidget {
   Widget _buildGekigaCard(BuildContext context, LinkPreview data) {
     final host = _hostLabel();
     final isVideo = _looksLikeVideo();
-    final fg = isMe ? GekigaColors.panel : GekigaColors.onPanel;
+    final fg = isMe ? GekigaColors.panel : gekigaTextColor(context);
     final subFg = fg.withValues(alpha: 0.75);
 
     return ConstrainedBox(

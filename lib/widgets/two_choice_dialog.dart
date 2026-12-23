@@ -11,6 +11,7 @@ import '../theme/motion.dart';
 import 'gekiga/gekiga_rect_box.dart';
 import 'glass/glass_surface.dart';
 import 'swipe_gestures.dart';
+import '../theme/gekiga/gekiga_theme.dart';
 
 /// [showTwoChoiceDialog]の選択肢1つ。
 class TwoChoiceOption {
@@ -209,9 +210,9 @@ class _TwoChoiceTile extends StatelessWidget {
     final isBlock = uiStyle.isBoxed;
     // 文字・アイコンはアクセントカラーにせず、背景と反対の中立色にする
     // （フラット・ガラスのアイコンだけは従来どおりアクセント）。
-    final fg = isGekiga ? GekigaColors.onPanel : colorScheme.onSurface;
+    final fg = isGekiga ? gekigaTextColor(context) : colorScheme.onSurface;
     final sub = isGekiga
-        ? GekigaColors.onPanel.withValues(alpha: 0.75)
+        ? gekigaTextColor(context).withValues(alpha: 0.75)
         : colorScheme.onSurfaceVariant;
     final neutral = isGekiga || isBlock;
     if (compact) {

@@ -1495,7 +1495,7 @@ class _DayEventsPopupContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
-    final onInverse = popupCardForeground(brightness, uiStyle);
+    final onInverse = popupCardForeground(context, brightness, uiStyle);
     final content = Padding(
       padding: const EdgeInsets.all(12),
       child: Column(
@@ -1645,7 +1645,7 @@ class _DayEventCard extends ConsumerWidget {
         ?.value;
     final syncLabel = _syncStatusLabel(syncState?.status);
     final brightness = Theme.of(context).brightness;
-    final onInverse = popupCardForeground(brightness, uiStyle);
+    final onInverse = popupCardForeground(context, brightness, uiStyle);
 
     final body = Padding(
       padding: const EdgeInsets.all(10),
@@ -1729,7 +1729,7 @@ class _DayCoordinationCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isGlass = uiStyle == AppUiStyle.glass;
     final brightness = Theme.of(context).brightness;
-    final onInverse = popupCardForeground(brightness, uiStyle);
+    final onInverse = popupCardForeground(context, brightness, uiStyle);
 
     final body = Padding(
       padding: const EdgeInsets.all(10),

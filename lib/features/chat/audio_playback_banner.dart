@@ -9,6 +9,7 @@ import '../../theme/gekiga/gekiga_colors.dart';
 import '../../widgets/chalk_banner.dart';
 import '../../widgets/glass/glass_surface.dart';
 import '../../theme/slant/slant_theme.dart';
+import '../../theme/gekiga/gekiga_theme.dart';
 
 /// 音声添付を再生している間、語らい上部（予定などのバナーのさらに下）に出すバナー
 /// （2026-11-02）。再生している音声のファイル名と、一時停止／再開・停止のボタンを持つ。
@@ -31,7 +32,7 @@ class AudioPlaybackBanner extends ConsumerWidget {
     // チョークは、塗らず、チョークの線の枠で囲む。文字はチョークの色（onSurface）。
     final isChalk = uiStyle == AppUiStyle.chalk;
     final foreground = isGekiga
-        ? GekigaColors.onPanel
+        ? gekigaTextColor(context)
         : isChalk
         ? colorScheme.onSurface
         : colorScheme.onPrimary;

@@ -90,7 +90,7 @@ class _PressDragMenuButtonState<T>
     final screen = overlayBox.size;
     final brightness = Theme.of(context).brightness;
     final uiStyle = ref.read(appUiStyleProvider);
-    final foreground = popupCardForeground(brightness, uiStyle);
+    final foreground = popupCardForeground(context, brightness, uiStyle);
     final accent = Theme.of(context).colorScheme.primary;
     final border = uiStyle == AppUiStyle.block ? BlockTheme.borderWidth : 1.0;
     final inset = border + _hPad;

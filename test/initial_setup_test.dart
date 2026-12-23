@@ -8,6 +8,8 @@ import 'package:daidai/providers/nav_chip_layout_provider.dart';
 import 'package:daidai/l10n/app_locale.dart';
 import 'package:daidai/models/app_ui_style.dart';
 import 'package:daidai/models/app_user.dart';
+import 'package:daidai/models/saved_account.dart';
+import 'package:daidai/providers/account_switcher_providers.dart';
 import 'package:daidai/models/subscription_plan.dart';
 import 'package:daidai/providers/kiwami_providers.dart';
 import 'package:daidai/providers/last_opened_room_provider.dart';
@@ -82,6 +84,9 @@ Future<ProviderContainer> _pumpQuiz(
       ),
       // 保存先のFirestoreに触れない偽物にする。
       authStateProvider.overrideWithValue(const AsyncData(null)),
+      // 結果の画面の下地（スケルトン）が、保存済みアカウントを読む。Firebaseの無いテストでは、
+      // 読み込みが失敗してRiverpodの再試行のタイマーが残るので、空の一覧にする。
+      savedAccountsProvider.overrideWith((ref) async => const <SavedAccount>[]),
       initialLastOpenedRoomsProvider.overrideWithValue(const {}),
       initialSendKeyModeProvider.overrideWithValue(SendKeyMode.enterToSend),
       initialMessageTimeFormatProvider.overrideWithValue(MessageTimeFormat.h24),

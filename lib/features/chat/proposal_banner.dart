@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/gekiga/gekiga_colors.dart';
 import '../../widgets/accent_banner.dart';
+import '../../theme/gekiga/gekiga_theme.dart';
 
 /// 絶縁・既読オン/オフの提案バナー（`chat_panes.dart`）の共通レイアウト
 /// （2026-10-11追加）。幅が[narrowBreakpoint]未満（モバイル等）ならメッセージ文と
@@ -33,7 +34,7 @@ class ProposalBannerLayout extends StatelessWidget {
         child: Material(
           type: MaterialType.transparency,
           child: DefaultTextStyle.merge(
-            style: const TextStyle(color: GekigaColors.onPanel),
+            style: TextStyle(color: gekigaTextColor(context)),
             child: child,
           ),
         ),

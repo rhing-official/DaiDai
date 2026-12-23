@@ -23,6 +23,7 @@ import 'flicker_motion.dart';
 import 'impact_motion.dart';
 import 'liquid_chip_highlight.dart';
 import 'screen_edge_inset.dart';
+import '../theme/gekiga/gekiga_theme.dart';
 
 /// ナビチップの直径と、チップ同士・画面端との間隔（ホーム画面
 /// `lib/features/home/home_screen.dart`と管理画面で共通）。
@@ -238,7 +239,7 @@ class NavChip extends ConsumerWidget {
       AppUiStyle.flat => (colorScheme.onSurfaceVariant, colorScheme.onPrimary),
       AppUiStyle.glass => (colorScheme.onSurfaceVariant, colorScheme.onPrimary),
       AppUiStyle.block => (colorScheme.onSurfaceVariant, colorScheme.onPrimary),
-      AppUiStyle.gekiga => (GekigaColors.onPanel, GekigaColors.panel),
+      AppUiStyle.gekiga => (gekigaTextColor(context), GekigaColors.panel),
       AppUiStyle.chalk => (colorScheme.onSurface, colorScheme.onPrimary),
       AppUiStyle.kinari => (colorScheme.onSurface, colorScheme.onPrimary),
       AppUiStyle.slant => (colorScheme.onSurfaceVariant, colorScheme.onPrimary),
@@ -385,7 +386,7 @@ class NavChip extends ConsumerWidget {
                   child: Icon(
                     icon,
                     size: iconSize,
-                    color: sel ? GekigaColors.panel : GekigaColors.onPanel,
+                    color: sel ? GekigaColors.panel : gekigaTextColor(context),
                   ),
                 ),
               ),

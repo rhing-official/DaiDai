@@ -15,7 +15,6 @@ import '../../providers/user_providers.dart';
 import '../../repositories/direct_message_repository.dart';
 import '../../repositories/group_repository.dart';
 import '../../utils/group_permissions.dart';
-import '../../theme/gekiga/gekiga_colors.dart';
 import '../../widgets/gekiga/gekiga_panel_box.dart';
 import '../../widgets/style_choice_chip.dart';
 import '../../widgets/glass/glass_avatar.dart';
@@ -23,6 +22,7 @@ import '../../widgets/glass/glass_surface.dart';
 import '../../widgets/focal_circle_avatar.dart';
 import 'talks_tab.dart'
     show BlockTalkTileWrap, ConversationSubtitle, watchDmListLabel;
+import '../../theme/gekiga/gekiga_theme.dart';
 
 /// メッセージ内容検索でヒットした1件（2026-09-12追加）。[isDm]がtrueなら
 /// [dm]、falseなら[group]のどちらか一方だけが設定される。
@@ -470,7 +470,7 @@ class _TalksSearchResultsList extends StatelessWidget {
       label,
       style: Theme.of(context).textTheme.labelLarge?.copyWith(
         color: isGekiga
-            ? GekigaColors.onPanel
+            ? gekigaTextColor(context)
             : Theme.of(context).colorScheme.onSurfaceVariant,
       ),
     ),
@@ -799,7 +799,7 @@ class MessageSearchHitTile extends ConsumerWidget {
     final avatarSize = compact ? 28.0 : 40.0;
     final isGekiga = uiStyle == AppUiStyle.gekiga;
     final iconColor = isGekiga
-        ? GekigaColors.onPanel
+        ? gekigaTextColor(context)
         : colorScheme.onSurfaceVariant;
     final fallbackIcon = Icon(
       hit.isDm ? Icons.person : Icons.groups,

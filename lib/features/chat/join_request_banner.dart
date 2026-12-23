@@ -17,6 +17,7 @@ import '../../widgets/chalk_banner.dart';
 import '../../widgets/glass/glass_surface.dart';
 import 'group_member_list_screen.dart';
 import '../../widgets/app_dialog.dart';
+import '../../theme/gekiga/gekiga_theme.dart';
 
 /// 広場の語らい上部に出す「参加リクエストが N 件あります」バナー（2026-10-11
 /// 追加）。承認出来る人（長・`manageJoinRequests`権限者）にだけ表示し、
@@ -55,7 +56,7 @@ class JoinRequestBanner extends ConsumerWidget {
     // チョークは、塗らず、チョークの線の枠で囲む。文字はチョークの色（onSurface）。
     final isChalk = uiStyle == AppUiStyle.chalk;
     final foreground = isGekiga
-        ? GekigaColors.onPanel
+        ? gekigaTextColor(context)
         : isChalk
         ? colorScheme.onSurface
         : colorScheme.onPrimary;

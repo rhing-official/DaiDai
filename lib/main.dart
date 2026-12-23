@@ -492,6 +492,16 @@ class DaiDaiApp extends ConsumerWidget {
             ?.applied;
     final appliedTextDark =
         appliedTextColors[darkSlot]?[AppearanceColorKind.text]?.applied;
+    // 明暗がスタイルで決まるもの（劇画・チョーク・紙肌・斜陽）は、設定の欄と同じ区分の色を使う。
+    final styleSlot = ref.watch(currentAppearanceSlotProvider);
+    final styleText =
+        appliedTextColors[styleSlot]?[AppearanceColorKind.text]?.applied;
+    final styleOnAccent = ref.watch(
+      effectiveAppearanceColorProvider((
+        styleSlot,
+        AppearanceColorKind.onAccent,
+      )),
+    );
     final onAccentColorLight = ref.watch(effectiveOnAccentColorLightProvider);
     final onAccentColorDark = ref.watch(effectiveOnAccentColorDarkProvider);
     final gekigaBackgroundColor = ref.watch(gekigaBackgroundColorProvider);
@@ -519,24 +529,13 @@ class DaiDaiApp extends ConsumerWidget {
     // theme/darkThemeの両方に同一のThemeDataを渡す（chat_screen.dartの
     // 既存方針をアプリ全体に拡張したもの）。switch式にしているのは、新しい
     // スタイルを追加した際に対応漏れをコンパイラが検知出来るようにする為。
-    // 劇画は独自の固定モノクロ配色のため文字色設定の対象外（既存方針）。
+    // 劇画の面と枠線は固定の白黒で、文字色の設定は文字とアイコンにだけ効く。
     // カスタムの外観: 背景色のカラーコードから、面の色を導く。背景色の明るさで、ライトかダークかが
     // 決まり、ライト/ダークの選択はこの間は使わない。
     final custom = ref.watch(effectiveCustomAppearanceProvider);
     final palette = custom.enabled
         ? AppearancePalette.fromBackground(custom.color)
         : null;
-    // チョークは、黒板（または決めた背景）の明るさで、ライト/ダークのどちらの区分の色を使うかが
-    // 決まる。適用した色が無ければ、チョーク本来の色のまま。
-    final chalkBackground = custom.enabled ? custom.color : ChalkColors.board;
-    final chalkIsDark =
-        ThemeData.estimateBrightnessForColor(chalkBackground) ==
-        Brightness.dark;
-    final chalkText = chalkIsDark ? appliedTextDark : appliedTextLight;
-    // 斜陽は、黒の地が既定。背景を選んだ時は、その色の明るさで、白か黒の文字・線にする。
-    final slantIsDark =
-        !custom.enabled ||
-        ThemeData.estimateBrightnessForColor(custom.color) == Brightness.dark;
     final shapeKind = styleShapeKindOf(uiStyle);
     final theme0 = switch (uiStyle) {
       AppUiStyle.flat => AppTheme.light(
@@ -550,6 +549,7 @@ class DaiDaiApp extends ConsumerWidget {
       AppUiStyle.gekiga => GekigaTheme.build(
         gekigaBackgroundColor,
         fontFamily: fontFamily,
+        textColor: styleText,
       ),
       AppUiStyle.glass => GlassTheme.light(
         accentColor,
@@ -562,21 +562,23 @@ class DaiDaiApp extends ConsumerWidget {
         accentColor,
         fontFamily,
         background: custom.enabled ? custom.color : null,
-        textColor: chalkText,
-        onAccentColor: chalkIsDark ? onAccentColorDark : onAccentColorLight,
+        textColor: styleText,
+        onAccentColor: styleOnAccent,
       ),
       AppUiStyle.kinari => KinariTheme.build(
         accentColor,
         fontFamily,
         background: custom.enabled ? custom.color : null,
-        onAccentColor: onAccentColorLight,
+        textColor: styleText,
+        onAccentColor: styleOnAccent,
       ),
       // 斜陽: ライト/ダークによらず、黒の地に固定する。
       AppUiStyle.slant => SlantTheme.build(
         accentColor,
         fontFamily,
         background: custom.enabled ? custom.color : null,
-        onAccentColor: slantIsDark ? onAccentColorDark : onAccentColorLight,
+        textColor: styleText,
+        onAccentColor: styleOnAccent,
       ),
       AppUiStyle.block => BlockTheme.light(
         activePack?.light.accent ?? accentColor,
@@ -602,6 +604,7 @@ class DaiDaiApp extends ConsumerWidget {
       AppUiStyle.gekiga => GekigaTheme.build(
         gekigaBackgroundColor,
         fontFamily: fontFamily,
+        textColor: styleText,
       ),
       AppUiStyle.glass => GlassTheme.dark(
         accentColor,
@@ -615,21 +618,23 @@ class DaiDaiApp extends ConsumerWidget {
         accentColor,
         fontFamily,
         background: custom.enabled ? custom.color : null,
-        textColor: chalkText,
-        onAccentColor: chalkIsDark ? onAccentColorDark : onAccentColorLight,
+        textColor: styleText,
+        onAccentColor: styleOnAccent,
       ),
       AppUiStyle.kinari => KinariTheme.build(
         accentColor,
         fontFamily,
         background: custom.enabled ? custom.color : null,
-        onAccentColor: onAccentColorLight,
+        textColor: styleText,
+        onAccentColor: styleOnAccent,
       ),
       // 斜陽: ライト/ダークによらず、黒の地に固定する。
       AppUiStyle.slant => SlantTheme.build(
         accentColor,
         fontFamily,
         background: custom.enabled ? custom.color : null,
-        onAccentColor: slantIsDark ? onAccentColorDark : onAccentColorLight,
+        textColor: styleText,
+        onAccentColor: styleOnAccent,
       ),
       AppUiStyle.block => BlockTheme.dark(
         activePack?.dark.accent ?? accentColor,

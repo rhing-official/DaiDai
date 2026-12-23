@@ -4,8 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/app_ui_style.dart';
 import '../models/dark_variant.dart';
+import '../theme/chalk/chalk_theme.dart';
+import '../theme/gekiga/gekiga_colors.dart';
+import '../theme/kinari/kinari_theme.dart';
+import '../theme/slant/slant_theme.dart';
+import 'app_ui_style_provider.dart';
 import 'background_schedule_provider.dart';
+import 'custom_appearance_provider.dart';
 import 'dark_variant_provider.dart';
 import 'repository_providers.dart';
 import 'theme_mode_provider.dart';
@@ -336,20 +343,67 @@ final appearanceColorsProvider =
       AppearanceColorsNotifier.new,
     );
 
-/// 今の外観の区分（テーマの明暗とダークの種類から決まる）。
+/// 画面の明暗が、ライト/ダークの選択ではなく、スタイルと背景で決まる時の明暗。
+/// 選択に従う時は`null`。
+Brightness? _fixedBrightness(AppUiStyle style, CustomAppearance custom) {
+  // 劇画の文字は主に黒い面に乗るので、背景色によらず暗の区分にする。
+  if (style == AppUiStyle.gekiga) return Brightness.dark;
+  if (custom.enabled) {
+    return ThemeData.estimateBrightnessForColor(custom.color);
+  }
+  return switch (style) {
+    AppUiStyle.chalk || AppUiStyle.slant => Brightness.dark,
+    AppUiStyle.kinari => Brightness.light,
+    _ => null,
+  };
+}
+
+/// 今の外観の区分（画面の明暗とダークの種類から決まる）。
 ///
-/// カスタムの外観の間は、背景色の明るさで画面のライト/ダークが決まる（`main.dart`）ので、
-/// ライト/ダークの選択ではなく背景色の明るさに合わせる。合わせないと、端末がダークの時に
-/// 明るい背景を決めても、設定した色がダークの区分に保存され、ライトの画面に反映されない。
+/// 明暗がスタイルや背景色で決まる間（`main.dart`）は、ライト/ダークの選択ではなく、実際の
+/// 見た目に合わせる。合わせないと、設定した色が別の区分に保存され、画面に反映されない。
 final currentAppearanceSlotProvider = Provider<AppearanceSlot>((ref) {
-  final custom = ref.watch(effectiveCustomAppearanceProvider);
-  final mode = custom.enabled
-      ? (ThemeData.estimateBrightnessForColor(custom.color) == Brightness.dark
-            ? ThemeMode.dark
-            : ThemeMode.light)
-      : ref.watch(appThemeModeProvider);
+  final fixed = _fixedBrightness(
+    ref.watch(appUiStyleProvider),
+    ref.watch(effectiveCustomAppearanceProvider),
+  );
+  final mode = switch (fixed) {
+    Brightness.dark => ThemeMode.dark,
+    Brightness.light => ThemeMode.light,
+    null => ref.watch(appThemeModeProvider),
+  };
   return AppearanceSlot.of(mode, ref.watch(darkVariantProvider));
 });
+
+/// 設定の欄に出す色。適用した色が無ければ、画面に実際に出ている色にする。紙肌・斜陽・
+/// 劇画・チョークは、外観の標準の色ではなく、スタイル自身の文字色で描く為。
+final shownAppearanceColorProvider =
+    Provider.family<Color, (AppearanceSlot, AppearanceColorKind)>((ref, key) {
+      final (slot, kind) = key;
+      final applied = ref.watch(
+        appearanceColorsProvider.select((s) => s[slot]?[kind]?.applied),
+      );
+      if (applied != null) return applied;
+      if (kind != AppearanceColorKind.text) return slot.defaultFor(kind);
+      final custom = ref.watch(effectiveCustomAppearanceProvider);
+      return switch (ref.watch(appUiStyleProvider)) {
+        AppUiStyle.gekiga => GekigaColors.onPanel,
+        AppUiStyle.chalk => ChalkTheme.inkFor(
+          custom.enabled ? custom.color : ChalkColors.board,
+        ),
+        AppUiStyle.kinari => KinariTheme.inkFor(
+          custom.enabled ? custom.color : KinariColors.paper,
+        ),
+        AppUiStyle.slant =>
+          ThemeData.estimateBrightnessForColor(
+                    custom.enabled ? custom.color : SlantColors.background,
+                  ) ==
+                  Brightness.dark
+              ? SlantColors.ink
+              : SlantColors.inkOnLight,
+        _ => slot.defaultFor(kind),
+      };
+    });
 
 /// 実際に使う色（適用中 ?? その外観の標準の色）。
 final effectiveAppearanceColorProvider =

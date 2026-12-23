@@ -27,6 +27,7 @@ import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/media_viewer_screen.dart';
 import '../../widgets/app_text_context_menu.dart';
 import '../../theme/slant/slant_theme.dart';
+import '../../theme/gekiga/gekiga_theme.dart';
 
 /// その寄合の、自分の送信予定（一覧・件数の表示に使う）。
 final scheduledMessagesProvider = StreamProvider.autoDispose
@@ -117,7 +118,7 @@ SendOptionsMenuHandle showSendOptionsMenu({
       anchorBox.size;
   final uiStyle = ProviderScope.containerOf(context).read(appUiStyleProvider);
   final brightness = Theme.of(context).brightness;
-  final fg = popupCardForeground(brightness, uiStyle);
+  final fg = popupCardForeground(context, brightness, uiStyle);
   final highlightColor = uiStyle == AppUiStyle.gekiga
       ? GekigaColors.onPanel.withValues(alpha: 0.2)
       : Theme.of(context).colorScheme.primary.withValues(alpha: 0.15);
@@ -522,16 +523,16 @@ Widget _styledDialog({
     final base = Theme.of(context);
     final themed = base.copyWith(
       colorScheme: base.colorScheme.copyWith(
-        onSurface: GekigaColors.onPanel,
-        onSurfaceVariant: GekigaColors.onPanel,
+        onSurface: gekigaTextColor(context),
+        onSurfaceVariant: gekigaTextColor(context),
       ),
       textTheme: base.textTheme.apply(
-        bodyColor: GekigaColors.onPanel,
-        displayColor: GekigaColors.onPanel,
+        bodyColor: gekigaTextColor(context),
+        displayColor: gekigaTextColor(context),
       ),
-      listTileTheme: const ListTileThemeData(
-        textColor: GekigaColors.onPanel,
-        iconColor: GekigaColors.onPanel,
+      listTileTheme: ListTileThemeData(
+        textColor: gekigaTextColor(context),
+        iconColor: gekigaTextColor(context),
       ),
     );
     return Theme(

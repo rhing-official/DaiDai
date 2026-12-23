@@ -6,13 +6,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/app_ui_style.dart';
 import '../../providers/app_ui_style_provider.dart';
 import '../../theme/block/block_theme.dart';
-import '../../theme/gekiga/gekiga_colors.dart';
 import '../../theme/kinari/kinari_theme.dart';
 import '../../widgets/kinari_surface.dart';
 import '../../widgets/gekiga/gekiga_icon_badge.dart';
 import '../../widgets/gekiga/gekiga_panel_box.dart';
 import '../../widgets/glass/glass_icon_badge.dart';
 import '../../widgets/glass/glass_surface.dart';
+import '../../theme/gekiga/gekiga_theme.dart';
 
 /// 語らい一覧・寄合一覧の見出し（トグル・ボタン・会話名の箱）の高さの基準
 /// （2026-11-09）。「一対／広場」トグル（`CategoryTab`）の高さ＝上下の余白6＋6
@@ -237,7 +237,7 @@ class TalksNameChip extends ConsumerWidget {
           children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              child: text(16, GekigaColors.onPanel),
+              child: text(16, gekigaTextColor(context)),
             ),
           ],
         );

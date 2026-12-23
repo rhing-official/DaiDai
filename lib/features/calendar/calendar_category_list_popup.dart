@@ -268,7 +268,7 @@ class CalendarCategoryListPopup extends ConsumerWidget {
     final repository = ref.watch(calendarCategoryRepositoryProvider);
     final brightness = Theme.of(context).brightness;
     final background = popupCardBackground(brightness, uiStyle);
-    final foreground = popupCardForeground(brightness, uiStyle);
+    final foreground = popupCardForeground(context, brightness, uiStyle);
     final border = popupCardBorder(brightness, uiStyle);
 
     final content = Padding(

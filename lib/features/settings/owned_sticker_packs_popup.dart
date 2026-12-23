@@ -133,7 +133,7 @@ class _OwnedPackCard extends ConsumerWidget {
     // 固定色（`popupCardBackground`/`popupCardForeground`/`popupCardBorder`）
     // に差し替える。
     final background = popupCardBackground(brightness, uiStyle);
-    final foreground = popupCardForeground(brightness, uiStyle);
+    final foreground = popupCardForeground(context, brightness, uiStyle);
     final border = popupCardBorder(brightness, uiStyle);
     return Container(
       decoration: uiStyle == AppUiStyle.kinari

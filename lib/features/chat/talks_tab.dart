@@ -141,6 +141,7 @@ import 'room_slide.dart';
 import 'talks_search.dart';
 import 'talks_search_field.dart';
 import '../../widgets/delayed_spinner.dart';
+import '../../theme/gekiga/gekiga_theme.dart';
 
 enum _TalksCategory { dm, group }
 
@@ -4302,7 +4303,7 @@ class CategoryTab extends ConsumerWidget {
       // 2つのタブをまとめて描くため、ここでは内容（Material+InkWell+Text）
       // だけを返す（2026-08-04変更、以前は`GekigaPanelBox`で自前で囲んで
       // いた）。
-      final fg = selected ? GekigaColors.panel : GekigaColors.onPanel;
+      final fg = selected ? GekigaColors.panel : gekigaTextColor(context);
       return Material(
         color: Colors.transparent,
         child: InkWell(
@@ -4327,7 +4328,7 @@ class CategoryTab extends ConsumerWidget {
                   color: fg,
                   badgeColor: fg,
                   badgeTextColor: selected
-                      ? GekigaColors.onPanel
+                      ? gekigaTextColor(context)
                       : GekigaColors.panel,
                   maxLines: 1,
                 ),
@@ -5065,7 +5066,7 @@ class DirectMessageTile extends ConsumerWidget {
     // 代替アイコンも同じく反転させる（2026-10-21、そのままだと白地に白で
     // 見えなくなる）。他のスタイルは従来どおり。
     final gekigaAwareIconColor = isGekiga
-        ? (selected ? GekigaColors.panel : GekigaColors.onPanel)
+        ? (selected ? GekigaColors.panel : gekigaTextColor(context))
         // 選択中の行は、ガラスも含めて、「アクセント上の文字色」にする
         // （2026-12-12、ユーザー指示）。
         : (selected ? colorScheme.onPrimary : colorScheme.onSurfaceVariant);
@@ -5330,7 +5331,7 @@ class GroupTile extends ConsumerWidget {
     // 代替アイコンも同じく反転させる（2026-10-21、そのままだと白地に白で
     // 見えなくなる）。他のスタイルは従来どおり。
     final gekigaAwareIconColor = isGekiga
-        ? (selected ? GekigaColors.panel : GekigaColors.onPanel)
+        ? (selected ? GekigaColors.panel : gekigaTextColor(context))
         // 選択中の行は、ガラスも含めて、「アクセント上の文字色」にする
         // （2026-12-12、ユーザー指示）。
         : (selected ? colorScheme.onPrimary : colorScheme.onSurfaceVariant);
@@ -5734,7 +5735,8 @@ class _ConversationIconTile extends ConsumerWidget {
     final uiStyle = ref.watch(appUiStyleProvider);
     // 選択中の面に載る文字・アイコンの色（劇画は白黒反転、チョーク・紙肌は選択中がアクセントの面）。
     final labelColor = switch (uiStyle) {
-      AppUiStyle.gekiga => selected ? GekigaColors.panel : GekigaColors.onPanel,
+      AppUiStyle.gekiga =>
+        selected ? GekigaColors.panel : gekigaTextColor(context),
       // フラットも、選択中はアクセントカラーで塗り潰す（2026-11-27、ユーザー指示）。
       AppUiStyle.chalk ||
       AppUiStyle.kinari ||
@@ -5828,7 +5830,7 @@ class _ConversationIconTile extends ConsumerWidget {
                             Icons.push_pin,
                             size: 12 * pinScale,
                             color: uiStyle == AppUiStyle.gekiga
-                                ? GekigaColors.onPanel
+                                ? gekigaTextColor(context)
                                 : colorScheme.onSurface,
                           ),
                         );
@@ -5931,7 +5933,7 @@ class _ConversationIconTile extends ConsumerWidget {
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               color: switch (uiStyle) {
-                                AppUiStyle.gekiga => GekigaColors.onPanel,
+                                AppUiStyle.gekiga => gekigaTextColor(context),
                                 AppUiStyle.kinari =>
                                   kinariOnAccent
                                       ? colorScheme.primary
@@ -6131,7 +6133,7 @@ class _ConversationTrailing extends ConsumerWidget {
     final isGekiga = uiStyle == AppUiStyle.gekiga;
     final isGlass = uiStyle == AppUiStyle.glass;
     // 劇画は、行の文字と同じ色（選択中は白地に黒、他は黒地に白）。副題の文字と同じ薄さ。
-    final gekigaFg = selected ? GekigaColors.panel : GekigaColors.onPanel;
+    final gekigaFg = selected ? GekigaColors.panel : gekigaTextColor(context);
     // アクセントで塗られた行（囲みの塗りも含む。ガラスは半透明なので除く）の上では、標・ピン・
     // 通知オフを塗りの反対色（`onPrimary`）にする（2026-12-12、ユーザー指示）。
     final scheme = Theme.of(context).colorScheme;
@@ -6295,7 +6297,7 @@ class ConversationSubtitle extends ConsumerWidget {
         ? null
         : formatConversationListTime(at, DateTime.now(), timeFormat);
     final timeColor = isGekiga
-        ? (selected ? GekigaColors.panel : GekigaColors.onPanel).withValues(
+        ? (selected ? GekigaColors.panel : gekigaTextColor(context)).withValues(
             alpha: 0.75,
           )
         : isGlass && selected
@@ -6466,7 +6468,7 @@ class _ConversationGesturesState extends ConsumerState<_ConversationGestures> {
             .clamp(screenPad, screenSize.height - menuHeight - screenPad);
     final ui = ref.read(appUiStyleProvider);
     final isGekiga = ui == AppUiStyle.gekiga;
-    final fg = isGekiga ? GekigaColors.onPanel : colorScheme.onSurface;
+    final fg = isGekiga ? gekigaTextColor(context) : colorScheme.onSurface;
     final radius = BorderRadius.circular(12);
     final menuTheme = Theme.of(context);
 
@@ -8970,14 +8972,14 @@ class _HoldSelectSortButtonState extends State<_HoldSelectSortButton> {
                   Icons.check,
                   size: 18,
                   color: order == widget.current
-                      ? (widget.isGekiga ? GekigaColors.onPanel : null)
+                      ? (widget.isGekiga ? gekigaTextColor(context) : null)
                       : Colors.transparent,
                 ),
                 const SizedBox(width: 8),
                 Text(
                   widget.labelOf(order),
                   style: widget.isGekiga
-                      ? const TextStyle(color: GekigaColors.onPanel)
+                      ? TextStyle(color: gekigaTextColor(context))
                       : null,
                 ),
               ],

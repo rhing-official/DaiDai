@@ -335,7 +335,7 @@ class _AttachmentPopupButtonState extends State<AttachmentPopupButton> {
     // 文字・アイコンはアクセントカラーにせず、UIスタイルごとの固定色（他のポップアップと共通）。
     final uiStyle = ProviderScope.containerOf(context).read(appUiStyleProvider);
     final brightness = Theme.of(context).brightness;
-    final fg = popupCardForeground(brightness, uiStyle);
+    final fg = popupCardForeground(context, brightness, uiStyle);
     final highlightColor = uiStyle == AppUiStyle.gekiga
         ? GekigaColors.onPanel.withValues(alpha: 0.2)
         : colorScheme.primary.withValues(alpha: 0.15);

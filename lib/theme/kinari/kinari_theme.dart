@@ -48,6 +48,7 @@ class KinariTheme {
     Color accentColor,
     String? fontFamily, {
     Color? background,
+    Color? textColor,
     Color? onAccentColor,
   }) {
     // 標準の「アクセント上の色」（#EFEFF1、少し灰色がかった白）は、紙肌の地の上で、くすんだ
@@ -79,17 +80,19 @@ class KinariTheme {
     }
     final ink = inkFor(palette.background);
     final dark = ink != KinariColors.ink;
+    // 設定のフォントカラー（適用済みのものだけ）。線と縁は[ink]のまま、文字だけを変える。
+    final textInk = textColor ?? ink;
     final base = dark
         ? AppTheme.dark(
             accentColor,
-            textColor: ink,
+            textColor: textInk,
             onAccentColor: onAccentColor,
             fontFamily: fontFamily,
             palette: palette,
           )
         : AppTheme.light(
             accentColor,
-            textColor: ink,
+            textColor: textInk,
             onAccentColor: onAccentColor,
             fontFamily: fontFamily,
             palette: palette,

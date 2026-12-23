@@ -20,6 +20,12 @@ class GekigaThemeMarker extends ThemeExtension<GekigaThemeMarker> {
 bool isGekigaTheme(BuildContext context) =>
     Theme.of(context).extension<GekigaThemeMarker>() != null;
 
+/// 劇画の、黒い面や背景の上の文字・アイコンの色。設定のフォントカラー、無ければ白。
+/// 白い面や枠線には使わず、[GekigaColors.onPanel]を使う。
+Color gekigaTextColor(BuildContext context) => isGekigaTheme(context)
+    ? Theme.of(context).colorScheme.onSurface
+    : GekigaColors.onPanel;
+
 /// 劇画UIスタイル用のThemeData。flatスタイル（[AppTheme]）のように
 /// アクセントカラーをColorScheme全体の種にはせず、背景色だけを
 /// 呼び出し元から受け取る（それ以外＝黒・白のモノクロ部分は完全固定、
@@ -33,7 +39,13 @@ bool isGekigaTheme(BuildContext context) =>
 class GekigaTheme {
   GekigaTheme._();
 
-  static ThemeData build(Color backgroundColor, {String? fontFamily}) {
+  static ThemeData build(
+    Color backgroundColor, {
+    String? fontFamily,
+    Color? textColor,
+  }) {
+    // 文字・アイコンの色（設定のフォントカラー）。面と枠線は、白のまま。
+    final ink = textColor ?? GekigaColors.onPanel;
     // `ColorScheme.dark()`をそのまま土台にすると、ここで明示的に
     // 上書きしていないトークン（primaryContainer・tertiary・
     // surfaceContainerHighest・outline等）にMaterial既定のダークテーマ色
@@ -47,7 +59,7 @@ class GekigaTheme {
           brightness: Brightness.dark,
         ).copyWith(
           surface: backgroundColor,
-          onSurface: GekigaColors.onPanel,
+          onSurface: ink,
           primary: GekigaColors.onPanel,
           onPrimary: GekigaColors.panel,
           secondary: GekigaColors.panel,
@@ -55,7 +67,7 @@ class GekigaTheme {
           // `onSurfaceVariant`/`outline`/`outlineVariant`はfromSeedの既定だと
           // 中間グレーになり、説明文・仕切り線が灰色に見えてしまっていた
           // （2026-08-04発覚・修正）。他の劇画UI要素と同じ白系に統一する。
-          onSurfaceVariant: GekigaColors.onPanel,
+          onSurfaceVariant: ink,
           outline: GekigaColors.onPanel,
           outlineVariant: GekigaColors.onPanel.withValues(alpha: 0.24),
           // surfaceContainer系ロール（PopupMenuButtonのメニュー背景は
@@ -80,8 +92,8 @@ class GekigaTheme {
     // 常に上書きする（`.merge`が`.apply`の後に効くため、下の
     // `fontFamily: fontFamily`の指定を上書きする形になる）。
     final baseText = ThemeData.dark().textTheme.apply(
-      bodyColor: GekigaColors.onPanel,
-      displayColor: GekigaColors.onPanel,
+      bodyColor: ink,
+      displayColor: ink,
       fontFamily: fontFamily,
     );
     final displayStyle = GoogleFonts.anton();
@@ -97,6 +109,8 @@ class GekigaTheme {
       scaffoldBackgroundColor: backgroundColor,
       colorScheme: colorScheme,
       textTheme: textTheme,
+      // 色を指定しないアイコン（既定は白）も、文字と同じ色にする。
+      iconTheme: IconThemeData(color: ink),
       // ボタン押下時の半透明円形の波紋（Material標準リップル）を廃止する
       // （2026-08-12、ミニマルな見た目を目指す方針）。
       splashFactory: NoSplash.splashFactory,
@@ -113,7 +127,7 @@ class GekigaTheme {
       ),
       appBarTheme: AppBarTheme(
         backgroundColor: backgroundColor,
-        foregroundColor: GekigaColors.onPanel,
+        foregroundColor: ink,
         elevation: 0,
         // ColorScheme.fromSeedが生成するsurfaceTintだけはcopyWithで
         // 上書きしていない為、Material3の既定挙動（スクロール時に
@@ -135,7 +149,7 @@ class GekigaTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: GekigaColors.panel,
-          foregroundColor: GekigaColors.onPanel,
+          foregroundColor: ink,
           elevation: 0,
           minimumSize: const Size.fromHeight(52),
           shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
@@ -149,7 +163,7 @@ class GekigaTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: GekigaColors.panel,
-          foregroundColor: GekigaColors.onPanel,
+          foregroundColor: ink,
           elevation: 0,
           // outlinedButtonThemeと同じ白縁を付ける。ダイアログの背景も
           // GekigaColors.panel（黒）の為、縁が無いとボタンの境界が
@@ -161,16 +175,16 @@ class GekigaTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: GekigaColors.onPanel,
+          foregroundColor: ink,
           side: BorderSide(color: GekigaColors.onPanel),
           shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
           textStyle: baseText.labelLarge?.copyWith(fontWeight: FontWeight.bold),
         ),
       ),
-      floatingActionButtonTheme: const FloatingActionButtonThemeData(
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: GekigaColors.panel,
-        foregroundColor: GekigaColors.onPanel,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+        foregroundColor: ink,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
       ),
       // TextButtonの文字色はMaterial3既定だとcolorScheme.primary（アクセント
       // 相当）になる。フラット・ガラスと同じ方針で中立色（onPanel＝白）に
@@ -214,12 +228,9 @@ class GekigaTheme {
       // 白1色のまま）。`AppThemeExtras.textTertiary`は他スタイルと型を
       // 共有する為に必須だが、劇画の呼び出し元は自前のisGekiga分岐で
       // GekigaColors.onPanelを直接使うためこの値は実質参照されない。
-      extensions: const [
-        GekigaThemeMarker(),
-        AppThemeExtras(
-          floatingShadow: AppThemeExtras.none,
-          textTertiary: GekigaColors.onPanel,
-        ),
+      extensions: [
+        const GekigaThemeMarker(),
+        AppThemeExtras(floatingShadow: AppThemeExtras.none, textTertiary: ink),
       ],
     );
   }

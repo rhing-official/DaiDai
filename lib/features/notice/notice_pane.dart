@@ -287,6 +287,7 @@ class _NoticePaneState extends ConsumerState<NoticePane> {
     final s = ref.read(boardStringsProvider);
     final strings = ref.read(appStringsProvider);
     final foreground = popupCardForeground(
+      context,
       Theme.of(context).brightness,
       ref.read(appUiStyleProvider),
     );

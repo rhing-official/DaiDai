@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/gekiga/gekiga_colors.dart';
 import 'gekiga_badge.dart';
+import '../../theme/gekiga/gekiga_theme.dart';
 
 /// 劇画スタイルの「＋」ボタン・歯車アイコン等、単体アイコンをモノクロ
 /// ボックス（[GekigaBadgeShape]参照）で囲む小さな正方形バッジ
@@ -39,7 +40,7 @@ class GekigaIconBadge extends StatelessWidget {
         color: GekigaColors.panel,
         seed: seed ?? icon.hashCode,
         thicknessBase: thicknessBase,
-        child: Icon(icon, color: GekigaColors.onPanel, size: size * 0.6),
+        child: Icon(icon, color: gekigaTextColor(context), size: size * 0.6),
       ),
     );
   }
