@@ -29,13 +29,19 @@ class UserWatchLog {
   /// 前面・背面の変化も、出来事として残す。最初の記録の時に、1度だけ監視を始める。
   void _ensureProbe() {
     if (_probe != null) return;
-    final binding = WidgetsBinding.instance;
-    _lifecycle = binding.lifecycleState?.name ?? 'unknown';
-    _probe = _LifecycleProbe((state) {
-      _lifecycle = state.name;
-      record('lifecycle', detail: state.name);
-    });
-    binding.addObserver(_probe!);
+    // 診断が本体を壊さない。バインディングの無い環境（素の単体テストなど）では、
+    // `WidgetsBinding.instance`が例外を投げ、購読の作成ごと失敗するため、監視を諦める。
+    try {
+      final binding = WidgetsBinding.instance;
+      _lifecycle = binding.lifecycleState?.name ?? 'unknown';
+      _probe = _LifecycleProbe((state) {
+        _lifecycle = state.name;
+        record('lifecycle', detail: state.name);
+      });
+      binding.addObserver(_probe!);
+    } catch (_) {
+      _probe = null;
+    }
   }
 
   /// [event]は短い種類名（`error`・`stall`・`value`など）。[detail]は、エラーコードなど。
@@ -79,8 +85,12 @@ class UserWatchLog {
     _saveScheduled = true;
     scheduleMicrotask(() async {
       _saveScheduled = false;
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_prefsKey, jsonEncode(_entries));
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_prefsKey, jsonEncode(_entries));
+      } catch (_) {
+        // 保存の失敗で、アプリを落とさない。
+      }
     });
   }
 }
