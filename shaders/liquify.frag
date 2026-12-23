@@ -43,5 +43,11 @@ void main() {
     fragColor = vec4(0.0);
     return;
   }
+  // 3.44以前のSDKでは、OpenGLESが取り込んだ画像が上下逆になる。3.47以降は上向きで、
+  // 下のマクロが定義される。画像を読む位置だけを反転し、渦の計算に使う`uv`は変えない。
+#if defined(IMPELLER_TARGET_OPENGLES) && \
+    !defined(IMPELLER_OPENGLES_UNFLIPPED_DEPRECATED)
+  src.y = 1.0 - src.y;
+#endif
   fragColor = texture(uTexture, src);
 }

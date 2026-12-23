@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'skeleton_shape.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/style_shapes.dart';
@@ -526,7 +527,7 @@ class NavChip extends ConsumerWidget {
           child: FlickerOverlay(
             selected: selected,
             groupAware: true,
-            child: chip,
+            child: SkeletonShape(child: chip),
           ),
         ),
       ),

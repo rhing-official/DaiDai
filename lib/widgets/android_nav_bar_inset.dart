@@ -14,6 +14,14 @@ class AndroidNavBarInset extends StatelessWidget {
 
   final Widget child;
 
+  /// この下で空けている高さ（3ボタンでなければ0）。`MediaQuery`を通さないOSの生の値
+  /// （キーボードの動きの途中の高さ）を使う部品は、この分を引く。
+  static double of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<_AndroidNavBarInsetScope>()
+          ?.inset ??
+      0;
+
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
@@ -38,8 +46,18 @@ class AndroidNavBarInset extends StatelessWidget {
                   bottom: math.max(0, media.viewInsets.bottom - inset),
                 ),
               ),
-        child: child,
+        child: _AndroidNavBarInsetScope(inset: inset, child: child),
       ),
     );
   }
+}
+
+class _AndroidNavBarInsetScope extends InheritedWidget {
+  const _AndroidNavBarInsetScope({required this.inset, required super.child});
+
+  final double inset;
+
+  @override
+  bool updateShouldNotify(_AndroidNavBarInsetScope oldWidget) =>
+      oldWidget.inset != inset;
 }

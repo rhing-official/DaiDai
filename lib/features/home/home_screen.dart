@@ -4,12 +4,10 @@ import '../../theme/motion.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:pointer_interceptor/pointer_interceptor.dart';
 
 import '../../l10n/strings.dart';
 import '../../utils/community_group.dart';
 import '../../utils/tab_scrub.dart';
-import '../../widgets/ios_home_indicator_inset.dart';
 import '../../widgets/app_dialog.dart';
 import '../chat/join_group_screen.dart';
 import '../../providers/repository_providers.dart';
@@ -19,21 +17,17 @@ import '../../models/nav_chip_layout.dart';
 import '../../providers/nav_chip_band_provider.dart';
 import '../../providers/nav_chip_layout_provider.dart';
 import '../../providers/home_shell_providers.dart';
+import '../../providers/selection_motion_provider.dart';
 import '../../providers/tab_switch_transition_provider.dart';
 import '../../providers/slide_pick_enabled_provider.dart';
-import '../../providers/icon_split_mirrored_provider.dart';
-import '../../providers/talks_list_layout_style_provider.dart';
 import '../../widgets/liquid_chip_highlight.dart';
-import '../../widgets/chalk_nav_bar.dart';
 import '../../theme/backdrop_base.dart';
 import '../../providers/background_particles_provider.dart';
 import '../../widgets/background_particles.dart';
-import '../../widgets/flicker_motion.dart';
 import '../../widgets/nav_chip.dart';
-import '../../widgets/screen_edge_inset.dart';
-import '../../widgets/overflow_inset.dart';
 import '../../widgets/pane_visibility.dart';
 import '../chat/talks_tab.dart';
+import 'home_frame.dart';
 import '../profile/profile_tab.dart';
 import '../settings/settings_tab.dart';
 import '../yokocho/yokocho_webview_tab.dart';
@@ -600,7 +594,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     // 指の位置から、タブの位置を直接決める。チップごとの切り替え（画面遷移の再生し直し）は
     // 行わない（2026-12-13、ユーザー指示）。列の外では動かさず、最後の位置で止める。
     final fingerPos = _fingerPos;
-    if (fingerPos != null) {
+    // 衝撃は、チップの塗りが滑らないので、指への追従もしない。指が別のチップに乗るたびに、タップと
+    // 同じく画面遷移を1回再生する（2026-12-23、ユーザー指示）。画面遷移を使わない設定では、従来どおり。
+    final replayPerChip =
+        ref.read(selectionImpactMotionProvider) &&
+        ref.read(tabSwitchUsesTransitionProvider);
+    if (replayPerChip) {
+      _syncSlidePos();
+    } else if (fingerPos != null) {
       _scrubSettle.stop();
       _slide.stop();
       _slideFrom = null;
@@ -620,7 +621,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       _poppedIndexes = hit.popped;
       // 強調と戻る履歴の範囲を、指が乗ったチップへ移す。画面は、上の追従が決める。
       if (selectionChanged) {
-        _setSelectedIndex(hit.hovered!.clamp(0, tabCount - 1));
+        final next = hit.hovered!.clamp(0, tabCount - 1);
+        replayPerChip ? _switchTab(next) : _setSelectedIndex(next);
       }
     });
   }
@@ -688,22 +690,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     };
   }
 
-  static const _icons = [
-    Icons.forum_outlined,
-    Icons.face_outlined,
-    Icons.settings_outlined,
-    Icons.switch_account_outlined,
-    Icons.storefront_outlined,
-  ];
-
-  /// [_icons]の各グリフの見た目の密度差を補正する表示サイズ
-  /// （2026-08-27追加）。face_outlined/settings_outlinedはforum_outlinedより
-  /// グリフ内側の余白が大きく同じ24でも小さく見える為、個別に拡大する。
-  static const _iconSizes = [24.0, 28.0, 28.0, 26.0, 26.0];
-
-  static const _chipSize = kNavChipSize;
-  static const _chipGap = kNavChipGap;
-  static const _chipMargin = kNavChipMargin;
+  static const _icons = kHomeTabIcons;
+  static const _iconSizes = kHomeTabIconSizes;
 
   @override
   Widget build(BuildContext context) {
@@ -837,26 +825,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     // 判定する（_handleSwipeUpdate参照、2026-07-29変更。以前はEndイベントの
     // 速度で隣へ1段階だけ移動する実装だった）。チップが横並び（モバイル）
     // なら横方向、縦並び（広い画面のサイドバー）なら縦方向のドラッグで反応する。
-    // スマホのアイコン+寄合一覧では、条件を満たす時アイコン列が画面の下限まで伸びる
-    // （語らいタブだけ下余白を外す。寄合一覧側の余白は語らいタブが自分で取る）。
-    final extendTalksToBottom =
-        !isWide &&
-        (iconRailExtendsToBottom(
-              context,
-              style: ref.watch(talksListLayoutStyleProvider),
-              mirrored: ref.watch(iconSplitMirroredProvider),
-              chipAlignment: chipLayout.alignment,
-            ) ||
-            // アイコンのみ（標準の1列）は、一覧の中で下の余白を取る。
-            standardListExtendsToBottom(
-              context,
-              style: ref.watch(talksListLayoutStyleProvider),
-            ));
-    const bottomInset = _chipSize + _chipMargin * 2;
-    // 広い画面で、縦のチップ列の幅だけ内容を右へ空ける幅。空けるのは各タブの層の中で、
-    // 層そのものは画面の全幅に広げる（2026-12-13、ユーザー指示）。外側を空けて切り抜くと、
-    // 切り替えの動く画面や現れる画面の塗りが、チップ列の右端でぱっきり切れて見える。
-    const leftInset = kNavChipRailInset - kScreenEdgeInset;
+    final extendTalksToBottom = homeExtendsTalksToBottom(
+      context,
+      ref,
+      isWide: isWide,
+      chipAlignment: chipLayout.alignment,
+    );
     final content = Padding(
       padding: EdgeInsets.zero,
       // 戻る・進むはタブ毎の履歴で、タブをまたいで戻らない（2026-10-06変更、
@@ -983,19 +957,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                     : const SizedBox.shrink(),
                                 PaneVisibility(
                                   visible: i == _selectedIndex,
-                                  child: Padding(
-                                    padding: EdgeInsets.only(
-                                      left: isWide ? leftInset : 0,
-                                      // 横丁は、帯の裏まで広げ、下の余白は横丁の中（`main`の下の余白）で
-                                      // 取る。語らいの伸ばす並びも、自分で取る。
-                                      bottom:
-                                          isWide ||
-                                              (i == kTalksTabIndex &&
-                                                  extendTalksToBottom) ||
-                                              i == HomeTabId.yokocho.index
-                                          ? 0
-                                          : bottomInset,
-                                    ),
+                                  child: HomeTabInsets(
+                                    isWide: isWide,
+                                    // 横丁は、帯の裏まで広げ、下の余白は横丁の中（`main`の下の余白）で
+                                    // 取る。語らいの伸ばす並びも、自分で取る。
+                                    reachesBottom:
+                                        (i == kTalksTabIndex &&
+                                            extendTalksToBottom) ||
+                                        i == HomeTabId.yokocho.index,
                                     child: tabs[i],
                                   ),
                                 ),
@@ -1078,135 +1047,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     // ホーム表示中は常に履歴の「ベース」エントリを積み、戻るボタンでアプリの
     // 外（ホームより前）へ出ないようにする（2026-10-04追加）。
     return BackBaseGuard(
-      child: Scaffold(
-        // iPhone・iPadは、下の操作バーの余白を詰める。
-        body: IosHomeIndicatorInset(
-          child: SafeArea(
-            // メニューチップ列は、アプリ共通の外周の余白（[ScreenEdgeInset]）を打ち消し、画面の
-            // 左端いっぱいに付ける（2026-12-13、ユーザー指示。外周の余白をチップ列に統合する）。
-            // 内容は、外周の余白を足し直して、従来の位置のまま。
-            child: EdgeToEdge(
-              child: Stack(
-                children: [
-                  // 劇画スタイル時のハーフトーン柄・ダイアゴナルアクセントの背景装飾
-                  // （2026-07-30追加）は、語らいタブ等で中途半端に模様が透けて見える
-                  // 見た目が良くないとの指摘を受け廃止した（2026-08-04）。背景は
-                  // テーマの`scaffoldBackgroundColor`（`GekigaColors.background`）
-                  // による単色の塗り潰しのみにする。
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: kScreenEdgeInset,
-                    ),
-                    child: content,
-                  ),
-                  if (isWide)
-                    Positioned(
-                      // 外周の余白を左の余白に統合し、画面の左端から[_chipMargin]に置く
-                      // （2026-12-13、ユーザー指示）。チップは欠けさせない。
-                      left: _chipMargin,
-                      top: 0,
-                      bottom: 0,
-                      // GestureDetectorをCenterの外側に置くことで、当たり判定を
-                      // チップ自体の大きさではなく帯全体（Positionedの領域）に
-                      // 広げる。内側だとCenterの中でChild自身のサイズに縮んで
-                      // しまい、チップとチップの間の余白でスワイプしても
-                      // 反応しなかった。
-                      child: wrapWithSwipe(
-                        vertical: true,
-                        Align(
-                          alignment: switch (chipLayout.wideAlignment) {
-                            NavChipAlignment.start => Alignment.topCenter,
-                            NavChipAlignment.center => Alignment.center,
-                            NavChipAlignment.end => Alignment.bottomCenter,
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: _chipMargin,
-                            ),
-                            child: NavChipBand(
-                              entries: liquidEntries,
-                              selectedIndex: liquidSelected,
-                              slidePosition: _slidePos,
-                              vertical: true,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  for (var i = 0; i < chips.length; i++) ...[
-                                    if (i > 0) const SizedBox(height: _chipGap),
-                                    chips[i],
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    )
-                  else
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: _chipMargin,
-                      child: wrapWithSwipe(
-                        vertical: false,
-                        Align(
-                          alignment: switch (chipLayout.alignment) {
-                            NavChipAlignment.start => Alignment.centerLeft,
-                            NavChipAlignment.center => Alignment.center,
-                            NavChipAlignment.end => Alignment.centerRight,
-                          },
-                          child: Padding(
-                            // 外周の余白を、帯の左右の余白に統合する。帯は画面の左右の端から
-                            // [_chipMargin]（2026-12-13、ユーザー指示）。
-                            padding: EdgeInsets.only(
-                              left: _chipMargin,
-                              right: _chipMargin,
-                            ),
-                            // Webの横丁（iframe）が帯の裏まで広がるので、帯の上の操作を
-                            // iframeに奪われないようにする（2026-12-08）。
-                            // 揺らぎの2枚のラベルは、チップの外へ広がる。`PointerInterceptor`は、自身の
-                            // 矩形で子を切り抜くので、矩形を、ラベルの広がり（[FlickerOverlay.overflow]）の
-                            // 分だけ広げ、配置は変えない（[OverflowInset]、2026-12-12）。
-                            child: OverflowInset(
-                              inset: FlickerOverlay.overflow,
-                              child: PointerInterceptor(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(
-                                    FlickerOverlay.overflow,
-                                  ),
-                                  child: NavChipBand(
-                                    key: _bandKey,
-                                    entries: liquidEntries,
-                                    selectedIndex: liquidSelected,
-                                    slidePosition: _slidePos,
-                                    vertical: false,
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        for (
-                                          var i = 0;
-                                          i < chips.length;
-                                          i++
-                                        ) ...[
-                                          if (i > 0)
-                                            const SizedBox(width: _chipGap),
-                                          chips[i],
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
+      child: HomeFrame(
+        content: content,
+        chips: chips,
+        liquidEntries: liquidEntries,
+        selectedIndex: liquidSelected,
+        slidePosition: _slidePos,
+        isWide: isWide,
+        chipLayout: chipLayout,
+        bandKey: _bandKey,
+        wrapStrip: wrapWithSwipe,
       ),
     );
   }

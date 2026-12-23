@@ -651,7 +651,6 @@ class _LiquidTileState extends State<LiquidTile> {
           selected: scope.selectedIndex == widget.index,
           bus: impact,
           builder: widget.builder,
-          fill: widget.fill,
         ),
       );
     }

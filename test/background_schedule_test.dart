@@ -57,6 +57,13 @@ void main() {
     expect(c.color, _night);
   });
 
+  test('固定のプリセットの並び順（2026-12-23）', () {
+    expect(
+      [for (final c in kBackgroundFixedPresets) c.toARGB32() & 0xFFFFFF],
+      [0xF2F2F5, 0x2B3A33, 0x2A2A2D, 0x121212, 0x000000],
+    );
+  });
+
   group('プリセット以外の背景色は、極みの機能（2026-12-05）', () {
     ProviderContainer make({
       required bool kiwami,

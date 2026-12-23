@@ -1287,6 +1287,7 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
                 onAddColumn: widget.canManage ? _addColumn : null,
                 menuButton: widget.canManage ? _buildMenuButton() : null,
                 onColumnAction: _columnAction,
+                onReorderColumns: _saveColumns,
                 // 狭い画面で、カードを開いている時は、メッセージ画面へ戻るボタンを持つ。
                 onClose: !wide && opened != null
                     ? () => setState(() => _narrowShowPanel = false)
@@ -1333,57 +1334,44 @@ class _BoardPaneState extends ConsumerState<BoardPane> {
 /// リポジトリ・一対か・親のid・談論のidの組。
 typedef BoardRepositoryRef = (BoardRepository, bool, String, String);
 
-class _DraggableCard extends StatelessWidget {
-  const _DraggableCard({
-    required this.conversationId,
-    required this.card,
-    required this.s,
-    required this.highlight,
-    required this.onTap,
-    this.selected = false,
+/// ドラッグボタン。寄合一覧の並べ替え（`room_list_pane.dart`）と同じアイコンと大きさ。
+const Widget _kDragHandleIcon = Icon(Icons.drag_indicator, size: 18);
+
+/// ドラッグボタンだけから、すぐにドラッグを始める。落とし先の判定は[_BoardStatusPanelState]が
+/// 指の座標から行うので、`DragTarget`は使わない。
+class _DragHandle extends StatelessWidget {
+  const _DragHandle({
+    required this.anchorKey,
+    required this.feedback,
+    required this.onStarted,
+    required this.onUpdate,
+    required this.onEnd,
   });
 
-  /// 開いているカード。アクセントカラーで塗り潰す。
-  final bool selected;
-
-  final String conversationId;
-  final BoardCard card;
-  final BoardStrings s;
-  final bool highlight;
-  final VoidCallback onTap;
+  /// 指に付けて動かす見た目の元。押した位置の、この箱の中での座標を保つ。
+  final GlobalKey anchorKey;
+  final WidgetBuilder feedback;
+  final VoidCallback onStarted;
+  final ValueChanged<Offset> onUpdate;
+  final VoidCallback onEnd;
 
   @override
   Widget build(BuildContext context) {
-    final tile = _CardTile(
-      conversationId: conversationId,
-      card: card,
-      s: s,
-      highlight: highlight,
-      onTap: onTap,
-      selected: selected,
-    );
-    return LongPressDraggable<BoardCard>(
-      data: card,
-      delay: const Duration(milliseconds: 150),
+    return Draggable<Object>(
+      data: anchorKey,
+      dragAnchorStrategy: (_, _, position) {
+        final box = anchorKey.currentContext?.findRenderObject() as RenderBox?;
+        return box?.globalToLocal(position) ?? Offset.zero;
+      },
       feedback: Material(
         type: MaterialType.transparency,
-        child: SizedBox(
-          width: 250,
-          child: Opacity(
-            opacity: 0.9,
-            child: _CardTile(
-              conversationId: conversationId,
-              card: card,
-              s: s,
-              highlight: false,
-              onTap: null,
-              selected: selected,
-            ),
-          ),
-        ),
+        child: Opacity(opacity: 0.9, child: Builder(builder: feedback)),
       ),
-      childWhenDragging: Opacity(opacity: 0.35, child: tile),
-      child: tile,
+      onDragStarted: onStarted,
+      onDragUpdate: (details) => onUpdate(details.globalPosition),
+      // 受け手が無いので、どの終わり方もここに来る。ドラッグ中にこのボタンが消えても呼ばれる。
+      onDraggableCanceled: (_, _) => onEnd(),
+      child: _kDragHandleIcon,
     );
   }
 }
@@ -1410,7 +1398,7 @@ class _CardTile extends ConsumerWidget {
     required this.conversationId,
     required this.card,
     required this.s,
-    required this.highlight,
+    required this.handle,
     required this.onTap,
     this.selected = false,
   });
@@ -1418,7 +1406,9 @@ class _CardTile extends ConsumerWidget {
   final String conversationId;
   final BoardCard card;
   final BoardStrings s;
-  final bool highlight;
+
+  /// 題名の左のドラッグボタン。
+  final Widget handle;
   final VoidCallback? onTap;
 
   /// 開いているカード（メッセージ画面に出ているカード）。語らい・寄合の一覧の選択中と同じく、
@@ -1458,6 +1448,8 @@ class _CardTile extends ConsumerWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  handle,
+                  const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       card.title,
@@ -1561,20 +1553,11 @@ class _CardTile extends ConsumerWidget {
         child: inner,
       ),
     };
-    // ドラッグの落とし先は、アクセントカラーの太い枠（面の上に重ねる）。
-    return DecoratedBox(
-      position: DecorationPosition.foreground,
-      decoration: appBoxDecoration(
-        context,
-        borderRadius: BorderRadius.circular(radius),
-        border: highlight ? Border.all(color: accent, width: 3) : null,
-      ),
-      child: DefaultTextStyle.merge(
-        style: TextStyle(color: ink),
-        child: IconTheme.merge(
-          data: IconThemeData(color: ink),
-          child: face,
-        ),
+    return DefaultTextStyle.merge(
+      style: TextStyle(color: ink),
+      child: IconTheme.merge(
+        data: IconThemeData(color: ink),
+        child: face,
       ),
     );
   }
@@ -2240,7 +2223,8 @@ class _SlidingPanel extends StatelessWidget {
 
 /// カードを開いている時の、左の状態のパネル（2026-12-02）。全ての状態を縦に並べ、見出しを押すと
 /// 展開・収納する。展開した状態のカードを押すと、右のメッセージ画面が、そのカードに切り替わる。
-/// カードをドラッグして、別の状態へ移せる。
+/// ドラッグボタンで、カードを別の位置や状態へ移し、状態の箱を並び替える。落とす位置は、
+/// アクセントカラーの線で示す。
 class BoardStatusPanel extends ConsumerStatefulWidget {
   const BoardStatusPanel({
     required this.board,
@@ -2253,6 +2237,7 @@ class BoardStatusPanel extends ConsumerStatefulWidget {
     required this.onAddCard,
     required this.onMove,
     required this.onColumnAction,
+    required this.onReorderColumns,
     this.onAddColumn,
     this.menuButton,
     this.onClose,
@@ -2276,6 +2261,9 @@ class BoardStatusPanel extends ConsumerStatefulWidget {
   /// 状態の三点リーダ（改名・削除）。
   final void Function(BoardColumn column, String action) onColumnAction;
 
+  /// 状態の箱を並び替えた後の並び。
+  final void Function(List<BoardColumn> columns) onReorderColumns;
+
   /// 状態を足す「＋」。nullなら出さない（権限が無い）。
   final VoidCallback? onAddColumn;
 
@@ -2294,6 +2282,154 @@ class _BoardStatusPanelState extends ConsumerState<BoardStatusPanel> {
   late final Set<String> _expanded = widget.openedColumnId != null
       ? {widget.openedColumnId!}
       : {for (final c in widget.board.columns) c.id};
+
+  final _areaKey = GlobalKey();
+  final _sectionKeys = <String, GlobalKey>{};
+  final _headerKeys = <String, GlobalKey>{};
+  final _cardKeys = <String, GlobalKey>{};
+
+  GlobalKey _keyOf(Map<String, GlobalKey> keys, String id) =>
+      keys.putIfAbsent(id, GlobalKey.new);
+
+  /// ドラッグ中の項目。
+  ({bool isColumn, String id})? _drag;
+
+  /// 今の落とし先。[slot]は画面の並びでの番号で、線の座標は一覧の領域の中の値。
+  ({String columnId, int slot, double left, double width, double y})? _drop;
+
+  Offset? _pointer;
+  EdgeDraggingAutoScroller? _autoScroller;
+
+  Rect? _rectOf(GlobalKey? key) {
+    final box = key?.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
+
+  /// [rects]の[slot]番目の前の隙間の中央。端は、項目の外へ4pxずらす。
+  double _gapY(List<Rect> rects, int slot) {
+    if (slot <= 0) return rects.first.top - 4;
+    if (slot >= rects.length) return rects.last.bottom + 4;
+    return (rects[slot - 1].bottom + rects[slot].top) / 2;
+  }
+
+  ({String columnId, int slot, double left, double width, double y})? _dropAt(
+    Offset pointer,
+  ) {
+    final drag = _drag;
+    final area = _rectOf(_areaKey);
+    if (drag == null || area == null || !area.contains(pointer)) return null;
+    final columns = widget.board.columns;
+    final sections = [for (final c in columns) ?_rectOf(_sectionKeys[c.id])];
+    if (sections.isEmpty || sections.length != columns.length) return null;
+
+    ({String columnId, int slot, double left, double width, double y}) target(
+      String columnId,
+      int slot,
+      Rect line,
+      double y,
+    ) => (
+      columnId: columnId,
+      slot: slot,
+      left: line.left - area.left,
+      width: line.width,
+      y: y - area.top,
+    );
+
+    if (drag.isColumn) {
+      final slot = dropSlot(sections.map((r) => r.center.dy), pointer.dy);
+      return target(drag.id, slot, sections.first, _gapY(sections, slot));
+    }
+
+    // 箱の間の隙間は、上下の箱で半分ずつ分ける。
+    var index = sections.indexWhere((r) => pointer.dy < r.bottom + 4);
+    if (index < 0) index = sections.length - 1;
+    final columnId = columns[index].id;
+    final grouped = groupCardsByColumn(columns, widget.cards);
+    final cards = grouped[columnId] ?? const <BoardCard>[];
+    final rects = [
+      if (_expanded.contains(columnId))
+        for (final c in cards) ?_rectOf(_cardKeys[c.cardId]),
+    ];
+    // 収納中の箱と空の箱は、末尾に入る。線は見出しの下端。
+    if (rects.isEmpty) {
+      final header = _rectOf(_headerKeys[columnId]);
+      if (header == null) return null;
+      return target(
+        columnId,
+        cards.length,
+        sections[index].deflate(8),
+        header.bottom,
+      );
+    }
+    final slot = dropSlot(rects.map((r) => r.center.dy), pointer.dy);
+    return target(columnId, slot, rects.first, _gapY(rects, slot));
+  }
+
+  void _startDrag(bool isColumn, String id) {
+    setState(() => _drag = (isColumn: isColumn, id: id));
+    final context = _sectionKeys.values
+        .map((k) => k.currentContext)
+        .nonNulls
+        .firstOrNull;
+    if (context == null) return;
+    // 上下の端へ寄せると一覧を送る。寄合一覧の`ReorderableListView`と同じ仕組み。
+    _autoScroller = EdgeDraggingAutoScroller(
+      Scrollable.of(context),
+      velocityScalar: 20,
+      onScrollViewScrolled: () {
+        final pointer = _pointer;
+        if (pointer != null) _updateDrag(pointer);
+      },
+    );
+  }
+
+  void _updateDrag(Offset pointer) {
+    if (!mounted) return;
+    _pointer = pointer;
+    _autoScroller?.startAutoScrollIfNecessary(
+      Rect.fromCenter(center: pointer, width: 1, height: 48),
+    );
+    setState(() => _drop = _dropAt(pointer));
+  }
+
+  void _endDrag() {
+    _autoScroller?.stopAutoScroll();
+    _autoScroller = null;
+    final drag = _drag;
+    final drop = _drop;
+    _pointer = null;
+    if (!mounted) return;
+    setState(() {
+      _drag = null;
+      _drop = null;
+    });
+    if (drag == null || drop == null) return;
+    final columns = widget.board.columns;
+    if (drag.isColumn) {
+      final moved = moveColumn(columns, drag.id, drop.slot);
+      final changed = [
+        for (var i = 0; i < columns.length; i++) columns[i].id != moved[i].id,
+      ].contains(true);
+      if (changed) widget.onReorderColumns(moved);
+      return;
+    }
+    final card = widget.cards.where((c) => c.cardId == drag.id).firstOrNull;
+    if (card == null) return;
+    final grouped = groupCardsByColumn(columns, widget.cards);
+    final ids = [
+      for (final c in grouped[drop.columnId] ?? const <BoardCard>[]) c.cardId,
+    ];
+    final index = indexWithoutDragged(ids, card.cardId, drop.slot);
+    if (index == ids.indexOf(card.cardId)) return;
+    widget.onMove(card, drop.columnId, index);
+  }
+
+  @override
+  void dispose() {
+    _autoScroller?.stopAutoScroll();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant BoardStatusPanel oldWidget) {
@@ -2349,50 +2485,77 @@ class _BoardStatusPanelState extends ConsumerState<BoardStatusPanel> {
         Expanded(
           // 背景の層が見える面だけ、上下端を透明へ滲ませる（2026-12-06）。
           // 上端の滲みは、上余白（12）の中に収め、静止位置の先頭項目に掛からないようにする。
-          child: VerticalEdgeFade(
-            top: 12,
-            enabled: backdropLayered(context),
-            child: ListView(
-              // 左右の余白は、看板に並べた時と同じ（左6・右は区切りの箱が持つ）。
-              padding: const EdgeInsets.fromLTRB(6, 12, 6, 12),
-              children: [
-                // 開いているカードの選択の動き（設定>使い心地）を、状態をまたいで、1つの並びとして
-                // 出す（2026-12-05）。一覧と一緒に動くよう、並びは、一覧の中に置く。
-                LiquidTileGroup(
-                  itemCount: order.length,
-                  selectedIndex: selectedIndex < 0 ? null : selectedIndex,
-                  itemIds: order,
-                  ringRadius: 10,
-                  ringOutlineOnly: true,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final column in widget.board.columns)
-                        _PanelSection(
-                          conversationId: widget.board.parentId,
-                          column: column,
-                          cards: grouped[column.id] ?? const [],
-                          indexOf: indexOf,
-                          expanded: _expanded.contains(column.id),
-                          s: widget.s,
-                          onToggle: () => setState(() {
-                            if (!_expanded.remove(column.id)) {
-                              _expanded.add(column.id);
-                            }
-                          }),
-                          onOpenCard: widget.onOpenCard,
-                          onAddCard: () => widget.onAddCard(column.id),
-                          onMove: (card, index) =>
-                              widget.onMove(card, column.id, index),
-                          canManage: widget.canManage,
-                          onAction: (action) =>
-                              widget.onColumnAction(column, action),
-                        ),
-                    ],
+          child: Stack(
+            key: _areaKey,
+            fit: StackFit.expand,
+            children: [
+              VerticalEdgeFade(
+                top: 12,
+                enabled: backdropLayered(context),
+                child: ListView(
+                  // 左右の余白は、看板に並べた時と同じ（左6・右は区切りの箱が持つ）。
+                  padding: const EdgeInsets.fromLTRB(6, 12, 6, 12),
+                  children: [
+                    // 開いているカードの選択の動き（設定>使い心地）を、状態をまたいで、1つの並びとして
+                    // 出す（2026-12-05）。一覧と一緒に動くよう、並びは、一覧の中に置く。
+                    LiquidTileGroup(
+                      itemCount: order.length,
+                      selectedIndex: selectedIndex < 0 ? null : selectedIndex,
+                      itemIds: order,
+                      ringRadius: 10,
+                      ringOutlineOnly: true,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final column in widget.board.columns)
+                            _PanelSection(
+                              // 並び替えても、展開の状態が箱に付いて動くように。
+                              key: ValueKey(column.id),
+                              sectionKey: _keyOf(_sectionKeys, column.id),
+                              headerKey: _keyOf(_headerKeys, column.id),
+                              cardKeyOf: (id) => _keyOf(_cardKeys, id),
+                              draggingId: _drag?.id,
+                              onDragStart: _startDrag,
+                              onDragUpdate: _updateDrag,
+                              onDragEnd: _endDrag,
+                              conversationId: widget.board.parentId,
+                              column: column,
+                              cards: grouped[column.id] ?? const [],
+                              indexOf: indexOf,
+                              expanded: _expanded.contains(column.id),
+                              s: widget.s,
+                              onToggle: () => setState(() {
+                                if (!_expanded.remove(column.id)) {
+                                  _expanded.add(column.id);
+                                }
+                              }),
+                              onOpenCard: widget.onOpenCard,
+                              onAddCard: () => widget.onAddCard(column.id),
+                              canManage: widget.canManage,
+                              onAction: (action) =>
+                                  widget.onColumnAction(column, action),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              // 落とす位置の線。一覧の上に重ね、中身の配置は動かさない。
+              if (_drop case final drop?)
+                Positioned(
+                  key: const ValueKey('board-drop-line'),
+                  left: drop.left,
+                  top: drop.y - 1.5,
+                  width: drop.width,
+                  height: 3,
+                  child: IgnorePointer(
+                    child: ColoredBox(
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
                   ),
                 ),
-              ],
-            ),
+            ],
           ),
         ),
       ],
@@ -2404,6 +2567,13 @@ class _BoardStatusPanelState extends ConsumerState<BoardStatusPanel> {
 /// 滑らかに伸び縮みする。箱の面は、看板の列と同じ（UIスタイルごと）。
 class _PanelSection extends ConsumerWidget {
   const _PanelSection({
+    required this.sectionKey,
+    required this.headerKey,
+    required this.cardKeyOf,
+    required this.draggingId,
+    required this.onDragStart,
+    required this.onDragUpdate,
+    required this.onDragEnd,
     required this.conversationId,
     required this.column,
     required this.cards,
@@ -2413,10 +2583,21 @@ class _PanelSection extends ConsumerWidget {
     required this.onToggle,
     required this.onOpenCard,
     required this.onAddCard,
-    required this.onMove,
     required this.canManage,
     required this.onAction,
+    super.key,
   });
+
+  /// 落とし先の判定に使う、箱・見出し・カードの矩形の鍵。
+  final GlobalKey sectionKey;
+  final GlobalKey headerKey;
+  final GlobalKey Function(String cardId) cardKeyOf;
+
+  /// ドラッグ中の項目のid。薄く出す。
+  final String? draggingId;
+  final void Function(bool isColumn, String id) onDragStart;
+  final ValueChanged<Offset> onDragUpdate;
+  final VoidCallback onDragEnd;
 
   /// 担当者のアイコンを、会話用のカードで引くための、親の会話のid。
   final String conversationId;
@@ -2434,7 +2615,6 @@ class _PanelSection extends ConsumerWidget {
   final VoidCallback onToggle;
   final void Function(BoardCard) onOpenCard;
   final VoidCallback onAddCard;
-  final void Function(BoardCard card, int index) onMove;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2450,11 +2630,27 @@ class _PanelSection extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             InkWell(
+              key: headerKey,
               onTap: onToggle,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
                 child: Row(
                   children: [
+                    if (canManage) ...[
+                      _DragHandle(
+                        anchorKey: headerKey,
+                        onStarted: () => onDragStart(true, column.id),
+                        onUpdate: onDragUpdate,
+                        onEnd: onDragEnd,
+                        feedback: (_) => _headerFeedback(
+                          context,
+                          brightness,
+                          uiStyle,
+                          foreground,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
                     Expanded(
                       child: Text(
                         '${column.name}  ${cards.length}',
@@ -2508,24 +2704,39 @@ class _PanelSection extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (final (i, card) in cards.indexed)
-                      DragTarget<BoardCard>(
-                        onWillAcceptWithDetails: (d) =>
-                            d.data.cardId != card.cardId,
-                        // カードの上へ落とすと、そのカードの前に入る。
-                        onAcceptWithDetails: (d) => onMove(d.data, i),
-                        builder: (context, candidate, _) => Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Opacity(
+                          key: cardKeyOf(card.cardId),
+                          opacity: draggingId == card.cardId ? 0.35 : 1,
                           child: LiquidTile(
                             // カードは幅いっぱいの箱。動いている間も、幅を保つ（2026-12-05）。
                             fill: true,
                             index: indexOf[card.cardId] ?? i,
-                            builder: (context, sel) => _DraggableCard(
+                            builder: (context, sel) => _CardTile(
                               conversationId: conversationId,
                               card: card,
                               s: s,
-                              highlight: candidate.isNotEmpty,
                               selected: sel,
                               onTap: () => onOpenCard(card),
+                              handle: _DragHandle(
+                                anchorKey: cardKeyOf(card.cardId),
+                                onStarted: () =>
+                                    onDragStart(false, card.cardId),
+                                onUpdate: onDragUpdate,
+                                onEnd: onDragEnd,
+                                feedback: (_) => SizedBox(
+                                  width: 250,
+                                  child: _CardTile(
+                                    conversationId: conversationId,
+                                    card: card,
+                                    s: s,
+                                    selected: sel,
+                                    onTap: null,
+                                    handle: _kDragHandleIcon,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -2584,13 +2795,48 @@ class _PanelSection extends ConsumerWidget {
             ),
             child: body,
           );
-    // 見出しの上へ落とすと、その状態の末尾へ入る。
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: DragTarget<BoardCard>(
-        onWillAcceptWithDetails: (_) => true,
-        onAcceptWithDetails: (d) => onMove(d.data, cards.length),
-        builder: (context, candidate, _) => box,
+      child: Opacity(
+        key: sectionKey,
+        opacity: draggingId == column.id ? 0.35 : 1,
+        child: box,
+      ),
+    );
+  }
+
+  /// 状態の箱を動かしている間、指に付ける見出しだけの箱。
+  Widget _headerFeedback(
+    BuildContext context,
+    Brightness brightness,
+    AppUiStyle uiStyle,
+    Color foreground,
+  ) {
+    final width = (headerKey.currentContext?.findRenderObject() as RenderBox?)
+        ?.size
+        .width;
+    return Container(
+      width: width,
+      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+      decoration: popupCardDecoration(context, brightness, uiStyle, radius: 12),
+      child: IconTheme.merge(
+        data: IconThemeData(color: foreground),
+        child: Row(
+          children: [
+            _kDragHandleIcon,
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                '${column.name}  ${cards.length}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(
+                  context,
+                ).textTheme.titleSmall?.copyWith(color: foreground),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

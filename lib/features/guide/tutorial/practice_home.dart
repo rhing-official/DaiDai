@@ -19,6 +19,10 @@ import '../../../providers/group_join_request_providers.dart';
 import '../../../providers/user_providers.dart';
 import '../../../repositories/user_repository.dart';
 import '../../../providers/avatar_palette_provider.dart';
+import '../../../providers/talk_icon_cache_provider.dart';
+import '../../../providers/talk_name_cache_provider.dart';
+import '../../../providers/talk_shape_cache_provider.dart';
+import '../../home/home_frame.dart';
 import 'practice_repositories.dart';
 import 'tutorial_controller.dart';
 import 'tutorial_target.dart';
@@ -32,7 +36,16 @@ import 'tutorial_target.dart';
 /// 以外は押せない為、ユーザーは道順を実際に押して覚えられる。
 /// 戻る・進む履歴も専用のものに差し替え、本物の履歴を汚さない。
 class PracticeHome extends ConsumerStatefulWidget {
-  const PracticeHome({this.focus, this.topPadding = 48, super.key});
+  const PracticeHome({
+    this.focus,
+    this.topPadding = 48,
+    this.skeletonNameLengths,
+    super.key,
+  });
+
+  /// 指定すると、ログイン中の骨組みの下地になる（2026-12-23）。本物のホームと同じ外枠で、
+  /// この件数と呼び名の文字数の一対を並べる。
+  final List<int>? skeletonNameLengths;
 
   /// 初期設定のプレビューで、どの画面を見せるか（2026-10-31追加）。nullなら
   /// ガイド用の従来の動き（台本の最初の手順で決まる）。
@@ -78,6 +91,7 @@ class _PracticeHomeState extends ConsumerState<PracticeHome> {
       _outerContainer.read(userRepositoryProvider);
   late final _dmRepository = PracticeDirectMessageRepository(
     greeting: practiceGreeting.of(ref.read(appLocaleProvider)),
+    skeletonCount: widget.skeletonNameLengths?.length,
   );
   late final _noteRepository = PracticeNoteRepository(
     title: practiceNoteTitle.of(ref.read(appLocaleProvider)),
@@ -93,7 +107,13 @@ class _PracticeHomeState extends ConsumerState<PracticeHome> {
   Widget build(BuildContext context) {
     return ProviderScope(
       overrides: [
-        userRepositoryProvider.overrideWithValue(PracticeUserRepository()),
+        userRepositoryProvider.overrideWithValue(
+          PracticeUserRepository(friendNameLengths: widget.skeletonNameLengths),
+        ),
+        // 練習用の一覧が、本物の覚え書き（名前・アイコン・行の形）を書き換えないようにする。
+        talkNameCacheProvider.overrideWithValue(TalkNameCache(const {})),
+        talkIconCacheProvider.overrideWithValue(TalkIconCache(const {})),
+        talkShapeCacheProvider.overrideWithValue(TalkShapeCache(null)),
         directMessageRepositoryProvider.overrideWithValue(_dmRepository),
         groupRepositoryProvider.overrideWithValue(PracticeGroupRepository()),
         scheduledMessageRepositoryProvider.overrideWithValue(
@@ -139,7 +159,7 @@ class _PracticeHomeState extends ConsumerState<PracticeHome> {
         // 極みの判定が、練習用の住人（極みでない）を読み、アプリ全体の書体が標準へ戻り、質問も
         // 「極みでない」と判定する（2026-12-11、不具合報告）。
         watchedUserProvider.overrideWith(
-          (ref, id) => (id == practiceSelfId || id == practiceFriendId)
+          (ref, id) => (id == practiceSelfId || id.startsWith(practiceFriendId))
               ? ref.watch(userRepositoryProvider).watchUser(id)
               : _realUserRepository.watchUser(id),
         ),
@@ -175,11 +195,13 @@ class _PracticeHomeState extends ConsumerState<PracticeHome> {
           return controller;
         }),
       ],
-      child: _PracticeHomeBody(
-        focus: widget.focus,
-        topPadding: widget.topPadding,
-        directMessage: _dmRepository.directMessage,
-      ),
+      child: widget.skeletonNameLengths != null
+          ? const HomeFrameForSkeleton(currentUser: practiceUser)
+          : _PracticeHomeBody(
+              focus: widget.focus,
+              topPadding: widget.topPadding,
+              directMessage: _dmRepository.directMessage,
+            ),
     );
   }
 }

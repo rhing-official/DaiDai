@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../utils/ime_progress.dart';
+import 'android_nav_bar_inset.dart';
 
 /// ソフトキーボードの開閉に合わせて、`Scaffold`のbody全体を上下に平行移動して見せる
 /// （2026-11-12）。
@@ -58,6 +61,9 @@ class KeyboardStableBody extends StatelessWidget {
     final media = MediaQuery.of(context);
     final safeBottom = media.viewPadding.bottom;
     if (enabled) ImeProgress.ensureInitialized();
+    // [ImeProgress.live]はOSの生の値なので、3ボタンナビゲーションで既に空けている分を引く。
+    // 引かないと、動きの途中だけ行き過ぎて、終わってから戻る（2026-12-23）。
+    final navBarInset = AndroidNavBarInset.of(context);
     // Flutterは、キーボードが出ると`MediaQuery.padding.bottom`（入力欄の`SafeArea`が
     // 使う下の安全領域の余白）を自動で0にする。そのままだと入力欄の高さがキーボードの
     // 開閉中に変わり、ずらす量とも食い違う（キーボードが入力欄に重なる）。子には、
@@ -84,7 +90,9 @@ class KeyboardStableBody extends StatelessWidget {
       builder: (context, liveInset, child) {
         final keyboard = !enabled
             ? 0.0
-            : (liveInset ?? media.viewInsets.bottom);
+            : liveInset != null
+            ? math.max(0.0, liveInset - navBarInset)
+            : media.viewInsets.bottom;
         final keyboardShift = keyboard > safeBottom
             ? keyboard - safeBottom
             : 0.0;

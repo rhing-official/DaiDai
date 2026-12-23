@@ -1,3 +1,5 @@
+import 'package:daidai/utils/ime_progress.dart';
+import 'package:daidai/widgets/android_nav_bar_inset.dart';
 import 'package:daidai/widgets/keyboard_stable_body.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -84,6 +86,40 @@ void main() {
     tester.view.padding = FakeViewPadding.zero;
     await tester.pump();
     expect(seen, 24);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('3ボタンナビゲーションでは、キーボードの動きの途中も後も同じ位置に付く', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    _useView(tester);
+    tester.view.viewPadding = const FakeViewPadding(bottom: 48);
+    tester.view.padding = const FakeViewPadding(bottom: 48);
+    addTearDown(() => ImeProgress.live.value = null);
+
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => AndroidNavBarInset(child: child!),
+        home: Scaffold(
+          resizeToAvoidBottomInset: false,
+          body: KeyboardStableBody(child: SizedBox.expand(key: key)),
+        ),
+      ),
+    );
+
+    // 動きの途中の高さは、ナビゲーションバーの分を含んだOSの生の値で届く。
+    ImeProgress.live.value = 348;
+    await tester.pump();
+    expect(tester.getRect(find.byKey(key)).bottom, 800 - 348);
+
+    // 動きが終わり、viewInsetsだけになっても動かない。
+    tester.view.viewInsets = const FakeViewPadding(bottom: 348);
+    tester.view.padding = FakeViewPadding.zero;
+    ImeProgress.live.value = null;
+    await tester.pump();
+    expect(tester.getRect(find.byKey(key)).bottom, 800 - 348);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byKey(key)).bottom, 800 - 348);
     debugDefaultTargetPlatformOverride = null;
   });
 

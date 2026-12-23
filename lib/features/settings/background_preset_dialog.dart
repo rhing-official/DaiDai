@@ -16,10 +16,10 @@ export '../../providers/custom_appearance_provider.dart'
 /// [kBackgroundFixedPresets]の名前（同じ並び）。
 List<String> backgroundFixedPresetNames(Strings s) => [
   s.settingsAppearanceLight,
-  s.darkVariantStandard,
-  s.darkVariantSoft,
-  s.darkVariantBlack,
   s.settingsBackgroundPresetBoard,
+  s.darkVariantSoft,
+  s.darkVariantStandard,
+  s.darkVariantBlack,
 ];
 
 String _hex(Color c) =>

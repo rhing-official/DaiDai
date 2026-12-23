@@ -182,11 +182,22 @@ ThemeData themeForStyle(AppUiStyle style, Color accent) => switch (style) {
   AppUiStyle.gekiga => GekigaTheme.build(const Color(0xFFC1272D)),
 };
 
+var _japaneseFontLoaded = false;
+
 /// 日本語の字形を読み込む。無いと、テストの既定の書体で、文字が四角に描かれる。
+///
+/// 読み込みの後に、フレームワークへ「フォントが変わった」という通知が非同期で届き、フレームが
+/// 予約される。通知がテストの終わり、木の破棄の後に届くと、Flutter 3.50では例外で落ちる。
+/// 1つのファイルの中では1回だけ読み込み、通知は実際の時間で待って、その場で受け取る。
 Future<void> loadJapaneseFont() async {
-  final data = await rootBundle.load('assets/fonts/NotoSansJP-Regular.ttf');
-  final loader = FontLoader('NotoSansJP')..addFont(Future.value(data));
-  await loader.load();
+  if (_japaneseFontLoaded) return;
+  _japaneseFontLoaded = true;
+  await TestWidgetsFlutterBinding.instance.runAsync(() async {
+    final data = await rootBundle.load('assets/fonts/NotoSansJP-Regular.ttf');
+    final loader = FontLoader('NotoSansJP')..addFont(Future.value(data));
+    await loader.load();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  });
 }
 
 /// [key]の`RepaintBoundary`を、PNGで[path]へ書き出す。

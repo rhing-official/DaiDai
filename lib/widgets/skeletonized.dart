@@ -1,24 +1,29 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../features/yokocho/yokocho_skeleton.dart' show TypedSkeletonBlock;
+import 'skeleton_shape.dart';
 
 /// 子の画面を、そのままの寸法で描き、文字と画像の位置に、type revealの棒を重ねる
 /// 骨組みへ変える（2026-12-10）。子は見えず、触れない。画面の形は、子が決めるので、
 /// 画面を変えれば、骨組みも付いてくる。
 ///
-/// 理想は、アバターや囲みの形まで写すこと。ここでは、描画の木から拾える文字
-/// （`RenderParagraph`）と画像（`RenderImage`）だけを棒にする。独自に描く丸い
-/// アバターなどは、拾えず、棒にならない。代わりに、メニューチップや一覧の行の
-/// 位置・大きさは、本物のまま出る。
+/// 描画の木から拾える文字（`RenderParagraph`、実際の字の範囲）と画像（`RenderImage`）を棒にする。
+/// アバターやボタンのように独自に描く部品は、[SkeletonShape]で囲んだ形を1つの塊にする。
+/// 行の箱や枠線は描かず、中身の形だけを出す。
 class Skeletonized extends StatefulWidget {
   const Skeletonized({
     required this.child,
     required this.color,
     this.fallback,
+    this.squareShapes = false,
     super.key,
   });
+
+  /// 角の立つスタイル（劇画）では、形の角を丸めない。
+  final bool squareShapes;
 
   final Widget child;
 
@@ -36,7 +41,7 @@ class _SkeletonizedState extends State<Skeletonized>
     with SingleTickerProviderStateMixin {
   final _childKey = GlobalKey();
   late final AnimationController _controller;
-  List<Rect> _rects = const [];
+  List<_Shape> _shapes = const [];
   bool _scheduled = false;
 
   @override
@@ -59,16 +64,47 @@ class _SkeletonizedState extends State<Skeletonized>
     if (!mounted) return;
     final root = _childKey.currentContext?.findRenderObject();
     if (root is! RenderBox || !root.hasSize) return;
-    final found = <Rect>[];
+    final found = <_Shape>[];
+    final bounds = Offset.zero & root.size;
+    void add(RenderBox box, Rect local, double? radius) {
+      final rect = MatrixUtils.transformRect(box.getTransformTo(root), local);
+      // 高さがほぼ無い物は写さない。幅を揃える為の見えない行（語らいの切り替えの箱）が、
+      // 細い線になる。
+      if (rect.height >= 4 && rect.overlaps(bounds)) {
+        found.add((rect: rect, radius: radius));
+      }
+    }
+
     void visit(RenderObject node) {
       if (node is RenderOffstage && node.offstage) return;
-      if (node is RenderParagraph || node is RenderImage) {
-        final box = node as RenderBox;
-        if (box.hasSize && box.attached && !box.size.isEmpty) {
-          final topLeft = box.localToGlobal(Offset.zero, ancestor: root);
-          final rect = topLeft & box.size;
-          if (rect.overlaps(Offset.zero & root.size)) found.add(rect);
+      if (node is RenderOpacity && node.opacity == 0) return;
+      if (node is RenderSkeletonShape) {
+        if (node.hasSize) {
+          final radius = widget.squareShapes ? 2.0 : node.radius;
+          add(node, Offset.zero & node.size, radius);
         }
+        return;
+      }
+      if (node is RenderParagraph) {
+        if (!node.hasSize) return;
+        final length = node.text.toPlainText(includePlaceholders: false).length;
+        for (final box in node.getBoxesForSelection(
+          TextSelection(baseOffset: 0, extentOffset: length),
+        )) {
+          // 省略された文字の範囲は、部品の外へはみ出すので、部品の中に収める。
+          // 字の範囲の端は、書体によって1px未満ずれる。整数に揃える。
+          final glyphs = Rect.fromLTRB(
+            box.left.floorToDouble(),
+            box.top,
+            box.right.ceilToDouble(),
+            box.bottom,
+          );
+          add(node, glyphs.intersect(Offset.zero & node.size), null);
+        }
+        return;
+      }
+      if (node is RenderImage) {
+        if (node.hasSize) add(node, Offset.zero & node.size, 12);
         return;
       }
       if (node is RenderIndexedStack) {
@@ -84,20 +120,12 @@ class _SkeletonizedState extends State<Skeletonized>
       node.visitChildren(visit);
     }
 
-    visit(root);
+    root.visitChildren(visit);
     found.sort((a, b) {
-      final dy = a.top.compareTo(b.top);
-      return dy != 0 ? dy : a.left.compareTo(b.left);
+      final dy = a.rect.top.compareTo(b.rect.top);
+      return dy != 0 ? dy : a.rect.left.compareTo(b.rect.left);
     });
-    if (!_sameRects(found, _rects)) setState(() => _rects = found);
-  }
-
-  static bool _sameRects(List<Rect> a, List<Rect> b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
+    if (!listEquals(found, _shapes)) setState(() => _shapes = found);
   }
 
   @override
@@ -118,17 +146,17 @@ class _SkeletonizedState extends State<Skeletonized>
             ),
           ),
         ),
-        if (_rects.isEmpty && widget.fallback != null) widget.fallback!,
-        if (_rects.isNotEmpty)
+        if (_shapes.isEmpty && widget.fallback != null) widget.fallback!,
+        if (_shapes.isNotEmpty)
           AnimatedBuilder(
             animation: _controller,
             builder: (context, _) {
               return Stack(
                 children: [
-                  for (var i = 0; i < _rects.length; i++)
+                  for (var i = 0; i < _shapes.length; i++)
                     Positioned.fromRect(
-                      rect: _rects[i],
-                      child: _bar(i, _rects[i]),
+                      rect: _shapes[i].rect,
+                      child: _bar(i, _shapes[i]),
                     ),
                 ],
               );
@@ -138,22 +166,26 @@ class _SkeletonizedState extends State<Skeletonized>
     );
   }
 
-  Widget _bar(int index, Rect rect) {
+  Widget _bar(int index, _Shape shape) {
     // 打たれる順番ごとに、始まりを少しずつ遅らせる。
     final start = (index * 0.03) % 0.6;
     final p = ((_controller.value - start) / 0.3).clamp(0.0, 1.0);
-    // 文字は、行の高さの中で、少し細い棒にする。
-    final isText = rect.height < 80;
-    final height = isText ? rect.height * 0.7 : rect.height;
+    final radius = shape.radius;
+    // 文字は、行の高さの中で、少し細い棒にする。印を付けた形は、大きさのまま。
+    final isText = radius == null;
+    final rect = shape.rect;
     return Align(
       alignment: Alignment.centerLeft,
       child: TypedSkeletonBlock(
         width: rect.width,
-        height: height,
-        radius: isText ? 6 : 12,
+        height: isText ? rect.height * 0.7 : rect.height,
+        radius: radius ?? 6,
         progress: p,
         color: widget.color,
       ),
     );
   }
 }
+
+/// 写す形1つ。[radius]がnullなら文字の棒。
+typedef _Shape = ({Rect rect, double? radius});

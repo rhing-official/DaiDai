@@ -8,35 +8,42 @@ import 'package:flutter_test/flutter_test.dart';
 /// チップ列の右端でぱっきり切れて見える。描画の確認はHomeScreenが重く出来ない為、
 /// ソースの形で、外側へ戻されないことを守る。
 void main() {
+  // 外枠（チップの帯の位置・タブの中の余白）は、ログイン中の骨組みと共有する`home_frame.dart`に有る。
+  String frame() =>
+      File('lib/features/home/home_frame.dart').readAsStringSync();
+
   test('チップ列の幅の空けは、タブの層の中で取る', () {
     final s = File('lib/features/home/home_screen.dart').readAsStringSync();
     expect(
-      s.contains('const leftInset = kNavChipRailInset - kScreenEdgeInset;'),
+      frame().contains(
+        'const leftInset = kNavChipRailInset - kScreenEdgeInset;',
+      ),
       isTrue,
     );
+    expect(frame().contains('left: isWide ? leftInset : 0'), isTrue);
     final contentStart = s.indexOf('final content = Padding(');
     expect(contentStart, greaterThan(0));
     final head = s.substring(contentStart, contentStart + 120);
     expect(head.contains('EdgeInsets.zero'), isTrue, reason: '外側の層は空けない');
     expect(
       RegExp(
-        r'PaneVisibility\([^)]*?child: Padding\(\s*padding: EdgeInsets\.only\(\s*left: isWide \? leftInset : 0',
+        r'PaneVisibility\([^)]*?child: HomeTabInsets\(',
         dotAll: true,
       ).hasMatch(s),
       isTrue,
-      reason: '空けはタブの内容を包むPaddingで取る',
+      reason: '空けはタブの内容を包む部品で取る',
     );
   });
 
   test('外周の余白は、チップ列の左の余白に統合する（2026-12-13）', () {
-    final s = File('lib/features/home/home_screen.dart').readAsStringSync();
+    final s = frame();
     expect(s.contains('child: EdgeToEdge('), isTrue, reason: 'チップ列は外周の余白の外');
     expect(
       RegExp(
-        r'Positioned\(\s*//[^\n]*\n\s*//[^\n]*\n\s*left: _chipMargin,\s*top: 0,',
+        r'Positioned\(\s*//[^\n]*\n\s*//[^\n]*\n\s*left: kNavChipMargin,\s*top: 0,',
       ).hasMatch(s),
       isTrue,
-      reason: '横画面の縦のチップ列は、画面の左端から_chipMargin',
+      reason: '横画面の縦のチップ列は、画面の左端からkNavChipMargin',
     );
     expect(kNavChipRailInset, kNavChipSize + kNavChipMargin * 2);
   });
@@ -59,12 +66,12 @@ void main() {
       s.indexOf('child: buildDialogTransition('),
       s.indexOf('fitContent: false'),
     );
-    // 下の余白（bottomInset）は、画面遷移の中（タブの内容を包む側）にあり、層の外には無い。
-    expect(layer, contains('bottomInset'));
+    // 下の余白は、画面遷移の中（タブの内容を包む`HomeTabInsets`）にあり、層の外には無い。
+    expect(layer, contains('HomeTabInsets('));
     final before = s.substring(
       s.indexOf("key: ValueKey('home-tab-\$i')"),
       s.indexOf('child: buildDialogTransition('),
     );
-    expect(before, isNot(contains('bottomInset')));
+    expect(before, isNot(contains('HomeTabInsets(')));
   });
 }

@@ -61,6 +61,12 @@ const practiceFriendId = 'practice-friend';
 const practiceDmIdPrefix = 'practice-dm-';
 const practiceRoomId = 'practice-room';
 
+/// 骨組みの文字の幅を決める、全角1文字。画面には出ず、棒になる。
+const _skeletonGlyph = '\u3042';
+
+/// 骨組み用の、[index]番目の相手のid。
+String practiceSkeletonFriendId(int index) => '$practiceFriendId-$index';
+
 /// 練習用の自分。
 const practiceUser = AppUser(
   userId: practiceSelfId,
@@ -79,9 +85,28 @@ const practiceFriend = AppUser(
 
 /// 練習用の`UserRepository`。偽のユーザーを返すだけで、何も書き込まない。
 class PracticeUserRepository implements UserRepository {
+  PracticeUserRepository({this.friendNameLengths});
+
+  /// 骨組み用の相手の、呼び名の文字数（[practiceSkeletonFriendId]の番号順）。
+  final List<int>? friendNameLengths;
+
   @override
-  Stream<AppUser?> watchUser(String userId) =>
-      Stream.value(userId == practiceFriendId ? practiceFriend : practiceUser);
+  Stream<AppUser?> watchUser(String userId) {
+    final lengths = friendNameLengths;
+    if (lengths != null && userId.startsWith('$practiceFriendId-')) {
+      final i = int.parse(userId.substring(practiceFriendId.length + 1));
+      return Stream.value(
+        AppUser(
+          userId: userId,
+          rhingSeed: 'daidai$i',
+          displayName: _skeletonGlyph * lengths[i],
+        ),
+      );
+    }
+    return Stream.value(
+      userId == practiceFriendId ? practiceFriend : practiceUser,
+    );
+  }
 
   @override
   Future<AppUser?> getUser(String userId) async =>
@@ -106,7 +131,10 @@ class PracticeUserRepository implements UserRepository {
 /// 練習用の`DirectMessageRepository`。練習相手との一対1件だけを持つ。
 /// メッセージは新しい順（先頭が最新）で持ち、送ると先頭へ追加する。
 class PracticeDirectMessageRepository implements DirectMessageRepository {
-  PracticeDirectMessageRepository({required this.greeting}) {
+  PracticeDirectMessageRepository({
+    required this.greeting,
+    this.skeletonCount,
+  }) {
     _messages.add(
       Message(
         messageId: 'practice-greeting',
@@ -122,6 +150,9 @@ class PracticeDirectMessageRepository implements DirectMessageRepository {
   }
 
   final String greeting;
+
+  /// 指定すると、骨組み用に、この件数の一対を一覧に出す。
+  final int? skeletonCount;
 
   /// この練習用の会話のid。会話のメッセージは、アプリ全体で共有される取得用の
   /// キャッシュ（`chatRoomMessageCacheManagerProvider`）にidをキーとして残る為、
@@ -169,9 +200,30 @@ class PracticeDirectMessageRepository implements DirectMessageRepository {
     subscriber.onCancel = sub.cancel;
   }, isBroadcast: true);
 
+  /// 骨組み用の一対。新しい順で、呼び名は[PracticeUserRepository]が返す。
+  List<DirectMessage> _skeletonList(int count) => [
+    for (var i = 0; i < count; i++)
+      DirectMessage(
+        dmId: '$dmId-$i',
+        participants: [practiceSelfId, practiceSkeletonFriendId(i)],
+        participantRhingSeeds: {
+          practiceSelfId: practiceUser.rhingSeed,
+          practiceSkeletonFriendId(i): 'daidai$i',
+        },
+        lastMessageAt: Timestamp.fromMillisecondsSinceEpoch(
+          _messages.first.sentAt!.millisecondsSinceEpoch - i,
+        ),
+        lastMessageSenderId: practiceSkeletonFriendId(i),
+        lastMessageContentType: 'text',
+        lastMessagePreview: _skeletonGlyph * 8,
+      ),
+  ];
+
   @override
   Stream<List<DirectMessage>> watchDirectMessages(String userId) =>
-      _replaying(_dmController, () => _dm).map((dm) => [if (dm != null) dm]);
+      skeletonCount != null
+      ? Stream.value(_skeletonList(skeletonCount!))
+      : _replaying(_dmController, () => _dm).map((dm) => [if (dm != null) dm]);
 
   @override
   Stream<DirectMessage?> watchDirectMessage(String dmId) =>

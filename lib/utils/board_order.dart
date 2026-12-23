@@ -23,6 +23,28 @@ double orderForInsert(List<BoardCard> column, int index) {
   return (column[index - 1].order + column[index].order) / 2;
 }
 
+/// ドラッグの落とし先の番号。[midpoints]は、項目の中央の座標を上から順に並べたもの。指が
+/// 中央より上ならその項目の前、下なら後ろ。
+int dropSlot(Iterable<double> midpoints, double y) =>
+    midpoints.where((m) => y >= m).length;
+
+/// 画面の並びでの落とし先[slot]を、動かす項目を除いた並びでの番号に直す。[ids]に
+/// [draggedId]が無い時（別の列から来た時）は、そのまま。
+int indexWithoutDragged(List<String> ids, String draggedId, int slot) {
+  final from = ids.indexOf(draggedId);
+  return from >= 0 && from < slot ? slot - 1 : slot;
+}
+
+/// [id]の列を、画面の並びでの落とし先[slot]へ移した並び。
+List<BoardColumn> moveColumn(List<BoardColumn> columns, String id, int slot) {
+  final from = columns.indexWhere((c) => c.id == id);
+  if (from < 0) return columns;
+  final result = List<BoardColumn>.of(columns);
+  final moved = result.removeAt(from);
+  result.insert((from < slot ? slot - 1 : slot).clamp(0, result.length), moved);
+  return result;
+}
+
 /// 存在する列にカードを振り分ける。列が消えている（または空の）カードは先頭の列に寄せる。
 /// 各列の中は`order`の昇順。列が無い時は空のまま。
 Map<String, List<BoardCard>> groupCardsByColumn(

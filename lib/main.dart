@@ -40,6 +40,7 @@ import 'l10n/app_locale.dart';
 import 'models/app_ui_style.dart';
 import 'providers/talk_icon_cache_provider.dart';
 import 'providers/talk_name_cache_provider.dart';
+import 'providers/talk_shape_cache_provider.dart';
 import 'providers/success_banner_enabled_provider.dart';
 import 'providers/repository_providers.dart';
 import 'providers/kiwami_providers.dart';
@@ -242,6 +243,7 @@ Future<void> _launchApp({required bool firstLaunch}) async {
       await loadInitialBackgroundParticlesEnabled();
   final initialTalkNameCache = await loadInitialTalkNameCache();
   final initialTalkIconCache = await loadInitialTalkIconCache();
+  final initialTalkShapeCache = await loadInitialTalkShapeCache();
   // 覚えた一覧のアイコンを、一覧の通知を待つ間に、先に読み込む（2026-12-22）。待たない。
   warmUpTalkIcons(initialTalkIconCache);
   final initialPublicPlazaBrowseEnabled =
@@ -370,6 +372,7 @@ Future<void> _launchApp({required bool firstLaunch}) async {
         ),
         initialTalkNameCacheProvider.overrideWithValue(initialTalkNameCache),
         initialTalkIconCacheProvider.overrideWithValue(initialTalkIconCache),
+        initialTalkShapeCacheProvider.overrideWithValue(initialTalkShapeCache),
         initialPublicPlazaBrowseEnabledProvider.overrideWithValue(
           initialPublicPlazaBrowseEnabled,
         ),

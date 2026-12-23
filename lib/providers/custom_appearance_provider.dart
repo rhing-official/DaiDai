@@ -11,10 +11,10 @@ import 'repository_providers.dart';
 /// 機能（2026-12-05）。
 final List<Color> kBackgroundFixedPresets = [
   GlassColors.lightBackground,
-  DarkVariant.standard.background,
-  DarkVariant.soft.background,
-  DarkVariant.black.background,
   ChalkColors.board,
+  DarkVariant.soft.background,
+  DarkVariant.standard.background,
+  DarkVariant.black.background,
 ];
 
 /// [color]が、固定のプリセットのどれかか（透明度は見ない）。

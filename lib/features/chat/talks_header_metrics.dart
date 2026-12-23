@@ -1,3 +1,4 @@
+import '../../widgets/skeleton_shape.dart';
 import '../../theme/slant/slant_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -171,7 +172,7 @@ class TalksControlButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final style = ref.watch(appUiStyleProvider);
     final size = talksControlHeight(context, style);
-    return switch (style) {
+    final button = switch (style) {
       AppUiStyle.gekiga => GekigaIconButton(
         icon: icon,
         size: size,
@@ -201,6 +202,7 @@ class TalksControlButton extends ConsumerWidget {
         onPressed: onPressed,
       ),
     };
+    return SkeletonShape(child: button);
   }
 }
 

@@ -31,6 +31,8 @@ import '../../theme/chalk/chalk_paint.dart';
 import '../../theme/chalk/chalk_theme.dart';
 import '../../theme/kinari/kinari_theme.dart';
 import '../../widgets/nav_chip_halo.dart';
+import '../../widgets/skeleton_shape.dart';
+import '../../providers/talk_shape_cache_provider.dart';
 import '../../widgets/vertical_edge_fade.dart';
 import '../../widgets/kinari_surface.dart';
 import 'talks_header_metrics.dart';
@@ -3167,6 +3169,19 @@ class _TalksTabState extends ConsumerState<TalksTab>
             .toList();
         final orderedDms = _applyDmSortOrder(visibleDms, sortOrder, prefsById);
         final sortedDms = _sortedByPin(orderedDms, prefsById, (dm) => dm.dmId);
+        // ログイン中の骨組みを、次回も同じ件数と名前の幅で出す為に覚える（2026-12-23）。
+        final names = ref.read(talkNameCacheProvider);
+        ref.read(talkShapeCacheProvider).remember([
+          for (
+            var i = 0;
+            i < incomingRequests.length + outgoingRequests.length;
+            i++
+          )
+            kSkeletonNameLength,
+          for (final dm in sortedDms)
+            names.read(widget.currentUser.userId, dm.dmId)?.length ??
+                kSkeletonNameLength,
+        ]);
         tiles.addAll([
           for (final request in incomingRequests)
             _pendingRequestTile(request, compact: true),
@@ -3252,38 +3267,48 @@ class _TalksTabState extends ConsumerState<TalksTab>
       if (isBlockRail) {
         return Padding(
           padding: const EdgeInsets.all(2),
-          child: blockIconButton(
-            context,
-            icon: icon,
-            size: 40,
-            onPressed: onPressed,
+          child: SkeletonShape(
+            child: blockIconButton(
+              context,
+              icon: icon,
+              size: 40,
+              onPressed: onPressed,
+            ),
           ),
         );
       }
       if (isGekigaRail) {
         return Padding(
           padding: const EdgeInsets.all(4),
-          child: GekigaIconButton(icon: icon, size: 40, onPressed: onPressed),
+          child: SkeletonShape(
+            child: GekigaIconButton(icon: icon, size: 40, onPressed: onPressed),
+          ),
         );
       }
       if (ref.watch(appUiStyleProvider) == AppUiStyle.glass) {
         return Padding(
           padding: const EdgeInsets.all(4),
-          child: GlassIconButton(
-            icon: icon,
-            size: 40,
-            accentColorOverride: Theme.of(context).colorScheme.onSurfaceVariant,
-            onPressed: onPressed,
+          child: SkeletonShape(
+            child: GlassIconButton(
+              icon: icon,
+              size: 40,
+              accentColorOverride: Theme.of(
+                context,
+              ).colorScheme.onSurfaceVariant,
+              onPressed: onPressed,
+            ),
           ),
         );
       }
       return Padding(
         padding: const EdgeInsets.all(4),
-        child: flatCircleIconButton(
-          context,
-          icon: icon,
-          size: 40,
-          onPressed: onPressed,
+        child: SkeletonShape(
+          child: flatCircleIconButton(
+            context,
+            icon: icon,
+            size: 40,
+            onPressed: onPressed,
+          ),
         ),
       );
     }
@@ -3779,18 +3804,25 @@ class _TalksTabState extends ConsumerState<TalksTab>
     return PickZone(
       slideFrom: false,
       onCommit: () => _sortButtonKey.currentState?._openMenu(),
-      child: _HoldSelectSortButton(
-        key: _sortButtonKey,
-        current: current,
-        isGekiga: ref.watch(appUiStyleProvider) == AppUiStyle.gekiga,
-        isGlass: ref.watch(appUiStyleProvider) == AppUiStyle.glass,
-        size: size,
-        labelOf: (order) => _sortOrderLabel(strings, order),
-        onSelected: (order) =>
-            ref.read(conversationSortOrderProvider.notifier).setOrder(order),
+      child: _skeletonShaped(
+        size,
+        _HoldSelectSortButton(
+          key: _sortButtonKey,
+          current: current,
+          isGekiga: ref.watch(appUiStyleProvider) == AppUiStyle.gekiga,
+          isGlass: ref.watch(appUiStyleProvider) == AppUiStyle.glass,
+          size: size,
+          labelOf: (order) => _sortOrderLabel(strings, order),
+          onSelected: (order) =>
+              ref.read(conversationSortOrderProvider.notifier).setOrder(order),
+        ),
       ),
     );
   }
+
+  /// 縦の列（[size]がnull）は、余白の内側のボタンに目印を付ける（`_railButton`）。
+  Widget _skeletonShaped(double? size, Widget child) =>
+      size == null ? child : SkeletonShape(child: child);
 
   final GlobalKey<_HoldSelectSortButtonState> _sortButtonKey = GlobalKey();
 
@@ -3971,7 +4003,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
     VoidCallback? onTapOpen,
     FocusNode? focusNode,
   }) {
-    return TalksSearchField(
+    final field = TalksSearchField(
       controller: _searchController,
       hintText: strings.talksSearchHint,
       autofocus: autofocus,
@@ -3986,6 +4018,7 @@ class _TalksTabState extends ConsumerState<TalksTab>
         _messageMatches = const [];
       }),
     );
+    return SkeletonShape(radius: 24, child: field);
   }
 
   /// 検索欄に入力がある間、一対/広場/メッセージ内容の3区分でまとめて表示する
@@ -4249,9 +4282,10 @@ class CategoryTab extends ConsumerWidget {
             clipBehavior: Clip.none,
             child: built,
           );
+    final shaped = SkeletonShape(radius: 12, child: animated);
     final tab = slidable
-        ? PickZone(onEnter: selected ? null : onTap, child: animated)
-        : animated;
+        ? PickZone(onEnter: selected ? null : onTap, child: shaped)
+        : shaped;
     final id = tutorialTargetId;
     return id == null ? tab : TutorialTarget(id: id, child: tab);
   }
@@ -5060,7 +5094,7 @@ class DirectMessageTile extends ConsumerWidget {
             child: child,
           );
 
-    final leadingWidget = isGlass
+    final Widget avatarWidget = isGlass
         ? GlassAvatar(
             size: 40,
             image: iconUrl != null ? cachedNetworkImage(iconUrl) : null,
@@ -5082,6 +5116,7 @@ class DirectMessageTile extends ConsumerWidget {
             foregroundColor: gekigaAwareIconColor,
             fallback: const Icon(Icons.person),
           );
+    final leadingWidget = SkeletonShape(child: avatarWidget);
     // 時刻は副題の行の右端（＝行の下端）に置く。名前の行は右端までを使える
     // ため、時刻の幅で名前が途切れない（2026-11-06）。
     final subtitleWidget = ConversationSubtitle(
@@ -5310,7 +5345,7 @@ class GroupTile extends ConsumerWidget {
       group.lastMessagePreview,
     );
 
-    final leadingWidget = isGlass
+    final Widget avatarWidget = isGlass
         ? GlassAvatar(
             size: 40,
             image: iconUrl != null ? cachedNetworkImage(iconUrl) : null,
@@ -5331,6 +5366,7 @@ class GroupTile extends ConsumerWidget {
             foregroundColor: gekigaAwareIconColor,
             fallback: const Icon(Icons.groups),
           );
+    final leadingWidget = SkeletonShape(child: avatarWidget);
     final subtitleWidget = ConversationSubtitle(
       preview: previewLabel,
       stickerUrl: previewSticker,
@@ -5747,27 +5783,29 @@ class _ConversationIconTile extends ConsumerWidget {
                 // アバターは固定の大きさ（40px）で作られている為、「一覧の大きさ」の拡大率
                 // （`scaledSplitPane`が`IconTheme`の大きさに載せている）に合わせて拡大する
                 // （2026-11-05）。
-                Builder(
-                  builder: (context) {
-                    final avatarScale =
-                        (IconTheme.of(context).size ?? 24.0) / 24.0;
-                    return SizedBox(
-                      width: 40.0 * avatarScale,
-                      height: 40.0 * avatarScale,
-                      child: FittedBox(
-                        child: SizedBox(
-                          width: 40,
-                          height: 40,
-                          child: _railAvatarFrame(
-                            context,
-                            uiStyle,
-                            selected: selected,
-                            child: avatar,
+                SkeletonShape(
+                  child: Builder(
+                    builder: (context) {
+                      final avatarScale =
+                          (IconTheme.of(context).size ?? 24.0) / 24.0;
+                      return SizedBox(
+                        width: 40.0 * avatarScale,
+                        height: 40.0 * avatarScale,
+                        child: FittedBox(
+                          child: SizedBox(
+                            width: 40,
+                            height: 40,
+                            child: _railAvatarFrame(
+                              context,
+                              uiStyle,
+                              selected: selected,
+                              child: avatar,
+                            ),
                           ),
                         ),
-                      ),
-                    );
-                  },
+                      );
+                    },
+                  ),
                 ),
                 // ピン留め中は、アバターの左上にピンを出す（2026-11-05、「アイコン＋寄合一覧」
                 // でもピン留めが分かるように。通常の一覧は右側のtrailingに出している）。
@@ -9059,29 +9097,37 @@ class _HoldSelectSortButtonState extends State<_HoldSelectSortButton> {
     return widget.isGekiga
         ? const Padding(
             padding: EdgeInsets.all(4),
-            child: GekigaIconBadge(icon: Icons.sort, size: 40),
+            child: SkeletonShape(
+              child: GekigaIconBadge(icon: Icons.sort, size: 40),
+            ),
           )
         : isBlockTheme(context)
-        ? blockIconButton(context, icon: Icons.sort, size: 40)
+        ? SkeletonShape(
+            child: blockIconButton(context, icon: Icons.sort, size: 40),
+          )
         : widget.isGlass
         ? Padding(
             padding: const EdgeInsets.all(4),
-            child: GlassIconButton(
-              icon: Icons.sort,
-              size: 40,
-              accentColorOverride: Theme.of(
-                context,
-              ).colorScheme.onSurfaceVariant,
-              onPressed: _noop,
+            child: SkeletonShape(
+              child: GlassIconButton(
+                icon: Icons.sort,
+                size: 40,
+                accentColorOverride: Theme.of(
+                  context,
+                ).colorScheme.onSurfaceVariant,
+                onPressed: _noop,
+              ),
             ),
           )
         : Padding(
             padding: const EdgeInsets.all(4),
-            child: flatCircleIconButton(
-              context,
-              icon: Icons.sort,
-              size: 40,
-              onPressed: _noop,
+            child: SkeletonShape(
+              child: flatCircleIconButton(
+                context,
+                icon: Icons.sort,
+                size: 40,
+                onPressed: _noop,
+              ),
             ),
           );
   }

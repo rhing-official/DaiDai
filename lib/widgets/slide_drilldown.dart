@@ -480,12 +480,17 @@ class _DetailBackdrop extends StatelessWidget {
         _particlesEnabled(context);
     return Material(
       color: _opaqueBackdrop(theme, settled: settled),
-      child: showParticles
-          ? Stack(
-              fit: StackFit.expand,
-              children: [const BackgroundParticlesOverlay(), child],
-            )
-          : child,
+      // 粒子の有無で木の形を変えない（[OpaqueScreenBackdrop]と同じ）。`showParticles`は右スワイプの
+      // 開始と終了で切り替わるので、形を変えると詳細の画面が作り直され、スクロール位置が失われる。
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          showParticles
+              ? const BackgroundParticlesOverlay()
+              : const SizedBox.shrink(),
+          child,
+        ],
+      ),
     );
   }
 }

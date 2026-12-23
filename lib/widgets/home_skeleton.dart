@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/guide/tutorial/practice_home.dart';
+import '../models/app_ui_style.dart';
 import '../providers/app_ui_style_provider.dart';
+import '../providers/talk_shape_cache_provider.dart';
 import '../theme/backdrop_base.dart';
 import 'skeletonized.dart';
 
@@ -23,12 +25,20 @@ class HomeShapedSkeleton extends ConsumerWidget {
       child: Skeletonized(
         color: Theme.of(context).colorScheme.onSurface,
         fallback: fallback,
+        squareShapes: ref.watch(appUiStyleProvider) == AppUiStyle.gekiga,
         // UIスタイルが変わる間、同じ木のまま作り替えると、一覧の項目のGlobalKeyが古い木と
         // 新しい木で重なる。スタイルごとに作り直し、キーを重ねない。
         child: PracticeHome(
           key: ValueKey(ref.watch(appUiStyleProvider)),
           focus: PracticeFocus.talksList,
           topPadding: 0,
+          // 前回と同じ件数と呼び名の幅で出す。記録が無い時は、画面が埋まる件数。
+          skeletonNameLengths:
+              ref.read(talkShapeCacheProvider).read() ??
+              List.filled(
+                (MediaQuery.sizeOf(context).height / 64).ceil(),
+                kSkeletonNameLength,
+              ),
         ),
       ),
     );
@@ -38,7 +48,7 @@ class HomeShapedSkeleton extends ConsumerWidget {
 /// ホーム画面の形をした読み込み中のスケルトン（2026-11-12）。アカウントの追加・切り替えの
 /// 直後に、住人データを読み込む間、読み込みが進んでいることが分かるように出す。
 /// 2026-12-10に、手描きの点滅から、本物の語らい一覧から作る type reveal の骨組みへ替えた。
-/// 独自に描く丸いアバターなどは、棒にならない（[Skeletonized]の限界）。
+/// 2026-12-23から、本物のホームと同じ外枠で、前回の件数と呼び名の幅の一対を並べる。
 class HomeSkeleton extends StatefulWidget {
   const HomeSkeleton({super.key, this.delay = Duration.zero});
 

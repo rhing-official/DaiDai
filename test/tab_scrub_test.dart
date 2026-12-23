@@ -65,12 +65,14 @@ void main() {
 
   test('ホームは、なぞり・横スワイプで画面遷移を再生し直さず、指から位置を決める', () {
     final src = File('lib/features/home/home_screen.dart').readAsStringSync();
-    // なぞりの更新は、チップごとの切り替え（再生し直し）を呼ばない。
+    // なぞりの更新は、指に追従する。チップごとの切り替え（再生し直し）を呼ぶのは、選択の動き
+    // 「衝撃」の時だけ（`replayPerChip`、2026-12-23）。
     final update = src.substring(
       src.indexOf('void _handleSwipeUpdate('),
       src.indexOf('/// `_selectedIndex`（`IndexedStack`用'),
     );
-    expect(update, isNot(contains('_switchTab(')));
+    expect('_switchTab('.allMatches(update), hasLength(1));
+    expect(update, contains('replayPerChip ? _switchTab(next)'));
     expect(update, contains('_setScrub('));
     // 横スワイプも、画面遷移を使う時に、量を数えるだけにせず、追従する。
     final delta = src.substring(

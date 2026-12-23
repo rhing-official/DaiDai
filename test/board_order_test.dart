@@ -41,6 +41,28 @@ void main() {
     expect(grouped['c2']!.map((c) => c.cardId), ['x']);
   });
 
+  test('落とし先の番号は、中央より上なら前、下なら後ろ', () {
+    expect(dropSlot([10, 30, 50], 5), 0);
+    expect(dropSlot([10, 30, 50], 20), 1);
+    expect(dropSlot([10, 30, 50], 60), 3);
+  });
+
+  test('同じ列の中で下へ動かす時は、動かすカードを除いた番号にする', () {
+    expect(indexWithoutDragged(['a', 'b', 'c'], 'a', 2), 1);
+    expect(indexWithoutDragged(['a', 'b', 'c'], 'c', 1), 1);
+    // 別の列から来た時は、そのまま。
+    expect(indexWithoutDragged(['a', 'b'], 'x', 2), 2);
+  });
+
+  test('列を、落とし先の番号へ移す', () {
+    const three = [...columns, BoardColumn(id: 'c3', name: '完了')];
+    List<String> ids(List<BoardColumn> c) => [for (final e in c) e.id];
+    expect(ids(moveColumn(three, 'c1', 3)), ['c2', 'c3', 'c1']);
+    expect(ids(moveColumn(three, 'c3', 0)), ['c3', 'c1', 'c2']);
+    expect(ids(moveColumn(three, 'c1', 1)), ['c1', 'c2', 'c3']);
+    expect(ids(moveColumn(three, 'gone', 0)), ['c1', 'c2', 'c3']);
+  });
+
   test('列が無い時は空のまま', () {
     expect(groupCardsByColumn(const [], [card('a', 'c1', 1)]), isEmpty);
   });

@@ -157,7 +157,6 @@ class ImpactTile extends StatefulWidget {
     this.bus,
     this.kickScale = 1.0,
     this.restShift = kImpactRestShift,
-    this.fill = false,
     super.key,
   });
 
@@ -173,9 +172,6 @@ class ImpactTile extends StatefulWidget {
   /// 選ばれている間に残る、右へのずれ。メニューチップは、帯から浮いて見えない為、0にする。
   final double restShift;
   final Widget Function(BuildContext context, bool selected) builder;
-
-  /// `LiquidTile.fill`と同じ。受けた幅いっぱいに広がる項目の時に真にする。
-  final bool fill;
 
   @override
   State<ImpactTile> createState() => _ImpactTileState();
@@ -282,35 +278,33 @@ class _ImpactTileState extends State<ImpactTile> with TickerProviderStateMixin {
       animation: Listenable.merge([_kick, _fill]),
       builder: (context, _) {
         final p = _fill.value;
-        final Widget body;
-        if (p <= 0) {
-          body = widget.builder(context, false);
-        } else if (p >= 1) {
-          body = widget.builder(context, true);
-        } else {
-          body = Stack(
-            fit: widget.fill ? StackFit.passthrough : StackFit.loose,
+        // 木の形は、どの段階でも変えない（2026-12-23）。チップは押した時点で選択が替わるので、ここで
+        // 形を変えると、押している最中の`GestureDetector`が作り直され、タップの認識器が消えて、帯の
+        // 横ドラッグが指を動かさずに勝ち、画面遷移が打ち消される。下地は常に同じ位置に置き、満ちる
+        // 途中だけ、上に1枚を足す。
+        return Transform.translate(
+          offset: _offset,
+          child: Stack(
+            fit: StackFit.passthrough,
+            clipBehavior: Clip.none,
             children: [
-              widget.builder(context, false),
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: ClipPath(
-                    clipper: ImpactFillClipper(
-                      p,
-                      filling: _filling,
-                      edge: impactEdgeOf(context),
+              widget.builder(context, p >= 1),
+              if (p > 0 && p < 1)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: ClipPath(
+                      clipper: ImpactFillClipper(
+                        p,
+                        filling: _filling,
+                        edge: impactEdgeOf(context),
+                      ),
+                      child: widget.builder(context, true),
                     ),
-                    child: widget.builder(context, true),
                   ),
                 ),
-              ),
             ],
-          );
-        }
-        final o = _offset;
-        return o == Offset.zero
-            ? body
-            : Transform.translate(offset: o, child: body);
+          ),
+        );
       },
     );
   }
