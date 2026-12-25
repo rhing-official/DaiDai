@@ -479,7 +479,12 @@ class _TalksSearchResultsList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (sections.isEmpty) {
-      return Center(child: Text(noResultsLabel));
+      return Center(
+        child: Text(
+          noResultsLabel,
+          style: TextStyle(color: gekigaBackgroundInk(context)),
+        ),
+      );
     }
 
     if (isGekiga) {

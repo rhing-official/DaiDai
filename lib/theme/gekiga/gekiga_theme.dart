@@ -7,10 +7,14 @@ import 'gekiga_colors.dart';
 
 /// 劇画スタイルのテーマである目印。`BuildContext`だけで見分ける部品が使う。
 class GekigaThemeMarker extends ThemeExtension<GekigaThemeMarker> {
-  const GekigaThemeMarker();
+  const GekigaThemeMarker({this.backgroundInk = GekigaColors.onPanel});
+
+  /// ブロックの外、背景の上に直接置く文字・アイコンの色（設定のフォントカラー、無ければ白）。
+  final Color backgroundInk;
 
   @override
-  GekigaThemeMarker copyWith() => this;
+  GekigaThemeMarker copyWith({Color? backgroundInk}) =>
+      GekigaThemeMarker(backgroundInk: backgroundInk ?? this.backgroundInk);
 
   @override
   GekigaThemeMarker lerp(ThemeExtension<GekigaThemeMarker>? other, double t) =>
@@ -20,11 +24,14 @@ class GekigaThemeMarker extends ThemeExtension<GekigaThemeMarker> {
 bool isGekigaTheme(BuildContext context) =>
     Theme.of(context).extension<GekigaThemeMarker>() != null;
 
-/// 劇画の、黒い面や背景の上の文字・アイコンの色。設定のフォントカラー、無ければ白。
-/// 白い面や枠線には使わず、[GekigaColors.onPanel]を使う。
-Color gekigaTextColor(BuildContext context) => isGekigaTheme(context)
-    ? Theme.of(context).colorScheme.onSurface
-    : GekigaColors.onPanel;
+/// 劇画の、黒い面の上の文字・アイコンの色。白に固定する（2026-12-25、ユーザー指示）。
+/// 背景の上の文字は[gekigaBackgroundInk]を使う。
+Color gekigaTextColor(BuildContext context) => GekigaColors.onPanel;
+
+/// 劇画の、背景の上に直接置く文字・アイコンの色。劇画でなければnullなので、
+/// `copyWith(color: ...)`や`TextStyle(color: ...)`へそのまま渡せる。
+Color? gekigaBackgroundInk(BuildContext context) =>
+    Theme.of(context).extension<GekigaThemeMarker>()?.backgroundInk;
 
 /// 劇画UIスタイル用のThemeData。flatスタイル（[AppTheme]）のように
 /// アクセントカラーをColorScheme全体の種にはせず、背景色だけを
@@ -44,8 +51,10 @@ class GekigaTheme {
     String? fontFamily,
     Color? textColor,
   }) {
-    // 文字・アイコンの色（設定のフォントカラー）。面と枠線は、白のまま。
-    final ink = textColor ?? GekigaColors.onPanel;
+    // 黒いブロックの上の文字・アイコンは白に固定する。設定のフォントカラーは、
+    // 背景の上の文字だけに使う（[gekigaBackgroundInk]）。
+    const ink = GekigaColors.onPanel;
+    final backgroundInk = textColor ?? GekigaColors.onPanel;
     // `ColorScheme.dark()`をそのまま土台にすると、ここで明示的に
     // 上書きしていないトークン（primaryContainer・tertiary・
     // surfaceContainerHighest・outline等）にMaterial既定のダークテーマ色
@@ -127,7 +136,7 @@ class GekigaTheme {
       ),
       appBarTheme: AppBarTheme(
         backgroundColor: backgroundColor,
-        foregroundColor: ink,
+        foregroundColor: backgroundInk,
         elevation: 0,
         // ColorScheme.fromSeedが生成するsurfaceTintだけはcopyWithで
         // 上書きしていない為、Material3の既定挙動（スクロール時に
@@ -139,6 +148,7 @@ class GekigaTheme {
         centerTitle: false,
         titleTextStyle: baseText.titleLarge?.copyWith(
           fontWeight: FontWeight.bold,
+          color: backgroundInk,
         ),
       ),
       cardTheme: const CardThemeData(
@@ -229,7 +239,7 @@ class GekigaTheme {
       // 共有する為に必須だが、劇画の呼び出し元は自前のisGekiga分岐で
       // GekigaColors.onPanelを直接使うためこの値は実質参照されない。
       extensions: [
-        const GekigaThemeMarker(),
+        GekigaThemeMarker(backgroundInk: backgroundInk),
         AppThemeExtras(floatingShadow: AppThemeExtras.none, textTertiary: ink),
       ],
     );

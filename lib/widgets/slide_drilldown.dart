@@ -94,10 +94,9 @@ class _SlideDrilldownState extends State<SlideDrilldown> {
         layered;
     return TopScrollInset(
       inset: widget.topInset,
-      child: VerticalEdgeFade(
+      child: EdgeFadeExtents(
         top: kDrilldownEdgeFadeTop,
         bottom: kDrilldownEdgeFadeBottom,
-        enabled: layered && detail != null,
         child: ClipRect(
           child: Stack(
             fit: StackFit.expand,
@@ -324,10 +323,9 @@ class _SlideDrilldownStackState extends State<SlideDrilldownStack> {
         layered && _topSettled && topKey != null && _topSettledKey == topKey;
     return TopScrollInset(
       inset: widget.topInset,
-      child: VerticalEdgeFade(
+      child: EdgeFadeExtents(
         top: kDrilldownEdgeFadeTop,
         bottom: kDrilldownEdgeFadeBottom,
-        enabled: layered && layers.isNotEmpty,
         child: ClipRect(
           child: Stack(
             fit: StackFit.expand,

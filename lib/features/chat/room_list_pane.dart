@@ -30,7 +30,6 @@ import 'talks_header_metrics.dart';
 import '../../widgets/dialog_keyboard_shortcuts.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/clearable_text_field.dart';
-import '../../widgets/vertical_edge_fade.dart';
 import '../../theme/gekiga/gekiga_theme.dart';
 
 /// 寄合（テキストチャンネル）1件分の一覧表示用の軽量データ。
@@ -574,7 +573,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
       final ringStyle = RingListScope.styleOf(tileContext);
       if (ringStyle != null) {
         final ringTile = ListTile(
-          shape: appShape(context, 12),
+          shape: appShape(tileContext, 12),
           // 塗られた選択中の項目の中なら、`RingOnPrimary`の色。外なら通常の色。
           leading: Builder(
             builder: (c) => leadingFor(color: RingOnPrimary.activeColor(c))!,
@@ -648,7 +647,7 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
           padding: const EdgeInsets.fromLTRB(2, 4, 6, 8),
           child: blockFitWidth(
             blockMaterialBox(
-              context,
+              tileContext,
               color: isSelected
                   ? colorScheme.primary
                   : (Theme.of(context).brightness == Brightness.light
@@ -694,15 +693,17 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),
         child: Material(
-          color: isSelected ? colorScheme.primary : colorScheme.surface,
+          color: isSelected
+              ? colorScheme.primary
+              : Theme.of(tileContext).colorScheme.surface,
           shape: appShape(
-            context,
+            tileContext,
             12,
             side: BorderSide(color: colorScheme.primary),
           ),
           clipBehavior: Clip.antiAlias,
           child: ListTile(
-            shape: appShape(context, 12),
+            shape: appShape(tileContext, 12),
             selected: isSelected,
             selectedColor: colorScheme.onPrimary,
             leading: leadingFor(
@@ -871,156 +872,145 @@ class _RoomListPaneState extends ConsumerState<RoomListPane> {
         ),
         const Divider(height: 1),
         Expanded(
-          // 背景の層が見える面だけ、一覧の上下端を透明へ滲ませる（2026-12-06）。
-          // 上端の滲みは、上余白の中に収める。静止位置の先頭項目に掛からないようにする。
-          child: VerticalEdgeFade(
-            top: widget.listTopPadding < kRingListInset
-                ? kRingListInset
-                : widget.listTopPadding,
-            enabled: backdropLayered(context),
-            child: gekigaBoxed && !reorderEnabled
-                ? SingleChildScrollView(
-                    // 上下端で跳ね返らないようにする（2026-11-23追加）。
-                    physics: const ClampingScrollPhysics(),
-                    // ヘッダー行と同じ左右の余白に揃える（2026-08-04追加）。
-                    // 上にも余白を入れ、区切り線に一覧の箱が接して被って
-                    // 見える不具合を解消する（2026-08-04追加）。
-                    padding: EdgeInsets.fromLTRB(
-                      16,
-                      widget.listTopPadding,
-                      16,
-                      0,
-                    ),
-                    child: FlickerFaceHidden(
-                      child: GekigaJointedTileList(
-                        seeds: [
-                          for (final room in allItems) room.roomId.hashCode,
-                        ],
-                        selectedFlags: [
-                          for (final room in allItems)
-                            room.roomId == selectedItemId,
-                        ],
-                        children: [
-                          for (final room in allItems) buildRoomTile(room),
-                        ],
-                      ),
-                    ),
-                  )
-                : !gekigaBoxed && !reorderEnabled
-                ? liquidWrap(
-                    RingListBlock(
-                      fitContent: true,
-                      child: ListView(
-                        shrinkWrap: ringFit,
-                        // 上下端で跳ね返らないようにする（2026-11-23追加）。
-                        physics: const ClampingScrollPhysics(),
-                        // 選択中タイルの塗り潰し（selectedTileColor）が、左右は
-                        // カラム間のVerticalDividerに（2026-08-12追加）、上は
-                        // ヘッダー直下のDividerに（同日追加）接して重なって
-                        // 見えないよう余白を持たせる。上余白12pxは劇画UI分岐
-                        // （上の`SingleChildScrollView`、2026-08-04追加）と揃えた。
-                        padding: ringListPadding(
-                          ringFit,
-                          top: widget.listTopPadding,
-                        ),
-                        children: [
-                          for (final (i, room) in allItems.indexed)
-                            LiquidRowIndex(
-                              index: i,
-                              child: buildRoomTile(room),
-                            ),
-                        ],
-                      ),
-                    ),
-                  )
-                // 囲みの時は、並べ替えが有効でも、大きなブロックにまとめる（2026-11-26）。
-                : liquidWrap(
-                    RingListBlock(
-                      fitContent: true,
-                      child: ReorderableListView(
-                        shrinkWrap: ringFit,
-                        // ブロック左端のドラッグハンドル（`Icons.drag_indicator`、
-                        // `buildRoomTile`参照）のみでドラッグを開始させ、行本体の
-                        // タップ＝寄合選択と競合しないようにする（2026-09-08追加）。
-                        // 劇画UIも他のUIスタイルと同じくこの分岐で並べ替える
-                        // （2026-09-12追加、以前は劇画UIだけ非対応だった。
-                        // `GekigaJointedTileList`は2026-08-05の変更で複数の箱を
-                        // 接合せず、間隔を空けてそれぞれ独立した箱として描くように
-                        // なっている為、1件だけ渡しても他の項目と見た目が変わらない
-                        // 独立した箱になる＝`ReorderableListView`の1行として個別に
-                        // ドラッグ出来る）。
-                        buildDefaultDragHandles: false,
-                        // 上下端で跳ね返らないようにする（2026-11-23追加）。
-                        physics: const ClampingScrollPhysics(),
-                        // 劇画の箱の左端は、並べ替えできない時の一覧（上の`SingleChildScrollView`）と
-                        // 同じく、ヘッダーの語らい名と同じ16に揃える。`ringListPadding`の8だと、
-                        // 並べ替えできる広場でだけ、箱が語らい名より左へ出ていた。
-                        padding: gekigaBoxed && !ringFit
-                            ? EdgeInsets.fromLTRB(
-                                16,
-                                widget.listTopPadding,
-                                16,
-                                0,
-                              )
-                            : ringListPadding(
-                                ringFit,
-                                top: widget.listTopPadding,
-                              ),
-                        onReorderItem: (oldIndex, newIndex) => _handleReorder(
-                          oldIndex,
-                          newIndex,
-                          [for (final e in allItems) e.roomId],
-                        ),
-                        proxyDecorator: (child, index, animation) =>
-                            ringFit && !gekigaBoxed
-                            ? _ringDragDecorator(
-                                child,
-                                animation,
-                                colorScheme,
-                                uiStyle,
-                              )
-                            : _dragLiftDecorator(
-                                child,
-                                index,
-                                animation,
-                                colorScheme,
-                                gekigaBoxed,
-                                showOutline: !uiStyle.isBoxed,
-                              ),
-                        // 寄合の後ろに談論を続ける。持ち手は、並べ替えできる区画の項目にだけ出す
-                        // （談論の並べ替え、2026-12-02）。
-                        children: [
-                          for (final (index, room) in allItems.indexed)
-                            KeyedSubtree(
-                              key: ValueKey(room.roomId),
-                              child: gekigaBoxed
-                                  ? FlickerFaceHidden(
-                                      child: GekigaJointedTileList(
-                                        seeds: [room.roomId.hashCode],
-                                        selectedFlags: [
-                                          room.roomId == selectedItemId,
-                                        ],
-                                        children: [
-                                          buildRoomTile(
-                                            room,
-                                            index: handleIndexFor(index),
-                                          ),
-                                        ],
-                                      ),
-                                    )
-                                  : LiquidRowIndex(
-                                      index: index,
-                                      child: buildRoomTile(
-                                        room,
-                                        index: handleIndexFor(index),
-                                      ),
-                                    ),
-                            ),
-                        ],
-                      ),
+          child: gekigaBoxed && !reorderEnabled
+              ? SingleChildScrollView(
+                  // 上下端で跳ね返らないようにする（2026-11-23追加）。
+                  physics: const ClampingScrollPhysics(),
+                  // ヘッダー行と同じ左右の余白に揃える（2026-08-04追加）。
+                  // 上にも余白を入れ、区切り線に一覧の箱が接して被って
+                  // 見える不具合を解消する（2026-08-04追加）。
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    widget.listTopPadding,
+                    16,
+                    0,
+                  ),
+                  child: FlickerFaceHidden(
+                    child: GekigaJointedTileList(
+                      seeds: [
+                        for (final room in allItems) room.roomId.hashCode,
+                      ],
+                      selectedFlags: [
+                        for (final room in allItems)
+                          room.roomId == selectedItemId,
+                      ],
+                      children: [
+                        for (final room in allItems) buildRoomTile(room),
+                      ],
                     ),
                   ),
-          ),
+                )
+              : !gekigaBoxed && !reorderEnabled
+              ? liquidWrap(
+                  RingListBlock(
+                    fitContent: true,
+                    child: ListView(
+                      shrinkWrap: ringFit,
+                      // 上下端で跳ね返らないようにする（2026-11-23追加）。
+                      physics: const ClampingScrollPhysics(),
+                      // 選択中タイルの塗り潰し（selectedTileColor）が、左右は
+                      // カラム間のVerticalDividerに（2026-08-12追加）、上は
+                      // ヘッダー直下のDividerに（同日追加）接して重なって
+                      // 見えないよう余白を持たせる。上余白12pxは劇画UI分岐
+                      // （上の`SingleChildScrollView`、2026-08-04追加）と揃えた。
+                      padding: ringListPadding(
+                        ringFit,
+                        top: widget.listTopPadding,
+                      ),
+                      children: [
+                        for (final (i, room) in allItems.indexed)
+                          LiquidRowIndex(index: i, child: buildRoomTile(room)),
+                      ],
+                    ),
+                  ),
+                )
+              // 囲みの時は、並べ替えが有効でも、大きなブロックにまとめる（2026-11-26）。
+              : liquidWrap(
+                  RingListBlock(
+                    fitContent: true,
+                    child: ReorderableListView(
+                      shrinkWrap: ringFit,
+                      // ブロック左端のドラッグハンドル（`Icons.drag_indicator`、
+                      // `buildRoomTile`参照）のみでドラッグを開始させ、行本体の
+                      // タップ＝寄合選択と競合しないようにする（2026-09-08追加）。
+                      // 劇画UIも他のUIスタイルと同じくこの分岐で並べ替える
+                      // （2026-09-12追加、以前は劇画UIだけ非対応だった。
+                      // `GekigaJointedTileList`は2026-08-05の変更で複数の箱を
+                      // 接合せず、間隔を空けてそれぞれ独立した箱として描くように
+                      // なっている為、1件だけ渡しても他の項目と見た目が変わらない
+                      // 独立した箱になる＝`ReorderableListView`の1行として個別に
+                      // ドラッグ出来る）。
+                      buildDefaultDragHandles: false,
+                      // 上下端で跳ね返らないようにする（2026-11-23追加）。
+                      physics: const ClampingScrollPhysics(),
+                      // 劇画の箱の左端は、並べ替えできない時の一覧（上の`SingleChildScrollView`）と
+                      // 同じく、ヘッダーの語らい名と同じ16に揃える。`ringListPadding`の8だと、
+                      // 並べ替えできる広場でだけ、箱が語らい名より左へ出ていた。
+                      padding: gekigaBoxed && !ringFit
+                          ? EdgeInsets.fromLTRB(
+                              16,
+                              widget.listTopPadding,
+                              16,
+                              0,
+                            )
+                          : ringListPadding(
+                              ringFit,
+                              top: widget.listTopPadding,
+                            ),
+                      onReorderItem: (oldIndex, newIndex) => _handleReorder(
+                        oldIndex,
+                        newIndex,
+                        [for (final e in allItems) e.roomId],
+                      ),
+                      proxyDecorator: (child, index, animation) =>
+                          ringFit && !gekigaBoxed
+                          ? _ringDragDecorator(
+                              child,
+                              animation,
+                              colorScheme,
+                              uiStyle,
+                            )
+                          : _dragLiftDecorator(
+                              child,
+                              index,
+                              animation,
+                              colorScheme,
+                              gekigaBoxed,
+                              showOutline: !uiStyle.isBoxed,
+                            ),
+                      // 寄合の後ろに談論を続ける。持ち手は、並べ替えできる区画の項目にだけ出す
+                      // （談論の並べ替え、2026-12-02）。
+                      children: [
+                        for (final (index, room) in allItems.indexed)
+                          KeyedSubtree(
+                            key: ValueKey(room.roomId),
+                            child: gekigaBoxed
+                                ? FlickerFaceHidden(
+                                    child: GekigaJointedTileList(
+                                      seeds: [room.roomId.hashCode],
+                                      selectedFlags: [
+                                        room.roomId == selectedItemId,
+                                      ],
+                                      children: [
+                                        buildRoomTile(
+                                          room,
+                                          index: handleIndexFor(index),
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                : LiquidRowIndex(
+                                    index: index,
+                                    child: buildRoomTile(
+                                      room,
+                                      index: handleIndexFor(index),
+                                    ),
+                                  ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
         ),
       ],
     );

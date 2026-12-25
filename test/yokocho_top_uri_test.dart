@@ -5,6 +5,23 @@ import 'package:daidai/utils/yokocho.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('購入済みのページは、横丁のトップではない', () {
+    expect(kYokochoOwnedUrl, 'https://rhing.jp/daidai-yokocho/owned');
+    expect(isYokochoTopUri(Uri.parse('$kYokochoOwnedUrl?embed=1')), isFalse);
+  });
+
+  test('「ぺったんと意匠を管理」の行き先', () {
+    OwnedManageAction act(bool tab, bool chip, bool links) => ownedManageAction(
+      tabAvailable: tab,
+      chipEnabled: chip,
+      linksAllowed: links,
+    );
+    expect(act(true, true, false), OwnedManageAction.tab);
+    expect(act(true, false, true), OwnedManageAction.browser);
+    expect(act(false, true, true), OwnedManageAction.browser);
+    expect(act(true, false, false), OwnedManageAction.showChipNotice);
+  });
+
   test('絞り込み無しのトップの一覧だけが、トップになる', () {
     bool top(String url) => isYokochoTopUri(Uri.parse(url));
     const base = 'https://rhing.jp/daidai-yokocho';
@@ -40,5 +57,21 @@ void main() {
     for (final key in ['embed', 'platform', 'theme', 'bg', 'accent', 'kind']) {
       expect(js, contains(key));
     }
+  });
+
+  // `onaccent`を足した時に一覧への追加が漏れ、横スワイプが動かなくなった（2026-12-23）。
+  // アプリが実際に組み立てるクエリから確かめる。
+  test('アプリが組み立てるクエリのキーは、全て許可キーに入っている', () {
+    final query = yokochoEmbedQuery(
+      platform: 'android',
+      dark: true,
+      bg: '121212',
+      accent: 'ff0000',
+      onAccent: 'ffffff',
+    );
+    expect(query, contains('onaccent'));
+    expect(kYokochoAppQueryKeys, containsAll(query.keys));
+    final uri = Uri.parse(kYokochoUrl).replace(queryParameters: query);
+    expect(isYokochoTopUri(uri), isTrue);
   });
 }

@@ -213,6 +213,7 @@ import {
 } from "./scheduledMessages";
 import { severanceNotifyTarget } from "./severanceNotify";
 import { filterTurnIceServers } from "./turnCredentials";
+import { parseSummaryRequest, summarize, SummaryError } from "./summary";
 import {
   groupCallNotificationBody,
   groupCallRecipients,
@@ -271,6 +272,7 @@ const stripeWebhookSecret = defineSecret("STRIPE_WEBHOOK_SECRET");
 // `firebase functions:secrets:set TURN_KEY_ID` / `TURN_KEY_API_TOKEN`で個別に設定する。
 const turnKeyId = defineSecret("TURN_KEY_ID");
 const turnKeyApiToken = defineSecret("TURN_KEY_API_TOKEN");
+const sakanaApiKey = defineSecret("SAKANA_API_KEY");
 
 /** ログインの失敗回数の制限用の塩（2026-12-02）。IPを生のまま保存せず、HMACにして持つ。 */
 const loginLimitSalt = defineSecret("LOGIN_LIMIT_SALT");
@@ -9633,5 +9635,44 @@ export const resolveReport = onCall(
       reason: parsed.value.resolution,
       ...(parsed.value.note ? { note: parsed.value.note } : {}),
     });
+  },
+);
+
+/**
+ * 語らいの選んだ範囲を要約する（2026-12-25追加）。品質と費用を測る試用の為、
+ * 管理者だけが呼べる。本文と要約はログに残さず、トークン数と状態だけを残す。
+ */
+export const summarizeMessages = onCall(
+  {
+    region: "asia-northeast1",
+    secrets: [sakanaApiKey],
+    timeoutSeconds: 60,
+  },
+  async (request) => {
+    if (request.auth?.token.admin !== true) {
+      throw new HttpsError("permission-denied", "管理者のみ利用できます");
+    }
+    try {
+      const { messages, locale } = parseSummaryRequest(request.data);
+      const { summary, usage } = await summarize({
+        apiKey: sakanaApiKey.value(),
+        messages,
+        locale,
+      });
+      logger.info("要約しました", { count: messages.length, ...usage });
+      return { summary };
+    } catch (e) {
+      if (!(e instanceof SummaryError)) throw e;
+      logger.warn("要約に失敗しました", { kind: e.kind, status: e.status });
+      const code = {
+        invalid: "invalid-argument",
+        tooLarge: "out-of-range",
+        rateLimited: "resource-exhausted",
+        timeout: "deadline-exceeded",
+        upstream: "unavailable",
+        empty: "data-loss",
+      } as const;
+      throw new HttpsError(code[e.kind], "要約できませんでした");
+    }
   },
 );

@@ -11,7 +11,7 @@ import '../../widgets/app_dialog.dart';
 
 /// 契約の管理の、確認のポップアップ（2026-12-11、ユーザー指示）。以前は、「契約の管理」を
 /// 押すと、すぐ決済サービス（Stripe）の管理画面へ移っていた。移る前に、何が起きるかを
-/// 伝える。形は、所持ぺったんの管理（`owned_sticker_packs_popup.dart`）と同じ
+/// 伝える。形は、ヘッダー＋区切り線＋中身のダイアログ。
 /// 「見出し＋閉じる＋区切り線＋中身」のダイアログ。
 class KiwamiManagePopup extends ConsumerStatefulWidget {
   const KiwamiManagePopup({super.key});

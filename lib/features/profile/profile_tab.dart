@@ -889,11 +889,14 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                 ring: ref.watch(navBandMergedProvider),
                 titles: [for (final c in categories) c.title],
               ),
-              child: _ProfileCategoryList(
-                categories: categories,
-                selectedSection: selected.section,
-                onSelect: (category) =>
-                    setState(() => _selectedSection = category.section),
+              // 左の項目一覧には、滲みを付けない（2026-12-08、ユーザー指示）。
+              child: WithoutEdgeFade(
+                child: _ProfileCategoryList(
+                  categories: categories,
+                  selectedSection: selected.section,
+                  onSelect: (category) =>
+                      setState(() => _selectedSection = category.section),
+                ),
               ),
             ),
             // 囲みの大きなブロックの右端が区切り線に重ならないよう、語らい一覧と同じ幅の
@@ -904,13 +907,7 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                     child: Center(child: VerticalDivider(width: 1)),
                   )
                 : const VerticalDivider(width: 1),
-            // 縦画面の詳細と同じく、背景の層が見える時は、詳細の上下端を滲ませる（2026-12-05）。
-            Expanded(
-              child: VerticalEdgeFade(
-                enabled: backdropLayered(context),
-                child: _buildContent(selected.section, strings, vocab),
-              ),
-            ),
+            Expanded(child: _buildContent(selected.section, strings, vocab)),
           ],
         ),
       );
@@ -1485,7 +1482,9 @@ class _WorkshopView extends StatelessWidget {
             strings.workshopStandardCardHint,
             style: TextStyle(
               fontSize: 13,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              color:
+                  gekigaBackgroundInk(context) ??
+                  Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: 12),
@@ -1719,7 +1718,9 @@ class _WorkshopCardLayoutState extends State<_WorkshopCardLayout> {
           '${index + 1} / $count',
           style: TextStyle(
             fontSize: 12,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            color:
+                gekigaBackgroundInk(context) ??
+                Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
         // 並べ替えは、文字付きのボタンで1つずつ動かす（矢印だけだとページ送りと見分けが
@@ -2024,7 +2025,9 @@ class _WorkshopConversationCardSection extends ConsumerWidget {
           strings.settingsProfileCardAssignmentHint,
           style: TextStyle(
             fontSize: 12,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            color:
+                gekigaBackgroundInk(context) ??
+                Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
         const SizedBox(height: 8),
@@ -2034,7 +2037,9 @@ class _WorkshopConversationCardSection extends ConsumerWidget {
             child: Text(
               strings.settingsProfileCardAssignmentEmpty,
               style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                color:
+                    gekigaBackgroundInk(context) ??
+                    Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
           )

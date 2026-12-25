@@ -1,5 +1,4 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../services/app_functions.dart';
 
 import '../models/sticker.dart';
 import '../models/sticker_role.dart';
@@ -16,12 +15,6 @@ abstract class StickerRepository {
 
   /// 指定したユーザーが所有しているぺったんパッケージ一覧。
   Stream<List<StickerPack>> watchOwnedPacks(String userId);
-
-  /// [packId]のぺったんをアンインストール（所有解除）する。
-  /// 購入付与（grantOwnership）の対称形として、サーバー側（Cloud Functions）が
-  /// `ownedStickerPacks`ドキュメントの削除と`ownerCount`の減算を行う
-  /// （2026-08-11追加、functions/src/index.tsの`uninstallStickerPack`）。
-  Future<void> uninstallPack(String packId);
 
   /// [stickerId]が属する[StickerPack.packId]を、カタログ全体を検索して
   /// 引く（他人が送信済みのぺったんをタップした際、`MessageStickerData`
@@ -43,17 +36,10 @@ abstract class StickerRepository {
 }
 
 class FirestoreStickerRepository implements StickerRepository {
-  FirestoreStickerRepository({
-    FirebaseFirestore? firestore,
-    AppFunctions? functions,
-  }) : _firestore = firestore ?? FirebaseFirestore.instance,
-       // Cloud Functions（functions/src/index.ts）はasia-northeast1に
-       // デプロイしている為、呼び出し側もリージョンを明示する。
-       _functions =
-           functions ?? AppFunctions.instanceFor(region: 'asia-northeast1');
+  FirestoreStickerRepository({FirebaseFirestore? firestore})
+    : _firestore = firestore ?? FirebaseFirestore.instance;
 
   final FirebaseFirestore _firestore;
-  final AppFunctions _functions;
 
   CollectionReference<Map<String, dynamic>> get _stickerPacks =>
       _firestore.collection('stickerPacks');
@@ -99,13 +85,6 @@ class FirestoreStickerRepository implements StickerRepository {
     return ownedIds.asyncMap((ids) async {
       if (ids.isEmpty) return <StickerPack>[];
       return _packsByIds(ids);
-    });
-  }
-
-  @override
-  Future<void> uninstallPack(String packId) async {
-    await _functions.httpsCallable('uninstallStickerPack').call({
-      'packId': packId,
     });
   }
 

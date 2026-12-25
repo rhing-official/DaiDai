@@ -31,6 +31,7 @@ class ColorCodeField extends ConsumerWidget {
     this.hintText,
     this.currentColor,
     this.extraActions = const [],
+    this.allowAlpha = false,
     super.key,
   });
 
@@ -44,6 +45,9 @@ class ColorCodeField extends ConsumerWidget {
 
   /// コピーボタンの右に足すボタン（登録の「+」など）。
   final List<Widget> extraActions;
+
+  /// 透明度つきの8桁（`RRGGBBAA`）も受け付ける。
+  final bool allowAlpha;
 
   static String hexOf(Color c) =>
       (c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase();
@@ -63,7 +67,7 @@ class ColorCodeField extends ConsumerWidget {
 
     final formatters = [
       FilteringTextInputFormatter.allow(RegExp('[0-9a-fA-F]')),
-      LengthLimitingTextInputFormatter(6),
+      LengthLimitingTextInputFormatter(allowAlpha ? 8 : 6),
     ];
     if (isGekiga) {
       return GekigaJointedTileList(
@@ -98,7 +102,8 @@ class ColorCodeField extends ConsumerWidget {
                       focusedErrorBorder: InputBorder.none,
                     ),
                     onChanged: (t) {
-                      if (t.length == 6) onApply(t);
+                      if (t.length == 6 || (allowAlpha && t.length == 8))
+                        onApply(t);
                     },
                     onSubmitted: onApply,
                   ),
@@ -166,7 +171,7 @@ class ColorCodeField extends ConsumerWidget {
           ),
         ),
         onChanged: (t) {
-          if (t.length == 6) onApply(t);
+          if (t.length == 6 || (allowAlpha && t.length == 8)) onApply(t);
         },
         onSubmitted: onApply,
       ),

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../repositories/group_emoji_repository.dart';
 import '../repositories/soundboard_repository.dart';
 import '../repositories/announcement_repository.dart';
+import '../repositories/summary_repository.dart';
 import '../repositories/turn_credentials_repository.dart';
 import '../repositories/album_repository.dart';
 import '../repositories/auth_repository.dart';
@@ -190,6 +191,10 @@ final turnCredentialsRepositoryProvider = Provider<TurnCredentialsRepository>((
   ref,
 ) {
   return FirebaseTurnCredentialsRepository();
+});
+
+final summaryRepositoryProvider = Provider<SummaryRepository>((ref) {
+  return FirebaseSummaryRepository();
 });
 
 final announcementRepositoryProvider = Provider<AnnouncementRepository>((ref) {

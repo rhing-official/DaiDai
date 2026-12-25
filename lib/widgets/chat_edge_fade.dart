@@ -1,9 +1,8 @@
-import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
+import 'edge_blur.dart';
 import 'keyboard_stable_body.dart';
 
 /// メッセージ一覧の上下を、アルファマスクで透明へ溶かす（2026-11-27）。
@@ -11,12 +10,14 @@ import 'keyboard_stable_body.dart';
 /// 背景色を重ねる方式は使わない（背景が単色・ガラスのぼかし・画像のどれでも破綻しない為）。
 /// 全UIスタイルで同じ見た目になる。
 ///
-/// - 上端: 一覧の上から[topClear]までは完全に透明。そこから[topFade]かけて不透明へ。
-///   [topClear]は、上部バーの裏（メッセージを見せない範囲）の高さ。
-/// - 入力欄: 入力欄の上端（下から[boxTopFromBottom]の位置）の[boxFade]手前から薄くなり、
-///   上端で完全に透明になる。上端から下は、一覧の下端まで全て透明（箱の左右・下の余白にも、
-///   メッセージは見えない）。マスクは縦方向だけの1本のグラデーションで、画像や追加の
-///   描画層は使わない。
+/// どこかで消し切ると、そこが境目に見えるので、画面の端まで少しずつ薄くする
+/// （2026-12-25、ユーザー指示）。
+///
+/// - 上端: 画面の上端で完全に透明。上部バーの下端（[topClear]）の[topFade]下で不透明になる。
+///   バーの裏にも、メッセージが薄く見える。
+/// - 入力欄: 入力欄の上端（下から[boxTopFromBottom]の位置）の[boxFade]上から薄くなり、
+///   入力欄の上端で完全に透明になる。そこから下は見せない。
+/// - 上下とも、端へ近いほどぼかす。透明にするだけでは、枠線の輪郭がくっきり残る。
 /// - 一番古い側まで読み切って止まっている時は、上端のフェード幅を0へ滑らかに減らし、
 ///   端のメッセージまではっきり見せる（[lastIndex]・[positions]・[topRestInset]）。
 class ChatEdgeFade extends StatelessWidget {
@@ -34,16 +35,16 @@ class ChatEdgeFade extends StatelessWidget {
 
   final Widget child;
 
-  /// 上端から、完全に透明にする高さ。
+  /// 上部バーの下端の高さ。バーが無い時は0。
   final double topClear;
 
   /// 入力欄の上端の位置（一覧の下端から測る）。0なら入力欄は無く、下端はフェードしない。
   final double boxTopFromBottom;
 
-  /// 入力欄の上端へ向けて薄くなる長さ。
+  /// 入力欄の上端の手前で、薄くなり始める長さ。
   final double boxFade;
 
-  /// 上端のフェード幅（[topClear]の下から）。
+  /// 上部バーの下端から、不透明になるまでの長さ。
   final double topFade;
 
   /// 一覧のアイテム位置。[lastIndex]と合わせて、一番古い側の端に着いたかを調べる。
@@ -72,21 +73,21 @@ class ChatEdgeFade extends StatelessWidget {
       (offset / _edgeRamp).clamp(0.0, 1.0);
 
   /// 一覧の高さ[height]・各長さから、マスクの色の並びと位置を作る。
-  /// 位置は0〜1の割合で、単調に増える。
+  /// 位置は0〜1の割合で、単調に増える。[topStart]より上は透明。
   @visibleForTesting
   static ({List<double> alphas, List<double> stops}) buildMask({
     required double height,
     required double topClear,
     required double topFade,
+    double topStart = 0,
     double boxTopFromBottom = 0,
     double boxFade = defaultBoxFade,
   }) {
     if (height <= 0) {
       return (alphas: const [1.0, 1.0], stops: const [0.0, 1.0]);
     }
-    final clear = topClear.clamp(0.0, height);
-    final top = math.min(topFade.clamp(0.0, height), height - clear);
-    final topEnd = clear + top;
+    final start = topStart.clamp(0.0, height);
+    final topEnd = (topClear + topFade).clamp(start, height);
 
     final alphas = <double>[];
     final stops = <double>[];
@@ -97,30 +98,27 @@ class ChatEdgeFade extends StatelessWidget {
       alphas.add(alpha);
     }
 
-    // なだらかに見えるよう、滑らかな曲線（smoothstep）を段に刻む。
-    const steps = 8;
     add(0, 0);
-    add(clear, 0);
-    if (top > 0) {
-      for (var i = 1; i <= steps; i++) {
-        final u = i / steps;
-        add(clear + top * u, u * u * (3 - 2 * u));
+    add(start, 0);
+    if (topEnd > start) {
+      for (var i = 1; i <= kEdgeFadeSteps; i++) {
+        final u = i / kEdgeFadeSteps;
+        add(start + (topEnd - start) * u, edgeFadeEase(u));
       }
     } else {
-      add(clear, 1);
+      add(start, 1);
     }
     if (boxTopFromBottom > 0) {
-      // 入力欄の上端で完全に透明。そこから下は、下端まで透明のまま。
-      final boxTop = (height - boxTopFromBottom).clamp(topEnd, height);
-      final boxStart = math.max(boxTop - boxFade, topEnd);
+      final end = (height - boxTopFromBottom).clamp(topEnd, height);
+      final boxStart = (end - boxFade).clamp(topEnd, end);
       add(boxStart, 1);
-      if (boxTop > boxStart) {
-        for (var i = 1; i <= steps; i++) {
-          final u = i / steps;
-          add(boxStart + (boxTop - boxStart) * u, 1 - u * u * (3 - 2 * u));
+      if (end > boxStart) {
+        for (var i = 1; i <= kEdgeFadeSteps; i++) {
+          final u = i / kEdgeFadeSteps;
+          add(boxStart + (end - boxStart) * u, edgeFadeEase(1 - u));
         }
       } else {
-        add(boxTop, 0);
+        add(end, 0);
       }
       add(height, 0);
     } else {
@@ -131,8 +129,8 @@ class ChatEdgeFade extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // キーボード・ぺったんドックで本体全体が上へずれている間は、ずれた分だけ透明な範囲を
-    // 広げる（上部バーの裏へ上がったメッセージを、硬い切り口ではなくフェードで消す）。
+    // キーボード・ぺったんドックで本体全体が上へずれている間は、画面の上端も、ずれた分だけ
+    // 下がる。
     final shift = KeyboardShiftScope.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -140,13 +138,16 @@ class ChatEdgeFade extends StatelessWidget {
         Widget masked(double strength) {
           final mask = buildMask(
             height: height,
+            topStart: shift,
             topClear: topClear + shift,
             topFade: topFade * strength,
             boxTopFromBottom: boxTopFromBottom,
             boxFade: boxFade,
           );
+          // 透明にするだけでは、枠線の輪郭が薄くてもくっきり残るので、端へ近いほどぼかす。
+          final topEnd = topClear + shift + topFade * strength;
           // 位置の割合は単調に増える。同じ位置が続いても良い。
-          return ShaderMask(
+          final faded = ShaderMask(
             blendMode: BlendMode.dstIn,
             shaderCallback: (bounds) => LinearGradient(
               begin: Alignment.topCenter,
@@ -155,6 +156,23 @@ class ChatEdgeFade extends StatelessWidget {
               stops: mask.stops,
             ).createShader(bounds),
             child: child,
+          );
+          return Stack(
+            fit: StackFit.passthrough,
+            children: [
+              faded,
+              ...edgeBlurStrips(
+                offset: shift,
+                extent: topEnd - shift,
+                atTop: true,
+              ),
+              if (boxTopFromBottom > 0)
+                ...edgeBlurStrips(
+                  offset: boxTopFromBottom,
+                  extent: boxFade,
+                  atTop: false,
+                ),
+            ],
           );
         }
 

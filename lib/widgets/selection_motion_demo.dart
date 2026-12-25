@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/app_ui_style.dart';
 import '../providers/app_ui_style_provider.dart';
+import '../providers/gekiga_background_color_provider.dart';
 import '../providers/selection_motion_provider.dart';
+import '../theme/gekiga/gekiga_theme.dart';
 import 'chalk_nav_bar.dart' show NavChipBand;
 import 'liquid_chip_highlight.dart' show LiquidChipEntry;
 import 'nav_chip.dart';
@@ -42,53 +44,72 @@ class SelectionMotionDemo extends StatelessWidget {
           width: width,
           height: height,
           // 選択の動きから導かれる値も、親の値を見ずに、この動きから作り直す。
-          child: Padding(
-            padding: const EdgeInsets.all(_bandPadding),
-            child: ProviderScope(
-              overrides: [
-                selectionMotionProvider.overrideWith(
-                  () => _FixedMotion(motion),
-                ),
-                selectionWaterMotionProvider.overrideWithValue(
-                  motion == SelectionMotion.liquid,
-                ),
-                selectionDrawMotionProvider.overrideWithValue(
-                  motion == SelectionMotion.draw,
-                ),
-                selectionSlideMotionProvider.overrideWithValue(
-                  motion == SelectionMotion.slide,
-                ),
-                navFillOverlayProvider.overrideWithValue(
-                  motion == SelectionMotion.liquid ||
-                      motion == SelectionMotion.draw ||
-                      motion == SelectionMotion.slide,
-                ),
-                navWaterMotionProvider.overrideWithValue(
-                  motion == SelectionMotion.liquid,
-                ),
-                navBandMergedProvider.overrideWithValue(
-                  motion == SelectionMotion.ring,
-                ),
-                // 衝撃・揺らぎ・劇画の個別の箱も、設定の値ではなく、この実演の動きから決める。
-                // 入れ子の`ProviderScope`は、差し替えていない派生の値を、親（設定の値）から読む。
-                // 派生の値を足したら、ここにも足す（`selection_motion_demo_test.dart`が検出する）。
-                selectionImpactMotionProvider.overrideWithValue(
-                  motion == SelectionMotion.impact,
-                ),
-                selectionFlickerProvider.overrideWithValue(
-                  motion == SelectionMotion.flicker,
-                ),
-                gekigaBoxedListProvider.overrideWith(
-                  (ref) =>
-                      ref.watch(appUiStyleProvider) == AppUiStyle.gekiga &&
-                      motion != SelectionMotion.ring,
-                ),
-              ],
-              child: const _DemoChips(),
+          child: _DemoGround(
+            child: Padding(
+              padding: const EdgeInsets.all(_bandPadding),
+              child: ProviderScope(
+                overrides: [
+                  selectionMotionProvider.overrideWith(
+                    () => _FixedMotion(motion),
+                  ),
+                  selectionWaterMotionProvider.overrideWithValue(
+                    motion == SelectionMotion.liquid,
+                  ),
+                  selectionDrawMotionProvider.overrideWithValue(
+                    motion == SelectionMotion.draw,
+                  ),
+                  selectionSlideMotionProvider.overrideWithValue(
+                    motion == SelectionMotion.slide,
+                  ),
+                  navFillOverlayProvider.overrideWithValue(
+                    motion == SelectionMotion.liquid ||
+                        motion == SelectionMotion.draw ||
+                        motion == SelectionMotion.slide,
+                  ),
+                  navWaterMotionProvider.overrideWithValue(
+                    motion == SelectionMotion.liquid,
+                  ),
+                  navBandMergedProvider.overrideWithValue(
+                    motion == SelectionMotion.ring,
+                  ),
+                  // 衝撃・揺らぎ・劇画の個別の箱も、設定の値ではなく、この実演の動きから決める。
+                  // 入れ子の`ProviderScope`は、差し替えていない派生の値を、親（設定の値）から読む。
+                  // 派生の値を足したら、ここにも足す（`selection_motion_demo_test.dart`が検出する）。
+                  selectionImpactMotionProvider.overrideWithValue(
+                    motion == SelectionMotion.impact,
+                  ),
+                  selectionFlickerProvider.overrideWithValue(
+                    motion == SelectionMotion.flicker,
+                  ),
+                  gekigaBoxedListProvider.overrideWith(
+                    (ref) =>
+                        ref.watch(appUiStyleProvider) == AppUiStyle.gekiga &&
+                        motion != SelectionMotion.ring,
+                  ),
+                ],
+                child: const _DemoChips(),
+              ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 劇画の実演の下地。実際のメニューチップは背景色の上に載る。白黒の選択肢の箱に直接
+/// 載せると、チップの外側の縁が箱と同化するので、背景色を敷く（2026-12-25、ユーザー報告）。
+class _DemoGround extends ConsumerWidget {
+  const _DemoGround({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!isGekigaTheme(context)) return child;
+    return ColoredBox(
+      color: ref.watch(gekigaBackgroundColorProvider),
+      child: child,
     );
   }
 }

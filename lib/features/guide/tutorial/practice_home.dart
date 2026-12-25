@@ -122,6 +122,8 @@ class _PracticeHomeState extends ConsumerState<PracticeHome> {
         friendRepositoryProvider.overrideWithValue(PracticeFriendRepository()),
         blockRepositoryProvider.overrideWithValue(PracticeBlockRepository()),
         reportRepositoryProvider.overrideWithValue(PracticeReportRepository()),
+        // 練習では、管理者だけの項目（要約）を出さない。本物の認証も呼ばない。
+        isAdminProvider.overrideWith((ref) async => false),
         contactAliasRepositoryProvider.overrideWithValue(
           PracticeContactAliasRepository(),
         ),

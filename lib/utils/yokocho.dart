@@ -6,6 +6,34 @@ import 'kiwami.dart';
 /// daidai横丁（ぺったんのWebストア、HomePage-Rhingリポジトリ）のトップ。
 const kYokochoUrl = 'https://rhing.jp/daidai-yokocho';
 
+/// 横丁の「購入済み」のページ。ぺったんと意匠の管理は、ここに任せる（2026-12-25）。
+const kYokochoOwnedUrl = '$kYokochoUrl/owned';
+
+/// 設定の「ぺったんと意匠を管理」を押した時の行き先。
+enum OwnedManageAction {
+  /// 横丁タブへ移って開く。
+  tab,
+
+  /// ブラウザで開く。
+  browser,
+
+  /// 横丁のメニューチップを表示するよう案内する。
+  showChipNotice,
+}
+
+/// 横丁タブが使えればタブ、使えなければブラウザ。ストア版は外部へのリンクを
+/// 出せないので、チップを消している時は案内だけする。
+OwnedManageAction ownedManageAction({
+  required bool tabAvailable,
+  required bool chipEnabled,
+  required bool linksAllowed,
+}) {
+  if (tabAvailable && chipEnabled) return OwnedManageAction.tab;
+  return linksAllowed
+      ? OwnedManageAction.browser
+      : OwnedManageAction.showChipNotice;
+}
+
 /// アプリ内からdaidai横丁へのリンクを出してよいか（2026-11-13）。
 ///
 /// iOS App Store・Google Playのストア版は、外部サイトへの購入誘導にストアの
@@ -44,7 +72,7 @@ bool yokochoTabAvailable(Size size) {
 }
 
 /// アプリが横丁のURLへ付ける、絞り込みではないクエリのキー（2026-12-06）。`embed`・`platform`・
-/// `theme`・`bg`・`accent`はアプリが最初のURLへ付け、`kind`はぺったん・意匠の切り替え。
+/// `theme`・`bg`・`accent`・`onaccent`はアプリが最初のURLへ付け、`kind`はぺったん・意匠の切り替え。
 /// アプリが新しいキーをURLへ足す時は、ここにも足す（足し忘れると、トップと判定されず、横スワイプが
 /// 働かなくなる。`bg`・`accent`を足した時に漏れて、実際に動かなくなった）。差し込みのJS
 /// （`yokocho_webview_tab.dart`）も、この集合を使う。
@@ -54,6 +82,7 @@ const kYokochoAppQueryKeys = {
   'theme',
   'bg',
   'accent',
+  'onaccent',
   'kind',
 };
 

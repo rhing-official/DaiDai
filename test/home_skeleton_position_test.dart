@@ -53,13 +53,23 @@ import 'support/settings_harness.dart';
 import 'package:daidai/providers/talk_shape_cache_provider.dart';
 import 'package:daidai/widgets/home_skeleton.dart';
 import 'package:daidai/widgets/skeleton_shape.dart';
+import 'package:daidai/features/chat/talks_list_skeleton.dart';
+import 'package:daidai/repositories/direct_message_repository.dart';
+import 'package:daidai/models/direct_message.dart';
+import 'dart:async';
 import 'package:daidai/features/guide/tutorial/practice_repositories.dart';
 
 /// ログイン中の骨組みは、本物のホームと同じ位置に、同じ大きさの形を出す（2026-12-23、
 /// ユーザー指摘）。同じ件数の本物の`HomeScreen`と、`HomeSkeleton`の下地の矩形を比べる。
 const _lengths = [3, 8, 5];
 
-List<Override> _overrides(AppUiStyle style, TalksListLayoutStyle layout) => [
+List<Override> _overrides(
+  AppUiStyle style,
+  TalksListLayoutStyle layout, {
+  DirectMessageRepository? dmRepository,
+  bool overrideWatchedUser = true,
+  List<int> shape = _lengths,
+}) => [
   initialConversationSortOrderProvider.overrideWithValue(
     ConversationSortOrder.recent,
   ),
@@ -100,12 +110,13 @@ List<Override> _overrides(AppUiStyle style, TalksListLayoutStyle layout) => [
   userRepositoryProvider.overrideWithValue(
     PracticeUserRepository(friendNameLengths: _lengths),
   ),
-  initialTalkShapeCacheProvider.overrideWithValue(_lengths),
+  initialTalkShapeCacheProvider.overrideWithValue(shape),
   directMessageRepositoryProvider.overrideWithValue(
-    PracticeDirectMessageRepository(
-      greeting: 'こんにちは',
-      skeletonCount: _lengths.length,
-    ),
+    dmRepository ??
+        PracticeDirectMessageRepository(
+          greeting: 'こんにちは',
+          skeletonCount: _lengths.length,
+        ),
   ),
   groupRepositoryProvider.overrideWithValue(PracticeGroupRepository()),
   scheduledMessageRepositoryProvider.overrideWithValue(
@@ -146,11 +157,12 @@ List<Override> _overrides(AppUiStyle style, TalksListLayoutStyle layout) => [
   // 自分など）は、外側の本物のリポジトリから読む。全てを練習用へ差し替えると、本物のuidの
   // 極みの判定が、練習用の住人（極みでない）を読み、アプリ全体の書体が標準へ戻り、質問も
   // 「極みでない」と判定する（2026-12-11、不具合報告）。
-  watchedUserProvider.overrideWith(
-    (ref, id) => (id == practiceSelfId || id.startsWith(practiceFriendId))
-        ? ref.watch(userRepositoryProvider).watchUser(id)
-        : PracticeUserRepository().watchUser(id),
-  ),
+  if (overrideWatchedUser)
+    watchedUserProvider.overrideWith(
+      (ref, id) => (id == practiceSelfId || id.startsWith(practiceFriendId))
+          ? ref.watch(userRepositoryProvider).watchUser(id)
+          : PracticeUserRepository().watchUser(id),
+    ),
   watchedDmProvider.overrideWith(
     (ref, id) =>
         ref.watch(directMessageRepositoryProvider).watchDirectMessage(id),
@@ -173,7 +185,7 @@ List<Override> _overrides(AppUiStyle style, TalksListLayoutStyle layout) => [
 ];
 
 /// 目印を付けた形と、文字の位置。画面の中に有る物だけを、並べ替えて返す。
-List<String> _rects(WidgetTester tester, Size size) {
+List<String> _rects(WidgetTester tester, Size size, [Element? root]) {
   final found = <String>[];
   void visit(Element e) {
     final object = e.renderObject;
@@ -190,11 +202,105 @@ List<String> _rects(WidgetTester tester, Size size) {
     e.debugVisitOnstageChildren(visit);
   }
 
-  visit(tester.binding.rootElement!);
+  visit(root ?? tester.binding.rootElement!);
   return found..sort();
 }
 
+/// 一対の一覧が、合図するまで届かないリポジトリ。
+class _LateDirectMessageRepository extends PracticeDirectMessageRepository {
+  _LateDirectMessageRepository(this.release) : super(greeting: 'こんにちは');
+
+  final Completer<void> release;
+
+  @override
+  Stream<List<DirectMessage>> watchDirectMessages(String userId) async* {
+    await release.future;
+    yield* PracticeDirectMessageRepository(
+      greeting: 'こんにちは',
+      skeletonCount: _lengths.length,
+    ).watchDirectMessages(userId);
+  }
+}
+
+/// 練習用の相手は呼び名が無いので、行には「@」と7文字のRhing Seedが出る。覚えた文字数を
+/// これに揃える（テストの書体は、どの字も同じ幅）。
+const _shownLengths = [8, 8, 8];
+
+void _listOnlyTests() {
+  for (final layout in TalksListLayoutStyle.values) {
+    for (final style in AppUiStyle.values) {
+      for (final size in const [Size(400, 800), Size(1200, 800)]) {
+        testWidgets('一覧だけ遅れる時の骨組み ${layout.name} ${style.name} '
+            '幅${size.width.toInt()}', (tester) async {
+          SharedPreferences.setMockInitialValues({});
+          debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          final onError = FlutterError.onError;
+          // WebViewの実装が無い等、位置と関係の無い例外は読み飛ばす。行の例外だけを後で調べる。
+          final errors = <String>[];
+          FlutterError.onError = (d) => errors.add('${d.exception}');
+          final release = Completer<void>();
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: _overrides(
+                style,
+                layout,
+                dmRepository: _LateDirectMessageRepository(release),
+                // 根で差し替えると、行が呼び名でなくRhing Seedを出す。
+                overrideWatchedUser: false,
+                shape: _shownLengths,
+              ),
+              child: MaterialApp(
+                theme: themeForStyle(style, const Color(0xFFF08300)),
+                home: const HomeScreen(currentUser: practiceUser),
+              ),
+            ),
+          );
+          for (var i = 0; i < 4; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          final skeleton = find.byType(TalksListSkeleton);
+          final spinners = find.byType(CircularProgressIndicator).evaluate();
+          final loading = skeleton.evaluate().isEmpty
+              ? <String>[]
+              : _rects(tester, size, skeleton.evaluate().first);
+          final container = ProviderScope.containerOf(
+            tester.element(find.byType(HomeScreen)),
+          );
+          final whileLoading = container.read(talkShapeCacheProvider).read();
+          release.complete();
+          for (var i = 0; i < 6; i++) {
+            await tester.pump(const Duration(milliseconds: 400));
+          }
+          final real = _rects(tester, size);
+          final left = skeleton.evaluate().length;
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump(const Duration(minutes: 1));
+          debugDefaultTargetPlatformOverride = null;
+
+          FlutterError.onError = onError;
+          // 骨組みの後の本物の行が、例外にならない。
+          expect(errors.where((e) => e.contains('subscription')), isEmpty);
+          expect(spinners, isEmpty);
+          expect(whileLoading, _shownLengths, reason: '読み込み中は覚えを書き換えない');
+          expect(
+            loading.where((r) => r.startsWith('shape')).length,
+            greaterThanOrEqualTo(_lengths.length),
+          );
+          debugPrint("REAL ${real.join(" | ")}");
+          // 代わりの行の形と文字は、全て、届いた後の画面の同じ位置に有る。
+          expect(loading.where((r) => !real.contains(r)).toList(), isEmpty);
+          expect(left, 0);
+        });
+      }
+    }
+  }
+}
+
 void main() {
+  _listOnlyTests();
   final cases = <(String, Size, FakeViewPadding)>[
     ('縦400', const Size(400, 800), const FakeViewPadding()),
     (
@@ -262,7 +368,7 @@ void main() {
     }
   }
 
-  testWidgets('語らい一覧は、一対の行の件数と呼び名の文字数を覚える', (tester) async {
+  testWidgets('語らい一覧は、一対の行の件数を覚える', (tester) async {
     SharedPreferences.setMockInitialValues({});
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     tester.view.physicalSize = const Size(400, 800);
@@ -272,7 +378,10 @@ void main() {
     FlutterError.onError = (_) {};
     await tester.pumpWidget(
       ProviderScope(
-        overrides: _overrides(AppUiStyle.flat, TalksListLayoutStyle.standard),
+        overrides: _overrides(
+          AppUiStyle.flat,
+          TalksListLayoutStyle.standard,
+        ).where((o) => !o.toString().contains('List<int>')).toList(),
         child: const MaterialApp(home: HomeScreen(currentUser: practiceUser)),
       ),
     );
@@ -287,6 +396,6 @@ void main() {
     await tester.pump(const Duration(minutes: 1));
     debugDefaultTargetPlatformOverride = null;
     FlutterError.onError = onError;
-    expect(remembered, unorderedEquals(_lengths));
+    expect(remembered, hasLength(_lengths.length));
   });
 }

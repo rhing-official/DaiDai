@@ -86,8 +86,8 @@ void main() {
         tester
             .widget<KeyboardStableBody>(find.byType(KeyboardStableBody))
             .topClip,
-        barBottom,
-        reason: 'キーボード表示中の切り口',
+        0,
+        reason: 'キーボード表示中も、上部バーの裏を切り取らない',
       );
     });
   }

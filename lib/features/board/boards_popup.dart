@@ -50,7 +50,6 @@ import '../../widgets/styled_pane_rule.dart';
 import '../../theme/block/block_theme.dart';
 import '../chat/button_anchored_menu.dart';
 import '../../widgets/pane_divider_box.dart';
-import '../../widgets/vertical_edge_fade.dart';
 import '../../widgets/liquid_tile_group.dart';
 import '../../widgets/ring_list_scope.dart';
 import '../../widgets/press_drag_menu.dart';
@@ -2485,63 +2484,57 @@ class _BoardStatusPanelState extends ConsumerState<BoardStatusPanel> {
           ),
         ),
         Expanded(
-          // 背景の層が見える面だけ、上下端を透明へ滲ませる（2026-12-06）。
-          // 上端の滲みは、上余白（12）の中に収め、静止位置の先頭項目に掛からないようにする。
           child: Stack(
             key: _areaKey,
             fit: StackFit.expand,
             children: [
-              VerticalEdgeFade(
-                top: 12,
-                enabled: backdropLayered(context),
-                child: ListView(
-                  // 左右の余白は、看板に並べた時と同じ（左6・右は区切りの箱が持つ）。
-                  padding: const EdgeInsets.fromLTRB(6, 12, 6, 12),
-                  children: [
-                    // 開いているカードの選択の動き（設定>使い心地）を、状態をまたいで、1つの並びとして
-                    // 出す（2026-12-05）。一覧と一緒に動くよう、並びは、一覧の中に置く。
-                    LiquidTileGroup(
-                      itemCount: order.length,
-                      selectedIndex: selectedIndex < 0 ? null : selectedIndex,
-                      itemIds: order,
-                      ringRadius: 10,
-                      ringOutlineOnly: true,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final column in widget.board.columns)
-                            _PanelSection(
-                              // 並び替えても、展開の状態が箱に付いて動くように。
-                              key: ValueKey(column.id),
-                              sectionKey: _keyOf(_sectionKeys, column.id),
-                              headerKey: _keyOf(_headerKeys, column.id),
-                              cardKeyOf: (id) => _keyOf(_cardKeys, id),
-                              draggingId: _drag?.id,
-                              onDragStart: _startDrag,
-                              onDragUpdate: _updateDrag,
-                              onDragEnd: _endDrag,
-                              conversationId: widget.board.parentId,
-                              column: column,
-                              cards: grouped[column.id] ?? const [],
-                              indexOf: indexOf,
-                              expanded: _expanded.contains(column.id),
-                              s: widget.s,
-                              onToggle: () => setState(() {
-                                if (!_expanded.remove(column.id)) {
-                                  _expanded.add(column.id);
-                                }
-                              }),
-                              onOpenCard: widget.onOpenCard,
-                              onAddCard: () => widget.onAddCard(column.id),
-                              canManage: widget.canManage,
-                              onAction: (action) =>
-                                  widget.onColumnAction(column, action),
-                            ),
-                        ],
-                      ),
+              ListView(
+                // 左右の余白は、看板に並べた時と同じ（左6・右は区切りの箱が持つ）。
+                padding: const EdgeInsets.fromLTRB(6, 12, 6, 12),
+                children: [
+                  // 開いているカードの選択の動き（設定>使い心地）を、状態をまたいで、1つの並びとして
+                  // 出す（2026-12-05）。一覧と一緒に動くよう、並びは、一覧の中に置く。
+                  LiquidTileGroup(
+                    itemCount: order.length,
+                    selectedIndex: selectedIndex < 0 ? null : selectedIndex,
+                    itemIds: order,
+                    ringRadius: 10,
+                    ringOutlineOnly: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final column in widget.board.columns)
+                          _PanelSection(
+                            // 並び替えても、展開の状態が箱に付いて動くように。
+                            key: ValueKey(column.id),
+                            sectionKey: _keyOf(_sectionKeys, column.id),
+                            headerKey: _keyOf(_headerKeys, column.id),
+                            cardKeyOf: (id) => _keyOf(_cardKeys, id),
+                            draggingId: _drag?.id,
+                            onDragStart: _startDrag,
+                            onDragUpdate: _updateDrag,
+                            onDragEnd: _endDrag,
+                            conversationId: widget.board.parentId,
+                            column: column,
+                            cards: grouped[column.id] ?? const [],
+                            indexOf: indexOf,
+                            expanded: _expanded.contains(column.id),
+                            s: widget.s,
+                            onToggle: () => setState(() {
+                              if (!_expanded.remove(column.id)) {
+                                _expanded.add(column.id);
+                              }
+                            }),
+                            onOpenCard: widget.onOpenCard,
+                            onAddCard: () => widget.onAddCard(column.id),
+                            canManage: widget.canManage,
+                            onAction: (action) =>
+                                widget.onColumnAction(column, action),
+                          ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
               // 落とす位置の線。一覧の上に重ね、中身の配置は動かさない。
               if (_drop case final drop?)

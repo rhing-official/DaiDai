@@ -33,7 +33,6 @@ import '../../theme/kinari/kinari_theme.dart';
 import '../../widgets/nav_chip_halo.dart';
 import '../../widgets/skeleton_shape.dart';
 import '../../providers/talk_shape_cache_provider.dart';
-import '../../widgets/vertical_edge_fade.dart';
 import '../../widgets/kinari_surface.dart';
 import 'talks_header_metrics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -140,7 +139,7 @@ import 'room_list_pane.dart';
 import 'room_slide.dart';
 import 'talks_search.dart';
 import 'talks_search_field.dart';
-import '../../widgets/delayed_spinner.dart';
+import 'talks_list_skeleton.dart';
 import '../../theme/gekiga/gekiga_theme.dart';
 
 enum _TalksCategory { dm, group }
@@ -2097,6 +2096,10 @@ class _TalksTabState extends ConsumerState<TalksTab>
                   _lastDirectMessages = directMessages;
                   _lastGroups = groups;
                   _lastBlockedIds = blockedIds;
+                  _dmListWaiting =
+                      dmSnapshot.connectionState == ConnectionState.waiting;
+                  _groupListWaiting =
+                      groupSnapshot.connectionState == ConnectionState.waiting;
 
                   final listPane = Column(
                     // 既定値（center）のままだと、一覧の中身（`GekigaJointedTileList`）
@@ -3158,10 +3161,29 @@ class _TalksTabState extends ConsumerState<TalksTab>
         ? Center(heightFactor: 1, child: tabsGroup)
         : tabsGroup;
 
-    Widget buildCategoryTiles(_TalksCategory category) {
+    Widget buildCategoryTiles(
+      _TalksCategory category, {
+      List<DirectMessage>? placeholder,
+    }) {
+      final isDm = placeholder != null || category == _TalksCategory.dm;
+      final waiting = category == _TalksCategory.dm
+          ? _dmListWaiting &&
+                incomingRequests.isEmpty &&
+                outgoingRequests.isEmpty
+          : _groupListWaiting &&
+                visiblePendingGroupRequests(
+                  pendingGroupRequests,
+                  groups,
+                ).isEmpty;
+      if (placeholder == null && waiting) {
+        return _listSkeleton(
+          (dms) => buildCategoryTiles(category, placeholder: dms),
+          forGroups: category == _TalksCategory.group,
+        );
+      }
       final tiles = <Widget>[];
-      if (category == _TalksCategory.dm) {
-        final visibleDms = directMessages
+      if (isDm) {
+        final visibleDms = (placeholder ?? directMessages)
             .where(
               (dm) => !blockedIds.contains(
                 dm.otherUserId(widget.currentUser.userId),
@@ -3170,24 +3192,19 @@ class _TalksTabState extends ConsumerState<TalksTab>
             .toList();
         final orderedDms = _applyDmSortOrder(visibleDms, sortOrder, prefsById);
         final sortedDms = _sortedByPin(orderedDms, prefsById, (dm) => dm.dmId);
-        // ログイン中の骨組みを、次回も同じ件数と名前の幅で出す為に覚える（2026-12-23）。
-        final names = ref.read(talkNameCacheProvider);
-        ref.read(talkShapeCacheProvider).remember([
-          for (
-            var i = 0;
-            i < incomingRequests.length + outgoingRequests.length;
-            i++
-          )
-            kSkeletonNameLength,
-          for (final dm in sortedDms)
-            names.read(widget.currentUser.userId, dm.dmId)?.length ??
-                kSkeletonNameLength,
-        ]);
+        if (placeholder == null && !_dmListWaiting) {
+          _rememberTalkShape(
+            sortedDms,
+            incomingRequests.length + outgoingRequests.length,
+          );
+        }
         tiles.addAll([
-          for (final request in incomingRequests)
-            _pendingRequestTile(request, compact: true),
-          for (final request in outgoingRequests)
-            _pendingRequestTile(request, compact: true),
+          if (placeholder == null) ...[
+            for (final request in incomingRequests)
+              _pendingRequestTile(request, compact: true),
+            for (final request in outgoingRequests)
+              _pendingRequestTile(request, compact: true),
+          ],
           for (final dm in sortedDms)
             _DirectMessageIconTile(
               currentUser: widget.currentUser,
@@ -3234,25 +3251,46 @@ class _TalksTabState extends ConsumerState<TalksTab>
         ]);
       }
       // 一対・広場を切り替えても、それぞれのスクロール位置を覚える（2026-11-14）。
-      return _edgeFade(
-        ListView(
-          key: PageStorageKey<String>('talksIconRailList-${category.name}'),
-          // 上下端で跳ね返らないようにする（2026-11-23追加）。
-          physics: const ClampingScrollPhysics(),
-          // 列が下限まで伸びてチップの下へ潜る時は、最後のアイコンがチップの上まで上がって
-          // 止まるよう、末尾にチップの帯の高さを足す（2026-12-10、[iconRailExtendsToBottom]）。
-          padding: EdgeInsets.only(
-            bottom:
-                iconRailExtendsToBottom(
-                  context,
-                  style: TalksListLayoutStyle.iconSplit,
-                  mirrored: ref.watch(iconSplitMirroredProvider),
-                  chipAlignment: ref.watch(navChipLayoutProvider).alignment,
-                )
-                ? kNavChipSize + kNavChipMargin * 2
-                : 0,
+      // 揺らぎのラベルは、横画面の一覧と同じ並び（[LiquidTileGroup]）で滑らせる（2026-12-25、
+      // ユーザー指示）。ラベルがスクロールに付いて動くよう、並びはスクロールの内側に置く。
+      final selectedId = category == _TalksCategory.dm
+          ? _selectedDm?.dmId
+          : _selectedGroup?.groupId;
+      final selectedIndex = tiles.indexWhere(
+        (t) => switch (t) {
+          _DirectMessageIconTile(:final dm) => dm.dmId == selectedId,
+          _GroupIconTile(:final group) => group.groupId == selectedId,
+          _ => false,
+        },
+      );
+      return SingleChildScrollView(
+        key: PageStorageKey<String>('talksIconRailList-${category.name}'),
+        // 上下端で跳ね返らないようにする（2026-11-23追加）。
+        physics: const ClampingScrollPhysics(),
+        // 列が下限まで伸びてチップの下へ潜る時は、最後のアイコンがチップの上まで上がって
+        // 止まるよう、末尾にチップの帯の高さを足す（2026-12-10、[iconRailExtendsToBottom]）。
+        padding: EdgeInsets.only(
+          bottom:
+              iconRailExtendsToBottom(
+                context,
+                style: TalksListLayoutStyle.iconSplit,
+                mirrored: ref.watch(iconSplitMirroredProvider),
+                chipAlignment: ref.watch(navChipLayoutProvider).alignment,
+              )
+              ? kNavChipSize + kNavChipMargin * 2
+              : 0,
+        ),
+        child: LiquidTileGroup(
+          enabled: ref.watch(selectionFlickerProvider),
+          itemCount: tiles.length,
+          selectedIndex: selectedIndex < 0 ? null : selectedIndex,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, tile) in tiles.indexed)
+                LiquidRowIndex(index: i, child: tile),
+            ],
           ),
-          children: tiles,
         ),
       );
     }
@@ -3516,19 +3554,47 @@ class _TalksTabState extends ConsumerState<TalksTab>
     _listVelocity = null;
   }
 
+  /// 一覧のデータを待っている間（アイコンの列が使う）。
+  bool _dmListWaiting = false;
+  bool _groupListWaiting = false;
+
+  /// ログイン中の骨組みを、次回も同じ件数と名前の幅で出す為に覚える（2026-12-23）。
+  void _rememberTalkShape(List<DirectMessage> sortedDms, int requestCount) {
+    final names = ref.read(talkNameCacheProvider);
+    ref.read(talkShapeCacheProvider).remember([
+      for (var i = 0; i < requestCount; i++) kSkeletonNameLength,
+      for (final dm in sortedDms)
+        names.read(widget.currentUser.userId, dm.dmId)?.length ??
+            kSkeletonNameLength,
+    ]);
+  }
+
   Widget _buildDirectMessages(
     AsyncSnapshot<List<DirectMessage>> snapshot,
     List<DirectMessage> directMessages,
     List<FriendRequest> incomingRequests,
     List<FriendRequest> outgoingRequests,
     Map<String, ConversationPrefs> prefsById,
-    Set<String> blockedIds,
-  ) {
+    Set<String> blockedIds, {
+    bool placeholder = false,
+  }) {
     if (snapshot.connectionState == ConnectionState.waiting &&
         incomingRequests.isEmpty &&
         outgoingRequests.isEmpty) {
-      return const DelayedSpinner();
+      return _listSkeleton(
+        (dms) => _buildDirectMessages(
+          AsyncSnapshot.withData(ConnectionState.active, dms),
+          dms,
+          const [],
+          const [],
+          const {},
+          const {},
+          placeholder: true,
+        ),
+      );
     }
+    final remember =
+        !placeholder && snapshot.connectionState != ConnectionState.waiting;
     // ブロックした相手は一対の一覧から非表示にする（会話・ブロック状態自体は
     // 保持したまま、一覧に出さないだけ。ブロック解除は設定＞語らいから行う）。
     final visibleDms = directMessages
@@ -3540,15 +3606,25 @@ class _TalksTabState extends ConsumerState<TalksTab>
     if (visibleDms.isEmpty &&
         incomingRequests.isEmpty &&
         outgoingRequests.isEmpty) {
+      if (remember) _rememberTalkShape(const [], 0);
       final dmTerm = ref.read(vocabularyProvider).dm;
       return Center(
-        child: Text(ref.read(appStringsProvider).talksEmptyDmTemplate(dmTerm)),
+        child: Text(
+          ref.read(appStringsProvider).talksEmptyDmTemplate(dmTerm),
+          style: TextStyle(color: gekigaBackgroundInk(context)),
+        ),
       );
     }
 
     final sortOrder = ref.watch(conversationSortOrderProvider);
     final orderedDms = _applyDmSortOrder(visibleDms, sortOrder, prefsById);
     final sortedDms = _sortedByPin(orderedDms, prefsById, (dm) => dm.dmId);
+    if (remember) {
+      _rememberTalkShape(
+        sortedDms,
+        incomingRequests.length + outgoingRequests.length,
+      );
+    }
 
     if (ref.watch(gekigaBoxedListProvider)) {
       final seeds = <int>[
@@ -3577,23 +3653,21 @@ class _TalksTabState extends ConsumerState<TalksTab>
             onTap: () => _openDirectMessage(dm),
           ),
       ];
-      return _edgeFade(
-        SingleChildScrollView(
-          key: const PageStorageKey<String>('talksDmListGekiga'),
-          // 上下端で跳ね返らないようにする（2026-11-23追加）。
-          physics: const ClampingScrollPhysics(),
-          // ヘッダー（一対/広場切り替えタブの行）と同じ左右の余白
-          // （`EdgeInsets.fromLTRB(16, 12, 16, 0)`）に揃える（2026-08-04
-          // 修正。以前は左右の余白が無く、一覧の箱がサイドバーの左端に
-          // ぴったり付いてしまい、ヘッダーのタブより左に飛び出して見える
-          // 不具合があった）。
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: FlickerFaceHidden(
-            child: GekigaJointedTileList(
-              seeds: seeds,
-              selectedFlags: selectedFlags,
-              children: children,
-            ),
+      return SingleChildScrollView(
+        key: const PageStorageKey<String>('talksDmListGekiga'),
+        // 上下端で跳ね返らないようにする（2026-11-23追加）。
+        physics: const ClampingScrollPhysics(),
+        // ヘッダー（一対/広場切り替えタブの行）と同じ左右の余白
+        // （`EdgeInsets.fromLTRB(16, 12, 16, 0)`）に揃える（2026-08-04
+        // 修正。以前は左右の余白が無く、一覧の箱がサイドバーの左端に
+        // ぴったり付いてしまい、ヘッダーのタブより左に飛び出して見える
+        // 不具合があった）。
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: FlickerFaceHidden(
+          child: GekigaJointedTileList(
+            seeds: seeds,
+            selectedFlags: selectedFlags,
+            children: children,
           ),
         ),
       );
@@ -3607,37 +3681,35 @@ class _TalksTabState extends ConsumerState<TalksTab>
     );
     final dmList = RingListBlock(
       fitContent: true,
-      child: _edgeFade(
-        ListView(
-          shrinkWrap: ringFit,
-          key: const PageStorageKey<String>('talksDmList'),
-          // 上下端で跳ね返らないようにする（2026-11-23追加）。
-          physics: const ClampingScrollPhysics(),
-          // 選択中タイルの塗り潰し（selectedTileColor）がカラム間の
-          // VerticalDividerに接して重なって見えないよう左右に余白を持たせる
-          // （2026-08-12追加、settings_tab.dart/profile_tab.dartの一覧と
-          // 同じ手法）。
-          padding: ringListPadding(ringFit),
-          children: [
-            for (final request in incomingRequests)
-              _pendingRequestTile(request, compact: false),
-            for (final request in outgoingRequests)
-              _pendingRequestTile(request, compact: false),
-            for (final (i, dm) in sortedDms.indexed)
-              LiquidRowIndex(
-                index: dmPending + i,
-                child: DirectMessageTile(
-                  currentUser: widget.currentUser,
-                  dm: dm,
-                  pinned: prefsById[dm.dmId]?.pinned ?? false,
-                  muted: prefsById[dm.dmId]?.notificationsMuted ?? false,
-                  unreadCount: prefsById[dm.dmId]?.unreadCount ?? 0,
-                  selected: _isSplit && _selectedDm?.dmId == dm.dmId,
-                  onTap: () => _openDirectMessage(dm),
-                ),
+      child: ListView(
+        shrinkWrap: ringFit,
+        key: const PageStorageKey<String>('talksDmList'),
+        // 上下端で跳ね返らないようにする（2026-11-23追加）。
+        physics: const ClampingScrollPhysics(),
+        // 選択中タイルの塗り潰し（selectedTileColor）がカラム間の
+        // VerticalDividerに接して重なって見えないよう左右に余白を持たせる
+        // （2026-08-12追加、settings_tab.dart/profile_tab.dartの一覧と
+        // 同じ手法）。
+        padding: ringListPadding(ringFit),
+        children: [
+          for (final request in incomingRequests)
+            _pendingRequestTile(request, compact: false),
+          for (final request in outgoingRequests)
+            _pendingRequestTile(request, compact: false),
+          for (final (i, dm) in sortedDms.indexed)
+            LiquidRowIndex(
+              index: dmPending + i,
+              child: DirectMessageTile(
+                currentUser: widget.currentUser,
+                dm: dm,
+                pinned: prefsById[dm.dmId]?.pinned ?? false,
+                muted: prefsById[dm.dmId]?.notificationsMuted ?? false,
+                unreadCount: prefsById[dm.dmId]?.unreadCount ?? 0,
+                selected: _isSplit && _selectedDm?.dmId == dm.dmId,
+                onTap: () => _openDirectMessage(dm),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
     // 囲みでない時は、選択色を、並びの動き（液体・描き・滑り）で移す（2026-11-27）。
@@ -3649,6 +3721,32 @@ class _TalksTabState extends ConsumerState<TalksTab>
             ringRadius: kRingListOutlineRadius,
             child: dmList,
           );
+  }
+
+  /// 一覧のデータを待っている間の骨組み。[build]には代わりの一対を渡し、本物の一覧と
+  /// 同じ組み立てで描かせる（2026-12-25）。直前の全画面の骨組みから途切れないよう、待たずに出す。
+  Widget _listSkeleton(
+    Widget Function(List<DirectMessage> dms) build, {
+    bool forGroups = false,
+  }) {
+    final remembered = ref.read(talkShapeCacheProvider).read();
+    // 一対が無いと覚えている時は、一対には何も出さない。広場の件数は覚えていない。
+    if (!forGroups && remembered != null && remembered.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return TalksListSkeleton(
+      child: build(
+        talksPlaceholderDms(
+          widget.currentUser.userId,
+          remembered == null || remembered.isEmpty
+              ? List.filled(
+                  (MediaQuery.sizeOf(context).height / 64).ceil(),
+                  kSkeletonNameLength,
+                )
+              : remembered,
+        ),
+      ),
+    );
   }
 
   Widget _buildGroups(
@@ -3664,13 +3762,26 @@ class _TalksTabState extends ConsumerState<TalksTab>
     );
     if (snapshot.connectionState == ConnectionState.waiting &&
         pendingRequests.isEmpty) {
-      return const DelayedSpinner();
+      // 広場の行も、アイコンと名前の同じ形なので、代わりの一対の行で出す。
+      return _listSkeleton(
+        (dms) => _buildDirectMessages(
+          AsyncSnapshot.withData(ConnectionState.active, dms),
+          dms,
+          const [],
+          const [],
+          const {},
+          const {},
+          placeholder: true,
+        ),
+        forGroups: true,
+      );
     }
     if (groups.isEmpty && pendingRequests.isEmpty) {
       final plazaTerm = ref.read(vocabularyProvider).plaza;
       return Center(
         child: Text(
           ref.read(appStringsProvider).talksEmptyGroupTemplate(plazaTerm),
+          style: TextStyle(color: gekigaBackgroundInk(context)),
         ),
       );
     }
@@ -3710,23 +3821,21 @@ class _TalksTabState extends ConsumerState<TalksTab>
             onTap: () => _openGroup(group),
           ),
       ];
-      return _edgeFade(
-        SingleChildScrollView(
-          key: const PageStorageKey<String>('talksGroupListGekiga'),
-          // 上下端で跳ね返らないようにする（2026-11-23追加）。
-          physics: const ClampingScrollPhysics(),
-          // ヘッダー（一対/広場切り替えタブの行）と同じ左右の余白
-          // （`EdgeInsets.fromLTRB(16, 12, 16, 0)`）に揃える（2026-08-04
-          // 修正。以前は左右の余白が無く、一覧の箱がサイドバーの左端に
-          // ぴったり付いてしまい、ヘッダーのタブより左に飛び出して見える
-          // 不具合があった）。
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: FlickerFaceHidden(
-            child: GekigaJointedTileList(
-              seeds: seeds,
-              selectedFlags: selectedFlags,
-              children: children,
-            ),
+      return SingleChildScrollView(
+        key: const PageStorageKey<String>('talksGroupListGekiga'),
+        // 上下端で跳ね返らないようにする（2026-11-23追加）。
+        physics: const ClampingScrollPhysics(),
+        // ヘッダー（一対/広場切り替えタブの行）と同じ左右の余白
+        // （`EdgeInsets.fromLTRB(16, 12, 16, 0)`）に揃える（2026-08-04
+        // 修正。以前は左右の余白が無く、一覧の箱がサイドバーの左端に
+        // ぴったり付いてしまい、ヘッダーのタブより左に飛び出して見える
+        // 不具合があった）。
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: FlickerFaceHidden(
+          child: GekigaJointedTileList(
+            seeds: seeds,
+            selectedFlags: selectedFlags,
+            children: children,
           ),
         ),
       );
@@ -3740,40 +3849,37 @@ class _TalksTabState extends ConsumerState<TalksTab>
     );
     final groupList = RingListBlock(
       fitContent: true,
-      child: _edgeFade(
-        ListView(
-          shrinkWrap: ringFit,
-          key: const PageStorageKey<String>('talksGroupList'),
-          // 上下端で跳ね返らないようにする（2026-11-23追加）。
-          physics: const ClampingScrollPhysics(),
-          // 選択中タイルの塗り潰し（selectedTileColor）がカラム間の
-          // VerticalDividerに接して重なって見えないよう左右に余白を持たせる
-          // （2026-08-12追加、settings_tab.dart/profile_tab.dartの一覧と
-          // 同じ手法）。
-          padding: ringListPadding(ringFit),
-          children: [
-            for (final request in pendingRequests)
-              _PendingGroupJoinRequestTile(
-                request: request,
-                isSplit: _isSplit,
-                onSelectPending: _selectPendingScreen,
+      child: ListView(
+        shrinkWrap: ringFit,
+        key: const PageStorageKey<String>('talksGroupList'),
+        // 上下端で跳ね返らないようにする（2026-11-23追加）。
+        physics: const ClampingScrollPhysics(),
+        // 選択中タイルの塗り潰し（selectedTileColor）がカラム間の
+        // VerticalDividerに接して重なって見えないよう左右に余白を持たせる
+        // （2026-08-12追加、settings_tab.dart/profile_tab.dartの一覧と
+        // 同じ手法）。
+        padding: ringListPadding(ringFit),
+        children: [
+          for (final request in pendingRequests)
+            _PendingGroupJoinRequestTile(
+              request: request,
+              isSplit: _isSplit,
+              onSelectPending: _selectPendingScreen,
+            ),
+          for (final (i, group) in sortedGroups.indexed)
+            LiquidRowIndex(
+              index: groupPending + i,
+              child: GroupTile(
+                currentUserId: widget.currentUser.userId,
+                group: group,
+                pinned: prefsById[group.groupId]?.pinned ?? false,
+                muted: prefsById[group.groupId]?.notificationsMuted ?? false,
+                unreadCount: prefsById[group.groupId]?.unreadCount ?? 0,
+                selected: _isSplit && _selectedGroup?.groupId == group.groupId,
+                onTap: () => _openGroup(group),
               ),
-            for (final (i, group) in sortedGroups.indexed)
-              LiquidRowIndex(
-                index: groupPending + i,
-                child: GroupTile(
-                  currentUserId: widget.currentUser.userId,
-                  group: group,
-                  pinned: prefsById[group.groupId]?.pinned ?? false,
-                  muted: prefsById[group.groupId]?.notificationsMuted ?? false,
-                  unreadCount: prefsById[group.groupId]?.unreadCount ?? 0,
-                  selected:
-                      _isSplit && _selectedGroup?.groupId == group.groupId,
-                  onTap: () => _openGroup(group),
-                ),
-              ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
     // 囲みでない時は、選択色を、並びの動き（液体・描き・滑り）で移す（2026-11-27）。
@@ -3788,11 +3894,6 @@ class _TalksTabState extends ConsumerState<TalksTab>
             child: groupList,
           );
   }
-
-  /// 一覧の下端を、背景の層が見える面だけ、透明へ滲ませる（2026-12-06、`VerticalEdgeFade`）。
-  /// 上限には付けない（2026-12-07、ユーザー指示）。
-  Widget _edgeFade(Widget child) =>
-      VerticalEdgeFade(top: 0, enabled: backdropLayered(context), child: child);
 
   /// 一対/広場切り替えタブの真下に置く検索欄（2026-08-30追加）。
   /// 語らい一覧の並べ替え順を選ぶボタン（検索欄の右隣、2026-09-02追加）。
@@ -4907,6 +5008,7 @@ String dmSearchLabel(
   DirectMessage dm,
   String currentUserId,
 ) {
+  if (isTalksPlaceholder(dm)) return (url: null, focal: null);
   final user = ref.watch(watchedUserProvider(dm.otherUserId(currentUserId)));
   final cache = ref.watch(talkIconCacheProvider);
   final other = user.value;
@@ -4927,6 +5029,9 @@ String dmSearchLabel(
 var _labelDiagCount = 0;
 
 String watchDmListLabel(WidgetRef ref, DirectMessage dm, String currentUserId) {
+  if (isTalksPlaceholder(dm)) {
+    return dm.participantRhingSeeds[dm.otherUserId(currentUserId)] ?? '';
+  }
   final otherUserId = dm.otherUserId(currentUserId);
   final user = ref.watch(watchedUserProvider(otherUserId));
   // 診断（2026-12-22）: 一覧の行が名前を決める呼び出しの、最初の数件を記録する。
@@ -5043,9 +5148,11 @@ class DirectMessageTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // コンピューターでは、2秒以上ホバーすると相手のプロフィールカードを右上に
     // 出す（2026-10-13、`HoverProfileCard`）。
-    final otherUser = ref
-        .watch(watchedUserProvider(dm.otherUserId(currentUser.userId)))
-        .value;
+    final otherUser = isTalksPlaceholder(dm)
+        ? null
+        : ref
+              .watch(watchedUserProvider(dm.otherUserId(currentUser.userId)))
+              .value;
     return HoverProfileCard(
       user: otherUser,
       conversationId: dm.dmId,
@@ -5065,11 +5172,13 @@ class DirectMessageTile extends ConsumerWidget {
     // 劇画では選択中のタイルが白地黒字に反転する為、アイコン未設定時の
     // 代替アイコンも同じく反転させる（2026-10-21、そのままだと白地に白で
     // 見えなくなる）。他のスタイルは従来どおり。
+    // 揺らぎは行に面が無いので、選んでもアイコンの色は元のまま（2026-12-25、ユーザー指示）。
+    final onFill = selected && !ref.watch(selectionFlickerProvider);
     final gekigaAwareIconColor = isGekiga
-        ? (selected ? GekigaColors.panel : gekigaTextColor(context))
+        ? (onFill ? GekigaColors.panel : gekigaTextColor(context))
         // 選択中の行は、ガラスも含めて、「アクセント上の文字色」にする
         // （2026-12-12、ユーザー指示）。
-        : (selected ? colorScheme.onPrimary : colorScheme.onSurfaceVariant);
+        : (onFill ? colorScheme.onPrimary : colorScheme.onSurfaceVariant);
     final request = pendingRequest;
     final previewLabel = request != null
         ? (request.toUserId == currentUser.userId
@@ -5109,9 +5218,9 @@ class DirectMessageTile extends ConsumerWidget {
             // 劇画は、アイコン+寄合一覧のアイコン列（[_DirectMessageIconTile]）と同じ、
             // 角が尖った四角の枠にする。選択中は白地なので、枠は黒。
             gekigaFrameColor: isGekiga
-                ? (selected ? GekigaColors.panel : GekigaColors.onPanel)
+                ? (onFill ? GekigaColors.panel : GekigaColors.onPanel)
                 : null,
-            gekigaInverted: selected,
+            gekigaInverted: onFill,
             url: iconUrl,
             focal: iconFocal,
             foregroundColor: gekigaAwareIconColor,
@@ -5124,7 +5233,6 @@ class DirectMessageTile extends ConsumerWidget {
       preview: previewLabel,
       stickerUrl: previewSticker,
       lastMessageAt: dm.lastMessageAt?.toDate(),
-      selected: selected,
     );
     // [onAccent]は、行がアクセントカラーで塗られているか。
     Widget trailingWidget(bool onAccent) => _ConversationTrailing(
@@ -5231,8 +5339,6 @@ class DirectMessageTile extends ConsumerWidget {
   }
 }
 
-/// 承認待ちの参加リクエスト件数バッジ（2026-10-11追加）。未読バッジ
-/// （[UnreadBadge]）とは別物と分かるよう、人追加アイコン付きにしている。
 class _JoinRequestBadge extends StatelessWidget {
   const _JoinRequestBadge({required this.count, required this.onAccent});
 
@@ -5330,11 +5436,13 @@ class GroupTile extends ConsumerWidget {
     // 劇画では選択中のタイルが白地黒字に反転する為、アイコン未設定時の
     // 代替アイコンも同じく反転させる（2026-10-21、そのままだと白地に白で
     // 見えなくなる）。他のスタイルは従来どおり。
+    // 揺らぎは行に面が無いので、選んでもアイコンの色は元のまま（2026-12-25、ユーザー指示）。
+    final onFill = selected && !ref.watch(selectionFlickerProvider);
     final gekigaAwareIconColor = isGekiga
-        ? (selected ? GekigaColors.panel : gekigaTextColor(context))
+        ? (onFill ? GekigaColors.panel : gekigaTextColor(context))
         // 選択中の行は、ガラスも含めて、「アクセント上の文字色」にする
         // （2026-12-12、ユーザー指示）。
-        : (selected ? colorScheme.onPrimary : colorScheme.onSurfaceVariant);
+        : (onFill ? colorScheme.onPrimary : colorScheme.onSurfaceVariant);
     final previewLabel = conversationPreviewLabel(
       ref.watch(appStringsProvider),
       ref.watch(vocabularyProvider),
@@ -5359,9 +5467,9 @@ class GroupTile extends ConsumerWidget {
             blockFrame: true,
             // 劇画は、アイコン列（[_GroupIconTile]）と同じ、角が尖った四角の枠にする。
             gekigaFrameColor: isGekiga
-                ? (selected ? GekigaColors.panel : GekigaColors.onPanel)
+                ? (onFill ? GekigaColors.panel : GekigaColors.onPanel)
                 : null,
-            gekigaInverted: selected,
+            gekigaInverted: onFill,
             url: iconUrl,
             focal: group.profileCard?.iconFocal,
             foregroundColor: gekigaAwareIconColor,
@@ -5373,7 +5481,6 @@ class GroupTile extends ConsumerWidget {
       stickerUrl: previewSticker,
       groupId: group.groupId,
       lastMessageAt: group.lastMessageAt?.toDate(),
-      selected: selected,
     );
     // 承認出来る広場にだけ、承認待ちの参加リクエスト件数を出す（2026-10-11追加）。
     // 権限の無い人が購読するとpermission-deniedになるため権限を先に確認する。
@@ -5544,9 +5651,11 @@ class _DirectMessageIconTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // コンピューターでは、2秒以上ホバーすると相手のプロフィールカードを右上に
     // 出す（2026-10-13、`HoverProfileCard`）。
-    final otherUser = ref
-        .watch(watchedUserProvider(dm.otherUserId(currentUser.userId)))
-        .value;
+    final otherUser = isTalksPlaceholder(dm)
+        ? null
+        : ref
+              .watch(watchedUserProvider(dm.otherUserId(currentUser.userId)))
+              .value;
     return HoverProfileCard(
       user: otherUser,
       conversationId: dm.dmId,
@@ -5562,6 +5671,8 @@ class _DirectMessageIconTile extends ConsumerWidget {
     final isGlass = ref.watch(appUiStyleProvider) == AppUiStyle.glass;
     final isGekigaStyle = ref.watch(appUiStyleProvider) == AppUiStyle.gekiga;
     final colorScheme = Theme.of(context).colorScheme;
+    // 揺らぎは、選択中の面を持たないので、アイコンの枠と記号も、選択前の色にする。
+    final onFill = selected && !ref.watch(selectionFlickerProvider);
     return _ConversationIconTile(
       conversationId: dm.dmId,
       userId: currentUser.userId,
@@ -5574,7 +5685,7 @@ class _DirectMessageIconTile extends ConsumerWidget {
                   ? null
                   : Icon(
                       Icons.person,
-                      color: selected
+                      color: onFill
                           ? colorScheme.onPrimary
                           : colorScheme.onSurfaceVariant,
                     ),
@@ -5583,13 +5694,13 @@ class _DirectMessageIconTile extends ConsumerWidget {
               blockFrame: true,
               // 劇画は、版画と同じ太さの、角が尖った四角の枠（影は無し）。選択中は白地なので、枠は黒。
               gekigaFrameColor: isGekigaStyle
-                  ? (selected ? GekigaColors.panel : GekigaColors.onPanel)
+                  ? (onFill ? GekigaColors.panel : GekigaColors.onPanel)
                   : null,
-              gekigaInverted: selected,
+              gekigaInverted: onFill,
               url: iconUrl,
               focal: iconFocal,
               // 選択中でガラス以外は、アクセントの塗りの上なので、塗りの反対色にする。
-              foregroundColor: selected
+              foregroundColor: onFill
                   ? colorScheme.onPrimary
                   : colorScheme.onSurfaceVariant,
               fallback: const Icon(Icons.person),
@@ -5653,6 +5764,8 @@ class _GroupIconTile extends ConsumerWidget {
     final isGlass = ref.watch(appUiStyleProvider) == AppUiStyle.glass;
     final isGekigaStyle = ref.watch(appUiStyleProvider) == AppUiStyle.gekiga;
     final colorScheme = Theme.of(context).colorScheme;
+    // 揺らぎは、選択中の面を持たないので、アイコンの枠と記号も、選択前の色にする。
+    final onFill = selected && !ref.watch(selectionFlickerProvider);
     return _ConversationIconTile(
       conversationId: group.groupId,
       userId: currentUserId,
@@ -5665,7 +5778,7 @@ class _GroupIconTile extends ConsumerWidget {
                   ? null
                   : Icon(
                       Icons.groups,
-                      color: selected
+                      color: onFill
                           ? colorScheme.onPrimary
                           : colorScheme.onSurfaceVariant,
                     ),
@@ -5674,12 +5787,12 @@ class _GroupIconTile extends ConsumerWidget {
               blockFrame: true,
               // 劇画は、版画と同じ太さの、角が尖った四角の枠（影は無し）。選択中は白地なので、枠は黒。
               gekigaFrameColor: isGekigaStyle
-                  ? (selected ? GekigaColors.panel : GekigaColors.onPanel)
+                  ? (onFill ? GekigaColors.panel : GekigaColors.onPanel)
                   : null,
-              gekigaInverted: selected,
+              gekigaInverted: onFill,
               url: iconUrl,
               focal: group.profileCard?.iconFocal,
-              foregroundColor: selected
+              foregroundColor: onFill
                   ? colorScheme.onPrimary
                   : colorScheme.onSurfaceVariant,
               fallback: const Icon(Icons.groups),
@@ -5733,6 +5846,9 @@ class _ConversationIconTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
     final uiStyle = ref.watch(appUiStyleProvider);
+    // 揺らぎは、面を持たず、後ろのラベルだけで選択を示す。文字・記号は、選択前の色。
+    final flicker = ref.watch(selectionFlickerProvider);
+    final selected = this.selected && !flicker;
     // 選択中の面に載る文字・アイコンの色（劇画は白黒反転、チョーク・紙肌は選択中がアクセントの面）。
     final labelColor = switch (uiStyle) {
       AppUiStyle.gekiga =>
@@ -5982,6 +6098,18 @@ class _ConversationIconTile extends ConsumerWidget {
       ),
     );
     final faceContent = (tile.child! as Container).child!;
+    final Widget facelessTile = InkWell(
+      onTap: onTap,
+      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+      splashFactory: NoSplash.splashFactory,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+          child: faceContent,
+        ),
+      ),
+    );
     // 版画は、太枠と硬い影の箱（選択中はアクセントの縁取りではなく塗り）。
     final shown = uiStyle == AppUiStyle.kinari
         // 紙肌: 通常はへこんだ面、選択中はアクセントのへこんだ面（横長の行と同じ）。
@@ -6086,13 +6214,19 @@ class _ConversationIconTile extends ConsumerWidget {
             ),
           )
         : tile;
-    if (!gesturesEnabled) return shown;
+    final body = flicker
+        ? DrawSelectionTile(
+            selected: this.selected,
+            builder: (_, _) => facelessTile,
+          )
+        : shown;
+    if (!gesturesEnabled) return body;
     return _ConversationGestures(
       conversationId: conversationId,
       userId: userId,
       pinned: pinned,
       muted: muted,
-      child: shown,
+      child: body,
     );
   }
 }
@@ -6227,7 +6361,6 @@ class ConversationSubtitle extends ConsumerWidget {
   const ConversationSubtitle({
     required this.preview,
     required this.lastMessageAt,
-    this.selected = false,
     this.stickerUrl,
     this.groupId,
   });
@@ -6242,9 +6375,6 @@ class ConversationSubtitle extends ConsumerWidget {
 
   final String? preview;
   final DateTime? lastMessageAt;
-
-  /// 劇画で行が選択中（白地）かどうか。時刻を文字と同じ色（選択中=黒、他=白）にする。
-  final bool selected;
 
   /// 最後のメッセージの表示。ぺったんは画像、本文の`:名前:`（標準・広場の絵文字）は絵にする。
   /// 絵文字が無い本文は、これまでどおりの文字。
@@ -6288,21 +6418,12 @@ class ConversationSubtitle extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final uiStyle = ref.watch(appUiStyleProvider);
-    final isGekiga = uiStyle == AppUiStyle.gekiga;
-    final isGlass = uiStyle == AppUiStyle.glass;
+    final isGekiga = ref.watch(appUiStyleProvider) == AppUiStyle.gekiga;
     final timeFormat = ref.watch(messageTimeFormatProvider);
     final at = lastMessageAt;
     final timeLabel = at == null
         ? null
         : formatConversationListTime(at, DateTime.now(), timeFormat);
-    final timeColor = isGekiga
-        ? (selected ? GekigaColors.panel : gekigaTextColor(context)).withValues(
-            alpha: 0.75,
-          )
-        : isGlass && selected
-        ? Theme.of(context).colorScheme.onPrimary.withValues(alpha: 0.75)
-        : resolveTertiaryTextColor(context, isGlass: isGlass);
     if (timeLabel == null && preview == null) return const SizedBox.shrink();
     // 劇画の箱は中身の幅に合わせて変わる（可変幅）。`Expanded`で行いっぱいに広げると
     // 箱が常に最大幅になるので、劇画だけ中身の幅で止める（時刻は本文のすぐ右）。
@@ -6316,7 +6437,9 @@ class ConversationSubtitle extends ConsumerWidget {
           Expanded(child: previewText),
         if (timeLabel != null) ...[
           const SizedBox(width: 8),
-          Text(timeLabel, style: TextStyle(fontSize: 12, color: timeColor)),
+          // 色は指定せず、直近のメッセージと同じ[DefaultTextStyle]を受け継ぐ。選択中や
+          // スタイルごとの色も、本文と揃う（2026-12-25、ユーザー指示）。
+          Text(timeLabel, style: const TextStyle(fontSize: 12)),
         ],
       ],
     );
@@ -9360,7 +9483,27 @@ Widget _railAvatarFrame(
 
 /// アイコン列の小さな札・丸（未読の札・ピン・通話の印、2026-11-27）。[fill]は面の色。劇画は
 /// 白黒の枠、チョークはチョークの線、紙肌はへこんだ面（[kinariDepth]で深さ）、版画は太い線。
+/// 未読の札などは、内容の飾りなので、揺らぎで行の面を消しても、残す（消すと、数字が背景に溶ける）。
 Widget _railMark(
+  BuildContext context,
+  AppUiStyle style, {
+  required Color fill,
+  required EdgeInsets padding,
+  required Widget child,
+  double kinariDepth = 1,
+}) => FaceHidden(
+  hidden: false,
+  child: _railMarkFace(
+    context,
+    style,
+    fill: fill,
+    padding: padding,
+    kinariDepth: kinariDepth,
+    child: child,
+  ),
+);
+
+Widget _railMarkFace(
   BuildContext context,
   AppUiStyle style, {
   required Color fill,

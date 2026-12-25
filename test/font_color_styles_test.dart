@@ -24,9 +24,8 @@ const _ink = Color(0xFF00FF00);
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  test('劇画・紙肌・斜陽・チョークのテーマは、指定の文字色を使う', () {
+  test('紙肌・斜陽・チョークのテーマは、指定の文字色を使う', () {
     final themes = {
-      'gekiga': GekigaTheme.build(const Color(0xFFC1272D), textColor: _ink),
       'kinari': KinariTheme.build(Colors.orange, null, textColor: _ink),
       'slant': SlantTheme.build(Colors.red, null, textColor: _ink),
       'chalk': ChalkTheme.build(Colors.orange, null, textColor: _ink),
@@ -35,8 +34,6 @@ void main() {
       expect(t.colorScheme.onSurface, _ink, reason: name);
       expect(t.textTheme.bodyMedium?.color, _ink, reason: name);
     });
-    // 劇画の面と枠線は、白のまま。
-    expect(themes['gekiga']!.colorScheme.primary, Colors.white);
   });
 
   test('明暗がスタイルで決まる間は、端末の明暗によらず同じ区分に保存する', () {
@@ -68,36 +65,31 @@ void main() {
     }
   });
 
-  testWidgets('劇画の設定画面の文字に、白が残らない', (tester) async {
-    final boundary = GlobalKey();
-    await loadJapaneseFont();
+  test('劇画は、黒いブロックの文字を白に固定し、指定の色は背景の文字に使う', () {
+    for (final c in const [_ink, Color(0xFF000000), Color(0xFF1F2A5A)]) {
+      final t = GekigaTheme.build(const Color(0xFFC1272D), textColor: c);
+      expect(t.colorScheme.onSurface, Colors.white, reason: '$c');
+      expect(t.textTheme.bodyMedium?.color, Colors.white, reason: '$c');
+      expect(t.extension<GekigaThemeMarker>()!.backgroundInk, c);
+      expect(t.appBarTheme.foregroundColor, c);
+    }
+  });
+
+  testWidgets('劇画の使い心地にも、フォントカラーの欄が出る', (tester) async {
     await pumpSettingsTab(
       tester,
       uiStyle: AppUiStyle.gekiga,
-      theme: GekigaTheme.build(
-        const Color(0xFFC1272D),
-        fontFamily: 'NotoSansJP',
-        textColor: _ink,
-      ),
-      boundaryKey: boundary,
+      theme: GekigaTheme.build(const Color(0xFFC1272D)),
     );
-    final colors = <String, Color?>{};
-    void visit(RenderObject o) {
-      if (o is RenderParagraph) {
-        colors[o.text.toPlainText()] = o.text.style?.color;
-      }
-      o.visitChildren(visit);
+    while (tester.takeException() != null) {}
+    await tester.tap(find.text('使い心地').first);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 150));
     }
-
-    visit(tester.renderObject(find.byKey(boundary)));
-    expect(colors.values, contains(_ink));
-    final white = [
-      for (final e in colors.entries)
-        // 'T'は、住人ごとの色の丸に白で描く、生成アイコンの頭文字。
-        if (e.value == Colors.white && e.key != 'T') e.key,
-    ];
-    expect(white, isEmpty, reason: '白のままの文字: $white');
-    final out = const String.fromEnvironment('DUMP');
-    if (out.isNotEmpty) await writePng(tester, boundary, out);
+    while (tester.takeException() != null) {}
+    expect(find.text('フォントカラー'), findsOneWidget);
+    expect(find.text('アクセント上'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 2));
   });
 }

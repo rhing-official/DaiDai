@@ -60,6 +60,7 @@ import '../../models/group_emoji.dart';
 import '../../models/standard_emoji.dart'
     show isBuiltinEmojiPath, kStandardAliasNames;
 import '../../models/message.dart';
+import '../../repositories/summary_repository.dart';
 import '../../models/message_time_format.dart';
 import '../../models/note.dart';
 import '../../models/send_key_mode.dart';
@@ -127,6 +128,7 @@ import 'sticker_picker_popup.dart';
 import '../../utils/reaction_emoji.dart';
 import '../../widgets/pdf_preview_card.dart';
 import '../../widgets/pdf_viewer_screen.dart';
+import 'keyboard_dismiss_tap_area.dart';
 import 'message_entrance.dart';
 import 'sticker_picker_dock.dart';
 import 'sticker_suggestion_strip.dart';
@@ -164,12 +166,14 @@ import '../guide/tutorial/tutorial_target.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/sticker_image.dart';
 import '../../widgets/toggles/app_checkbox.dart';
-import '../../widgets/delayed_spinner.dart';
 import '../../widgets/chat_edge_fade.dart';
+import '../../widgets/vertical_edge_fade.dart';
 import '../../widgets/keyboard_stable_body.dart';
 import '../../widgets/transitioned_overlay.dart';
 import '../../utils/system_overlay.dart';
 import '../../widgets/app_text_context_menu.dart';
+import '../../widgets/skeleton_shape.dart';
+import '../../widgets/skeletonized.dart';
 import '../../theme/gekiga/gekiga_theme.dart';
 
 /// 劇画UIの吹き出し・入力欄の枠取りの太さ（[MonochromeBoxPainter]の
@@ -1787,6 +1791,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   bool _selecting = false;
   final _selectedMessageIds = <String>{};
 
+  /// 範囲選択の目的が要約か（falseならスクリーンショット）。
+  bool _rangeForSummary = false;
+
+  /// 要約のカードの中身。nullなら出さない。
+  _SummaryState? _summary;
+  int _summaryRequest = 0;
+
+  /// 同じ範囲と本文の要約は、画面を開いている間だけ覚える。
+  final _summaryCache = <String, String>{};
+
   /// スクリーンショット用の範囲選択モード中かどうか（2026-08-09追加）。
   /// [_selecting]（削除用）とは独立した状態。タップの付け外しは
   /// [_selectedMessageIds]と全く同じトグル方式（[_toggleScreenshotSelected]）
@@ -2130,8 +2144,98 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   /// スクリーンショット用の範囲選択モードに入る。削除用の複数選択とは
   /// 別モードで、長押しした1件を選択済みにして開始する（2026-08-09、
   /// 削除機能との混同を避けるためユーザー指摘を受けて分離）。
+  /// 範囲選択を要約にも使う。選び方はスクリーンショットと同じ（2026-12-25追加）。
+  void _enterSummarySelection(String messageId) {
+    _enterScreenshotSelection(messageId);
+    setState(() => _rangeForSummary = true);
+  }
+
+  Future<void> _confirmSummarySelected() async {
+    final ids = _screenshotEffectiveIds(_cachedMessages);
+    final selected =
+        _cachedMessages.where((m) => ids.contains(m.messageId)).toList()..sort(
+          (a, b) => (a.sentAt?.toDate() ?? DateTime.now()).compareTo(
+            b.sentAt?.toDate() ?? DateTime.now(),
+          ),
+        );
+    _exitScreenshotSelection();
+    final strings = ref.read(appStringsProvider);
+    final locale = switch (ref.read(appLocaleProvider)) {
+      AppLocale.japanese => 'ja',
+      AppLocale.french => 'fr',
+      _ => 'en',
+    };
+    final request = ++_summaryRequest;
+    void show(_SummaryState state) {
+      // 閉じた後や、別の範囲を要約し始めた後の結果は、出さない。
+      if (mounted && request == _summaryRequest) {
+        setState(() => _summary = state);
+      }
+    }
+
+    show(const _SummaryState.loading());
+    try {
+      final inputs = <SummaryInput>[];
+      for (final message in selected) {
+        final text =
+            (message.contentType == 'text' ? message.content : message.caption)
+                ?.trim() ??
+            '';
+        if (text.isEmpty) continue;
+        inputs.add((
+          sender: await _summarySenderName(message),
+          // 秒より下は、要約には要らない。
+          sentAt: (message.sentAt?.toDate() ?? DateTime.now())
+              .toString()
+              .substring(0, 16),
+          text: text,
+        ));
+      }
+      if (inputs.isEmpty) {
+        show(_SummaryState.error(strings.chatSummaryNoText));
+        return;
+      }
+      final key = '$locale\n${inputs.join('\n')}';
+      final summary = _summaryCache[key] ??= await ref
+          .read(summaryRepositoryProvider)
+          .summarize(inputs, locale: locale);
+      show(_SummaryState.done(summary));
+    } on SummaryException catch (e) {
+      show(
+        _SummaryState.error(switch (e.failure) {
+          SummaryFailure.tooLarge => strings.chatSummaryTooLarge,
+          SummaryFailure.rateLimited => strings.chatSummaryRateLimited,
+          SummaryFailure.timeout => strings.chatSummaryTimeout,
+          SummaryFailure.other => strings.chatSummaryFailed,
+        }),
+      );
+    } catch (e, st) {
+      debugPrint('Failed to summarise: $e\n$st');
+      show(_SummaryState.error(strings.chatSummaryFailed));
+    }
+  }
+
+  /// 画面の呼び名と同じ順で決める（自分が付けた呼び名、語らいでの呼び名、Rhing Seed）。
+  Future<String> _summarySenderName(Message message) async {
+    final botName = message.botName;
+    if (botName != null && message.assistantOwnerId == null) return botName;
+    final userId = message.assistantOwnerId ?? message.senderId;
+    final user = await ref.read(userRepositoryProvider).getUser(userId);
+    return resolveDisplayName(
+      alias: aliasOf(ref.read(myContactAliasesProvider).value, userId),
+      nickname: user?.effectiveNicknameFor(widget.conversationId)?.text,
+      rhingSeed: user?.rhingSeed ?? message.senderRhingSeed ?? '?',
+    );
+  }
+
+  void _closeSummary() {
+    _summaryRequest++;
+    setState(() => _summary = null);
+  }
+
   void _enterScreenshotSelection(String messageId) {
     setState(() {
+      _rangeForSummary = false;
       _screenshotSelecting = true;
       _screenshotSelectedIds
         ..clear()
@@ -2996,6 +3100,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     // 同じ会話の別の寄合へ切り替えた時も、入力欄へカーソルを合わせる。
     if (oldWidget.roomId != widget.roomId ||
         oldWidget.conversationId != widget.conversationId) {
+      _summaryRequest++;
+      _summary = null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _restoreComposerFocus(force: true);
       });
@@ -4041,7 +4147,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             ? Text(strings.chatSelectionModeTitle(_selectedMessageIds.length))
             : _screenshotSelecting
             ? Text(
-                strings.chatScreenshotSelectionModeTitle(
+                (_rangeForSummary
+                    ? strings.chatSummarySelectionModeTitle
+                    : strings.chatScreenshotSelectionModeTitle)(
                   _screenshotEffectiveIds(_cachedMessages).length,
                 ),
               )
@@ -4071,9 +4179,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             : _screenshotSelecting
             ? [
                 IconButton(
-                  icon: const Icon(Icons.camera_alt_outlined),
+                  tooltip: '',
+                  icon: Icon(
+                    _rangeForSummary
+                        ? Icons.summarize_outlined
+                        : Icons.camera_alt_outlined,
+                  ),
                   onPressed: _screenshotSelectedIds.isEmpty
                       ? null
+                      : _rangeForSummary
+                      ? _confirmSummarySelected
                       : _confirmScreenshotSelected,
                 ),
               ]
@@ -4339,8 +4454,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             fit: StackFit.expand,
             children: [
               KeyboardStableBody(
-                // キーボードが出ている間、上部バーの裏にずらしたメッセージが透けないようにする。
-                topClip: topBarHeight,
+                // バーの裏にもメッセージを薄く通すので、切り取らない（2026-12-25）。バナーや
+                // 上部バーの無い埋め込みは、一覧の始まりが違うので、今までどおり切る。
+                topClip: widget.banner != null || toolbarHidden
+                    ? topBarHeight
+                    : 0,
                 // 入力欄の下の余白12のうち8を、ドックが開いている間だけ詰める（2026-12-10）。入力欄と
                 // ドックの間を、12から4へ狭める。開閉の途中は、ドックの高さに合わせて滑らかに変える。
                 extraShift: math.max(
@@ -4405,511 +4523,546 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               child: Stack(
                 key: _autoScrollAreaKey,
                 children: [
-                  StreamBuilder<List<Message>>(
-                    initialData: widget.initialMessages,
-                    stream: widget.messagesStream,
-                    builder: (context, snapshot) {
-                      // snapshot.hasDataも確認する（2026-08-20追加）。
-                      // streamが（何らかの理由で）再購読された場合でも、
-                      // 既にデータを表示済みならメッセージ一覧のListView
-                      // （＝スクロール位置）を再構築でリセットしない為の
-                      // 防御的な措置。根本的な対策は呼び出し元
-                      // （`DmChatPane`/`GroupChatPane`）がmessagesStream
-                      // 自体のidentityを固定していること。
-                      if (snapshot.connectionState == ConnectionState.waiting &&
-                          !snapshot.hasData) {
-                        return Padding(
-                          padding: EdgeInsets.only(bottom: _composerAreaHeight),
-                          child: const DelayedSpinner(),
-                        );
-                      }
-                      if (snapshot.hasError) {
-                        return Padding(
-                          padding: EdgeInsets.only(bottom: _composerAreaHeight),
-                          child: Center(
-                            child: Text(
-                              ref
-                                  .read(appStringsProvider)
-                                  .genericErrorTemplate(snapshot.error ?? ''),
+                  // 縦画面では、一覧の短いタップでキーボードを閉じる（スクロールでは閉じない）。
+                  KeyboardDismissTapArea(
+                    focusNode: _composerFocusNode,
+                    child: StreamBuilder<List<Message>>(
+                      initialData: widget.initialMessages,
+                      stream: widget.messagesStream,
+                      builder: (context, snapshot) {
+                        // snapshot.hasDataも確認する（2026-08-20追加）。
+                        // streamが（何らかの理由で）再購読された場合でも、
+                        // 既にデータを表示済みならメッセージ一覧のListView
+                        // （＝スクロール位置）を再構築でリセットしない為の
+                        // 防御的な措置。根本的な対策は呼び出し元
+                        // （`DmChatPane`/`GroupChatPane`）がmessagesStream
+                        // 自体のidentityを固定していること。
+                        if (snapshot.connectionState ==
+                                ConnectionState.waiting &&
+                            !snapshot.hasData) {
+                          return _ChatMessagesSkeleton(
+                            topInset: widget.banner != null || toolbarHidden
+                                ? 0
+                                : topBarHeight,
+                            bottomInset:
+                                _composerAreaHeight + _stickerPanelHeight,
+                            colorScheme: colorScheme,
+                            floatingShadow: floatingShadow,
+                            uiStyle: uiStyle,
+                            layoutStyle: layoutStyle,
+                            isDm: widget.isDm,
+                            forceShowSenderInfo: widget.forceShowSenderInfo,
+                            timeFormat: timeFormat,
+                          );
+                        }
+                        if (snapshot.hasError) {
+                          return Padding(
+                            padding: EdgeInsets.only(
+                              bottom: _composerAreaHeight,
                             ),
-                          ),
-                        );
-                      }
-                      final messages = snapshot.data ?? [];
-                      // 裏に隠れているだけの画面（選択を外した会話・別の語らい）では、既読にしない。
-                      // 見えるようになった時に、この構築で改めて既読にする（2026-12-07）。
-                      final viewing = PaneVisibility.of(context);
-                      if (viewing) _notifyViewed(messages);
-                      if (messages.isEmpty && _uploads.value.isEmpty) {
-                        return Padding(
-                          padding: EdgeInsets.only(bottom: _composerAreaHeight),
-                          child: Center(
-                            child: Text(
-                              ref.read(appStringsProvider).chatNoMessagesYet,
+                            child: Center(
+                              child: Text(
+                                ref
+                                    .read(appStringsProvider)
+                                    .genericErrorTemplate(snapshot.error ?? ''),
+                              ),
                             ),
-                          ),
+                          );
+                        }
+                        final messages = snapshot.data ?? [];
+                        // 裏に隠れているだけの画面（選択を外した会話・別の語らい）では、既読にしない。
+                        // 見えるようになった時に、この構築で改めて既読にする（2026-12-07）。
+                        final viewing = PaneVisibility.of(context);
+                        if (viewing) _notifyViewed(messages);
+                        if (messages.isEmpty && _uploads.value.isEmpty) {
+                          return Padding(
+                            padding: EdgeInsets.only(
+                              bottom: _composerAreaHeight,
+                            ),
+                            child: Center(
+                              child: Text(
+                                ref.read(appStringsProvider).chatNoMessagesYet,
+                              ),
+                            ),
+                          );
+                        }
+                        if (viewing) _markUnreadMessages(messages);
+
+                        // 直近50件（messages、購読中）に、返信先ジャンプで一時的に
+                        // 取得したメッセージ（_extraMessages、購読していない）を
+                        // マージして表示する。同じidがあればmessages側を優先する
+                        // （購読中で最新の為）。既にmessagesに含まれるようになった
+                        // 分はもう保持しておく必要が無いので削除する。
+                        _extraMessages.removeWhere(
+                          (id, _) => messages.any((m) => m.messageId == id),
                         );
-                      }
-                      if (viewing) _markUnreadMessages(messages);
+                        // messagesは呼び出し元（DmChatPane/GroupChatPane）で
+                        // 既にsentAt降順ソート済み。_extraMessages（返信先ジャンプ
+                        // で一時取得した分）が空の時（大半のケース）は、
+                        // 追加のO(n log n)ソートを省略する（2026-09-07、遡るたびの
+                        // カクつき対策）。
+                        final combined = _extraMessages.isEmpty
+                            ? messages
+                            : ([...messages, ..._extraMessages.values]
+                                ..sort((a, b) {
+                                  final aTime =
+                                      a.sentAt?.toDate() ?? DateTime.now();
+                                  final bTime =
+                                      b.sentAt?.toDate() ?? DateTime.now();
+                                  return bTime.compareTo(aTime);
+                                }));
+                        _cachedMessages = combined;
 
-                      // 直近50件（messages、購読中）に、返信先ジャンプで一時的に
-                      // 取得したメッセージ（_extraMessages、購読していない）を
-                      // マージして表示する。同じidがあればmessages側を優先する
-                      // （購読中で最新の為）。既にmessagesに含まれるようになった
-                      // 分はもう保持しておく必要が無いので削除する。
-                      _extraMessages.removeWhere(
-                        (id, _) => messages.any((m) => m.messageId == id),
-                      );
-                      // messagesは呼び出し元（DmChatPane/GroupChatPane）で
-                      // 既にsentAt降順ソート済み。_extraMessages（返信先ジャンプ
-                      // で一時取得した分）が空の時（大半のケース）は、
-                      // 追加のO(n log n)ソートを省略する（2026-09-07、遡るたびの
-                      // カクつき対策）。
-                      final combined = _extraMessages.isEmpty
-                          ? messages
-                          : ([...messages, ..._extraMessages.values]
-                              ..sort((a, b) {
-                                final aTime =
-                                    a.sentAt?.toDate() ?? DateTime.now();
-                                final bTime =
-                                    b.sentAt?.toDate() ?? DateTime.now();
-                                return bTime.compareTo(aTime);
-                              }));
-                      _cachedMessages = combined;
-
-                      // 新着の行を見つける（画面を開いた後に現れたもの）。自分のは常に動かし、
-                      // 他人のは、最新付近を見ている時だけ動かす（過去を見ている間の
-                      // スクロール位置を驚かせない）。
-                      final scan = detectNewMessages(
-                        known: _knownMessageIds,
-                        newest: _newestMessageAt,
-                        messages: [
-                          for (final m in combined)
-                            (id: m.messageId, sentAt: m.sentAt?.toDate()),
-                        ],
-                      );
-                      _knownMessageIds = scan.known;
-                      _newestMessageAt = scan.newest;
-                      if (scan.fresh.isNotEmpty) {
-                        final latestVisible = !_showJumpToLatest.value;
-                        final byId = {for (final m in combined) m.messageId: m};
-                        for (final id in scan.fresh) {
-                          final m = byId[id];
-                          if (m != null && (_isMine(m) || latestVisible)) {
-                            _entranceIds.add(id);
+                        // 新着の行を見つける（画面を開いた後に現れたもの）。自分のは常に動かし、
+                        // 他人のは、最新付近を見ている時だけ動かす（過去を見ている間の
+                        // スクロール位置を驚かせない）。
+                        final scan = detectNewMessages(
+                          known: _knownMessageIds,
+                          newest: _newestMessageAt,
+                          messages: [
+                            for (final m in combined)
+                              (id: m.messageId, sentAt: m.sentAt?.toDate()),
+                          ],
+                        );
+                        _knownMessageIds = scan.known;
+                        _newestMessageAt = scan.newest;
+                        if (scan.fresh.isNotEmpty) {
+                          final latestVisible = !_showJumpToLatest.value;
+                          final byId = {
+                            for (final m in combined) m.messageId: m,
+                          };
+                          for (final id in scan.fresh) {
+                            final m = byId[id];
+                            if (m != null && (_isMine(m) || latestVisible)) {
+                              _entranceIds.add(id);
+                            }
+                          }
+                          // 過去を見ている間の、他の人の新着は、帯で知らせる。
+                          if (!latestVisible) {
+                            final incoming = [
+                              for (final id in scan.fresh)
+                                if (byId[id] case final m? when !_isMine(m)) m,
+                            ];
+                            if (incoming.isNotEmpty) {
+                              final newest = incoming.reduce(
+                                (a, b) =>
+                                    (a.sentAt?.millisecondsSinceEpoch ?? 0) >=
+                                        (b.sentAt?.millisecondsSinceEpoch ?? 0)
+                                    ? a
+                                    : b,
+                              );
+                              // 組み立ての途中なので、描画の後に反映する。
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (mounted && _showJumpToLatest.value) {
+                                  _peekMessage.value = newest;
+                                }
+                              });
+                            }
                           }
                         }
-                        // 過去を見ている間の、他の人の新着は、帯で知らせる。
-                        if (!latestVisible) {
-                          final incoming = [
-                            for (final id in scan.fresh)
-                              if (byId[id] case final m? when !_isMine(m)) m,
-                          ];
-                          if (incoming.isNotEmpty) {
-                            final newest = incoming.reduce(
-                              (a, b) =>
-                                  (a.sentAt?.millisecondsSinceEpoch ?? 0) >=
-                                      (b.sentAt?.millisecondsSinceEpoch ?? 0)
-                                  ? a
-                                  : b,
-                            );
-                            // 組み立ての途中なので、描画の後に反映する。
-                            WidgetsBinding.instance.addPostFrameCallback((_) {
-                              if (mounted && _showJumpToLatest.value) {
-                                _peekMessage.value = newest;
-                              }
-                            });
-                          }
-                        }
-                      }
-                      // 帯の投稿が取り消されたら、帯も消す。
-                      final peeked = _peekMessage.value;
-                      if (peeked != null &&
-                          !combined.any(
-                            (m) => m.messageId == peeked.messageId,
-                          )) {
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (mounted) _peekMessage.value = null;
-                        });
-                      }
-
-                      // 返信元メッセージの引用プレビュー・返信先ジャンプに使う。
-                      // 現在ロード済み（直近50件＋ジャンプで追加取得した分）の
-                      // 範囲に返信元があれば、こちらを優先して表示する（編集済み
-                      // なら最新の内容を反映出来る）。範囲外ならMessage側の
-                      // 非正規化フィールド（replyToSnippet等）にフォールバックする
-                      // （_MessageRow参照）。
-                      final messagesById = {
-                        for (final m in combined) m.messageId: m,
-                      };
-
-                      // 画像/動画の拡大表示（`_MediaViewerScreen`）での
-                      // 前後スワイプ・矢印キーナビゲーション用（2026-08-14
-                      // 追加）。`combined`は新しい順なので反転して古い順にする
-                      // （右スワイプ＝前＝古い方向、という仕様に合わせる為）。
-                      final mediaMessages = combined
-                          .where(
-                            (m) =>
-                                !m.attachmentsExpired &&
-                                (m.contentType == 'image' ||
-                                    m.contentType == 'video' ||
-                                    (m.contentType == 'multi' &&
-                                        m.attachments.any((a) => a.isMedia))),
-                          )
-                          .toList()
-                          .reversed
-                          .toList();
-
-                      // combinedは新しい順（index 0が最新）。日付区切りを「その日の
-                      // 最初のメッセージの直上」に挿入したいので、一旦古い順に走査して
-                      // 区切り込みのリストを組み立ててから反転する。reverse:trueの
-                      // ListViewにそのまま渡すと、index 0（リストの末尾＝一番新しい
-                      // 要素）が画面下端に来て、見た目は上から古い順（区切り→その日の
-                      // メッセージ…）に正しく並ぶ。
-                      final screenshotEffectiveIds = _screenshotSelecting
-                          ? _screenshotEffectiveIds(combined)
-                          : const <String>{};
-
-                      final entries = <_ChatListEntry>[];
-                      // 1日単位ページネーション対応の呼び出し元
-                      // （onLoadOlderMessagesが非null）の場合のみ、一覧の
-                      // 一番古いメッセージ側の端（entries[0]、reverse:trueの
-                      // ListViewでは画面上端）にローディング／終端表示を
-                      // 追加する（2026-08-20追加）。
-                      if (widget.onLoadOlderMessages != null) {
-                        if (widget.isLoadingOlderMessages) {
-                          entries.add(const _ChatLoadingHeaderEntry());
-                        } else if (!widget.hasMoreHistory) {
-                          entries.add(const _ChatNoMoreHistoryEntry());
-                        }
-                      }
-                      // 届いた添付の枠は出さない（送信の完了より先に一覧へ出る）。
-                      final uploading = [
-                        for (final u in _uploads.value)
-                          if (!combined.any(u.matches)) u,
-                      ];
-                      void addUploading(bool Function(PendingUpload) test) {
-                        for (final u in uploading.where(test)) {
-                          entries.add(_ChatUploadingEntry(u));
-                        }
-                      }
-
-                      addUploading((u) => u.afterMessageId == null);
-                      DateTime? currentDay;
-                      for (var i = combined.length - 1; i >= 0; i--) {
-                        final message = combined[i];
-                        final sentAt = message.sentAt?.toDate();
-                        if (sentAt != null &&
-                            (currentDay == null ||
-                                !isSameDay(sentAt, currentDay))) {
-                          currentDay = sentAt;
-                          entries.add(_ChatDateSeparatorEntry(sentAt));
-                        }
-                        entries.add(_ChatMessageEntry(message, sentAt));
-                        addUploading(
-                          (u) => u.afterMessageId == message.messageId,
-                        );
-                      }
-                      // 直後に置くはずのメッセージが消えていたら、末尾に置く。
-                      addUploading(
-                        (u) =>
-                            u.afterMessageId != null &&
+                        // 帯の投稿が取り消されたら、帯も消す。
+                        final peeked = _peekMessage.value;
+                        if (peeked != null &&
                             !combined.any(
-                              (m) => m.messageId == u.afterMessageId,
-                            ),
-                      );
-                      final reversedEntries = entries.reversed.toList();
+                              (m) => m.messageId == peeked.messageId,
+                            )) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted) _peekMessage.value = null;
+                          });
+                        }
 
-                      // 返信先ジャンプ機能（_jumpToMessage）用に、messageIdから
-                      // ScrollablePositionedList上のインデックスを引けるように
-                      // しておく（2026-08-21、ItemScrollController.jumpTo(index:)
-                      // は対象が未ビルドでも確定的にジャンプ出来る為、旧実装の
-                      // ような「ロード済みは最新50件程度」という前提は不要）。
-                      // Widgetではなく軽量なエントリのリストから計算する為、
-                      // 件数が多くてもコストは無視出来る（2026-09-07）。
-                      _entryCount = reversedEntries.length;
-                      _messageIndexById = {
-                        for (var i = 0; i < reversedEntries.length; i++)
-                          if (reversedEntries[i] case _ChatMessageEntry(
-                            :final message,
-                          ))
-                            message.messageId: i,
-                      };
-                      _messageIdByIndex = [
-                        for (final entry in reversedEntries)
-                          if (entry case _ChatMessageEntry(:final message))
-                            message.messageId
-                          else
-                            null,
-                      ];
-                      // 離れる直前に見ていたメッセージのアンカーから、現在の
-                      // 一覧でのindexを引き直す（新着でindexがずれても同じ
-                      // メッセージに戻る）。見つからなければ最新から始める。
-                      final initialAnchor = widget.initialScrollAnchor;
-                      final anchoredIndex = initialAnchor == null
-                          ? null
-                          : _messageIndexById[initialAnchor.messageId];
-                      final initialScrollIndex = anchoredIndex ?? 0;
+                        // 返信元メッセージの引用プレビュー・返信先ジャンプに使う。
+                        // 現在ロード済み（直近50件＋ジャンプで追加取得した分）の
+                        // 範囲に返信元があれば、こちらを優先して表示する（編集済み
+                        // なら最新の内容を反映出来る）。範囲外ならMessage側の
+                        // 非正規化フィールド（replyToSnippet等）にフォールバックする
+                        // （_MessageRow参照）。
+                        final messagesById = {
+                          for (final m in combined) m.messageId: m,
+                        };
 
-                      // メッセージ一覧は入力欄の裏まで全画面分の高さで敷き、
-                      // 入力欄自体はStack最前面のオーバーレイとして重ねる
-                      // （下記Positioned参照）。下部余白（bottomInset）を
-                      // 入力欄の実測高さに合わせてTweenAnimationBuilderで
-                      // アニメーションさせることで、入力欄が伸び縮みする際に
-                      // メッセージがその下へ滑らかに潜り込むように見せている
-                      // （2026-07-30、入力欄の直前でメッセージが唐突に
-                      // 途切れて見える不具合の修正）。
+                        // 画像/動画の拡大表示（`_MediaViewerScreen`）での
+                        // 前後スワイプ・矢印キーナビゲーション用（2026-08-14
+                        // 追加）。`combined`は新しい順なので反転して古い順にする
+                        // （右スワイプ＝前＝古い方向、という仕様に合わせる為）。
+                        final mediaMessages = combined
+                            .where(
+                              (m) =>
+                                  !m.attachmentsExpired &&
+                                  (m.contentType == 'image' ||
+                                      m.contentType == 'video' ||
+                                      (m.contentType == 'multi' &&
+                                          m.attachments.any((a) => a.isMedia))),
+                            )
+                            .toList()
+                            .reversed
+                            .toList();
 
-                      // 読み込み済みの内容が画面を埋めきらない（＝そもそも
-                      // スクロールする余地が無い）場合、ユーザーのスクロール
-                      // 操作を待つ`_maybeLoadOlderMessages`（スクロール通知
-                      // 起点）が一切発火しない。フレーム描画後にその状態を
-                      // 検知し、スクロール無しでも自動的に次の日を読み込む
-                      // （2026-08-21、直近日のメッセージ数が少ない語らいで
-                      // 過去日が全く読み込まれない不具合の修正）。
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted) _maybeLoadOlderMessages();
-                      });
+                        // combinedは新しい順（index 0が最新）。日付区切りを「その日の
+                        // 最初のメッセージの直上」に挿入したいので、一旦古い順に走査して
+                        // 区切り込みのリストを組み立ててから反転する。reverse:trueの
+                        // ListViewにそのまま渡すと、index 0（リストの末尾＝一番新しい
+                        // 要素）が画面下端に来て、見た目は上から古い順（区切り→その日の
+                        // メッセージ…）に正しく並ぶ。
+                        final screenshotEffectiveIds = _screenshotSelecting
+                            ? _screenshotEffectiveIds(combined)
+                            : const <String>{};
 
-                      // 実際に表示される範囲＋cacheExtent分のみ呼ばれる
-                      // （`ScrollablePositionedList`が要求したindexの分だけ
-                      // その場で構築する、2026-09-07）。`_MessageRow`の
-                      // 引数はこれまで`entries`構築ループ内で直接渡していた
-                      // ものと同一で、いずれもこのStreamBuilder.builderの
-                      // クロージャスコープ内にあるためそのまま参照出来る。
-                      Widget buildEntry(
-                        _ChatListEntry entry,
-                      ) => switch (entry) {
-                        _ChatLoadingHeaderEntry() => const SizedBox.shrink(),
-                        _ChatNoMoreHistoryEntry() => Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Center(
-                            child: Text(
-                              strings.chatNoMoreHistory,
-                              style: TextStyle(
-                                color: colorScheme.onSurfaceVariant,
-                                fontSize: 12,
+                        final entries = <_ChatListEntry>[];
+                        // 1日単位ページネーション対応の呼び出し元
+                        // （onLoadOlderMessagesが非null）の場合のみ、一覧の
+                        // 一番古いメッセージ側の端（entries[0]、reverse:trueの
+                        // ListViewでは画面上端）にローディング／終端表示を
+                        // 追加する（2026-08-20追加）。
+                        if (widget.onLoadOlderMessages != null) {
+                          if (widget.isLoadingOlderMessages) {
+                            entries.add(const _ChatLoadingHeaderEntry());
+                          } else if (!widget.hasMoreHistory) {
+                            entries.add(const _ChatNoMoreHistoryEntry());
+                          }
+                        }
+                        // 届いた添付の枠は出さない（送信の完了より先に一覧へ出る）。
+                        final uploading = [
+                          for (final u in _uploads.value)
+                            if (!combined.any(u.matches)) u,
+                        ];
+                        void addUploading(bool Function(PendingUpload) test) {
+                          for (final u in uploading.where(test)) {
+                            entries.add(_ChatUploadingEntry(u));
+                          }
+                        }
+
+                        addUploading((u) => u.afterMessageId == null);
+                        DateTime? currentDay;
+                        for (var i = combined.length - 1; i >= 0; i--) {
+                          final message = combined[i];
+                          final sentAt = message.sentAt?.toDate();
+                          if (sentAt != null &&
+                              (currentDay == null ||
+                                  !isSameDay(sentAt, currentDay))) {
+                            currentDay = sentAt;
+                            entries.add(_ChatDateSeparatorEntry(sentAt));
+                          }
+                          entries.add(_ChatMessageEntry(message, sentAt));
+                          addUploading(
+                            (u) => u.afterMessageId == message.messageId,
+                          );
+                        }
+                        // 直後に置くはずのメッセージが消えていたら、末尾に置く。
+                        addUploading(
+                          (u) =>
+                              u.afterMessageId != null &&
+                              !combined.any(
+                                (m) => m.messageId == u.afterMessageId,
+                              ),
+                        );
+                        final reversedEntries = entries.reversed.toList();
+
+                        // 返信先ジャンプ機能（_jumpToMessage）用に、messageIdから
+                        // ScrollablePositionedList上のインデックスを引けるように
+                        // しておく（2026-08-21、ItemScrollController.jumpTo(index:)
+                        // は対象が未ビルドでも確定的にジャンプ出来る為、旧実装の
+                        // ような「ロード済みは最新50件程度」という前提は不要）。
+                        // Widgetではなく軽量なエントリのリストから計算する為、
+                        // 件数が多くてもコストは無視出来る（2026-09-07）。
+                        _entryCount = reversedEntries.length;
+                        _messageIndexById = {
+                          for (var i = 0; i < reversedEntries.length; i++)
+                            if (reversedEntries[i] case _ChatMessageEntry(
+                              :final message,
+                            ))
+                              message.messageId: i,
+                        };
+                        _messageIdByIndex = [
+                          for (final entry in reversedEntries)
+                            if (entry case _ChatMessageEntry(:final message))
+                              message.messageId
+                            else
+                              null,
+                        ];
+                        // 離れる直前に見ていたメッセージのアンカーから、現在の
+                        // 一覧でのindexを引き直す（新着でindexがずれても同じ
+                        // メッセージに戻る）。見つからなければ最新から始める。
+                        final initialAnchor = widget.initialScrollAnchor;
+                        final anchoredIndex = initialAnchor == null
+                            ? null
+                            : _messageIndexById[initialAnchor.messageId];
+                        final initialScrollIndex = anchoredIndex ?? 0;
+
+                        // メッセージ一覧は入力欄の裏まで全画面分の高さで敷き、
+                        // 入力欄自体はStack最前面のオーバーレイとして重ねる
+                        // （下記Positioned参照）。下部余白（bottomInset）を
+                        // 入力欄の実測高さに合わせてTweenAnimationBuilderで
+                        // アニメーションさせることで、入力欄が伸び縮みする際に
+                        // メッセージがその下へ滑らかに潜り込むように見せている
+                        // （2026-07-30、入力欄の直前でメッセージが唐突に
+                        // 途切れて見える不具合の修正）。
+
+                        // 読み込み済みの内容が画面を埋めきらない（＝そもそも
+                        // スクロールする余地が無い）場合、ユーザーのスクロール
+                        // 操作を待つ`_maybeLoadOlderMessages`（スクロール通知
+                        // 起点）が一切発火しない。フレーム描画後にその状態を
+                        // 検知し、スクロール無しでも自動的に次の日を読み込む
+                        // （2026-08-21、直近日のメッセージ数が少ない語らいで
+                        // 過去日が全く読み込まれない不具合の修正）。
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted) _maybeLoadOlderMessages();
+                        });
+
+                        // 実際に表示される範囲＋cacheExtent分のみ呼ばれる
+                        // （`ScrollablePositionedList`が要求したindexの分だけ
+                        // その場で構築する、2026-09-07）。`_MessageRow`の
+                        // 引数はこれまで`entries`構築ループ内で直接渡していた
+                        // ものと同一で、いずれもこのStreamBuilder.builderの
+                        // クロージャスコープ内にあるためそのまま参照出来る。
+                        Widget buildEntry(
+                          _ChatListEntry entry,
+                        ) => switch (entry) {
+                          _ChatLoadingHeaderEntry() => const SizedBox.shrink(),
+                          _ChatNoMoreHistoryEntry() => Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Center(
+                              child: Text(
+                                strings.chatNoMoreHistory,
+                                style: TextStyle(
+                                  color:
+                                      gekigaBackgroundInk(context) ??
+                                      colorScheme.onSurfaceVariant,
+                                  fontSize: 12,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        _ChatUploadingEntry(:final upload) => _UploadingBubble(
-                          upload: upload,
-                          alignRight: layoutStyle == ChatLayoutStyle.sideBySide,
-                          uiStyle: uiStyle,
-                        ),
-                        _ChatDateSeparatorEntry(:final date) => _DateSeparator(
-                          date: date,
-                          locale: locale,
-                          uiStyle: uiStyle,
-                        ),
-                        _ChatMessageEntry(:final message, :final sentAt) =>
-                          MessageEntrance(
-                            key: ValueKey('enter-${message.messageId}'),
-                            play: _entranceIds.contains(message.messageId),
-                            fromRight:
-                                _isMine(message) &&
-                                layoutStyle == ChatLayoutStyle.sideBySide,
-                            onDone: () =>
-                                _entranceIds.remove(message.messageId),
-                            child: _MessageRow(
-                              key: ValueKey(message.messageId),
-                              message: message,
-                              isMe: _isMine(message),
-                              currentUserId: widget.currentUserId,
-                              timeLabel: sentAt != null
-                                  ? formatMessageTime(sentAt, timeFormat)
-                                  : null,
-                              colorScheme: colorScheme,
-                              floatingShadow: floatingShadow,
+                          _ChatUploadingEntry(:final upload) =>
+                            _UploadingBubble(
+                              upload: upload,
+                              alignRight:
+                                  layoutStyle == ChatLayoutStyle.sideBySide,
                               uiStyle: uiStyle,
-                              readReceiptsEnabled: widget.readReceiptsEnabled,
-                              readReceiptsCountOnly:
-                                  widget.readReceiptsCountOnly,
-                              layoutStyle: layoutStyle,
-                              isDm: widget.isDm,
-                              forceShowSenderInfo: widget.forceShowSenderInfo,
-                              conversationId: widget.conversationId,
-                              roomId: widget.roomId,
-                              onSenderTap: (_selecting || _screenshotSelecting)
-                                  ? null
-                                  : widget.onSenderTap,
-                              senderNameColorResolver:
-                                  widget.senderNameColorResolver,
-                              mentionRoleColors: widget.mentionRoleColors,
-                              mentionCandidates: widget.mentionCandidates,
-                              selecting: _selecting || _screenshotSelecting,
-                              selected: _selecting
-                                  ? _selectedMessageIds.contains(
-                                      message.messageId,
-                                    )
-                                  : screenshotEffectiveIds.contains(
-                                      message.messageId,
-                                    ),
-                              canSelect: widget.onHideMessages != null,
-                              onEnterSelection: _enterSelectionMode,
-                              onEnterScreenshotSelection:
-                                  _enterScreenshotSelection,
-                              textCopySelecting:
-                                  _textCopyMessageId == message.messageId,
-                              onEnterTextCopy: _enterTextCopyMode,
-                              partialCopyController: _partialCopyController,
-                              onCopyPartialSelection:
-                                  _copyPartialSelectionAndExit,
-                              onCopyMessage: _copyMessageText,
-                              onToggleSelected: _selecting
-                                  ? _toggleSelected
-                                  : (_screenshotSelecting
-                                        ? _toggleScreenshotSelected
-                                        : null),
-                              messagesById: messagesById,
-                              mediaMessages: mediaMessages,
-                              onReply: widget.onSend != null
-                                  ? _startReply
-                                  : null,
-                              onEdit: widget.onEditMessage != null
-                                  ? _startEdit
-                                  : null,
-                              onUnsend: widget.onUnsendMessage,
-                              onSetReaction: widget.onSetReaction,
-                              customEmojis: widget.customEmojis,
-                              onTapCustomEmoji: _openCustomEmoji,
-                              onAddToAlbum:
-                                  widget.conversationId != null &&
-                                      widget.roomId != null
-                                  ? _addToAlbum
-                                  : null,
-                              onReportMessage:
-                                  widget.conversationId != null &&
-                                      widget.roomId != null
-                                  ? _reportMessage
-                                  : null,
-                              onOpenCalendarEvent:
-                                  widget.conversationId != null &&
-                                      widget.roomId != null
-                                  ? _openCalendarEvent
-                                  : null,
-                              onOpenScheduleCoordination:
-                                  widget.conversationId != null &&
-                                      widget.roomId != null
-                                  ? _openScheduleCoordination
-                                  : null,
-                              onOpenPoll:
-                                  widget.conversationId != null &&
-                                      widget.roomId != null
-                                  ? _openPoll
-                                  : null,
-                              pollConversationId: widget.conversationId,
-                              pollRoomId: widget.roomId,
-                              // お触れ（会話・寄合のidを持たない）も、`onOpenNote`が渡されれば開ける
-                              // （2026-12-02）。
-                              onOpenNote: widget.onOpenNote != null
-                                  ? _openNote
-                                  : null,
-                              pinnedMessageIds: widget.pinnedMessageIds,
-                              onPinMessage: widget.onPinMessage,
-                              onUnpinMessage: widget.onUnpinMessage,
-                              onJumpToReply: _jumpToReplyTarget,
-                              onSendSticker: widget.onSendSticker != null
-                                  ? _handleStickerPicked
-                                  : null,
-                              stickerButtonKey: _stickerButtonKey,
-                              onOpenStickerDock: (packId) =>
-                                  _setStickerDockStage(
-                                    StickerDockStage.half,
-                                    packId: packId,
-                                  ),
-                              highlighted:
-                                  _highlightedMessageId == message.messageId,
-                              timeFormat: timeFormat,
-                              onDeclineAccountDeletionNotice:
-                                  widget.onDeclineAccountDeletionNotice,
-                              onDeleteAfterAccountDeletion:
-                                  widget.onDeleteAfterAccountDeletion,
-                              vocabulary: vocabulary,
                             ),
+                          _ChatDateSeparatorEntry(:final date) =>
+                            _DateSeparator(
+                              date: date,
+                              locale: locale,
+                              uiStyle: uiStyle,
+                            ),
+                          _ChatMessageEntry(:final message, :final sentAt) =>
+                            MessageEntrance(
+                              key: ValueKey('enter-${message.messageId}'),
+                              play: _entranceIds.contains(message.messageId),
+                              fromRight:
+                                  _isMine(message) &&
+                                  layoutStyle == ChatLayoutStyle.sideBySide,
+                              onDone: () =>
+                                  _entranceIds.remove(message.messageId),
+                              child: _MessageRow(
+                                key: ValueKey(message.messageId),
+                                message: message,
+                                isMe: _isMine(message),
+                                currentUserId: widget.currentUserId,
+                                timeLabel: sentAt != null
+                                    ? formatMessageTime(sentAt, timeFormat)
+                                    : null,
+                                colorScheme: colorScheme,
+                                floatingShadow: floatingShadow,
+                                uiStyle: uiStyle,
+                                readReceiptsEnabled: widget.readReceiptsEnabled,
+                                readReceiptsCountOnly:
+                                    widget.readReceiptsCountOnly,
+                                layoutStyle: layoutStyle,
+                                isDm: widget.isDm,
+                                forceShowSenderInfo: widget.forceShowSenderInfo,
+                                conversationId: widget.conversationId,
+                                roomId: widget.roomId,
+                                onSenderTap:
+                                    (_selecting || _screenshotSelecting)
+                                    ? null
+                                    : widget.onSenderTap,
+                                senderNameColorResolver:
+                                    widget.senderNameColorResolver,
+                                mentionRoleColors: widget.mentionRoleColors,
+                                mentionCandidates: widget.mentionCandidates,
+                                selecting: _selecting || _screenshotSelecting,
+                                selected: _selecting
+                                    ? _selectedMessageIds.contains(
+                                        message.messageId,
+                                      )
+                                    : screenshotEffectiveIds.contains(
+                                        message.messageId,
+                                      ),
+                                canSelect: widget.onHideMessages != null,
+                                onEnterSelection: _enterSelectionMode,
+                                onEnterScreenshotSelection:
+                                    _enterScreenshotSelection,
+                                onEnterSummarySelection:
+                                    ref.watch(isAdminProvider).value == true
+                                    ? _enterSummarySelection
+                                    : null,
+                                textCopySelecting:
+                                    _textCopyMessageId == message.messageId,
+                                onEnterTextCopy: _enterTextCopyMode,
+                                partialCopyController: _partialCopyController,
+                                onCopyPartialSelection:
+                                    _copyPartialSelectionAndExit,
+                                onCopyMessage: _copyMessageText,
+                                onToggleSelected: _selecting
+                                    ? _toggleSelected
+                                    : (_screenshotSelecting
+                                          ? _toggleScreenshotSelected
+                                          : null),
+                                messagesById: messagesById,
+                                mediaMessages: mediaMessages,
+                                onReply: widget.onSend != null
+                                    ? _startReply
+                                    : null,
+                                onEdit: widget.onEditMessage != null
+                                    ? _startEdit
+                                    : null,
+                                onUnsend: widget.onUnsendMessage,
+                                onSetReaction: widget.onSetReaction,
+                                customEmojis: widget.customEmojis,
+                                onTapCustomEmoji: _openCustomEmoji,
+                                onAddToAlbum:
+                                    widget.conversationId != null &&
+                                        widget.roomId != null
+                                    ? _addToAlbum
+                                    : null,
+                                onReportMessage:
+                                    widget.conversationId != null &&
+                                        widget.roomId != null
+                                    ? _reportMessage
+                                    : null,
+                                onOpenCalendarEvent:
+                                    widget.conversationId != null &&
+                                        widget.roomId != null
+                                    ? _openCalendarEvent
+                                    : null,
+                                onOpenScheduleCoordination:
+                                    widget.conversationId != null &&
+                                        widget.roomId != null
+                                    ? _openScheduleCoordination
+                                    : null,
+                                onOpenPoll:
+                                    widget.conversationId != null &&
+                                        widget.roomId != null
+                                    ? _openPoll
+                                    : null,
+                                pollConversationId: widget.conversationId,
+                                pollRoomId: widget.roomId,
+                                // お触れ（会話・寄合のidを持たない）も、`onOpenNote`が渡されれば開ける
+                                // （2026-12-02）。
+                                onOpenNote: widget.onOpenNote != null
+                                    ? _openNote
+                                    : null,
+                                pinnedMessageIds: widget.pinnedMessageIds,
+                                onPinMessage: widget.onPinMessage,
+                                onUnpinMessage: widget.onUnpinMessage,
+                                onJumpToReply: _jumpToReplyTarget,
+                                onSendSticker: widget.onSendSticker != null
+                                    ? _handleStickerPicked
+                                    : null,
+                                stickerButtonKey: _stickerButtonKey,
+                                onOpenStickerDock: (packId) =>
+                                    _setStickerDockStage(
+                                      StickerDockStage.half,
+                                      packId: packId,
+                                    ),
+                                highlighted:
+                                    _highlightedMessageId == message.messageId,
+                                timeFormat: timeFormat,
+                                onDeclineAccountDeletionNotice:
+                                    widget.onDeclineAccountDeletionNotice,
+                                onDeleteAfterAccountDeletion:
+                                    widget.onDeleteAfterAccountDeletion,
+                                vocabulary: vocabulary,
+                              ),
+                            ),
+                        };
+
+                        final listTopInset =
+                            widget.banner != null || toolbarHidden
+                            ? 0.0
+                            : topBarHeight;
+
+                        return TweenAnimationBuilder<double>(
+                          tween: Tween<double>(
+                            end: (_selecting || _screenshotSelecting)
+                                ? 0
+                                : _composerAreaHeight + _stickerPanelHeight,
                           ),
-                      };
-
-                      final listTopInset =
-                          widget.banner != null || toolbarHidden
-                          ? 0.0
-                          : topBarHeight;
-
-                      return TweenAnimationBuilder<double>(
-                        tween: Tween<double>(
-                          end: (_selecting || _screenshotSelecting)
-                              ? 0
-                              : _composerAreaHeight + _stickerPanelHeight,
-                        ),
-                        // 滑らかに動かすのは、入力中（フォーカス中）の伸び縮みと
-                        // 返信/編集バーの開閉だけ。開いた直後などフォーカスの無い
-                        // 高さの変化（フォント読み込み・下書き復元等）をアニメー
-                        // ションすると、メッセージ全体が下がって見える。
-                        duration:
-                            _composerAreaMeasured &&
-                                _composerAnimationReady &&
-                                (_composerFocusNode.hasFocus ||
-                                    _replyingTo != null ||
-                                    _editingMessage != null)
-                            ? const Duration(milliseconds: 180)
-                            : Duration.zero,
-                        curve: Curves.easeOut,
-                        builder: (context, bottomInset, _) => Opacity(
-                          // 入力欄の高さが安定するまでは一覧を見せない（過渡的な
-                          // 高さで一瞬配置され、安定時に一気にずれて見える為）。
-                          opacity: _composerAreaMeasured ? 1 : 0,
-                          // 上下をアルファマスクで透明へ溶かす（2026-11-27、全UI
-                          // スタイル共通）。上は上部バーの裏を完全に透明にして、その
-                          // 下端からフェードイン。下はフェードしない（2026-11-27、ユーザー
-                          // 指示。入力欄は不透明のまま、周りの余白で、背面を
-                          // スクロールするメッセージを見せる）。バナーが有る時は一覧が上部バーの下から始まる為、
-                          // 上の透明範囲は0。
-                          child: ChatEdgeFade(
-                            topClear: listTopInset,
-                            // 入力欄の周り全てを滲ませる（入力欄が出ている時だけ）。
-                            boxTopFromBottom: bottomInset > 24
-                                ? bottomInset
-                                : 0,
-                            positions: _itemPositionsListener.itemPositions,
-                            lastIndex: reversedEntries.length - 1,
-                            topRestInset: listTopInset + 12,
-                            child: ScrollablePositionedList.builder(
-                              itemScrollController: _itemScrollController,
-                              scrollOffsetController: _scrollOffsetController,
-                              itemPositionsListener: _itemPositionsListener,
-                              reverse: true,
-                              // 上限・下限を超えたラバーバンド（iOSの
-                              // バウンス）を無効化する（2026-11-23、他の一覧
-                              // 系ウィジェットと同じ統一方針）。端に近い行へ飛んだ時は、
-                              // 跳ねずに端へ合わせる（2026-12-07）。
-                              physics: const SnapIntoRangeScrollPhysics(),
-                              itemCount: reversedEntries.length,
-                              itemBuilder: (context, index) =>
-                                  buildEntry(reversedEntries[index]),
-                              initialScrollIndex: initialScrollIndex,
-                              initialAlignment: anchoredIndex == null
-                                  ? 0
-                                  : initialAnchor!.leadingEdge,
-                              // 上は、上部バーの下から始まる（バナーが無い時）。止まった時に
-                              // 一番古いメッセージが上部バーの裏へ入らない。
-                              padding: EdgeInsets.fromLTRB(
-                                12,
-                                12 + listTopInset,
-                                12,
-                                // 入力欄の上端へ薄くなる長さを足す（一番新しいメッセージが
-                                // 止まった時に、薄くならない為）。
-                                12 +
-                                    bottomInset +
-                                    (bottomInset > 24
-                                        ? ChatEdgeFade.defaultBoxFade
-                                        : 0),
+                          // 滑らかに動かすのは、入力中（フォーカス中）の伸び縮みと
+                          // 返信/編集バーの開閉だけ。開いた直後などフォーカスの無い
+                          // 高さの変化（フォント読み込み・下書き復元等）をアニメー
+                          // ションすると、メッセージ全体が下がって見える。
+                          duration:
+                              _composerAreaMeasured &&
+                                  _composerAnimationReady &&
+                                  (_composerFocusNode.hasFocus ||
+                                      _replyingTo != null ||
+                                      _editingMessage != null)
+                              ? const Duration(milliseconds: 180)
+                              : Duration.zero,
+                          curve: Curves.easeOut,
+                          builder: (context, bottomInset, _) => Opacity(
+                            // 入力欄の高さが安定するまでは一覧を見せない（過渡的な
+                            // 高さで一瞬配置され、安定時に一気にずれて見える為）。
+                            opacity: _composerAreaMeasured ? 1 : 0,
+                            // 上下をアルファマスクで透明へ溶かす（2026-11-27、全UI
+                            // スタイル共通）。上は上部バーの裏を完全に透明にして、その
+                            // 下端からフェードイン。下はフェードしない（2026-11-27、ユーザー
+                            // 指示。入力欄は不透明のまま、周りの余白で、背面を
+                            // スクロールするメッセージを見せる）。バナーが有る時は一覧が上部バーの下から始まる為、
+                            // 上の透明範囲は0。
+                            child: ChatEdgeFade(
+                              topClear: listTopInset,
+                              // 入力欄の周り全てを滲ませる（入力欄が出ている時だけ）。
+                              boxTopFromBottom: bottomInset > 24
+                                  ? bottomInset
+                                  : 0,
+                              positions: _itemPositionsListener.itemPositions,
+                              lastIndex: reversedEntries.length - 1,
+                              topRestInset: listTopInset + 12,
+                              child: // この一覧の滲みは`ChatEdgeFade`が受け持つ。
+                              WithoutEdgeFade(
+                                child: ScrollablePositionedList.builder(
+                                  itemScrollController: _itemScrollController,
+                                  scrollOffsetController:
+                                      _scrollOffsetController,
+                                  itemPositionsListener: _itemPositionsListener,
+                                  reverse: true,
+                                  // 上限・下限を超えたラバーバンド（iOSの
+                                  // バウンス）を無効化する（2026-11-23、他の一覧
+                                  // 系ウィジェットと同じ統一方針）。端に近い行へ飛んだ時は、
+                                  // 跳ねずに端へ合わせる（2026-12-07）。
+                                  physics: const SnapIntoRangeScrollPhysics(),
+                                  itemCount: reversedEntries.length,
+                                  itemBuilder: (context, index) =>
+                                      buildEntry(reversedEntries[index]),
+                                  initialScrollIndex: initialScrollIndex,
+                                  initialAlignment: anchoredIndex == null
+                                      ? 0
+                                      : initialAnchor!.leadingEdge,
+                                  // 上は、上部バーの下から始まる（バナーが無い時）。止まった時に
+                                  // 一番古いメッセージが上部バーの裏へ入らない。
+                                  padding: EdgeInsets.fromLTRB(
+                                    12,
+                                    12 + listTopInset,
+                                    12,
+                                    // 入力欄の上端へ薄くなる長さを足す（一番新しいメッセージが
+                                    // 止まった時に、薄くならない為）。
+                                    12 +
+                                        bottomInset +
+                                        (bottomInset > 24
+                                            ? ChatEdgeFade.defaultBoxFade
+                                            : 0),
+                                  ),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      );
-                    },
+                        );
+                      },
+                    ),
                   ),
                   if (!_selecting &&
                       !_screenshotSelecting &&
@@ -5540,6 +5693,29 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         builder: (context, message, _) => message == null
                             ? const SizedBox.shrink()
                             : _newMessagePeek(message),
+                      ),
+                    ),
+                  if (_summary case final summary?)
+                    Positioned(
+                      left: 12,
+                      right: 12,
+                      top: 0,
+                      // キーボードで本体が上へずれても、上部バーの下に残す。
+                      child: Builder(
+                        builder: (context) => Padding(
+                          padding: EdgeInsets.only(
+                            top:
+                                (widget.banner == null ? topBarHeight : 0) +
+                                8 +
+                                KeyboardShiftScope.of(context),
+                          ),
+                          child: _SummaryCard(
+                            key: ValueKey(_summaryRequest),
+                            state: summary,
+                            strings: ref.watch(appStringsProvider),
+                            onClose: _closeSummary,
+                          ),
+                        ),
                       ),
                     ),
                 ],
@@ -6267,6 +6443,149 @@ class _PinnedMessageCard extends StatelessWidget {
   }
 }
 
+/// 読み込み中の骨組みで並べる、決まった形のメッセージ。古い順で、値は（自分の発言か、
+/// 行ごとの文字数）。中身は見えず、吹き出しの大きさを決める為だけに使う。
+const _kSkeletonShapes = <(bool, List<int>)>[
+  (false, [12]),
+  (false, [18, 9]),
+  (true, [7]),
+  (false, [5]),
+  (true, [16, 16, 6]),
+  (true, [10]),
+  (false, [14, 11]),
+  (true, [4]),
+];
+
+/// 骨組みの送信者。住人ではないので、名前やアイコンを読みに行かない。
+const _kSkeletonSenderId = '${kSystemSenderPrefix}skeleton';
+
+/// 骨組みの[index]番目（新しい側が0）のメッセージと、自分の発言かどうか。
+@visibleForTesting
+({Message message, bool isMine}) chatSkeletonMessage(int index) {
+  final (isMine, lines) =
+      _kSkeletonShapes[_kSkeletonShapes.length -
+          1 -
+          index % _kSkeletonShapes.length];
+  return (
+    isMine: isMine,
+    message: Message(
+      messageId: 'skeleton-$index',
+      conversationId: 'skeleton',
+      conversationType: 'dm',
+      senderId: _kSkeletonSenderId,
+      botName: 'M' * 6,
+      content: [for (final n in lines) 'M' * n].join('\n'),
+      contentType: 'text',
+    ),
+  );
+}
+
+/// メッセージの読み込み中の骨組み（2026-12-25）。本物の行（[_MessageRow]）を、本物の一覧と
+/// 同じ余白で下から積み、[Skeletonized]で吹き出し・アイコン・文字の位置だけを写す。
+/// 読み込みが速い時にちらつかないよう、少し待ってから出す。
+class _ChatMessagesSkeleton extends StatefulWidget {
+  const _ChatMessagesSkeleton({
+    required this.topInset,
+    required this.bottomInset,
+    required this.colorScheme,
+    required this.floatingShadow,
+    required this.uiStyle,
+    required this.layoutStyle,
+    required this.isDm,
+    required this.forceShowSenderInfo,
+    required this.timeFormat,
+  });
+
+  /// 出すまでの待ち時間。ログイン中の骨組みと同じ。
+  static const delay = Duration(milliseconds: 300);
+
+  final double topInset;
+  final double bottomInset;
+  final ColorScheme colorScheme;
+  final List<BoxShadow> floatingShadow;
+  final AppUiStyle uiStyle;
+  final ChatLayoutStyle layoutStyle;
+  final bool isDm;
+  final bool forceShowSenderInfo;
+  final MessageTimeFormat timeFormat;
+
+  @override
+  State<_ChatMessagesSkeleton> createState() => _ChatMessagesSkeletonState();
+}
+
+class _ChatMessagesSkeletonState extends State<_ChatMessagesSkeleton> {
+  Timer? _timer;
+  bool _visible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(_ChatMessagesSkeleton.delay, () {
+      if (mounted) setState(() => _visible = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Widget _row(int index) {
+    final (:message, :isMine) = chatSkeletonMessage(index);
+    return _MessageRow(
+      message: message,
+      isMe: isMine,
+      currentUserId: _kSkeletonSenderId,
+      timeLabel: formatMessageTime(DateTime(2000), widget.timeFormat),
+      colorScheme: widget.colorScheme,
+      floatingShadow: widget.floatingShadow,
+      uiStyle: widget.uiStyle,
+      readReceiptsEnabled: false,
+      layoutStyle: widget.layoutStyle,
+      isDm: widget.isDm,
+      forceShowSenderInfo: widget.forceShowSenderInfo,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_visible) return const SizedBox.shrink();
+    // 画面が埋まる件数。1行の吹き出しの高さより、少なめに見積もる。
+    final count = (MediaQuery.sizeOf(context).height / 48).ceil();
+    final bottomInset = widget.bottomInset;
+    // 上部バーの裏には、棒を出さない。
+    return Padding(
+      padding: EdgeInsets.only(top: widget.topInset),
+      child: ClipRect(
+        child: Skeletonized(
+          color:
+              gekigaBackgroundInk(context) ??
+              Theme.of(context).colorScheme.onSurface,
+          squareShapes: widget.uiStyle == AppUiStyle.gekiga,
+          child: SingleChildScrollView(
+            reverse: true,
+            primary: false,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              12,
+              12,
+              12,
+              12 +
+                  bottomInset +
+                  (bottomInset > 24 ? ChatEdgeFade.defaultBoxFade : 0),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [for (var i = count - 1; i >= 0; i--) _row(i)],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _MessageRow extends ConsumerWidget {
   const _MessageRow({
     this.customEmojis = const {},
@@ -6295,6 +6614,7 @@ class _MessageRow extends ConsumerWidget {
     this.canSelect = false,
     this.onEnterSelection,
     this.onEnterScreenshotSelection,
+    this.onEnterSummarySelection,
     this.textCopySelecting = false,
     this.onEnterTextCopy,
     this.partialCopyController,
@@ -6380,6 +6700,9 @@ class _MessageRow extends ConsumerWidget {
   /// スクリーンショット用の範囲選択モードに入る（[onEnterSelection]とは
   /// 別モード、2026-08-09追加）。
   final void Function(String messageId)? onEnterScreenshotSelection;
+
+  /// 要約用の範囲選択モードに入る。管理者でなければnull（2026-12-25追加）。
+  final void Function(String messageId)? onEnterSummarySelection;
 
   /// このメッセージが部分コピー用の文言選択モード中かどうか（2026-08-09
   /// 追加）。削除・スクリーンショットと違い1件だけが対象になる。
@@ -7139,44 +7462,48 @@ class _MessageRow extends ConsumerWidget {
       Widget child, {
       double gekigaPadding = 30,
       double gekigaTopExtra = 0,
-    }) => switch (uiStyle) {
-      AppUiStyle.gekiga => _GekigaBubble(
-        seed: message.messageId.hashCode,
-        isMe: isMe,
-        alignRight: alignRight,
-        horizontalPadding: gekigaPadding,
-        extraTopPadding: gekigaTopExtra,
-        child: child,
-      ),
-      AppUiStyle.kinari => KinariInset(
-        color: bubbleFill,
-        radius: 20,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: child,
-      ),
-      AppUiStyle.slant => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-        decoration: ShapeDecoration(
-          color: bubbleFill,
-          shape: slantBubbleShape(),
+    }) => SkeletonShape(
+      // 読み込み中の骨組みでは、吹き出し1つを1つの塊として写す。
+      radius: 20,
+      child: switch (uiStyle) {
+        AppUiStyle.gekiga => _GekigaBubble(
+          seed: message.messageId.hashCode,
+          isMe: isMe,
+          alignRight: alignRight,
+          horizontalPadding: gekigaPadding,
+          extraTopPadding: gekigaTopExtra,
+          child: child,
         ),
-        child: child,
-      ),
-      AppUiStyle.flat || AppUiStyle.chalk || AppUiStyle.block => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: framedCardDecoration(
-          context,
+        AppUiStyle.kinari => KinariInset(
           color: bubbleFill,
-          borderRadius: BorderRadius.circular(20),
+          radius: 20,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: child,
         ),
-        child: child,
-      ),
-      AppUiStyle.glass => GlassSurface(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        fillColorOverride: bubbleFill,
-        child: child,
-      ),
-    };
+        AppUiStyle.slant => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          decoration: ShapeDecoration(
+            color: bubbleFill,
+            shape: slantBubbleShape(),
+          ),
+          child: child,
+        ),
+        AppUiStyle.flat || AppUiStyle.chalk || AppUiStyle.block => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          decoration: framedCardDecoration(
+            context,
+            color: bubbleFill,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: child,
+        ),
+        AppUiStyle.glass => GlassSurface(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          fillColorOverride: bubbleFill,
+          child: child,
+        ),
+      },
+    );
     // 劇画スタイルでは、ジグザグ枠にはせず色だけモノクロ（黒地白文字）に
     // 変える（2026-08-04追加。`colorScheme.surface`は劇画テーマだと背景と
     // 同じ赤になっており、そのままでは背景に溶け込んでほぼ見えなかった）。
@@ -7628,91 +7955,95 @@ class _MessageRow extends ConsumerWidget {
       horizontal: skipBubbleFrame ? 0 : 16,
       vertical: 10,
     );
-    final bubble = switch (uiStyle) {
-      AppUiStyle.gekiga => _GekigaBubble(
-        seed: message.messageId.hashCode,
-        isMe: isMe,
-        alignRight: alignRight,
-        skipFrame: skipBubbleFrame,
-        child: bubbleContent,
-      ),
-      AppUiStyle.block => Container(
-        padding: bubblePadding,
-        decoration: appBoxDecoration(
-          context,
-          color: skipBubbleFrame ? null : bubbleFill,
-          // ブロック: 太い枠線とぼかしの無い硬い影（このスタイルだけの例外）。
-          border: skipBubbleFrame
-              ? null
-              : Border.all(
-                  color: BlockTheme.lineColor(Theme.of(context).brightness),
-                  width: BlockTheme.borderWidth,
-                ),
-          borderRadius: BorderRadius.circular(BlockTheme.radius + 4),
-          boxShadow: skipBubbleFrame
-              ? null
-              : BlockTheme.shadow(
-                  colorScheme.primary,
-                  Theme.of(context).brightness,
-                ),
+    // 読み込み中の骨組みでは、吹き出し1つを1つの塊として写す。
+    final bubble = SkeletonShape(
+      radius: 20,
+      child: switch (uiStyle) {
+        AppUiStyle.gekiga => _GekigaBubble(
+          seed: message.messageId.hashCode,
+          isMe: isMe,
+          alignRight: alignRight,
+          skipFrame: skipBubbleFrame,
+          child: bubbleContent,
         ),
-        child: bubbleContent,
-      ),
-      AppUiStyle.chalk => Container(
-        padding: bubblePadding,
-        // チョーク: 塗りの上に、チョークで引いた縁を描く。
-        decoration: skipBubbleFrame
-            ? null
-            : ChalkBoxDecoration(
-                color: bubbleFill,
-                borderRadius: BorderRadius.circular(20),
-                // 自分のメッセージの縁はアクセントカラー、相手のは中立色（ユーザー指示）。
-                lineColor: isMe ? colorScheme.primary : colorScheme.onSurface,
-              ),
-        child: bubbleContent,
-      ),
-      // 紙肌: 自分も相手も、へこんだ面（自分は、アクセントカラーを少し混ぜた紙色）。
-      AppUiStyle.kinari =>
-        skipBubbleFrame
-            ? Padding(padding: bubblePadding, child: bubbleContent)
-            : KinariInset(
-                color: bubbleFill,
-                radius: 20,
-                padding: bubblePadding,
-                child: bubbleContent,
-              ),
-      AppUiStyle.slant => Container(
-        padding: bubblePadding,
-        decoration: skipBubbleFrame
-            ? null
-            : ShapeDecoration(color: bubbleFill, shape: slantBubbleShape()),
-        child: bubbleContent,
-      ),
-      AppUiStyle.flat => Container(
-        padding: bubblePadding,
-        decoration: appBoxDecoration(
-          context,
-          // ブロックメッセージ（`skipBubbleFrame`）は自前の独立したカード
-          // 見た目を持つため、外枠の塗りも無効化する。以前は`colorScheme.
-          // surface`（チャット背景と同色）だったため見えない余白として
-          // 気づかれずに済んでいたが、`bubbleFill`（固定グレー）に差し替えた
-          // 際にこの無効化を付け忘れ、カードの外側に灰色の枠が可視化されて
-          // しまっていた（2026-09-26発覚）。
-          color: skipBubbleFrame ? null : bubbleFill,
-          border: skipBubbleFrame
-              ? null
-              : Border.all(color: bubbleAccentBorderColor),
-          borderRadius: BorderRadius.circular(20),
+        AppUiStyle.block => Container(
+          padding: bubblePadding,
+          decoration: appBoxDecoration(
+            context,
+            color: skipBubbleFrame ? null : bubbleFill,
+            // ブロック: 太い枠線とぼかしの無い硬い影（このスタイルだけの例外）。
+            border: skipBubbleFrame
+                ? null
+                : Border.all(
+                    color: BlockTheme.lineColor(Theme.of(context).brightness),
+                    width: BlockTheme.borderWidth,
+                  ),
+            borderRadius: BorderRadius.circular(BlockTheme.radius + 4),
+            boxShadow: skipBubbleFrame
+                ? null
+                : BlockTheme.shadow(
+                    colorScheme.primary,
+                    Theme.of(context).brightness,
+                  ),
+          ),
+          child: bubbleContent,
         ),
-        child: bubbleContent,
-      ),
-      AppUiStyle.glass => GlassSurface(
-        padding: bubblePadding,
-        enableEdgeStroke: !skipBubbleFrame,
-        fillColorOverride: skipBubbleFrame ? null : bubbleFill,
-        child: bubbleContent,
-      ),
-    };
+        AppUiStyle.chalk => Container(
+          padding: bubblePadding,
+          // チョーク: 塗りの上に、チョークで引いた縁を描く。
+          decoration: skipBubbleFrame
+              ? null
+              : ChalkBoxDecoration(
+                  color: bubbleFill,
+                  borderRadius: BorderRadius.circular(20),
+                  // 自分のメッセージの縁はアクセントカラー、相手のは中立色（ユーザー指示）。
+                  lineColor: isMe ? colorScheme.primary : colorScheme.onSurface,
+                ),
+          child: bubbleContent,
+        ),
+        // 紙肌: 自分も相手も、へこんだ面（自分は、アクセントカラーを少し混ぜた紙色）。
+        AppUiStyle.kinari =>
+          skipBubbleFrame
+              ? Padding(padding: bubblePadding, child: bubbleContent)
+              : KinariInset(
+                  color: bubbleFill,
+                  radius: 20,
+                  padding: bubblePadding,
+                  child: bubbleContent,
+                ),
+        AppUiStyle.slant => Container(
+          padding: bubblePadding,
+          decoration: skipBubbleFrame
+              ? null
+              : ShapeDecoration(color: bubbleFill, shape: slantBubbleShape()),
+          child: bubbleContent,
+        ),
+        AppUiStyle.flat => Container(
+          padding: bubblePadding,
+          decoration: appBoxDecoration(
+            context,
+            // ブロックメッセージ（`skipBubbleFrame`）は自前の独立したカード
+            // 見た目を持つため、外枠の塗りも無効化する。以前は`colorScheme.
+            // surface`（チャット背景と同色）だったため見えない余白として
+            // 気づかれずに済んでいたが、`bubbleFill`（固定グレー）に差し替えた
+            // 際にこの無効化を付け忘れ、カードの外側に灰色の枠が可視化されて
+            // しまっていた（2026-09-26発覚）。
+            color: skipBubbleFrame ? null : bubbleFill,
+            border: skipBubbleFrame
+                ? null
+                : Border.all(color: bubbleAccentBorderColor),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: bubbleContent,
+        ),
+        AppUiStyle.glass => GlassSurface(
+          padding: bubblePadding,
+          enableEdgeStroke: !skipBubbleFrame,
+          fillColorOverride: skipBubbleFrame ? null : bubbleFill,
+          child: bubbleContent,
+        ),
+      },
+    );
 
     // 既読バッジは吹き出しの横（バブルが右寄せの時は左横、左寄せの時は
     // 右横）に、吹き出しの下端を下限として並べる（2026-08-05変更）。
@@ -7766,6 +8097,9 @@ class _MessageRow extends ConsumerWidget {
           : null,
       onScreenshotSelect: canSelect
           ? () => onEnterScreenshotSelection?.call(message.messageId)
+          : null,
+      onSummarySelect: (canSelect && onEnterSummarySelection != null)
+          ? () => onEnterSummarySelection!(message.messageId)
           : null,
       onAddToAlbum:
           (onAddToAlbum != null &&
@@ -7862,7 +8196,7 @@ class _MessageRow extends ConsumerWidget {
             style: TextStyle(
               fontSize: 11,
               color: isGekiga
-                  ? colorScheme.onSurfaceVariant.withValues(alpha: 0.7)
+                  ? gekigaBackgroundInk(context)?.withValues(alpha: 0.7)
                   : resolveTertiaryTextColor(
                       context,
                       isGlass: uiStyle == AppUiStyle.glass,
@@ -7922,13 +8256,15 @@ class _MessageRow extends ConsumerWidget {
       // AI連携の投稿は、アイコン・名前のタップで持ち主のプロフィールカードを開く
       // （`senderId`は`bot:`で`users`が無いため、持ち主のidを渡す、2026-11-09）。
       final tapTargetId = message.assistantOwnerId ?? message.senderId;
-      Widget senderAvatar = _SenderAvatar(
-        userId: message.senderId,
-        rhingSeed: message.senderRhingSeed ?? message.botName,
-        botIconUrl: message.botIconUrl,
-        assistantOwnerId: message.assistantOwnerId,
-        conversationId: conversationId,
-        uiStyle: uiStyle,
+      Widget senderAvatar = SkeletonShape(
+        child: _SenderAvatar(
+          userId: message.senderId,
+          rhingSeed: message.senderRhingSeed ?? message.botName,
+          botIconUrl: message.botIconUrl,
+          assistantOwnerId: message.assistantOwnerId,
+          conversationId: conversationId,
+          uiStyle: uiStyle,
+        ),
       );
       Widget senderName = _SenderName(
         userId: message.senderId,
@@ -7937,7 +8273,9 @@ class _MessageRow extends ConsumerWidget {
         assistantOwnerId: message.assistantOwnerId,
         conversationId: conversationId,
         // AI連携の投稿は`senderId`が`bot:`でロールを持たないため、持ち主のロールの色を使う。
-        color: senderNameColorResolver?.call(tapTargetId),
+        color:
+            senderNameColorResolver?.call(tapTargetId) ??
+            gekigaBackgroundInk(context),
       );
       if (blurSenderInfo) {
         // プライバシー配慮のスクリーンショット用（[blurSenderInfo]参照）。
@@ -9821,6 +10159,7 @@ enum _MessageMenuAction {
   partialCopy,
   select,
   screenshot,
+  summarise,
   addToAlbum,
   share,
   forward,
@@ -10014,6 +10353,7 @@ class _MessageBubbleTapArea extends StatefulWidget {
     this.onPartialCopySelect,
     this.onSelect,
     this.onScreenshotSelect,
+    this.onSummarySelect,
     this.onAddToAlbum,
     this.onShare,
     this.onForward,
@@ -10052,6 +10392,9 @@ class _MessageBubbleTapArea extends StatefulWidget {
   /// スクリーンショット用の範囲選択モードに入る（[onSelect]とは別モード、
   /// 2026-08-09追加）。
   final VoidCallback? onScreenshotSelect;
+
+  /// 要約用の範囲選択モードに入る（管理者だけ）。
+  final VoidCallback? onSummarySelect;
 
   /// 寄合単位の共有アルバムへの登録（2026-08-30追加）。画像・動画
   /// メッセージのみ呼び出し元がコールバックを渡し、それ以外の
@@ -10161,6 +10504,12 @@ class _MessageBubbleTapAreaState extends State<_MessageBubbleTapArea> {
           icon: Icons.screenshot_outlined,
         ),
       ],
+      if (widget.onSummarySelect != null)
+        (
+          action: _MessageMenuAction.summarise,
+          label: strings.chatSummaryAction,
+          icon: Icons.summarize_outlined,
+        ),
       if (widget.onAddToAlbum != null)
         (
           action: _MessageMenuAction.addToAlbum,
@@ -10222,6 +10571,8 @@ class _MessageBubbleTapAreaState extends State<_MessageBubbleTapArea> {
         widget.onSelect?.call();
       case _MessageMenuAction.screenshot:
         widget.onScreenshotSelect?.call();
+      case _MessageMenuAction.summarise:
+        widget.onSummarySelect?.call();
       case _MessageMenuAction.addToAlbum:
         widget.onAddToAlbum?.call();
       case _MessageMenuAction.share:
@@ -12541,4 +12892,84 @@ class MemberAvatar extends ConsumerWidget {
     // 劇画は、語らい一覧と同じ、角が尖った四角の枠で囲む。
     listFrame: true,
   );
+}
+
+/// 要約のカードの中身。[text]がnullの間は読み込み中で、他は結果か失敗の理由。
+class _SummaryState {
+  const _SummaryState.loading() : text = null;
+  const _SummaryState.done(String this.text);
+  const _SummaryState.error(String this.text);
+
+  final String? text;
+}
+
+/// 範囲の要約を出す、折りたためるカード。メッセージ画面の枠の中に重ねる。
+class _SummaryCard extends StatefulWidget {
+  const _SummaryCard({
+    required this.state,
+    required this.strings,
+    required this.onClose,
+    super.key,
+  });
+
+  final _SummaryState state;
+  final Strings strings;
+  final VoidCallback onClose;
+
+  @override
+  State<_SummaryCard> createState() => _SummaryCardState();
+}
+
+class _SummaryCardState extends State<_SummaryCard> {
+  bool _expanded = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = widget.state.text;
+    return _FloatingPopupSurface(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text(widget.strings.chatSummaryCardTitle)),
+                IconButton(
+                  tooltip: '',
+                  icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
+                  onPressed: () => setState(() => _expanded = !_expanded),
+                ),
+                IconButton(
+                  tooltip: '',
+                  icon: const Icon(Icons.close),
+                  onPressed: widget.onClose,
+                ),
+              ],
+            ),
+            if (_expanded)
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 240),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(right: 12, bottom: 12),
+                  child: text == null
+                      ? Row(
+                          children: [
+                            const SizedBox.square(
+                              dimension: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            const SizedBox(width: 12),
+                            Text(widget.strings.chatSummaryLoading),
+                          ],
+                        )
+                      : SelectionArea(child: Text(text)),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }

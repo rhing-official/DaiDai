@@ -313,6 +313,27 @@ void main() {
       expect(prefs.getString('themePackId'), isNull);
     });
 
+    test('アンインストールした意匠は、標準へ戻り、保存も消える', () async {
+      final src = _FakeSource();
+      final container = await setup(src);
+      src.owned = const [];
+      await container.read(themePackProvider.notifier).verify();
+      expect(container.read(themePackProvider).pack, isNull);
+      expect(BlockTokens.current, const BlockTokens());
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('themePackId'), isNull);
+    });
+
+    test('別のアカウントで選んだ意匠は、外さない', () async {
+      final src = _FakeSource();
+      final container = await setup(src);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('themePackOwner', 'other');
+      src.owned = const [];
+      await container.read(themePackProvider.notifier).verify();
+      expect(container.read(themePackProvider).pack?.id, _packId);
+    });
+
     test('withdrawnは何もしない', () async {
       final src = _FakeSource();
       final container = await setup(src);

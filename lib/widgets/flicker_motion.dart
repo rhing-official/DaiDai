@@ -491,17 +491,15 @@ class FlickerRowOverlay extends ConsumerWidget {
     return FlickerOverlay(
       selected: selected,
       groupAware: true,
-      child: Builder(
-        builder: (inner) {
-          final body = builder(inner, selected && !flicker);
-          // 行は、自分の面（塗り・枠・角丸）を持たない。選択中の面は、2枚のラベルの重なりを覆い、
-          // 選択中でない行の面は、ラベルを背面に隠す為（2026-12-13、ユーザー指示）。劇画も同じ
-          // （同日、ユーザー指示「他のスタイルと同様に部品を削除して」。以前は、劇画だけ、選択中でない
-          // 行の面を残していた）。
-          final faceless = flicker;
-          return faceless ? FaceBlock(child: body) : body;
-        },
-      ),
+      // 行は、自分の面（塗り・枠・角丸）を持たない。選択中の面は、2枚のラベルの重なりを覆い、
+      // 選択中でない行の面は、ラベルを背面に隠す為（2026-12-13、ユーザー指示）。劇画も同じ
+      // （同日、ユーザー指示「他のスタイルと同様に部品を削除して」。以前は、劇画だけ、選択中でない
+      // 行の面を残していた）。
+      // 中身は、[FaceBlock]の内側の`context`で作る。外側の`context`で作ると、`appShape`などが
+      // 元の面の形を返し、斜陽の枠が残る（2026-12-25、ユーザー指摘）。
+      child: flicker
+          ? FaceBlock(child: Builder(builder: (inner) => builder(inner, false)))
+          : Builder(builder: (inner) => builder(inner, selected)),
     );
   }
 }

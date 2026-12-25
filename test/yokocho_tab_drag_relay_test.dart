@@ -146,4 +146,71 @@ void main() {
     expect(ends, [0]);
     expect(relay.active, isFalse);
   });
+
+  PointerDownEvent down() =>
+      const PointerDownEvent(pointer: 1, position: Offset(100, 200));
+  PointerUpEvent up(double x, {required int ms}) => PointerUpEvent(
+    pointer: 1,
+    timeStamp: Duration(milliseconds: ms),
+    position: Offset(x, 200),
+  );
+
+  // 合図は指が動いてから届く。引き始めを捨てると、他のタブより大きく引かないと移れない
+  // （2026-12-23の報告）。
+  testWidgets('合図の前の動きも、触れ始めの遊びを引いて渡す', (tester) async {
+    final relay = YokochoTabDragRelay(
+      controller: controller,
+      router: router,
+      isTop: () async => true,
+    );
+    router.route(down());
+    router.route(move(30, ms: 10));
+    router.route(move(30, ms: 20));
+    expect(deltas, isEmpty);
+    relay.start();
+    await tester.pump();
+    expect(deltas, [60 - kTouchSlop]);
+    relay.dispose();
+  });
+
+  testWidgets('合図より先に指が離れても、はじいた速さで終える', (tester) async {
+    final relay = YokochoTabDragRelay(
+      controller: controller,
+      router: router,
+      isTop: () async => true,
+    );
+    router.route(down());
+    for (var i = 1; i <= 4; i++) {
+      router.route(
+        PointerMoveEvent(
+          pointer: 1,
+          timeStamp: Duration(milliseconds: i * 10),
+          position: Offset(100.0 + i * 20, 200),
+          delta: const Offset(20, 0),
+        ),
+      );
+    }
+    router.route(up(180, ms: 41));
+    relay.start();
+    await tester.pump();
+    expect(deltas, [80 - kTouchSlop]);
+    expect(ends.single, greaterThan(600));
+    relay.dispose();
+  });
+
+  testWidgets('時間が経った古い動きは使わない', (tester) async {
+    final relay = YokochoTabDragRelay(
+      controller: controller,
+      router: router,
+      isTop: () async => true,
+    );
+    router.route(down());
+    router.route(move(80, ms: 10));
+    router.route(up(180, ms: 20));
+    await tester.pump(const Duration(seconds: 1));
+    relay.start();
+    await tester.pump(const Duration(seconds: 1));
+    expect(deltas, isEmpty);
+    relay.dispose();
+  });
 }

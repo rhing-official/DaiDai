@@ -17,6 +17,7 @@ import '../../providers/background_particles_provider.dart';
 import '../../providers/home_shell_providers.dart';
 import '../../providers/nav_chip_layout_provider.dart';
 import '../../providers/slide_transition_style_provider.dart';
+import '../../providers/theme_pack_provider.dart';
 import '../../router/back_stack.dart';
 import '../../services/app_functions.dart';
 import '../../utils/yokocho.dart';
@@ -80,6 +81,24 @@ Color? _appliedOnAccent(WidgetRef ref, {bool watch = true}) {
 @visibleForTesting
 String yokochoTopQueryKeysJs() => jsonEncode(kYokochoAppQueryKeys.toList());
 
+/// アプリが横丁を開く時に、URLへ付けるクエリ。キーを足す時は、[kYokochoAppQueryKeys]にも足す。
+/// 漏れると、トップの一覧と判定されず、横スワイプが働かなくなる。漏れはテストで検出する。
+@visibleForTesting
+Map<String, String> yokochoEmbedQuery({
+  required String platform,
+  required bool dark,
+  required String bg,
+  required String accent,
+  String? onAccent,
+}) => {
+  'embed': '1',
+  'platform': platform,
+  'theme': dark ? 'dark' : 'light',
+  'bg': bg,
+  'accent': accent,
+  'onaccent': ?onAccent,
+};
+
 /// 横丁の面は、下のチップの帯の裏まで広げる（2026-12-08）。ページの末尾がチップに隠れない
 /// よう、ページの中で下に取る余白。横表示の広い画面では帯が左にあるので0。
 @visibleForTesting
@@ -107,6 +126,16 @@ class YokochoTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // 横丁では、意匠の取得とアンインストールが出来る。離れた時に、適用中の意匠と
+    // 設定の一覧を確かめ直す（2026-12-25）。
+    ref.listen<int>(homeSelectedTabProvider, (previous, next) async {
+      final yokocho = HomeTabId.yokocho.index;
+      if (previous != yokocho || next == yokocho) return;
+      // 確認の途中でこのタブが消えても使えるように、先に取り出す。
+      final container = ProviderScope.containerOf(context, listen: false);
+      await container.read(themePackProvider.notifier).verify();
+      container.invalidate(themePackListProvider);
+    });
     // Web版はWebViewが使えない為、iframeで開く（2026-12-02）。
     if (kIsWeb) return _YokochoIframeTab(currentUser: currentUser);
     return _YokochoWebViewTab(currentUser: currentUser);
@@ -167,6 +196,7 @@ class _YokochoIframeTabState extends ConsumerState<_YokochoIframeTab> {
         _loaded = false;
       });
     }
+    final owned = ref.read(openYokochoOwnedRequestProvider.notifier).consume();
     String? token;
     try {
       final result = await AppFunctions.instanceFor(
@@ -179,7 +209,7 @@ class _YokochoIframeTabState extends ConsumerState<_YokochoIframeTab> {
     _starting = false;
     if (!mounted) return;
     setState(() {
-      _uri = Uri.parse(kYokochoUrl).replace(
+      _uri = Uri.parse(owned ? kYokochoOwnedUrl : kYokochoUrl).replace(
         queryParameters: {
           'embed': '1',
           'platform': 'web',
@@ -203,10 +233,12 @@ class _YokochoIframeTabState extends ConsumerState<_YokochoIframeTab> {
     final onAccent = yokochoOnAccentHex(_appliedOnAccent(ref));
     final selected =
         ref.watch(homeSelectedTabProvider) == HomeTabId.yokocho.index;
+    final wantsOwned = ref.watch(openYokochoOwnedRequestProvider);
     // 初めて開いた時に読み込む。明るさ・アクセントカラー・アカウントが変わったら読み込み直す。
     if (selected &&
         !_starting &&
-        (_uri == null && _brightness == null ||
+        (wantsOwned ||
+            _uri == null && _brightness == null ||
             _brightness != brightness ||
             _bg != bg ||
             _accent != accent ||
@@ -740,16 +772,29 @@ button[role="switch"][data-daidai-kind="petan"]>span:nth-child(3),button[role="s
     anims[0].onfinish=fin;
     setTimeout(fin,dur+150);
   }
+  // 直近100msの速さ。標本の間が100msより空いた時は、1つ前の時刻の標本との間で出す。時刻は、処理した
+  // 時刻ではなく、指の時刻（`timeStamp`）を使う。切り替えの描画で処理が遅れると、`touchmove`は
+  // まとめられて数個しか届かず、離した点は最後の`touchmove`と同じ時刻になる事が有る。同じ時刻の
+  // 標本との間では速さが0になり、はじいても戻っていた（2026-12-23）。
   function velocity(){
     var b=pts[pts.length-1],i=pts.length-1;
+    while(i>0&&pts[i][0]>=b[0])i--;
     while(i>0&&b[0]-pts[i-1][0]<=100)i--;
     var a=pts[i],dt=b[0]-a[0];
-    return dt>0?(b[1]-a[1])/dt*1000:0;
+    var v=dt>0?(b[1]-a[1])/dt*1000:0;
+    // 短いはじきは、全体の平均とも比べ、速い方を使う。終わり際の標本が間を空けて届くと、直近の速さは
+    // 小さく出て、同じはじきでも、切り替わったり戻ったりした。向きが逆の時は、直近の速さのままにする。
+    var all=b[0]-pts[0][0];
+    if(all>0&&all<=250){
+      var avg=(b[1]-pts[0][1])/all*1000;
+      if(v*avg>=0&&Math.abs(avg)>Math.abs(v))return avg;
+    }
+    return v;
   }
   function ts(e){
     if(g||e.touches.length!==1){ok=false;return;}
     var t=e.touches[0];
-    sx=t.clientX;sy=t.clientY;st=Date.now();locked=false;mode=null;pts=[[st,sx]];
+    sx=t.clientX;sy=t.clientY;st=Date.now();locked=false;mode=null;pts=[[e.timeStamp,sx]];
     var w=window.innerWidth;
     ok=sx>24&&sx<w-24&&!hscroll(e.target)&&!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
   }
@@ -757,12 +802,15 @@ button[role="switch"][data-daidai-kind="petan"]>span:nth-child(3),button[role="s
     if(!ok||e.touches.length!==1)return;
     var t=e.touches[0];
     var dx=t.clientX-sx,dy=t.clientY-sy;
-    pts.push([Date.now(),t.clientX]);
-    if(pts.length>8)pts.shift();
+    pts.push([e.timeStamp,t.clientX]);
+    if(pts.length>8)pts.splice(1,1);
     if(!locked){
       if(Math.abs(dx)<10&&Math.abs(dy)<10)return;
       locked=true;
-      if(Math.abs(dy)>Math.abs(dx)*0.5)return;
+      // 隣のタブへ移る向きと、ぺったん／意匠の切り替えは、他のタブと同じく、縦が横を超えなければ受ける。
+      // 戻る・進むは、縦スクロールと間違えない様に、横に近い動きだけにする。
+      if(Math.abs(dy)>Math.abs(dx))return;
+      var flat=Math.abs(dy)<=Math.abs(dx)*0.5;
       if(topNow()){
         var sw=document.querySelector('button[role="switch"]');
         var p=sw&&parts(sw);
@@ -773,22 +821,35 @@ button[role="switch"][data-daidai-kind="petan"]>span:nth-child(3),button[role="s
           mode="tab";
           tab("tabdrag");
         }
-      }else{
+      }else if(flat){
         mode="page";
       }
     }
     if(mode==="kind"&&g){
       if(e.cancelable)e.preventDefault();
-      var w=g.w;
-      place(g.sign>0?Math.max(0,Math.min(dx,w)):Math.min(0,Math.max(dx,-w)));
+      follow(dx);
     }else if(mode==="tab"){
       if(e.cancelable)e.preventDefault();
     }
   }
+  // 切り替えの2枚を、指の量に合わせる。
+  function follow(dx){
+    var w=g.w;
+    place(g.sign>0?Math.max(0,Math.min(dx,w)):Math.min(0,Math.max(dx,-w)));
+  }
   function te(e){
     var m=mode;
     ok=false;locked=false;mode=null;
-    if(m==="kind"&&g){settle(velocity());return;}
+    if(m==="kind"&&g){
+      // 離した位置も数える。素早くはじくと、最後の`touchmove`より先まで指が進んでいる。ただし、位置が
+      // 変わらず、直後に離した時は数えない。離した通知が遅れて届いた分で、速さが小さく出る為。タブの
+      // 移動の`GestureDetector`と同じく、止まって待った時は遅い扱いにする。
+      var end=e.changedTouches[0],last=pts[pts.length-1];
+      if(Math.abs(end.clientX-last[1])>=1||e.timeStamp-last[0]>100)pts.push([e.timeStamp,end.clientX]);
+      follow(end.clientX-sx);
+      settle(velocity());
+      return;
+    }
     if(m!=="page")return;
     var t=e.changedTouches[0];
     var dx=t.clientX-sx,dy=t.clientY-sy,dt=Date.now()-st;
@@ -930,7 +991,12 @@ $_transitionJs
     });
   }
 
+  /// [_start]の呼び出しの番号。後から始めた読み込みを、前の読み込みで上書きしない為。
+  int _startSeq = 0;
+
   Future<void> _start() async {
+    final seq = ++_startSeq;
+    final owned = ref.read(openYokochoOwnedRequestProvider.notifier).consume();
     final brightness = Theme.of(context).brightness;
     final bg = yokochoBackgroundHex(Theme.of(context));
     _loadedBrightness = brightness;
@@ -954,15 +1020,15 @@ $_transitionJs
     } catch (_) {
       // トークンを受け取れなくても、横丁は未ログインで見られる。
     }
-    final uri = Uri.parse(kYokochoUrl).replace(
-      queryParameters: {
-        'embed': '1',
-        'platform': platform,
-        'theme': brightness == Brightness.dark ? 'dark' : 'light',
-        'bg': bg,
-        'accent': yokochoAccentHex(ref.read(accentColorProvider)),
-        'onaccent': ?yokochoOnAccentHex(_appliedOnAccent(ref, watch: false)),
-      },
+    if (!mounted || seq != _startSeq) return;
+    final uri = Uri.parse(owned ? kYokochoOwnedUrl : kYokochoUrl).replace(
+      queryParameters: yokochoEmbedQuery(
+        platform: platform,
+        dark: brightness == Brightness.dark,
+        bg: bg,
+        accent: yokochoAccentHex(ref.read(accentColorProvider)),
+        onAccent: yokochoOnAccentHex(_appliedOnAccent(ref, watch: false)),
+      ),
       fragment: token == null ? null : 'token=$token',
     );
     await _controller.loadRequest(uri);
@@ -992,6 +1058,13 @@ $_transitionJs
           if (mounted && !_activated) setState(_activate);
         });
       }
+    }
+    // 読み込み済みの時に「購入済み」を頼まれたら、読み込み直す。未読み込みの時は、
+    // 上の[_activate]から始まる[_start]が受け取る。
+    if (ref.watch(openYokochoOwnedRequestProvider) && _activated && selected) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && ref.read(openYokochoOwnedRequestProvider)) _start();
+      });
     }
     // アプリの明るさが変わったら、横丁もその明るさで読み込み直す。
     if (_activated &&

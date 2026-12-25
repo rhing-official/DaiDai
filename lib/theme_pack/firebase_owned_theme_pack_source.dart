@@ -24,6 +24,11 @@ class FirebaseOwnedThemePackSource implements OwnedThemePackSource {
         .doc(userId)
         .collection('ownedThemePacks')
         .get();
+    // 通信できない時は、手元の控えが空で返ることがある。「取得していない」と取り違えて
+    // 適用中の意匠を外さないように、失敗として扱う。
+    if (snap.docs.isEmpty && snap.metadata.isFromCache) {
+      throw StateError('owned theme packs unavailable');
+    }
     return [
       for (final d in snap.docs)
         if (d.data()['version'] is num)

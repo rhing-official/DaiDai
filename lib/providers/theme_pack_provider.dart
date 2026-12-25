@@ -14,6 +14,9 @@ import 'repository_providers.dart';
 
 const _prefsKey = 'themePackId';
 
+/// 意匠を選んだアカウント。別のアカウントへ切り替えただけで外さない為。
+const _ownerPrefsKey = 'themePackOwner';
+
 /// 横丁で取得した意匠。未ログインの時は、端末に置いた素材だけを読む。
 final themePackRepositoryProvider = Provider<ThemePackRepository>((ref) {
   final uid = ref.watch(authStateProvider).value?.uid;
@@ -117,6 +120,15 @@ class ThemePackNotifier extends Notifier<ThemePackState> {
       _applyTokens(null);
       state = const ThemePackState(suspended: true);
       await prefs.remove(_prefsKey);
+    } on ThemePackNotOwnedException {
+      // 選んだ本人がアンインストールした時は、標準の版画へ戻す。
+      final owner = prefs.getString(_ownerPrefsKey);
+      if (owner != null && owner != ref.read(authStateProvider).value?.uid) {
+        return;
+      }
+      _applyTokens(null);
+      state = const ThemePackState();
+      await prefs.remove(_prefsKey);
     } catch (_) {
       // 読めない理由が通信なら、そのまま。
     }
@@ -131,6 +143,8 @@ class ThemePackNotifier extends Notifier<ThemePackState> {
     final prefs = await SharedPreferences.getInstance();
     if (next.pack != null) {
       await prefs.setString(_prefsKey, id);
+      final uid = ref.read(authStateProvider).value?.uid;
+      if (uid != null) await prefs.setString(_ownerPrefsKey, uid);
     } else {
       await prefs.remove(_prefsKey);
     }

@@ -49,6 +49,11 @@ class ThemePackNotCachedException extends ThemePackException {
   const ThemePackNotCachedException() : super('');
 }
 
+/// 取得の記録に無い意匠（アンインストールした等）。
+class ThemePackNotOwnedException extends ThemePackException {
+  const ThemePackNotOwnedException() : super('取得していない意匠です');
+}
+
 /// 取得済みの意匠の識別子は、`{投稿者}__{pack.jsonのid}`。
 bool isOwnedThemePackId(String id) => id.contains('__');
 
@@ -119,7 +124,7 @@ class OwnedThemePackRepository implements ThemePackRepository {
       try {
         final owned = (await s.listOwned()).where((r) => r.packId == id);
         if (owned.isEmpty) {
-          throw const ThemePackException('取得していない意匠です');
+          throw const ThemePackNotOwnedException();
         }
         version = owned.first.version;
         final info = await s.published(id);

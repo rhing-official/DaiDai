@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/vertical_edge_fade.dart';
+
 /// アプリ全体のスクロールの挙動（2026-11-27、ユーザー指示）。上下のスクロールで、上限・下限を
 /// 越えて動かせないようにする。iOS・macOSの跳ね返り（バウンス）は`ClampingScrollPhysics`で止め、
 /// Androidの端の伸び・光りの表示は、縦方向では出さない。横方向の表示は従来のまま
@@ -28,7 +30,10 @@ class NoVerticalOverscrollBehavior extends MaterialScrollBehavior {
     Widget child,
     ScrollableDetails details,
   ) {
-    if (axisDirectionToAxis(details.direction) == Axis.vertical) return child;
+    // 縦は、端の光る表示の代わりに、続きの有る側を滲ませる（2026-12-25、全ての一覧）。
+    if (axisDirectionToAxis(details.direction) == Axis.vertical) {
+      return VerticalEdgeFade(child: child);
+    }
     return super.buildOverscrollIndicator(context, child, details);
   }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../theme/gekiga/gekiga_theme.dart';
 import '../../l10n/unread_reminder_strings.dart';
 import '../../models/unread_reminder_settings.dart';
 import '../../providers/unread_reminder_provider.dart';
@@ -94,7 +95,9 @@ class UnreadReminderSection extends ConsumerWidget {
           padding: const EdgeInsets.only(top: 8, bottom: 4),
           child: Text(
             pushEnabled ? s.hoursHint : s.needsPush,
-            style: Theme.of(context).textTheme.bodySmall,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: gekigaBackgroundInk(context),
+            ),
           ),
         ),
         if (settings.enabled) ...[

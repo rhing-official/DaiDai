@@ -93,3 +93,7 @@ functions/backups/
 /assets/fonts/Makinas4Flat-Regular.otf
 /assets/fonts/Pigmo01-Regular.otf
 /assets/fonts/PopRumCute-Regular.otf
+
+# 本体の直下のnpmの生成物（functions/以外では使わない）
+/node_modules/
+/package-lock.json

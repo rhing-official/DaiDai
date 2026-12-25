@@ -6,6 +6,7 @@ import '../theme/block/block_theme.dart';
 import '../theme/chalk/chalk_theme.dart';
 import '../theme/gekiga/gekiga_colors.dart';
 import '../theme/kinari/kinari_theme.dart';
+import '../theme/style_shapes.dart';
 import '../utils/avatar_backdrop.dart';
 import 'focal_image.dart';
 import 'kinari_surface.dart';
@@ -64,6 +65,10 @@ class FocalCircleAvatar extends StatelessWidget {
       final inner = gekigaFrame != null
           ? BorderRadius.zero
           : BorderRadius.circular(BlockTheme.radius - BlockTheme.borderWidth);
+      if (gekigaFrame != null &&
+          StyleShapeScope.of(context) == StyleShapeKind.jagged) {
+        return _jaggedFrame(context, url, focal, backdrop, gekigaFrame);
+      }
       return Container(
         width: size,
         height: size,
@@ -82,7 +87,8 @@ class FocalCircleAvatar extends StatelessWidget {
             color: gekigaFrame ?? BlockTheme.lineColor(theme.brightness),
             width: BlockTheme.borderWidth,
           ),
-          boxShadow: gekigaFrame != null
+          // 揺らぎは面の塗りが透明になる。影を残すと透けて、黒く塗りつぶされる（2026-12-25）。
+          boxShadow: gekigaFrame != null || theme.colorScheme.surface.a == 0
               ? null
               : [
                   BoxShadow(
@@ -137,6 +143,72 @@ class FocalCircleAvatar extends StatelessWidget {
     return _circle(context, url, focal, backdrop, radius);
   }
 
+  /// 劇画のギザギザの枠。ギザギザの形は寸法で決まるので、枠と画像を別々の矩形から作ると、形が
+  /// ずれて下地の隙間が出る。枠の線と同じ1つの形で切り抜き、画像は、その形の外接矩形まで
+  /// わずかに拡大して敷く（2026-12-25、ユーザー指摘）。
+  Widget _jaggedFrame(
+    BuildContext context,
+    String? url,
+    ImageFocal? focal,
+    Color backdrop,
+    Color frameColor,
+  ) {
+    final size = radius * 2;
+    final frame = PolygonBorder(
+      StyleShapeKind.jagged,
+      side: BorderSide(color: frameColor, width: BlockTheme.borderWidth),
+    );
+    // [PolygonBorder.paint]が線を引く形と同じもの。
+    final path = frame.getOuterPath(
+      (Offset.zero & Size.square(size)).deflate(BlockTheme.borderWidth / 2),
+    );
+    final bounds = path.getBounds();
+    return SizedBox.square(
+      dimension: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fromRect(
+            rect: bounds,
+            child: ClipPath(
+              clipper: _PathClipper(path.shift(-bounds.topLeft)),
+              child: ColoredBox(
+                color: url == null && gekigaInverted
+                    ? GekigaColors.onPanel
+                    : GekigaColors.panel,
+                child: ColoredBox(
+                  color: backdrop,
+                  child: url != null
+                      ? (focal != null && !focal.isDefault
+                            ? FocalImage(url: url, focal: focal)
+                            : Image(
+                                image: cachedNetworkImage(url),
+                                fit: BoxFit.cover,
+                              ))
+                      : Center(
+                          child: IconTheme(
+                            data: IconThemeData(
+                              color: gekigaInverted
+                                  ? GekigaColors.panel
+                                  : gekigaTextColor(context),
+                            ),
+                            child: fallback,
+                          ),
+                        ),
+                ),
+              ),
+            ),
+          ),
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(painter: _FramePainter(frame)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _circle(
     BuildContext context,
     String? url,
@@ -168,4 +240,30 @@ class FocalCircleAvatar extends StatelessWidget {
       child: url == null ? fallback : null,
     );
   }
+}
+
+class _PathClipper extends CustomClipper<Path> {
+  const _PathClipper(this.path);
+
+  final Path path;
+
+  @override
+  Path getClip(Size size) => path;
+
+  @override
+  bool shouldReclip(_PathClipper oldClipper) => true;
+}
+
+class _FramePainter extends CustomPainter {
+  const _FramePainter(this.border);
+
+  final PolygonBorder border;
+
+  @override
+  void paint(Canvas canvas, Size size) =>
+      border.paint(canvas, Offset.zero & size);
+
+  @override
+  bool shouldRepaint(_FramePainter oldDelegate) =>
+      oldDelegate.border.side != border.side;
 }

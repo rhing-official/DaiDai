@@ -104,8 +104,13 @@ class ImpactReportScope extends InheritedWidget {
     super.key,
   });
 
-  final TileImpactState state;
-  final int index;
+  /// 中の動きを、外側の箱へ知らせない。箱の中に置いた別の並び（メニューチップ）用。
+  const ImpactReportScope.none({required super.child, super.key})
+    : state = null,
+      index = null;
+
+  final TileImpactState? state;
+  final int? index;
 
   static ImpactReportScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ImpactReportScope>();

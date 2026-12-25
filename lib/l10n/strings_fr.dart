@@ -125,6 +125,8 @@ final Strings _stringsFr = Strings._(
   settingsTextColorTitle: 'Couleur du texte',
   settingsTextColorDescription:
       'Définissez la couleur du texte de l’arrière-plan actuel avec un code couleur. Une couleur trop proche du fond rendra le texte difficile à lire.',
+  settingsTextColorGekigaDescription:
+      'Définissez la couleur du texte hors des blocs avec un code couleur. Le texte sur les blocs noirs reste toujours blanc.',
   settingsTextColorLightLabel: '',
   settingsOnAccentColorLabel: 'Sur l’accent',
   settingsOnAccentColorAuto: 'Auto',
@@ -635,6 +637,17 @@ final Strings _stringsFr = Strings._(
   chatUnpinAction: 'Désépingler',
   chatPinnedMessagesTooltip: 'Épinglés',
   chatPinnedMessagesEmpty: 'Aucun message épinglé',
+  chatSummaryAction: 'Résumer',
+  chatSummarySelectionModeTitle: (count) => '$count à résumer',
+  chatSummaryCardTitle: 'Résumé par IA',
+  chatSummaryLoading: 'Résumé en cours…',
+  chatSummaryNoText: 'Aucun texte à résumer',
+  chatSummaryTooLarge:
+      'La sélection est trop longue. Choisissez 100 messages et 8 000 caractères au maximum',
+  chatSummaryRateLimited:
+      'La limite de résumés est atteinte. Réessayez plus tard',
+  chatSummaryTimeout: 'Le résumé a expiré',
+  chatSummaryFailed: 'Impossible de résumer',
   chatScreenshotAction: 'Capture d’écran',
   chatScreenshotSelectionModeTitle: (count) => '$count à capturer',
   chatScreenshotDialogTitle: 'Faire une capture d’écran',
@@ -697,16 +710,10 @@ final Strings _stringsFr = Strings._(
   stickerPackNotFoundMessage: 'Ce sticker est introuvable.',
   stickerSearchHint: 'Rechercher des stickers',
   stickerRecentTab: 'Stickers récents',
-  settingsStickersSection: 'Stickers',
-  settingsManageOwnedStickers: 'Gérer les stickers possédés',
-  ownedStickersScreenTitle: 'Stickers possédés',
-  uninstallStickerButton: 'Désinstaller',
-  yokochoLinkButton: 'Trouver des stickers sur daidai Yokocho',
+  settingsStickersSection: 'Stickers et packs de design',
+  settingsManageOwnedStickers: 'Gérer les stickers et les packs de design',
+  settingsYokochoChipHidden: 'Affichez d’abord la puce de menu Yokocho.',
   stickerNotOwnedMessage: "Vous ne possédez pas ce sticker.",
-  uninstallStickerConfirmTitle: 'Désinstaller ce pack ?',
-  uninstallStickerConfirmMessage:
-      'Vous ne pourrez plus envoyer ces stickers après la désinstallation.',
-  uninstallStickerConfirmButton: 'Désinstaller',
   chatAttachmentTooLargeMessage:
       'Les fichiers de plus de 2 Go ne peuvent pas être envoyés.',
   chatAttachmentTooManyMessage: (max) =>

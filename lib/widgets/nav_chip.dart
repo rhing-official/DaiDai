@@ -128,23 +128,26 @@ class NavChip extends ConsumerWidget {
     // 衝撃: チップ全体（塗り・枠・記号）を、ブロックと同じ減衰する往復で揺らし、選択色を、縁が
     // 走って満ちる形で出す（2026-12-12、ユーザー指示。記号だけを揺らすのではない）。
     if (!impactLayer && ref.watch(selectionImpactMotionProvider)) {
-      return ImpactTile(
-        index: 0,
-        selected: selected,
-        kickScale: kChipImpactKickScale,
-        restShift: 0,
-        builder: (context, sel) => NavChip(
-          icon: icon,
-          iconSize: iconSize,
-          label: label,
-          selected: sel,
-          popped: popped,
-          slideActive: slideActive,
-          vertical: vertical,
-          onTap: onTap,
-          liquid: liquid,
-          ringIndex: ringIndex,
-          impactLayer: true,
+      // チップが箱の中に有っても（設定の実演）、外側の箱は揺らさず、塗らない（2026-12-25）。
+      return ImpactReportScope.none(
+        child: ImpactTile(
+          index: 0,
+          selected: selected,
+          kickScale: kChipImpactKickScale,
+          restShift: 0,
+          builder: (context, sel) => NavChip(
+            icon: icon,
+            iconSize: iconSize,
+            label: label,
+            selected: sel,
+            popped: popped,
+            slideActive: slideActive,
+            vertical: vertical,
+            onTap: onTap,
+            liquid: liquid,
+            ringIndex: ringIndex,
+            impactLayer: true,
+          ),
         ),
       );
     }

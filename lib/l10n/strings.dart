@@ -114,6 +114,7 @@ class Strings {
     required this.settingsColorPresets,
     required this.settingsTextColorTitle,
     required this.settingsTextColorDescription,
+    required this.settingsTextColorGekigaDescription,
     required this.settingsTextColorLightLabel,
     required this.settingsOnAccentColorLabel,
     required this.settingsOnAccentColorAuto,
@@ -523,6 +524,15 @@ class Strings {
     required this.chatUnpinAction,
     required this.chatPinnedMessagesTooltip,
     required this.chatPinnedMessagesEmpty,
+    required this.chatSummaryAction,
+    required this.chatSummarySelectionModeTitle,
+    required this.chatSummaryCardTitle,
+    required this.chatSummaryLoading,
+    required this.chatSummaryNoText,
+    required this.chatSummaryTooLarge,
+    required this.chatSummaryRateLimited,
+    required this.chatSummaryTimeout,
+    required this.chatSummaryFailed,
     required this.chatScreenshotAction,
     required this.chatScreenshotSelectionModeTitle,
     required this.chatScreenshotDialogTitle,
@@ -579,13 +589,8 @@ class Strings {
     required this.stickerRecentTab,
     required this.settingsStickersSection,
     required this.settingsManageOwnedStickers,
-    required this.ownedStickersScreenTitle,
-    required this.uninstallStickerButton,
-    required this.yokochoLinkButton,
+    required this.settingsYokochoChipHidden,
     required this.stickerNotOwnedMessage,
-    required this.uninstallStickerConfirmTitle,
-    required this.uninstallStickerConfirmMessage,
-    required this.uninstallStickerConfirmButton,
     required this.chatAttachmentTooLargeMessage,
     required this.chatAttachmentTooManyMessage,
     required this.chatPendingTrayLimitMessage,
@@ -1548,6 +1553,7 @@ class Strings {
   final String settingsColorPresets;
   final String settingsTextColorTitle;
   final String settingsTextColorDescription;
+  final String settingsTextColorGekigaDescription;
   final String settingsTextColorLightLabel;
 
   /// アクセントで塗った面の上に乗る文字・アイコンの色（2026-11-06）。
@@ -2037,6 +2043,17 @@ class Strings {
   final String chatUnpinAction;
   final String chatPinnedMessagesTooltip;
   final String chatPinnedMessagesEmpty;
+
+  /// 範囲の要約（2026-12-25追加、管理者だけの試用）。
+  final String chatSummaryAction;
+  final String Function(int count) chatSummarySelectionModeTitle;
+  final String chatSummaryCardTitle;
+  final String chatSummaryLoading;
+  final String chatSummaryNoText;
+  final String chatSummaryTooLarge;
+  final String chatSummaryRateLimited;
+  final String chatSummaryTimeout;
+  final String chatSummaryFailed;
   final String chatScreenshotAction;
   final String Function(int count) chatScreenshotSelectionModeTitle;
   final String chatScreenshotDialogTitle;
@@ -2108,17 +2125,12 @@ class Strings {
   final String stickerRecentTab;
   final String settingsStickersSection;
   final String settingsManageOwnedStickers;
-  final String ownedStickersScreenTitle;
-  final String uninstallStickerButton;
 
-  /// 所持ぺったんの管理ポップアップから、daidai横丁（Webストア）を開くボタン。
-  final String yokochoLinkButton;
+  /// 横丁のチップを消していて、ストア版で「購入済み」を開けない時の案内。
+  final String settingsYokochoChipHidden;
 
   /// 未所持のぺったんをタップした時の案内（横丁へのリンクを出さないストア版）。
   final String stickerNotOwnedMessage;
-  final String uninstallStickerConfirmTitle;
-  final String uninstallStickerConfirmMessage;
-  final String uninstallStickerConfirmButton;
   final String chatAttachmentTooLargeMessage;
 
   /// 1回に選べる添付の上限を超えた時の通知（2026-10-16）。
@@ -3369,6 +3381,8 @@ class Strings {
     settingsTextColorTitle: 'フォントカラー',
     settingsTextColorDescription:
         '今の背景の文字色をカラーコードで指定出来ます。\n背景に近い色を選ぶと読みにくくなるため注意して下さい。',
+    settingsTextColorGekigaDescription:
+        'ブロックの外の文字の色を、カラーコードで指定出来ます。\n黒いブロックの上の文字は、白で固定です。',
     settingsTextColorLightLabel: '',
     settingsOnAccentColorLabel: 'アクセント上',
     settingsOnAccentColorAuto: '自動',
@@ -3822,6 +3836,15 @@ class Strings {
     chatUnpinAction: 'ピン留め解除',
     chatPinnedMessagesTooltip: 'ピン留め',
     chatPinnedMessagesEmpty: 'ピン留めされたメッセージは有りません',
+    chatSummaryAction: '要約',
+    chatSummarySelectionModeTitle: (count) => '$count件を要約',
+    chatSummaryCardTitle: 'AIによる要約',
+    chatSummaryLoading: '要約しています',
+    chatSummaryNoText: '要約できる本文がありません',
+    chatSummaryTooLarge: '範囲が長すぎます。100件、8,000文字までにしてください',
+    chatSummaryRateLimited: '要約の回数制限に達しました。時間を置いて試してください',
+    chatSummaryTimeout: '要約が時間切れになりました',
+    chatSummaryFailed: '要約できませんでした',
     chatScreenshotAction: 'スクリーンショット',
     chatScreenshotSelectionModeTitle: (count) => '$count件を撮影',
     chatScreenshotDialogTitle: 'スクリーンショットを撮影',
@@ -3881,15 +3904,10 @@ class Strings {
     stickerPackNotFoundMessage: 'このぺったんは見つかりませんでした',
     stickerSearchHint: 'ぺったんを検索',
     stickerRecentTab: '最近使ったぺったん',
-    settingsStickersSection: 'ぺったん',
-    settingsManageOwnedStickers: '所持しているぺったんを管理',
-    ownedStickersScreenTitle: '所持しているぺったん',
-    uninstallStickerButton: 'アンインストール',
-    yokochoLinkButton: 'daidai横丁でぺったんを探す',
+    settingsStickersSection: 'ぺったんと意匠',
+    settingsManageOwnedStickers: 'ぺったんと意匠を管理',
+    settingsYokochoChipHidden: 'メニューチップの「横丁」を表示してください。',
     stickerNotOwnedMessage: 'このぺったんは所持していません',
-    uninstallStickerConfirmTitle: 'アンインストールしますか？',
-    uninstallStickerConfirmMessage: 'アンインストールすると、このぺったんは送信できなくなります。',
-    uninstallStickerConfirmButton: 'アンインストールする',
     chatAttachmentTooLargeMessage: '2GBを超えるファイルは送信出来ません',
     chatAttachmentTooManyMessage: (max) => '一度に送れるのは$max件までです。先頭の$max件を送ります',
     chatPendingTrayLimitMessage: (max) => '一度に添付出来るのは$max件までです',
@@ -4924,6 +4942,8 @@ class Strings {
     settingsTextColorTitle: 'Font colour',
     settingsTextColorDescription:
         'Set the text colour for the current background using a colour code. Choosing a colour too close to the background will make text hard to read.',
+    settingsTextColorGekigaDescription:
+        'Set the colour of text outside the blocks using a colour code. Text on the black blocks is always white.',
     settingsTextColorLightLabel: '',
     settingsOnAccentColorLabel: 'On accent',
     settingsOnAccentColorAuto: 'Auto',
@@ -5441,6 +5461,17 @@ class Strings {
     chatUnpinAction: 'Unpin',
     chatPinnedMessagesTooltip: 'Pins',
     chatPinnedMessagesEmpty: 'No pinned messages',
+    chatSummaryAction: 'Summarise',
+    chatSummarySelectionModeTitle: (count) => '$count to summarise',
+    chatSummaryCardTitle: 'Summary by AI',
+    chatSummaryLoading: 'Summarising…',
+    chatSummaryNoText: 'There is no text to summarise',
+    chatSummaryTooLarge:
+        'The range is too long. Choose up to 100 messages and 8,000 characters',
+    chatSummaryRateLimited:
+        'The summary limit has been reached. Please try again later',
+    chatSummaryTimeout: 'The summary timed out',
+    chatSummaryFailed: 'Could not summarise',
     chatScreenshotAction: 'Screenshot',
     chatScreenshotSelectionModeTitle: (count) => '$count to capture',
     chatScreenshotDialogTitle: 'Take screenshot',
@@ -5503,16 +5534,10 @@ class Strings {
     stickerPackNotFoundMessage: "This sticker couldn't be found.",
     stickerSearchHint: 'Search stickers',
     stickerRecentTab: 'Recently used stickers',
-    settingsStickersSection: 'Stickers',
-    settingsManageOwnedStickers: 'Manage owned stickers',
-    ownedStickersScreenTitle: 'Owned stickers',
-    uninstallStickerButton: 'Uninstall',
-    yokochoLinkButton: 'Find stickers at daidai Yokocho',
+    settingsStickersSection: 'Stickers and design packs',
+    settingsManageOwnedStickers: 'Manage stickers and design packs',
+    settingsYokochoChipHidden: 'Please show the Yokocho menu chip first.',
     stickerNotOwnedMessage: "You don't own this sticker.",
-    uninstallStickerConfirmTitle: 'Uninstall this pack?',
-    uninstallStickerConfirmMessage:
-        "You won't be able to send these stickers after uninstalling.",
-    uninstallStickerConfirmButton: 'Uninstall',
     chatAttachmentTooLargeMessage: "Files over 2GB can't be sent.",
     chatAttachmentTooManyMessage: (max) =>
         'You can send up to $max at a time. Sending the first $max.',

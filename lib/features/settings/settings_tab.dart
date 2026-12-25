@@ -1,3 +1,4 @@
+import '../../widgets/color_code_field.dart';
 import '../../widgets/style_preview_scope.dart';
 import '../../widgets/preserved_motion.dart';
 import '../../providers/animation_preference_provider.dart';
@@ -172,7 +173,6 @@ import '../../utils/community_group.dart';
 import '../chat/group_member_list_screen.dart';
 import '../chat/talks_tab.dart' show isTalksSplitLayout, kIconSplitHandleWidth;
 import 'kiwami_manage_popup.dart';
-import 'owned_sticker_packs_popup.dart';
 import 'ai_integration_dialog.dart';
 import 'passkey_management_dialog.dart';
 import 'rhing_seed_change_dialog.dart';
@@ -614,10 +614,13 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                 ring: ref.watch(navBandMergedProvider),
                 titles: [for (final c in categories) c.title],
               ),
-              child: _CategoryList(
-                categories: categories,
-                selectedId: selected.id,
-                onSelect: _onCategorySelected,
+              // 左の項目一覧には、滲みを付けない（2026-12-08、ユーザー指示）。
+              child: WithoutEdgeFade(
+                child: _CategoryList(
+                  categories: categories,
+                  selectedId: selected.id,
+                  onSelect: _onCategorySelected,
+                ),
               ),
             ),
             // 囲みの大きなブロックの右端が区切り線に重ならないよう、語らい一覧と同じ幅の
@@ -628,13 +631,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                     child: Center(child: VerticalDivider(width: 1)),
                   )
                 : const VerticalDivider(width: 1),
-            // 縦画面の詳細と同じく、背景の層が見える時は、詳細の上下端を滲ませる（2026-12-05）。
-            Expanded(
-              child: VerticalEdgeFade(
-                enabled: backdropLayered(context),
-                child: contentColumns,
-              ),
-            ),
+            Expanded(child: contentColumns),
           ],
         ),
       );
@@ -1185,6 +1182,13 @@ EdgeInsets _textPad(BuildContext context, double top, double bottom) {
   return EdgeInsets.fromLTRB(gekiga ? 0 : 16, top, 16, bottom);
 }
 
+/// ブロックの外、背景の上に直接置く文字の書式。劇画では、設定のフォントカラーにする。
+TextStyle? _onBackground(BuildContext context, [TextStyle? style]) {
+  final ink = gekigaBackgroundInk(context);
+  if (ink == null) return style;
+  return (style ?? const TextStyle()).copyWith(color: ink);
+}
+
 /// セクションの見出し。劇画スタイル時は黒地白文字のラベルチップにする
 /// （2026-07-30、appUiStyleProviderを見るためConsumerWidget化。2026-08-05、
 /// 見た目部分は`profile_tab.dart`の蔵・工房の見出しにも使う共通ウィジェット
@@ -1331,7 +1335,7 @@ class _CopyableInfoRow extends ConsumerWidget {
         children: [
           Padding(
             padding: EdgeInsets.symmetric(horizontal: blockStyle ? 16 : 0),
-            child: Text(label),
+            child: Text(label, style: _onBackground(context)),
           ),
           const SizedBox(height: 8),
           if (blockStyle) SizedBox(width: double.infinity, child: box) else box,
@@ -1460,9 +1464,10 @@ class _UiPackRow extends ConsumerWidget {
           padding: const EdgeInsets.only(bottom: 6),
           child: Text(
             strings.packsTitle,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold),
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: gekigaBackgroundInk(context),
+            ),
           ),
         ),
         LayoutBuilder(
@@ -2573,6 +2578,31 @@ class _AccountPage extends ConsumerWidget {
   /// 居住地の変更を開く。`_SettingsTabState`の`_showResidence`を切り替えるだけ。
   final VoidCallback onOpenResidence;
 
+  /// ぺったんと意匠の管理は、横丁の「購入済み」に任せる（2026-12-25、ユーザー指示）。
+  void _openOwned(BuildContext context, WidgetRef ref) {
+    final action = ownedManageAction(
+      tabAvailable: yokochoTabAvailable(MediaQuery.sizeOf(context)),
+      chipEnabled: ref.read(navChipLayoutProvider).yokochoChipEnabled,
+      linksAllowed: yokochoLinksAllowed(),
+    );
+    switch (action) {
+      case OwnedManageAction.tab:
+        ref.read(openYokochoOwnedRequestProvider.notifier).request();
+        ref.read(homeTabAppearRequestProvider.notifier).request();
+        ref.read(homeSelectedTabProvider.notifier).set(HomeTabId.yokocho.index);
+      case OwnedManageAction.browser:
+        launchUrl(
+          Uri.parse(kYokochoOwnedUrl),
+          mode: LaunchMode.externalApplication,
+        );
+      case OwnedManageAction.showChipNotice:
+        showAutoDismissBanner(
+          context,
+          message: ref.read(appStringsProvider).settingsYokochoChipHidden,
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final liveSeed =
@@ -2665,36 +2695,7 @@ class _AccountPage extends ConsumerWidget {
           children: [
             _ActionRow(
               label: strings.settingsManageOwnedStickers,
-              onTap: () {
-                final isGlass =
-                    ref.read(appUiStyleProvider) == AppUiStyle.glass;
-                final content = ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: 400,
-                    maxHeight: 640,
-                  ),
-                  child: OwnedStickerPacksPopup(userId: currentUser.userId),
-                );
-                showAppDialog<void>(
-                  context: context,
-                  // ガラスUIでは素の`Dialog`だと背景・`Card`とも透明になり
-                  // ダイアログの輪郭自体が見えなくなっていた（2026-09-14修正、
-                  // 中のカードがポップアップと同色で視認性を欠くという報告の
-                  // 調査で判明。`GlassAlertDialog`と同じ「透明なDialog＋
-                  // GlassSurfaceで縁取り」パターンを踏襲）。
-                  builder: (_) => isGlass
-                      ? Dialog(
-                          backgroundColor: Colors.transparent,
-                          elevation: 0,
-                          child: GlassSurface(
-                            variant: GlassVariant.floating,
-                            borderRadius: BorderRadius.circular(24),
-                            child: content,
-                          ),
-                        )
-                      : Dialog(child: content),
-                );
-              },
+              onTap: () => _openOwned(context, ref),
             ),
           ],
         ),
@@ -2818,7 +2819,7 @@ class _KiwamiRow extends ConsumerWidget {
         }
         if (kiwami) {
           // 決済サービスの管理画面へ移る前に、確認のポップアップを挟む（2026-12-11、
-          // ユーザー指示）。形は、所持ぺったんの管理と同じ。
+          // ユーザー指示）。
           final isGlass = ref.read(appUiStyleProvider) == AppUiStyle.glass;
           final content = ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 400, maxHeight: 640),
@@ -3081,10 +3082,7 @@ class _ApplicationPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // 「フォントカラー」（旧・文字色）は劇画スタイル選択中は対象外
-    // （固定モノクロ配色の為、`_TextColorFolder`参照）。以前は
-    // `_DesignFolder`内に埋め込まれていたが、2026-09-15にUIスタイルと
-    // フォントデザインの間へ独立させた。
+    // 「フォントカラー」（旧・文字色）は、劇画にも出す（2026-12-25、ユーザー指示）。
     final isGekiga = ref.watch(appUiStyleProvider) == AppUiStyle.gekiga;
     // 項目のまとまり毎に分け、広い画面では横に並べて、スクロール無しで全部に
     // 届くようにする（2026-11-06）。`weight`は縦の高さの目安（列への振り分け用）。
@@ -3108,7 +3106,7 @@ class _ApplicationPage extends ConsumerWidget {
       // 劇画は、背景色を先頭に置く（UIスタイルの上）。横に3列並ぶ時は、左は背景色・UI・画面遷移、
       // 中央は粒子からフォントデザインまでの3つ（フォントデザインは中央の最下、2026-12-04、
       // ユーザー指示）、残りは右。
-      columnSplit: isGekiga ? (showNavChips ? [3, 3, 3] : [3, 3, 2]) : null,
+      columnSplit: isGekiga ? (showNavChips ? [3, 4, 3] : [3, 4, 2]) : null,
       sections: [
         if (isGekiga) accentSection,
         // 劇画UI選択中は、外観（ライト/ダーク）が見た目に効かない為、項目ごと
@@ -3135,7 +3133,10 @@ class _ApplicationPage extends ConsumerWidget {
                   padding: _textPad(context, 0, 8),
                   child: Text(
                     strings.settingsUIDescription,
-                    style: Theme.of(context).textTheme.bodyMedium,
+                    style: _onBackground(
+                      context,
+                      Theme.of(context).textTheme.bodyMedium,
+                    ),
                   ),
                 ),
                 UiStyleFolder(strings: strings),
@@ -3174,15 +3175,14 @@ class _ApplicationPage extends ConsumerWidget {
             child: _BackgroundParticlesSwitch(strings: strings),
           ),
         ),
-        if (!isGekiga)
-          (
-            weight: 280,
-            child: _GroupedSection(
-              groupKey: 'look',
-              title: strings.settingsGroupLook,
-              child: const _TextColorFolder(),
-            ),
+        (
+          weight: 280,
+          child: _GroupedSection(
+            groupKey: 'look',
+            title: strings.settingsGroupLook,
+            child: const _TextColorFolder(),
           ),
+        ),
         (
           weight: 230,
           child: _GroupedSection(
@@ -3553,6 +3553,7 @@ class TextSizeFolder extends ConsumerWidget {
             child: Text(
               labels[current]!,
               key: const ValueKey('text-size-label'),
+              style: _onBackground(context),
               textAlign: TextAlign.end,
             ),
           ),
@@ -3571,7 +3572,10 @@ class TextSizeFolder extends ConsumerWidget {
           padding: _textPad(context, 0, 8),
           child: Text(
             strings.settingsTextSizeSubtitle,
-            style: Theme.of(context).textTheme.bodySmall,
+            style: _onBackground(
+              context,
+              Theme.of(context).textTheme.bodySmall,
+            ),
           ),
         ),
         control,
@@ -3627,7 +3631,8 @@ class AppearanceFolder extends ConsumerWidget {
               strings.settingsAppearanceGekigaLockedHint,
               style: TextStyle(
                 fontSize: 12,
-                color: Theme.of(context).hintColor,
+                color:
+                    gekigaBackgroundInk(context) ?? Theme.of(context).hintColor,
               ),
             ),
           ),
@@ -3977,7 +3982,8 @@ class _CustomAppearanceEditorState
             children: [
               Text(
                 strings.settingsColorPresets,
-                style: const TextStyle(
+                style: TextStyle(
+                  color: gekigaBackgroundInk(context),
                   fontWeight: FontWeight.bold,
                   fontSize: 13,
                 ),
@@ -4455,7 +4461,8 @@ class _AccentColorFolderState extends ConsumerState<AccentColorFolder> {
                 children: [
                   Text(
                     widget.strings.settingsColorPresets,
-                    style: const TextStyle(
+                    style: TextStyle(
+                      color: gekigaBackgroundInk(context),
                       fontWeight: FontWeight.bold,
                       fontSize: 13,
                     ),
@@ -4523,8 +4530,14 @@ class _TextColorFolder extends ConsumerWidget {
         Padding(
           padding: _textPad(context, 0, 4),
           child: Text(
-            strings.settingsTextColorDescription,
-            style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor),
+            ref.watch(appUiStyleProvider) == AppUiStyle.gekiga
+                ? strings.settingsTextColorGekigaDescription
+                : strings.settingsTextColorDescription,
+            style: TextStyle(
+              fontSize: 12,
+              color:
+                  gekigaBackgroundInk(context) ?? Theme.of(context).hintColor,
+            ),
           ),
         ),
         const SizedBox(height: 8),
@@ -4667,6 +4680,9 @@ class _AppearanceColorEditorState
       for (final c in kindColors.presets) (color: c, isDefault: false),
     ];
 
+    // 劇画の欄は、他の色の欄と同じ共通の部品にする（2026-12-25、ユーザー指摘）。
+    final isGekiga = ref.watch(appUiStyleProvider) == AppUiStyle.gekiga;
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
       child: Column(
@@ -4701,91 +4717,119 @@ class _AppearanceColorEditorState
                     : null,
               ),
               const SizedBox(width: 16),
-              Flexible(
-                // 入力した文字の長さに合わせて欄の横幅を変える。
-                child: ListenableBuilder(
-                  listenable: _controller,
-                  builder: (context, child) => Align(
-                    alignment: Alignment.centerLeft,
-                    child: SizedBox(
-                      width: _colorFieldWidth(context, _controller.text, label),
-                      child: child,
-                    ),
-                  ),
-                  child: BlockFieldFrame(
-                    label: label.isEmpty ? null : label,
-                    child: ClearableTextField(
-                      controller: _controller,
-                      textCapitalization: TextCapitalization.characters,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(
-                          RegExp('[0-9a-fA-F]'),
-                        ),
-                        LengthLimitingTextInputFormatter(_maxLength),
-                      ],
-                      decoration: InputDecoration(
-                        labelText: (labelAboveBox(context) || label.isEmpty)
-                            ? null
-                            : label,
-                        prefixText: '#',
-                        hintText: _hexOf(defaultColor),
-                        counterText: '',
-                        filled: false,
-                        fillColor: Colors.transparent,
-                        enabledBorder: _insetFieldTheme(context)
-                            ? InputBorder.none
-                            : _accentFieldBorder(context, 1),
-                        focusedBorder: _insetFieldTheme(context)
-                            ? InputBorder.none
-                            : _accentFieldBorder(context, 2),
-                        errorBorder: _insetFieldTheme(context)
-                            ? InputBorder.none
-                            : null,
-                        focusedErrorBorder: _insetFieldTheme(context)
-                            ? InputBorder.none
-                            : null,
-                        border: _insetFieldTheme(context)
-                            ? InputBorder.none
-                            : appOutlineInputBorder(
-                                context,
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide(
-                                  color: Theme.of(context).colorScheme.primary,
-                                ),
-                              ),
-                        suffixIcon: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            HoneycombColorButton(
-                              current: tryParseHexColor(_controller.text),
-                              onPicked: (picked) {
-                                _controller.text = _hexOf(picked);
-                                _apply(picked);
-                              },
-                            ),
-                            CopyIconButton(
-                              textBuilder: () => _hexText(_controller.text),
-                            ),
-                            // 今の色をプリセットへ登録する。
-                            IconButton(
-                              icon: const Icon(Icons.add),
-                              tooltip: '',
-                              onPressed: () => _register(effective),
-                            ),
-                          ],
-                        ),
+              if (isGekiga)
+                Flexible(
+                  child: ColorCodeField(
+                    controller: _controller,
+                    allowAlpha: !_isOnAccent,
+                    hintText: _hexOf(defaultColor),
+                    currentColor: effective,
+                    onApply: _applyHexIfComplete,
+                    extraActions: [
+                      // 今の色をプリセットへ登録する。
+                      GekigaIconButton(
+                        icon: Icons.add,
+                        onPressed: () => _register(effective),
                       ),
-                      onChanged: _applyHexIfComplete,
+                    ],
+                  ),
+                )
+              else
+                Flexible(
+                  // 入力した文字の長さに合わせて欄の横幅を変える。
+                  child: ListenableBuilder(
+                    listenable: _controller,
+                    builder: (context, child) => Align(
+                      alignment: Alignment.centerLeft,
+                      child: SizedBox(
+                        width: _colorFieldWidth(
+                          context,
+                          _controller.text,
+                          label,
+                        ),
+                        child: child,
+                      ),
+                    ),
+                    child: BlockFieldFrame(
+                      label: label.isEmpty ? null : label,
+                      child: ClearableTextField(
+                        controller: _controller,
+                        textCapitalization: TextCapitalization.characters,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(
+                            RegExp('[0-9a-fA-F]'),
+                          ),
+                          LengthLimitingTextInputFormatter(_maxLength),
+                        ],
+                        decoration: InputDecoration(
+                          labelText: (labelAboveBox(context) || label.isEmpty)
+                              ? null
+                              : label,
+                          prefixText: '#',
+                          hintText: _hexOf(defaultColor),
+                          counterText: '',
+                          filled: false,
+                          fillColor: Colors.transparent,
+                          enabledBorder: _insetFieldTheme(context)
+                              ? InputBorder.none
+                              : _accentFieldBorder(context, 1),
+                          focusedBorder: _insetFieldTheme(context)
+                              ? InputBorder.none
+                              : _accentFieldBorder(context, 2),
+                          errorBorder: _insetFieldTheme(context)
+                              ? InputBorder.none
+                              : null,
+                          focusedErrorBorder: _insetFieldTheme(context)
+                              ? InputBorder.none
+                              : null,
+                          border: _insetFieldTheme(context)
+                              ? InputBorder.none
+                              : appOutlineInputBorder(
+                                  context,
+                                  borderRadius: BorderRadius.circular(16),
+                                  borderSide: BorderSide(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.primary,
+                                  ),
+                                ),
+                          suffixIcon: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              HoneycombColorButton(
+                                current: tryParseHexColor(_controller.text),
+                                onPicked: (picked) {
+                                  _controller.text = _hexOf(picked);
+                                  _apply(picked);
+                                },
+                              ),
+                              CopyIconButton(
+                                textBuilder: () => _hexText(_controller.text),
+                              ),
+                              // 今の色をプリセットへ登録する。
+                              IconButton(
+                                icon: const Icon(Icons.add),
+                                tooltip: '',
+                                onPressed: () => _register(effective),
+                              ),
+                            ],
+                          ),
+                        ),
+                        onChanged: _applyHexIfComplete,
+                      ),
                     ),
                   ),
                 ),
-              ),
             ],
           ),
           const SizedBox(height: 12),
           Text(
             widget.strings.settingsColorPresets,
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+            style: TextStyle(
+              color: gekigaBackgroundInk(context),
+              fontWeight: FontWeight.bold,
+              fontSize: 13,
+            ),
           ),
           const SizedBox(height: 8),
           Wrap(
@@ -5084,7 +5128,10 @@ class _UiStyleFolderState extends ConsumerState<UiStyleFolder> {
           label,
           Text(
             strings.settingsThemePackUpdateAvailable,
-            style: Theme.of(context).textTheme.bodySmall,
+            style: _onBackground(
+              context,
+              Theme.of(context).textTheme.bodySmall,
+            ),
           ),
         ],
       );
@@ -5144,7 +5191,8 @@ class _UiStyleFolderState extends ConsumerState<UiStyleFolder> {
                 // 文字色は、行のスタイルの配色（斜陽は黒い地の白）から取る。外側の色だと、地に溶ける。
                 final fg = rowGekiga
                     ? gekigaTextColor(context)
-                    : Theme.of(context).colorScheme.onSurface;
+                    : gekigaBackgroundInk(context) ??
+                          Theme.of(context).colorScheme.onSurface;
                 return Stack(
                   children: [
                     Positioned.fill(
@@ -5248,7 +5296,7 @@ class _UiStyleFolderState extends ConsumerState<UiStyleFolder> {
             padding: _textPad(context, 4, 8),
             child: Text(
               strings.settingsThemePackSuspendedNotice,
-              style: theme.textTheme.bodySmall,
+              style: _onBackground(context, theme.textTheme.bodySmall),
             ),
           )
         else if (packState.fallbackReason != null)
@@ -5258,7 +5306,7 @@ class _UiStyleFolderState extends ConsumerState<UiStyleFolder> {
               strings.settingsThemePackFallbackTemplate(
                 packState.fallbackReason!,
               ),
-              style: theme.textTheme.bodySmall,
+              style: _onBackground(context, theme.textTheme.bodySmall),
             ),
           ),
       ],
@@ -5704,7 +5752,10 @@ class AnimationPreferenceFolder extends ConsumerWidget {
           padding: _textPad(context, 0, 8),
           child: Text(
             strings.settingsAnimationDescription,
-            style: Theme.of(context).textTheme.bodyMedium,
+            style: _onBackground(
+              context,
+              Theme.of(context).textTheme.bodyMedium,
+            ),
           ),
         ),
         control,
@@ -5809,7 +5860,10 @@ class TalksListLayoutFolder extends ConsumerWidget {
           padding: _textPad(context, 0, 8),
           child: Text(
             strings.settingsTalksListLayoutNote,
-            style: Theme.of(context).textTheme.bodyMedium,
+            style: _onBackground(
+              context,
+              Theme.of(context).textTheme.bodyMedium,
+            ),
           ),
         ),
         control,
@@ -6199,7 +6253,10 @@ class NavChipLayoutFolder extends ConsumerWidget {
           padding: _textPad(context, 0, 8),
           child: Text(
             strings.settingsNavChipsDescription,
-            style: Theme.of(context).textTheme.bodyMedium,
+            style: _onBackground(
+              context,
+              Theme.of(context).textTheme.bodyMedium,
+            ),
           ),
         ),
         // 揃えは今の表示（幅600px以上＝横表示、未満＝縦表示）のぶんだけ出す
@@ -6227,7 +6284,10 @@ class NavChipLayoutFolder extends ConsumerWidget {
           padding: _textPad(context, 4, 0),
           child: Text(
             strings.settingsNavChipsAlignmentSyncNote,
-            style: Theme.of(context).textTheme.bodySmall,
+            style: _onBackground(
+              context,
+              Theme.of(context).textTheme.bodySmall,
+            ),
           ),
         ),
         Padding(
@@ -6241,7 +6301,10 @@ class NavChipLayoutFolder extends ConsumerWidget {
             padding: _textPad(context, 4, 0),
             child: Text(
               strings.settingsNavChipsYokochoSubtitle,
-              style: Theme.of(context).textTheme.bodySmall,
+              style: _onBackground(
+                context,
+                Theme.of(context).textTheme.bodySmall,
+              ),
             ),
           ),
         if (narrow)
@@ -6249,7 +6312,10 @@ class NavChipLayoutFolder extends ConsumerWidget {
             padding: _textPad(context, 4, 0),
             child: Text(
               strings.settingsNavChipsAccountSubtitle,
-              style: Theme.of(context).textTheme.bodySmall,
+              style: _onBackground(
+                context,
+                Theme.of(context).textTheme.bodySmall,
+              ),
             ),
           ),
         // 項目一覧の縦の位置は、2026-11-07に縦表示（幅600px未満）限定で追加し、
@@ -6575,7 +6641,10 @@ class _PasscodeLockFolderState extends ConsumerState<_PasscodeLockFolder> {
             padding: _textPad(context, 8, 8),
             child: Text(
               strings.settingsPasscodeLockDescription,
-              style: Theme.of(context).textTheme.bodyMedium,
+              style: _onBackground(
+                context,
+                Theme.of(context).textTheme.bodyMedium,
+              ),
             ),
           ),
         ],
@@ -6722,7 +6791,8 @@ class _CalendarSettingsFolder extends ConsumerWidget {
           child: Text(
             strings.calendarSettingsDefaultNote,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
+              color:
+                  gekigaBackgroundInk(context) ?? colorScheme.onSurfaceVariant,
             ),
           ),
         ),
@@ -6877,7 +6947,11 @@ class _BlockedUsersFolderState extends ConsumerState<_BlockedUsersFolder> {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Text(
         text,
-        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        style: TextStyle(
+          color:
+              gekigaBackgroundInk(context) ??
+              Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
       ),
     );
     Widget emptyView() => messageView(strings.settingsBlockedUsersEmpty);
@@ -7950,7 +8024,10 @@ class _AdjustWidthButton extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text(
               strings.settingsIconSplitAdjustNote,
-              style: Theme.of(context).textTheme.bodySmall,
+              style: _onBackground(
+                context,
+                Theme.of(context).textTheme.bodySmall,
+              ),
             ),
           ),
           const SizedBox(height: 8),
@@ -8044,7 +8121,10 @@ class _RoomListSwipeSetting extends ConsumerWidget {
           padding: _textPad(context, 0, 8),
           child: Text(
             strings.settingsRoomListSwipeNote,
-            style: Theme.of(context).textTheme.bodyMedium,
+            style: _onBackground(
+              context,
+              Theme.of(context).textTheme.bodyMedium,
+            ),
           ),
         ),
         control,
@@ -8201,8 +8281,8 @@ class _SelectionMotionChoice extends ConsumerWidget {
       (SelectionMotion.liquid, strings.settingsMotionLiquid),
       (SelectionMotion.draw, strings.settingsMotionDraw),
       (SelectionMotion.slide, strings.settingsMotionSlide),
-      (SelectionMotion.ring, strings.settingsMotionRing),
       (SelectionMotion.impact, strings.settingsMotionImpact),
+      (SelectionMotion.ring, strings.settingsMotionRing),
       (SelectionMotion.flicker, strings.settingsMotionFlicker),
       (SelectionMotion.none, strings.settingsMotionNone),
     ];
@@ -8252,7 +8332,10 @@ class _SelectionMotionChoice extends ConsumerWidget {
           padding: _textPad(context, 12, 4),
           child: Text(
             strings.settingsWaterMotionTitle,
-            style: Theme.of(context).textTheme.bodyMedium,
+            style: _onBackground(
+              context,
+              Theme.of(context).textTheme.bodyMedium,
+            ),
           ),
         ),
         control,
@@ -8323,7 +8406,13 @@ class _SettingsChoiceList<T> extends ConsumerWidget {
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 4, bottom: 4),
-            child: Text(title, style: Theme.of(context).textTheme.bodyMedium),
+            child: Text(
+              title,
+              style: _onBackground(
+                context,
+                Theme.of(context).textTheme.bodyMedium,
+              ),
+            ),
           ),
           control,
           if (hint != null)
@@ -8333,7 +8422,9 @@ class _SettingsChoiceList<T> extends ConsumerWidget {
                 hint!,
                 style: TextStyle(
                   fontSize: 12,
-                  color: Theme.of(context).hintColor,
+                  color:
+                      gekigaBackgroundInk(context) ??
+                      Theme.of(context).hintColor,
                 ),
               ),
             ),

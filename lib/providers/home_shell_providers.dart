@@ -39,6 +39,27 @@ final openWorkshopRequestProvider =
       OpenWorkshopRequestNotifier.new,
     );
 
+/// 横丁タブで「購入済み」を開く依頼（2026-12-25）。横丁タブが読み込みを始める時に
+/// 読み取って降ろす（1回限り）。
+class OpenYokochoOwnedRequestNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void request() => state = true;
+
+  /// 立てられていたらtrueを返して降ろす。
+  bool consume() {
+    final requested = state;
+    if (requested) state = false;
+    return requested;
+  }
+}
+
+final openYokochoOwnedRequestProvider =
+    NotifierProvider<OpenYokochoOwnedRequestNotifier, bool>(
+      OpenYokochoOwnedRequestNotifier.new,
+    );
+
 /// 次のタブ切り替えを、横スライドではなくダイアログと同じ「現れ方」（設定>画面遷移の
 /// 種類）で見せる依頼（2026-11-06）。プロフィールカードの「身だしなみへ」のように、
 /// ダイアログが閉じる流れで別のタブへ飛ぶ時に使う。`HomeScreen`が切り替えを受けた時に
